@@ -1,50 +1,51 @@
-// ◆ The provisional development vocabulary: outward FitSharp rows to typed authored lines, and line answers back to
-//   FitSharp's row answer; translation only at this boundary. Unknown or extra fields are refused before crossing.
+//◆ Translates supported FitSharp rows and typed line answers at the fixture boundary.
+//◆ Best-known arts: anti-corruption layer; explicit vocabulary.
+//◇ Minimal sufficiency: unknown and extra fields are refused; no free-form command language.
 using System;
 using System.Collections.Immutable;
 using Mega.TestExecution.Controls_LiveExecution;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpFixture
 {
-    // [Constraint] Computation: Translate is the only place an outward command spelling or field syntax is read. It
-    //   maps each supported outward command and its fields to one typed AuthoredLine: its CommandIntent and WaitIntent
-    //   (WaitCondition Neutral or Verification, every other intent NotAWait); for a SetOperationTimeout line the
-    //   setting normalized from its milliseconds field to whole milliseconds (OperationTimeout, null for every other
-    //   intent) with an empty ProtectedValue and no ExpectedValues; otherwise the consumed values in order. Command
-    //   and OriginalFields keep the row's command and fields exactly as written (REQ-022), independent of any
-    //   normalization. An unsupported spelling; an unknown, missing, extra or malformed field; a negative,
-    //   fractional or unrepresentable number; or any classification override is refused before crossing. A
-    //   representable setting outside 100 ms to 90 s is not malformed and crosses unchanged (LE admits and fails it).
-    // [Constraint] PROVISIONAL development vocabulary, not the commissioned company vocabulary and not compatible with
-    //   company PFBN scripts; it changes only by a reviewed vocabulary change, never by a runtime alias. A row's cells
-    //   are positional: cell 0 is the command, exactly one current CommandIntent member's name (case-sensitive; no
-    //   alias, no numeric form, no future member); cell 1 is Target, present in every row and empty where unused. The
-    //   complete row shapes ("+" = one or more):
-    //   EstablishSession (Target is the start location), Navigate, ActivateTarget: Command, Target.
-    //   EndSession, ResetOperationTimeout: Command, Target(empty).
-    //   SetOperationTimeout: Command, Target(empty), Milliseconds (whole, invariant decimal digits only).
-    //   ConfigureViewport: Command, Target(empty), Value.
-    //   EnterText, SelectOption: Command, Target, Value.
-    //   VerifyProperty: Command, Target, text|value, Expected.
-    //   VerifyCollection: Command, Target, KeyColumn, RowKey, (Column, Expected)+.
-    //   WaitCondition: Command, Target, Neutral|Verification, visible/v1 (no Expected), or text_equals/v1, Expected.
-    //   Value, Property, RowKey and Condition are the ProtectedValue (RowKey is also CollectionRowKey); Expected cells
-    //   are the ExpectedValues in order; a shape with no such field carries an empty ProtectedValue and no
-    //   ExpectedValues, so no unused field is ever counted as a consumed value. "Target" (not marked empty) must be
-    //   non-empty; a Target marked "(empty)" must be empty. A row with fewer or more cells than its shape, or any
-    //   other field, is refused, never trimmed or padded. AuthoredId is the row number in invariant decimal; Group
-    //   and Page are the request's own. KeyColumn and Columns are nonempty exact names; Columns are unique, in authored
-    //   order. RowKey may be empty but must be supplied. Qualifiers never default, alias or trim.
-    // [Constraint] Answer maps named runtime LineStatus values to the boundary's closed ScriptRowStatus. Passed is
-    //   true only for Passed; Neutral remains distinct from failure (REQ-041/042). Unestablished, no answer and an
-    //   unknown kind stop; every other known kind preserves actual Continue/Stop. Message begins with the mapped
-    //   status name, then ": " and the runtime's opaque message; it never determines status or continuation.
+    //◆ Computation: Translate is the only place an outward command spelling or field syntax is read. It
+    //◆  maps each supported outward command and its fields to one typed AuthoredLine: its CommandIntent and WaitIntent
+    //◆  (WaitCondition Neutral or Verification, every other intent NotAWait); for a SetOperationTimeout line the
+    //◆  setting normalized from its milliseconds field to whole milliseconds (OperationTimeout, null for every other
+    //◆  intent) with an empty ProtectedValue and no ExpectedValues; otherwise the consumed values in order. Command
+    //◆  and OriginalFields keep the row's command and fields exactly as written (REQ-022), independent of any
+    //◆  normalization. An unsupported spelling; an unknown, missing, extra or malformed field; a negative,
+    //◆  fractional or unrepresentable number; or any classification override is refused before crossing. A
+    //◆  representable setting outside 100 ms to 90 s is not malformed and crosses unchanged (LE admits and fails it).
+    //◆ PROVISIONAL development vocabulary, not the commissioned company vocabulary and not compatible with
+    //◆  company PFBN scripts; it changes only by a reviewed vocabulary change, never by a runtime alias. A row's cells
+    //◆  are positional: cell 0 is the command, exactly one current CommandIntent member's name (case-sensitive; no
+    //◆  alias, no numeric form, no future member); cell 1 is Target, present in every row and empty where unused. The
+    //◆  complete row shapes ("+" = one or more):
+    //◆  EstablishSession (Target is the start location), Navigate, ActivateTarget: Command, Target.
+    //◆  EndSession, ResetOperationTimeout: Command, Target(empty).
+    //◆  SetOperationTimeout: Command, Target(empty), Milliseconds (whole, invariant decimal digits only).
+    //◆  ConfigureViewport: Command, Target(empty), Value.
+    //◆  EnterText, SelectOption: Command, Target, Value.
+    //◆  VerifyProperty: Command, Target, text|value, Expected.
+    //◆  VerifyCollection: Command, Target, KeyColumn, RowKey, (Column, Expected)+.
+    //◆  WaitCondition: Command, Target, Neutral|Verification, visible/v1 (no Expected), or text_equals/v1, Expected.
+    //◆  Value, Property, RowKey and Condition are the ProtectedValue (RowKey is also CollectionRowKey); Expected cells
+    //◆  are the ExpectedValues in order; a shape with no such field carries an empty ProtectedValue and no
+    //◆  ExpectedValues, so no unused field is ever counted as a consumed value. "Target" (not marked empty) must be
+    //◆  non-empty; a Target marked "(empty)" must be empty. A row with fewer or more cells than its shape, or any
+    //◆  other field, is refused, never trimmed or padded. AuthoredId is the row number in invariant decimal; Group
+    //◆  and Page are the request's own. KeyColumn and Columns are nonempty exact names; Columns are unique, in authored
+    //◆  order. RowKey may be empty but must be supplied. Qualifiers never default, alias or trim.
+    //◆ Answer maps named runtime LineStatus values to the boundary's closed ScriptRowStatus. Passed is
+    //◆  true only for Passed; Neutral remains distinct from failure (REQ-041/042). Unestablished, no answer and an
+    //◆  unknown kind stop; every other known kind preserves actual Continue/Stop. Message begins with the mapped
+    //◆  status name, then ": " and the runtime's opaque message; it never determines status or continuation.
     internal static class FitSharpVocabulary
     {
         private const long MaximumMilliseconds = long.MaxValue / TimeSpan.TicksPerMillisecond;
 
-        // [Constraint] null when the row crosses; otherwise why it is refused, naming the command or field.
+        //◆ null when the row crosses; otherwise why it is refused, naming the command or field.
         internal static string Refusal(ScriptRowRequest row)
         {
             if (row == null || row.Cells.IsDefault || row.Cells.Length == 0) return "no command cell";
@@ -98,7 +99,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return "unsupported command " + command;
         }
 
-        // [Constraint] Precondition: Refusal(row) is null. The row's typed line.
+        //◆ Precondition: Refusal(row) is null. The row's typed line.
         internal static AuthoredLine Translate(ScriptRowRequest row)
         {
             ImmutableArray<string> cells = row.Cells;
@@ -209,8 +210,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return string.IsNullOrEmpty(target) ? null : "unused Target field for " + command + " is not empty";
         }
 
-        // [Constraint] the whole milliseconds of one or more invariant decimal digits whose ticks are representable;
-        //   -1 for anything else (empty, a sign, a fraction, a separator, another digit form, or too large).
+        //◆ the whole milliseconds of one or more invariant decimal digits whose ticks are representable;
+        //◆  -1 for anything else (empty, a sign, a fraction, a separator, another digit form, or too large).
         private static long Milliseconds(string field)
         {
             if (string.IsNullOrEmpty(field)) return -1;

@@ -10,8 +10,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\SharedPrimitives\SharedPrimitives.csproj" />
     <ProjectReference Include="..\..\TestExecution\Controls_OwnedProcesses\Controls_OwnedProcesses.csproj" />
-    <ProjectReference Include="..\..\TestExecution\Enforces_SingleExecutionWriter\Enforces_SingleExecutionWriter.csproj" />
-    <ProjectReference Include="..\..\TestExecution\Maintains_ExecutionRecord\Maintains_ExecutionRecord.csproj" />
+    <ProjectReference Include="..\..\TestExecution\Keeps_ExecutionFacts\Keeps_ExecutionFacts.csproj" />
   </ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
 </Project>

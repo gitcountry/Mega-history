@@ -1,5 +1,6 @@
-// ◆ Public Box before-binding retirement: a pending start cannot reopen or adopt the closed stream; a fresh healthy
-//   delivery starts and joins. Browser provider/callback/frame and post-binding interleavings remain separate.
+//◆ Tests pre-binding retirement and a fresh healthy stream's start/join through the Box.
+//◆ Best-known arts: concurrency rendezvous; healthy-successor control.
+//◇ Minimal sufficiency: Provider callbacks, admitted frames and post-binding races need separate cases.
 using System;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
@@ -7,9 +8,9 @@ using Xunit;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
 {
-    // [Constraint] This Fact covers before-Bind closure and a fresh, empty delivery lifetime. Still owed: capture's
-    //   early stop before RetireBrowser/provider end, held provider reservations/callbacks or sink calls, actual
-    //   frame/cutoff membership, and post-Bind pending start. No native browser or visual result is claimed here.
+    //◆ This Fact covers before-Bind closure and a fresh, empty delivery lifetime. Still owed: capture's
+    //◆  early stop before RetireBrowser/provider end, held provider reservations/callbacks or sink calls, actual
+    //◆  frame/cutoff membership, and post-Bind pending start. No native browser or visual result is claimed here.
     public sealed class FrameStreamControlBoxTest
     {
         [Fact]
@@ -45,8 +46,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
                 FrameControlAnswer late = owned.ReleaseAndJoinStart();
                 Assert.Equal(expected, late.Status);
                 Assert.Equal(refusal, late.Refusal);
-                // [Constraint] a late, incorrectly adopted binding can still return Refused because delivery stopped.
-                //   The never-bound public contract must still permit this DIFFERENT binding's retirement afterward.
+                //◇ a late, incorrectly adopted binding can still return Refused because delivery stopped.
+                //◇ The never-bound public contract must still permit this DIFFERENT binding's retirement afterward.
                 AssertRetired(owned.Frames.RetireFrames(owned.ForeignRetirement));
                 Assert.Equal(0, owned.Frames.ReadAdmitted(owned.Binding));
                 Assert.Equal(0, owned.Frames.ReadAdmitted(owned.Other));

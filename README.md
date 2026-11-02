@@ -1,9 +1,9 @@
-# Mega desktop baseline
+# Mega
 
-Mega is a Windows browser automation and evidence system for supported Chrome test instructions. [PRODUCT.md](PRODUCT.md) defines the intended behavior.
+> Pre-implementation replacement baseline: affected production bodies and tests are explicitly owed. This branch is not a running replacement or a laptop-readiness claim.
 
-This milestone publishes the reviewed desktop implementation baseline: explicit component boundaries, guarded builds, stock FitSharp integration, durable execution/evidence records, verified review publication, public JSON review output, and bounded HTTP server-error diagnostics. It is a development baseline, not a completed release or company deployment.
+Mega is a Windows browser automation and evidence system for supported Chrome test instructions. [PRODUCT.md](PRODUCT.md) is the approved behavior.
 
-Existing validation includes the whole131-project guarded build and separate accepted public-JSON and real Chrome/HTTP cooperation cases. Those results retain their original source and runtime scopes; a build alone executes no tests. Full-history traversal resource bounds remain a release blocker. Current complete-runtime, Jenkins investigation, portable packaging/media, human/AI usability and receiving-laptop acceptance remain outstanding.
+**Current state: bounded replacement baseline, before body implementation.** The current source declares the necessary owners, contracts, composition and test intents; affected production bodies and tests remain explicitly owed. Guarded compilation establishes structural consistency, not passing behavior. Source/design review and implementation authorization are separate from runtime, performance, release and laptop acceptance. The current assignment and its exact source-bound evidence identify the actual freeze, permissions and remaining proof. [ORIGIN.md](ORIGIN.md) records historical provenance.
 
-Start at [DevelopmentPractice/START.md](DevelopmentPractice/START.md), use [COMMAND-ROUTE.md](DevelopmentPractice/COMMAND-ROUTE.md) for build/test commands, and read [ORIGIN.md](ORIGIN.md) for provenance. Historical external research references are not bundled runtime dependencies.
+Start at [DevelopmentPractice/START.md](DevelopmentPractice/START.md). The task in hand supplies the authorization, writable root and exact freeze; nothing in this repository starts implementation by itself.

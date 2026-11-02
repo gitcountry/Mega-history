@@ -1,5 +1,4 @@
-// ◆ Real image bytes written at test time by the platform's standard encoders (System.Drawing): JPEG at quality 55
-//   and PNG, from a synthetic gradient; byte arrays only, every drawing resource disposed before returning.
+//◆ Supplies synthetic gradient JPEG(quality 55)/PNG bytes; drawing resources close before return.
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;

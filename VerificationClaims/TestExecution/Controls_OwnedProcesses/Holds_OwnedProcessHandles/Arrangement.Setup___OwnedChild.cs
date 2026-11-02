@@ -1,6 +1,6 @@
-// ◆ Real-effects arrangement: one compiled windowless owned child inside the existing Controls_TestProcesses
-//   kill-on-close Job, with its own stdio files only. The child publishes its own pid, then waits for the test's
-//   release file and exits with code 23.
+//◆ Owns a windowless child in the test Job; release ends it with code 23.
+//◆ Best-known arts: process containment; explicit readiness/release handshake.
+//◇ Minimal sufficiency: private stdio files and one child; no shared host mutation.
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -10,8 +10,8 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    // [Constraint] Nothing here pins, observes or kills it for the store under test; the start time is read
-    //   independently through System.Diagnostics.
+    //◆ Nothing here pins, observes or kills it for the store under test; the start time is read
+    //◆  independently through System.Diagnostics.
     internal sealed class OwnedChildSetup : IDisposable
     {
         internal const int ExitCode = 23;
@@ -22,8 +22,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         private JobLaunchResult _finished;
         private bool _disposed;
 
-        // [Constraint] Use the original bound test output. WinExe gives this file-only child no console-helper
-        //   lifetime.
+        //◆ Use the original bound test output.
+        //◇ WinExe gives this file-only child no console-helper lifetime.
         internal OwnedChildSetup()
         {
             _root = new ChildRoot("owned-child-");
@@ -46,16 +46,16 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         internal DateTimeOffset IndependentStartTime { get; }
         internal string Root { get { return _root.Path; } }
 
-        // [Constraint] The test assembly's own entry when it runs as a child; each mode is a separate arrangement.
+        //◆ The test assembly's own entry when it runs as a child; each mode is a separate arrangement.
         private static int Main(string[] args)
         {
             if (args.Length == 2 && args[0] == "owned-child") return ChildRoot.PublishThenAwaitRelease(args[1], ExitCode);
             return LaunchedChild.Run(args);
         }
 
-        // [Constraint] Lets the child end on its own (never a kill from this arrangement), joins it and requires the
-        //   facility's normal completion of exactly one process: even a short-lived extra process in this one-child Job
-        //   fails.
+        //◆ Lets the child end on its own (never a kill from this arrangement), joins it and requires the
+        //◆  facility's normal completion of exactly one process: even a short-lived extra process in this one-child Job
+        //◆  fails.
         internal JobLaunchResult Finish()
         {
             if (_finished != null) return _finished;
@@ -67,16 +67,16 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return result;
         }
 
-        // [Constraint] Joins the Job run without releasing the child, for a case whose subject ended the child; returns
-        //   the facility's account (the root's exit code included) without judging it.
+        //◆ Joins the Job run without releasing the child, for a case whose subject ended the child; returns
+        //◆  the facility's account (the root's exit code included) without judging it.
         internal JobLaunchResult Join()
         {
             if (!_job.Wait(Ended)) throw new InvalidOperationException("the owned child's Job run did not end");
             return _job.Result;
         }
 
-        // [Constraint] Releases the child if it still runs and joins it, then removes the root; a refusal of either is
-        //   reported, and a later Dispose tries again.
+        //◆ Releases the child if it still runs and joins it, then removes the root; a refusal of either is
+        //◆  reported, and a later Dispose tries again.
         public void Dispose()
         {
             if (_disposed) return;

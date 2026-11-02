@@ -1,24 +1,25 @@
-// ◆ Every session begun in this execution: the active one, each page capability, establishment binding, exact members,
-//   page-use counts and the admission-closed flag (never held across a provider call).
+//◆ Owns session capabilities, exact members and page-use admission.
+//◆ Best-known arts: capability ownership; short critical sections.
+//◇ Minimal sufficiency: one execution-local table; no provider call under its lock.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
     internal enum PageAdmission { InUse, Closed, Foreign }
     internal enum EstablishAdmission { Allowed, ActiveSessionExists, Closed }
 
-    // [Constraint] State: one private gate guards every field; nothing is called under it except pure comparison and
-    //   Value construction, so every member answers at once. Every session ever begun stays recorded (its binding,
-    //   page and exact members), so ended sessions' exits stay attributable and retirement reaches every page.
-    // [Constraint] a page use is one operation's hold of the page from its first provider call to the return of its
-    //   last, whether that call settled or returned unsettled (Expired, CompletionUnknown, a loss): an unsettled
-    //   call's SDK tail outlives the use and is the Mechanism's, serialized before that page's next call and joined by
-    //   IChromeProvider.Retire. Retirement closes a page only at zero uses; an operation's own calls are stopped
-    //   through its cancellation and the provider's Retire instead.
+    //◆ State: one private gate guards every field; nothing is called under it except pure comparison and
+    //◆  Value construction, so every member answers at once. Every session ever begun stays recorded (its binding,
+    //◆  page and exact members), so ended sessions' exits stay attributable and retirement reaches every page.
+    //◆ a page use is one operation's hold of the page from its first provider call to the return of its
+    //◆  last, whether that call settled or returned unsettled (Expired, CompletionUnknown, a loss): an unsettled
+    //◆  call's SDK tail outlives the use and is the Mechanism's, serialized before that page's next call and joined by
+    //◆  IChromeProvider.Retire. Retirement closes a page only at zero uses; an operation's own calls are stopped
+    //◆  through its cancellation and the provider's Retire instead.
     internal sealed class PageTable
     {
         private readonly object _gate = new object();
@@ -27,7 +28,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private bool _closed;
         private int _passes;
 
-        // [Constraint] whether an establishment could begin now, changing nothing (checked before issuance).
+        //◆ whether an establishment could begin now, changing nothing (checked before issuance).
         internal EstablishAdmission CanEstablish()
         {
             lock (_gate)
@@ -37,9 +38,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        // [Constraint] at most one session is active: refused while one is (an establishing one included) and once
-        //   retirement closed admission. Allowed assigns the next occurrence and its identity before any provider call,
-        //   so frames and losses during Open already carry it; a refused attempt consumes no occurrence.
+        //◆ at most one session is active: refused while one is (an establishing one included) and once
+        //◆  retirement closed admission. Allowed assigns the next occurrence and its identity before any provider call,
+        //◆  so frames and losses during Open already carry it; a refused attempt consumes no occurrence.
         internal EstablishAdmission TryBeginEstablishment(ExecutionBinding binding, out SessionRef session)
         {
             if (binding == null) throw new ArgumentNullException(nameof(binding));
@@ -55,9 +56,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        // [Constraint] records what this session's Open returned: its exact members on any status, and the page only
-        //   when Open answered Done. A page arriving after retirement closed admission is still recorded, so retirement
-        //   closes it. While the establishment continues it holds one use of that page.
+        //◆ records what this session's Open returned: its exact members on any status, and the page only
+        //◆  when Open answered Done. A page arriving after retirement closed admission is still recorded, so retirement
+        //◆  closes it. While the establishment continues it holds one use of that page.
         internal void RecordOpened(SessionRef session, IProviderPage page, ImmutableArray<ProcessRef> members)
         {
             lock (_gate)
@@ -73,8 +74,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        // [Constraint] the establishment's own calls have returned: its held use ends, and a session left without a
-        //   page stops being active (its members stay observed).
+        //◆ the establishment's own calls have returned: its held use ends, and a session left without a
+        //◆  page stops being active (its members stay observed).
         internal void EndEstablishment(SessionRef session)
         {
             lock (_gate)
@@ -86,9 +87,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        // [Constraint] Records the page and exact establishment binding for this session; at most one session is
-        //   active. Read-only operations use this held binding, never issuance as a lookup. Closed for an ended,
-        //   ending or page-less session or once retirement closed admission; Foreign for a session never begun here.
+        //◆ Records the page and exact establishment binding for this session; at most one session is
+        //◆  active. Read-only operations use this held binding, never issuance as a lookup. Closed for an ended,
+        //◆  ending or page-less session or once retirement closed admission; Foreign for a session never begun here.
         internal PageAdmission FindBinding(SessionRef session, out ExecutionBinding binding)
         {
             binding = null;
@@ -101,8 +102,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        // [Constraint] Counts one use and hands back the page for one operation's provider calls; refused once
-        //   retirement has closed admission, or for an ended, ending or page-less session (as FindBinding).
+        //◆ Counts one use and hands back the page for one operation's provider calls; refused once
+        //◆  retirement has closed admission, or for an ended, ending or page-less session (as FindBinding).
         internal PageAdmission TryBeginUse(SessionRef session, out IProviderPage page)
         {
             page = null;
@@ -117,8 +118,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        // [Constraint] Called when the operation's provider calls have returned (settled or not), never on cancellation
-        //   alone.
+        //◆ Called when the operation's provider calls have returned (settled or not), never on cancellation
+        //◆  alone.
         internal void EndUse(SessionRef session)
         {
             lock (_gate)
@@ -128,8 +129,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        // [Constraint] EndSession of the exact active session: closes its use admission at once and holds one use for
-        //   the end's own calls, marking its page as being closed so retirement does not close it concurrently.
+        //◆ EndSession of the exact active session: closes its use admission at once and holds one use for
+        //◆  the end's own calls, marking its page as being closed so retirement does not close it concurrently.
         internal PageAdmission TryBeginEnd(SessionRef session, out IProviderPage page)
         {
             page = null;
@@ -146,8 +147,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        // [Constraint] the end's calls have returned: the session is no longer active and its held use ends. joined:
-        //   its page's Close answered Done with no callback still running; otherwise retirement closes it again.
+        //◆ the end's calls have returned: the session is no longer active and its held use ends. joined:
+        //◆  its page's Close answered Done with no callback still running; otherwise retirement closes it again.
         internal void EndEnd(SessionRef session, bool joined)
         {
             lock (_gate)
@@ -161,20 +162,20 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        // [Constraint] Closes admission for every session and establishment; repeated calls change nothing.
+        //◆ Closes admission for every session and establishment; repeated calls change nothing.
         internal void CloseAdmission()
         {
             lock (_gate) _closed = true;
         }
 
-        // [Constraint] a new close pass; each pass hands out every eligible page at most once.
+        //◆ a new close pass; each pass hands out every eligible page at most once.
         internal int BeginClosePass()
         {
             lock (_gate) return ++_passes;
         }
 
-        // [Constraint] the next page of this pass whose close has not joined, with no use acting, no close in progress
-        //   and not yet taken in this pass; it is marked as being closed until PageCloseReturned.
+        //◆ the next page of this pass whose close has not joined, with no use acting, no close in progress
+        //◆  and not yet taken in this pass; it is marked as being closed until PageCloseReturned.
         internal bool TryTakePageToClose(int pass, out SessionRef session, out IProviderPage page)
         {
             session = null;
@@ -215,7 +216,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        // [Constraint] the index-th recorded page (establishment order) and its session, for non-blocking loss reads.
+        //◆ the index-th recorded page (establishment order) and its session, for non-blocking loss reads.
         internal bool TryPageAt(int index, out SessionRef session, out IProviderPage page)
         {
             session = null;
@@ -235,7 +236,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        // [Constraint] every session's exact members, in establishment order.
+        //◆ every session's exact members, in establishment order.
         internal ImmutableArray<ProcessRef> Members()
         {
             lock (_gate)
@@ -250,7 +251,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        // [Constraint] the session whose Open returned this exact member (pid, start time and scope), else null.
+        //◆ the session whose Open returned this exact member (pid, start time and scope), else null.
         internal SessionRef SessionOf(ProcessRef member)
         {
             if (member == null) return null;
@@ -268,8 +269,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        // [Constraint] the session the provider's one shared control connection serves now: the active one, else the
-        //   latest begun; null before any session began.
+        //◆ the session the provider's one shared control connection serves now: the active one, else the
+        //◆  latest begun; null before any session began.
         internal SessionRef ConnectionSession()
         {
             lock (_gate)

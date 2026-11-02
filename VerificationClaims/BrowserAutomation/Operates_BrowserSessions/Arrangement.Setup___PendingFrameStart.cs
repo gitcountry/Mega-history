@@ -1,4 +1,6 @@
-// ◆ Owns one fresh public Box and its fixed start/retire callers for the before-binding retirement cases.
+//◆ Owns a fresh browser Box and fixed callers for start/retire before binding.
+//◆ Best-known arts: public-interface testing; owned concurrent callers.
+//◇ Minimal sufficiency: One Box isolates pending-start retirement without a provider session.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -7,11 +9,11 @@ using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
 {
-    // [Constraint] Real queue/protocol/delivery through the public composition; browser neighbours remain uncalled.
+    //◆ Real queue/protocol/delivery through the public composition; browser neighbours remain uncalled.
     internal sealed class PendingFrameStartCase
     {
         internal static readonly TimeSpan CallBudget = TimeSpan.FromSeconds(30);
@@ -35,7 +37,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
             Binding = new ExecutionBinding(new StorageRoot("frame-root-" + id), "frame-" + id, "activation-" + id);
             Other = new ExecutionBinding(Binding.Root, "other-" + id, "other-activation-" + id);
             long stamp = Clock.GetTimestamp();
-            StartRequest = new StartFramesRequest(Binding, new FrameBounds(64, 640, 480, TimeSpan.FromMilliseconds(100)), new MonotonicCut(stamp, CallBudget));
+            StartRequest = new StartFramesRequest(Binding, new FrameBounds(64, 640, 480, TimeSpan.FromMilliseconds(100), 60), new MonotonicCut(stamp, CallBudget));
             var cutoff = new ObservationTime("frame-clock-" + id, true, stamp, stamp, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
             Retirement = new RetireFramesRequest(Binding, cutoff);
             ForeignRetirement = new RetireFramesRequest(Other, cutoff);
@@ -109,7 +111,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
             return _startAnswer;
         }
 
-        // [Constraint] request at least once; status rereads observe the real delivery's end, not a delay or flag.
+        //◆ request at least once; status rereads observe the real delivery's end, not a delay or flag.
         internal FrameRetireAnswer RetireToEnd()
         {
             var elapsed = Stopwatch.StartNew();

@@ -1,5 +1,6 @@
-// ◆ Unit cases for the screencast ingress queue State: binding, admission order, the three fixed loss summaries,
-//   cutoff classification by the represented sample point, quiescent sealing and the exact admitted mark.
+//◆ Tests binding/order, three loss summaries, represented-point cutoff, seal and exact marks.
+//◆ Best-known arts: state-transition testing; boundary-value testing.
+//◇ Minimal sufficiency: Queue state can be tested without a provider or delivery thread.
 using System;
 using System.Collections.Immutable;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
@@ -19,8 +20,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             _queue.Activate();
         }
 
-        // [Constraint] never-bound and foreign offers (JPEG and report) are NotStarted, counted refusals only: no loss,
-        //   no slot, no mark; after Bind the first accepted JPEG has Sequence 1.
         [Fact]
         public void TryEnqueue_RefusesWithoutLossOrMark_WhenNeverBoundOrForeign()
         {
@@ -44,10 +43,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(1, taken.Sequence);
         }
 
-        // [Constraint] two JPEG slots in FIFO order with consecutive Sequences; beyond the bounds (bytes, width)
-        //   answers Oversize and a missing image Invalid, both before Full; all are Ingress Ordinary losses (Invalid
-        //   adds no reason flag) whose envelope is the represented
-        //   sample point (receipt 200..500), not the old held image time (10), with no image UTC carried over.
+        //◇ The held image time (10) differs from the represented sample point (receipt 200..500), so an envelope
+        //◇ taken from the image would differ.
         [Fact]
         public void TryEnqueue_KeepsTwoInFifo_AndRecordsFullAndOversizeAtTheSamplePoint()
         {
@@ -77,10 +74,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(Disposition.Unavailable, loss.LastSource.UtcDisposition);
         }
 
-        // [Constraint] with both JPEG slots full, typed provider reports are Accepted into Provider Ordinary with no
-        //   slot, Sequence or mark; a countless report and a report with no typed loss keep count and source unknown
-        //   (CountComplete/SourceComplete false), the known extent 50..80 stays, and stage text is omitted as its
-        //   UTF-8 byte count (23 + 2).
         [Fact]
         public void Degradation_MergesIntoProviderOrdinary_WithoutSlotOrSequence_WhenQueueIsFull()
         {
@@ -103,11 +96,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal("Provider|Ordinary|8|3|False|3|2|3|False|50/50|80/80|300/300|320/320|25", FrameSamples.Describe(loss));
         }
 
-        // [Constraint] once closing latched (cutoff 1000) a JPEG is judged by its sample point: a held old image (50)
-        //   sampled at 2000 is trailing Closed with no loss while the same old image sampled at 600 is admitted; an
-        //   unknown-provenance image sampled at 500 is admitted;
-        //   1001 (unordered) and a sample with no observation are Closed and recorded only as Ingress Cutoff; the
-        //   earlier Full envelope (120) is not widened.
+        //◇ The same old image (50) is sampled at 2000 and at 600, so only the sample point can decide its fate.
         [Fact]
         public void TryEnqueue_ClassifiesBySamplePoint_AndKeepsCutoffUncertaintySeparate_WhenClosing()
         {
@@ -134,9 +123,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal("Ingress|Cutoff|64|2|True|2|0|1|False|1001/1001|1001/1001|1001/1001|1001/1001|0", FrameSamples.Describe(losses[1]));
         }
 
-        // [Constraint] after the cutoff latch (1000) a provider report is Closed only when its complete source extent
-        //   lies wholly after the cutoff (1500..1800); a crossing, earlier-but-late-notified, partial, unknown or
-        //   unordered (1001..1002) report merges, with its actual extent kept and completeness lost.
+        //◇ Roles after the 1000 cutoff: crossing (800..1500), earlier but late-notified (500..600, received at
+        //◇ 3000), partial, unknown and unordered (1001..1002); none is a complete extent wholly after the cutoff.
         [Fact]
         public void TryEnqueue_ExcludesOnlyACompleteWhollyTrailingProviderLoss_WhenClosing()
         {
@@ -154,10 +142,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal("Provider|Ordinary|8|5|False|5|1|5|False|500/500|1800/1800|1900/1900|3030/3030|0", FrameSamples.Describe(loss));
         }
 
-        // [Constraint] a past-dated latch (1000) keeps every already admitted frame, unordered (1001) and trailing
-        //   (3000) alike, queued in Sequence inside the published mark, with no Cutoff fact; it judges only later
-        //   arrivals (500 admitted, 2000 Closed, 1002 Closed as a Cutoff fact), and a later latch (5000) changes
-        //   nothing.
         [Fact]
         public void BeginClosing_KeepsEveryAdmittedFrameAndTheMark_AndJudgesOnlyLaterArrivals()
         {
@@ -188,10 +172,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal("Ingress|Cutoff|64|1|True|1|0|1|True|1002/1002|1002/1002|1002/1002|1002/1002|0", FrameSamples.Describe(loss));
         }
 
-        // [Constraint] a malformed sample (missing or empty image, nonpositive dimension) is Invalid only after the
-        //   NotStarted precedence and before Full, as one Ingress Ordinary loss at its represented point or with
-        //   unknown extent, adding no reason flag; an unknown event kind is an Invalid refusal with no loss; once
-        //   closing, a trailing malformed sample is Closed, and after sealing every offer is Closed.
         [Fact]
         public void TryEnqueue_RefusesMalformedSamplesAndUnknownKindsAsInvalid_AfterNotStartedPrecedence()
         {
@@ -215,10 +195,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(9, _queue.Discarded);
         }
 
-        // [Constraint] Close seals only with closing latched, zero reservations and zero ingress callbacks: neither a
-        //   reservation without callbacks nor a callback without reservations is quiescence. Only the sealing call
-        //   answers true; afterwards offers are Closed, the summaries and mark stay identical, and no reservation is
-        //   admitted. Unmatched ends answer false and change nothing.
         [Fact]
         public void Close_SealsOnlyAtProviderQuiescence_AndFreezesTheFinalFacts()
         {
@@ -255,9 +231,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(0, _queue.CallbacksActing);
         }
 
-        // [Constraint] the mark is read only for the exact binding (root, execution, activation); a never-bound queue
-        //   and any other binding read 0. Bind is once: the exact binding again is AlreadyBound, another
-        //   OtherExecution, and after closing Closed; the mark survives sealing.
         [Fact]
         public void AdmittedFor_ReadsTheMarkOnlyForTheExactBinding_AndBindHappensOnce()
         {
@@ -279,9 +252,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(2, _queue.AdmittedFor(FrameSamples.Binding()));
         }
 
-        // [Constraint] ExecutionBinding makes ids differing only in ASCII letter case one execution: the case variant
-        //   of the bound id is admitted, reads the mark, is AlreadyBound, reads Active and may latch the cutoff. Root
-        //   identity and ActivationId stay exact: their case variants read 0, are OtherExecution and latch nothing.
         [Fact]
         public void Binding_TreatsExecutionIdLetterCaseAsOneExecution_AndKeepsRootAndActivationExact()
         {
@@ -304,8 +274,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(1, _queue.AdmittedFor(FrameSamples.Binding()));
         }
 
-        // [Constraint] a bound queue admits nothing until Activate: frames and reports are NotStarted refusals with no
-        //   loss or mark while Read already answers Active; Activate before any Bind opens nothing.
         [Fact]
         public void TryEnqueue_RefusesWithoutLossOrMark_UntilActivated()
         {
@@ -325,8 +293,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(1, taken.Sequence);
         }
 
-        // [Constraint] exactly at the bounds (64 bytes, 640 x 480) is admitted; one row beyond (height 481) is Oversize
-        //   and a zero width Invalid, both Ingress Ordinary losses at their sample points (200, 300).
         [Fact]
         public void TryEnqueue_AdmitsExactlyAtTheBounds_AndRefusesBeyondThem()
         {

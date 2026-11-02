@@ -1,21 +1,19 @@
-// ◆ Construction surface of unit Reads_ReviewSlices (box Serves_ReviewReads): inert wiring of its own components and
-//   Adapters.
+//◆ Construct source-bound reads with one native payload owner.
+//◆ Best-known arts: explicit composition; interface segregation.
+//◇ Minimal sufficiency: existing pure assessment is received once rather than recreated for each view.
 using System;
-using Mega.TestExecution.Maintains_ExecutionRecord;
-using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
-using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
-using Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness;
-
+using System.Threading;
+using System.Collections.Immutable;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 {
-    // [Constraint] used only by Serves_ReviewReads's box composition (boundary guard MEGA003); each call builds new
-    //   instances and forwards no operation.
     public static class UnitFactory
     {
-        // [Constraint] the review retrieval.
-        public static IReviewRead Create(IExecutionRead history, IEvidenceRead evidence, IPublicationRead publication, IReadinessRules readiness)
-        {
-            return new ReviewRetrieval(history, evidence, publication, readiness);
-        }
+        public static void Create(StorageRoot readRoot, IRecordRead record, IEvidenceCompleteness completeness, IReadinessRules readiness,
+            ReviewReadLimits limits, TimeProvider time, out IReviewRead review, out IReviewRetirement retirement)
+        { throw new NotImplementedException(); }
     }
 }

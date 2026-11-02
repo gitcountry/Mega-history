@@ -1,5 +1,6 @@
-// ◆ Unit cases for DecodedImage over the real platform decoder: measured facts for real JPEG, PNG and garbage bytes,
-//   admission, the held slot (Unfinished, Busy, a discarded late result) and retirement after the decode returned.
+//◆ Checks real JPEG/PNG decoding, held-slot custody and retirement after native return.
+//◆ Best-known arts: native integration tests; calibrated timing with explicit limits.
+//◇ Minimal sufficiency: Unfinished/Busy/Owed are observed; native in-flight timing is not inferred.
 using System;
 using System.Diagnostics;
 using System.Threading;
@@ -9,17 +10,15 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
 {
-    // [Constraint] the real decoder with the real system clock. The held-slot cases use calibrated timing: each
-    //   measures one warm decode of the stall image with its own stopwatch, gives the decoder a cut of a quarter of
-    //   that, and grows the stall image (StallSizes) until that quarter reaches MinimumCut, failing loudly at the
-    //   ceiling instead of passing vacuously. They do not claim a native call was in flight at a cut; the
-    //   Unfinished, Busy and Owed answers are the decoder's own.
+    //◆ Real decode/system time: calibrate warm stall duration, use a quarter as cut and grow only to the named ceiling.
+    //◆ Failure to reach MinimumCut fails setup; Unfinished/Busy/Owed do not prove a native call was in flight at
+    //◆ expiry.
     public sealed class DecodedImageUnitTest
     {
         private static readonly TimeSpan Ample = TimeSpan.FromSeconds(30);
 
-        // [Constraint] the smallest cut the arrangement accepts: well above the scheduling delay between stamping a
-        //   cut and the decoder's admission reading.
+        //◆ the smallest cut the arrangement accepts: well above the scheduling delay between stamping a
+        //◆  cut and the decoder's admission reading.
         private static readonly TimeSpan MinimumCut = TimeSpan.FromMilliseconds(15);
 
         [Fact]
@@ -47,8 +46,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        // [Constraint] defects of the image data itself (garbage, empty bytes, a header cut short, a wrong signature,
-        //   a frame header of width 0) are Undecodable through DecoderFailure's data-defect status.
         [Fact]
         public void Decode_AnswersUndecodable_ForDefectiveImageData()
         {
@@ -78,9 +75,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        // [Constraint] the platform limit DecodedImage's Constraint states: with SOI and EOI intact, a JPEG whose
-        //   second half of entropy data is zeroed still answers Decoded with its dimensions, so decoding establishes
-        //   format and size only and integrity rests on JpegFacts' frame and the producer digest.
+        //◇ the platform limit DecodedImage states: with SOI and EOI intact, a JPEG whose second half of entropy
+        //◇  data is zeroed still answers Decoded with its dimensions.
         [Fact]
         public void Decode_AnswersDecoded_ForCorruptScanDataInsideAnIntactFrame()
         {
@@ -103,8 +99,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        // [Constraint] a decoder never asked to decode retires at once, even under a cut already lapsed; after
-        //   retirement no decode starts, and retiring again stays Retired.
         [Fact]
         public void Retire_AnswersRetiredAtOnce_WhenNothingWasDecoded_AndThenRefusesDecodes()
         {
@@ -114,8 +108,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
         }
 
-        // [Constraint] a started decoder retired under a cut already lapsed establishes nothing (Expired), never
-        //   Retired; a later retirement with time waits for the teardown and answers Retired.
+        //◇ Twin: a later retirement with time waits for the teardown and answers Retired.
         [Fact]
         public void Retire_AnswersExpired_ForAStartedDecoder_WhenItsCutHasLapsed()
         {
@@ -125,8 +118,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
         }
 
-        // [Constraint] admission precedes submission: a lapsed cut is Expired and a withdrawn caller Unavailable, and
-        //   neither starts the owner thread, so retirement is immediate even under a lapsed cut.
         [Fact]
         public void Decode_SubmitsNothing_WhenTheCutLapsedOrTheCallerWithdrew()
         {
@@ -140,9 +131,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(TimeSpan.Zero), CancellationToken.None));
         }
 
-        // [Constraint] a decode under a calibrated short cut answers Unfinished well before the decode could end and
-        //   keeps the slot: a second decode is Busy, retirement within the short cut is Owed, and only after the
-        //   decode returned and the context was torn down does a later retirement answer Retired.
         [Fact]
         public void Decode_HoldsTheSlotPastItsCut_AndRetirementProgressesFromOwedToRetired()
         {
@@ -161,8 +149,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal(ImageDecodeStatus.Unavailable, decoder.Decode(ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
         }
 
-        // [Constraint] the result of a decode that outlasted its caller is discarded: once it has returned, the slot
-        //   frees and the next decode reports its own image's facts, never the earlier one's.
         [Fact]
         public void Decode_DiscardsALateResult_AndFreesTheSlotOnceItReturned()
         {
@@ -191,7 +177,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        // [Constraint] a caller that withdraws while its decode acts gets Unfinished promptly, before the decode ends.
         [Fact]
         public void Decode_AnswersUnfinished_WhenTheCallerWithdrawsWhileItActs()
         {
@@ -215,9 +200,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        // [Constraint] the stall image grows with the host: 40, 64 and then 92 megapixels, the last being the stated
-        //   ceiling (about 370 MB of decoded pixels). The first size whose quarter decode time reaches MinimumCut is
-        //   used; a host that decodes even the ceiling faster fails loudly instead of passing vacuously.
+        //◆ the stall image grows with the host: 40, 64 and then 92 megapixels, the last being the stated
+        //◆  ceiling (about 370 MB of decoded pixels). The first size whose quarter decode time reaches MinimumCut is
+        //◆  used; a host that decodes even the ceiling faster fails loudly instead of passing vacuously.
         private static readonly int[][] StallSizes = { new[] { 8000, 5000 }, new[] { 10000, 6400 }, new[] { 12000, 7680 } };
 
         private static TimeSpan Calibrated(out byte[] stall, out TimeSpan measured)
@@ -235,8 +220,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             return TimeSpan.Zero;
         }
 
-        // [Constraint] the stopwatch time of one warm decode of the stall image on a separate decoder (its first
-        //   decode starts the platform decoder and is not measured); that decoder is retired before returning.
+        //◆ the stopwatch time of one warm decode of the stall image on a separate decoder (its first
+        //◆  decode starts the platform decoder and is not measured); that decoder is retired before returning.
         private static TimeSpan Calibrate(byte[] stall)
         {
             var probe = new DecodedImage(TimeProvider.System);

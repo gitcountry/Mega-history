@@ -1,4 +1,6 @@
-// ◆ Fixture side: bounded request-reply over the authenticated transport.
+//◆ Carries bounded fixture request-reply exchanges over authenticated transport.
+//◆ Best-known arts: request-reply; correlation identity.
+//◇ Minimal sufficiency: one transport exchange; no automatic replay of uncertain work.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -6,24 +8,19 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    // [Constraint] Protocol: one Send at a time over the connection it made. Close maps ITransport.Close within its
-    //   cut: Closed to Closed, Acting to Owed; it owns no native work and never reports Closed while the transport
-    //   answers Acting.
-    // [Constraint] Send carries the frame's payload bytes unchanged within the frame bound: it adds, drops, defaults
-    //   or rewrites no field, so an Activate frame's predecessor acknowledgement reaches the server exactly as the
-    //   fixture encoded it.
-    // [Constraint] Protocol: Connect is attempted once; a later Connect only reports it (Connected, else Unavailable).
-    //   Send writes one ChannelEnvelope request (OverBound before any write when it exceeds the frame bound) and reads
-    //   until the reply with the request's own id: a reply for another id is the late answer of an earlier Send that
-    //   ended at its cut, and is dropped. The reply's status and payload come back as the host wrote them (Answered,
-    //   OverBound for a host Busy, or Undelivered, each unchanged, never remapped). OverBound is answered only by
-    //   that local refusal before any write and by a decoded host Busy. After the write, a transport Expired answers
-    //   Expired and any other end Cancelled when the caller's token was cancelled, otherwise Disconnected; a read that
-    //   met an over-bound frame, or an undecodable reply (a host-forbidden or undeclared tag included), answers
-    //   Disconnected and ends later Sends: the request may have been dispatched, so it is never Busy and never safe to
-    //   replay.
-    //   A Retire frame is one-way (IChannelClient.Send): it is written and never read for; a completed write
-    //   answers Disconnected and, like any Retire write, ends later Sends.
+    //◆ Send carries the frame's payload bytes unchanged within the frame bound: it adds, drops, defaults
+    //◆  or rewrites no field, so an Activate frame's predecessor acknowledgement reaches the server exactly as the
+    //◆  fixture encoded it.
+    //◆ Protocol: Connect is attempted once; a later Connect only reports it (Connected, else Unavailable).
+    //◆  Send writes one ChannelEnvelope request (OverBound before any write when it exceeds the frame bound) and reads
+    //◆  until the reply with the request's own id: a reply for another id is the late answer of an earlier Send that
+    //◆  ended at its cut, and is dropped. The reply's status and payload come back as the host wrote them (Answered,
+    //◆  OverBound for a host Busy, or Undelivered, each unchanged, never remapped). OverBound is answered only by
+    //◆  that local refusal before any write and by a decoded host Busy. After the write, a transport Expired answers
+    //◆  Expired and any other end Cancelled when the caller's token was cancelled, otherwise Disconnected; a read that
+    //◆  met an over-bound frame, or an undecodable reply (a host-forbidden or undeclared tag included), answers
+    //◆  Disconnected and ends later Sends: the request may have been dispatched, so it is never Busy and never safe to
+    //◆  replay. A Retire frame follows IChannelClient.Send's one-way rule.
     internal sealed class RuntimeChannelClient : IChannelClient
     {
         private readonly ITransport _transport;

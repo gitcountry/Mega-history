@@ -1,5 +1,6 @@
-// ◆ Controlled time for this unit's Lifetime and Protocol cases: a FakeTimeProvider that reports every arming of a
-//   timer (creation or Change), so a case moves time only after the subject is waiting, and can fire early.
+//◆ Reports timer creation and Change arming, permits early firing and controls clock readings.
+//◆ Best-known arts: deterministic rendezvous; controlled logical time.
+//◇ Minimal sufficiency: Cases advance after the subject waits, without a scheduling simulator.
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -8,9 +9,9 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    // [Constraint] readings move only when a case calls Advance; an armed timer fires on that Advance's thread. With
-    //   an early offset every arming fires that much before its requested due time (never below 1 ms), as a platform
-    //   timer whose queue runs ahead of the clock may; the requested due time is what AwaitArmed counts.
+    //◆ readings move only when a case calls Advance; an armed timer fires on that Advance's thread. With
+    //◆  an early offset every arming fires that much before its requested due time (never below 1 ms), as a platform
+    //◆  timer whose queue runs ahead of the clock may; the requested due time is what AwaitArmed counts.
     internal sealed class ArmedTimerClock : FakeTimeProvider
     {
         internal static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(20);
@@ -34,8 +35,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return new RecordingTimer(this, timer);
         }
 
-        // [Constraint] blocks (bounded by a real-time watchdog) until `count` armings with exactly this requested due
-        //   time have been made in total.
+        //◆ blocks (bounded by a real-time watchdog) until `count` armings with exactly this requested due
+        //◆  time have been made in total.
         internal void AwaitArmed(TimeSpan due, int count)
         {
             DateTime deadline = DateTime.UtcNow + Watchdog;

@@ -1,6 +1,6 @@
-// ◆ RuntimeChannelServer unit claims: serving once, the receipt-stamped cut, strict decode before any dispatch, the
-//   refusals of malformed frames, the timeout answer, the one loss report and retirement, over substitutes, a real
-//   OutstandingRequests and PayloadCodec, literal payload vectors and a FakeTimeProvider.
+//◆ Checks decode-before-dispatch, serving, receipt cuts, malformed refusals, loss and retirement.
+//◆ Best-known arts: controlled protocol tests; real codec/outstanding-request state.
+//◇ Minimal sufficiency: literal payloads and fake time; no native-pipe claim.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -10,8 +10,8 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests;
@@ -316,7 +316,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         {
             var h = new Harness();
             h.Serve();
-            h.Run.EndAnswer = new EndAnswer(EndStatus.Owed, null, true, ImmutableArray.Create(ReleaseBlocker.TerminalOwed));
+            h.Run.EndAnswer = new EndAnswer(EndStatus.Owed, null, true, ImmutableArray.Create(ReleaseBlocker.TerminalOwed), null);
             QueuedReply reply = h.Receive(Frame(ChannelFrameKind.End, "r3", PayloadVectors.EndR), 77);
             EndRequest end = h.Run.Ends.Single();
             Assert.Equal("r3", end.RequestId);
@@ -455,7 +455,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         [Fact]
         public void AReplyWhoseWholeFrameExceedsMaxFrameBytes_IsNeverQueuedAnswered_ThoughItsPayloadFitsTheCeiling()
         {
-            // [Constraint] a LineAnswer payload is 19 + 2 x message units; its reply envelope for id "r2" adds 13.
+            //◇ a LineAnswer payload is 19 + 2 x message units; its reply envelope for id "r2" adds 13.
             var fits = new LineAnswer(LineStatus.Unestablished, new string('m', 34), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
             var over = new LineAnswer(LineStatus.Unestablished, new string('m', 35), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
             Assert.Equal(87, new PayloadCodec(100).EncodeLineAnswer(fits).Length);
@@ -525,7 +525,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(RunActivationStatus.Failed, answer.Status);
             Assert.Equal("e1", answer.Binding.ExecutionId);
             Assert.Single(h.Run.Activations);
-            h.Run.EndAnswer = new EndAnswer(EndStatus.Owed, null, true, ImmutableArray.Create(ReleaseBlocker.TerminalOwed));
+            h.Run.EndAnswer = new EndAnswer(EndStatus.Owed, null, true, ImmutableArray.Create(ReleaseBlocker.TerminalOwed), null);
             Assert.Equal(PayloadVectors.EndOwedTerminalOwed, h.Receive(Frame(ChannelFrameKind.End, "r3", PayloadVectors.EndR), 7).Reply.Payload.ToArray());
             Assert.Equal(PayloadVectors.ReleasedEmpty, h.Receive(Frame(ChannelFrameKind.AwaitRelease, "r4", PayloadVectors.AwaitReleaseT), 8).Reply.Payload.ToArray());
             Assert.Single(h.Run.Ends);
@@ -560,7 +560,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             }
         }
 
-        // [Constraint] Undelivered (5), id "r2", missing payload (-1), written by hand from the declared envelope.
+        //◆ Undelivered (5), id "r2", missing payload (-1), written by hand from the declared envelope.
         private static readonly byte[] UndeliveredR2 = { 0x05, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x32, 0x00, 0xFF, 0xFF, 0xFF, 0xFF };
 
         [Fact]
@@ -632,8 +632,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             }
         }
 
-        // [Constraint] One server over substitutes: Receive opens the request as the connection's reader would,
-        //   delivers it through the captured onRequest on the calling thread and answers the reply it queued.
+        //◆ One server over substitutes: Receive opens the request as the connection's reader would,
+        //◆  delivers it through the captured onRequest on the calling thread and answers the reply it queued.
         private sealed class Harness
         {
             internal readonly FakeTimeProvider Clock = new FakeTimeProvider(new DateTimeOffset(2026, 10, 25, 21, 0, 0, TimeSpan.Zero));
@@ -737,9 +737,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             private readonly object _gate = new object();
             internal RunActivationAnswer ActivateAnswer = new RunActivationAnswer(RunActivationStatus.Activated, null, null, RefusalExplanation.None);
             internal LineAnswer LineAnswer = new LineAnswer(LineStatus.Unestablished, "m", ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
-            internal EndAnswer EndAnswer = new EndAnswer(EndStatus.Owed, null, true, ImmutableArray<ReleaseBlocker>.Empty);
+            internal EndAnswer EndAnswer = new EndAnswer(EndStatus.Owed, null, true, ImmutableArray<ReleaseBlocker>.Empty, null);
             internal RunRetireStatus RetireAnswer = RunRetireStatus.Retired;
-            internal ReleaseAnswer ReleaseAnswer = new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty);
+            internal ReleaseAnswer ReleaseAnswer = new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty, null);
             internal readonly ManualResetEventSlim ExecuteGate = new ManualResetEventSlim(true);
             internal readonly ManualResetEventSlim ExecuteEntered = new ManualResetEventSlim(false);
             internal readonly ManualResetEventSlim BoundaryReported = new ManualResetEventSlim(false);

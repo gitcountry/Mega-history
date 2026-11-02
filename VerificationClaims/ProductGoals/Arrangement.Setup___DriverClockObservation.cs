@@ -1,5 +1,6 @@
-// ◆ Reads optional clock marks from the Slim driver's report; durations require two ordered readings in that same
-//   driver's clock domain and frequency. No runtime or parent clock is joined to it.
+//◆ Reads optional driver-clock marks without inventing product occurrence times.
+//◆ Best-known arts: clock-domain separation; explicit absence.
+//◇ Minimal sufficiency: One same-domain duration avoids cross-clock subtraction.
 using System;
 using System.Collections.Generic;
 using System.Globalization;

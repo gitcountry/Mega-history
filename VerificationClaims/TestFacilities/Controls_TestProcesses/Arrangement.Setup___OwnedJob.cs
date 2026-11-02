@@ -1,5 +1,6 @@
-// ◆ Runs one bounded test command in an owned Job and reports established process and cleanup facts.
-//   Test containment only; no Mega product behavior is implemented here.
+//◆ Runs a bounded child course with exact identity and observed owned-Job cleanup.
+//◆ Best-known arts: process containment; explicit resource ownership.
+//◇ Minimal sufficiency: One Job contains the child tree without process-name cleanup.
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -13,40 +14,40 @@ namespace Mega.Tests.TestFacilities.Controls_TestProcesses
 {
 public sealed class JobLaunchResult
 {
-    // [Constraint] ExitCode is a known value only when RootExitEstablished (the root ended and its exit code and time
-    //   were read).
+    //◆ ExitCode is a known value only when RootExitEstablished (the root ended and its exit code and time
+    //◆  were read).
     public int ExitCode;
     public bool RootExitEstablished;
     public bool TimedOut;
-    // [Constraint] The launcher's own console as observed just before the launch (not a fact about the child). When
-    //   attached, CREATE_NO_WINDOW is omitted so a console-subsystem child inherits that console; a GUI child starts
-    //   unattached either way. When not attached, a console child gets its own windowless console, whose host is an
-    //   ordinary Job member.
+    //◆ The launcher's own console as observed just before the launch (not a fact about the child). When
+    //◆  attached, CREATE_NO_WINDOW is omitted so a console-subsystem child inherits that console; a GUI child starts
+    //◆  unattached either way. When not attached, a console child gets its own windowless console, whose host is an
+    //◆  ordinary Job member.
     public bool LauncherConsoleAttached;
-    // [Constraint] The root's exact identity (its handle is retained until the deciding observation, so the pid cannot
-    //   be reused).
+    //◆ The root's exact identity (its handle is retained until the deciding observation, so the pid cannot
+    //◆  be reused).
     public int ChildPid;
-    // [Constraint] Null when the initial creation-time observation was unavailable; never a default timestamp fact.
+    //◆ Null when the initial creation-time observation was unavailable; never a default timestamp fact.
     public DateTime? ChildCreatedUtc;
     public DateTime ChildExitedUtc;
-    // [Constraint] Raw Job accounting at the deciding observation: every process ever associated, and the accounting
-    //   count that keeps an exited process while any handle references it. Neither is evidence of a live process.
+    //◆ Raw Job accounting at the deciding observation: every process ever associated, and the accounting
+    //◆  count that keeps an exited process while any handle references it. Neither is evidence of a live process.
     public int TotalProcesses;
     public int AccountedActive;
-    // [Constraint] The deciding observation of the Job's own members and how many were observed still running.
+    //◆ The deciding observation of the Job's own members and how many were observed still running.
     public JobMember[] Members = new JobMember[0];
     public int LiveMembers;
-    // [Constraint] The Job's membership changed while the deciding observation was taken (recorded with the adverse
-    //   fact it kept).
+    //◆ The Job's membership changed while the deciding observation was taken (recorded with the adverse
+    //◆  fact it kept).
     public bool MembershipChanged;
-    // [Constraint] Why the observation could not establish every member's state (null when it did); such a run fails
-    //   closed.
+    //◆ Why the observation could not establish every member's state (null when it did); such a run fails
+    //◆  closed.
     public string Unestablished;
     public bool ForcedCleanup;
     public bool CleanupConfirmed;
     public long ElapsedMs;
-    // [Constraint] Generic completion: the root ended within its bound and no member was live or unestablished after
-    //   it. Descendants that ended are allowed here; a one-child arrangement also requires SingleProcess.
+    //◆ Generic completion: the root ended within its bound and no member was live or unestablished after
+    //◆  it. Descendants that ended are allowed here; a one-child arrangement also requires SingleProcess.
     public bool NormalCompletion { get { return RootExitEstablished && !TimedOut && !ForcedCleanup && CleanupConfirmed && Unestablished == null && LiveMembers == 0; } }
     public bool SingleProcess { get { return TotalProcesses == 1; } }
     public string Describe()
@@ -61,9 +62,9 @@ public sealed class JobLaunchResult
     }
 }
 
-// [Constraint] One observed member of the launcher's own Job. Identity is the pid plus the creation time read through
-//   an opened handle whose Job membership was confirmed; the image name is diagnostic only. State: live, exited, gone
-//   (no longer exists) or unknown.
+//◆ One observed member of the launcher's own Job. Identity is the pid plus the creation time read through
+//◆  an opened handle whose Job membership was confirmed; the image name is diagnostic only. State: live, exited, gone
+//◆  (no longer exists) or unknown.
 public sealed class JobMember
 {
     public int Pid;
@@ -87,7 +88,7 @@ public sealed class JobMember
     }
 }
 
-// [Constraint] Windows PowerShell Add-Type compiles this helper as C# 5.
+//◇ Windows PowerShell Add-Type compiles this helper as C# 5.
 public static class JobLaunch
 {
     public static JobLaunchResult Run(string commandLine, string workingDirectory, string stdoutPath, string stderrPath, int timeoutMs, IntPtr extraInheritable)
@@ -95,11 +96,10 @@ public static class JobLaunch
         return Launch(commandLine, workingDirectory, stdoutPath, stderrPath, timeoutMs, extraInheritable, IntPtr.Zero, 0);
     }
 
-    // [Constraint] The child receives exactly this complete environment and nothing of the launcher's: a mandatory
-    //   block, passed as a sorted Unicode block. Every name is nonempty and holds no '=' or NUL, every value is
-    //   non-null without NUL, and names are distinct ignoring case; otherwise ArgumentException before any Job or child
-    //   exists.
-    //   Containment, inheritance and observation are Run's.
+    //◆ The child receives exactly this complete environment and nothing of the launcher's: a mandatory
+    //◆  block, passed as a sorted Unicode block. Every name is nonempty and holds no '=' or NUL, every value is
+    //◆  non-null without NUL, and names are distinct ignoring case; otherwise ArgumentException before any Job or child
+    //◆  exists. Containment, inheritance and observation are Run's.
     public static JobLaunchResult RunWithEnvironment(string commandLine, string workingDirectory, IDictionary<string, string> environment, string stdoutPath, string stderrPath, int timeoutMs)
     {
         if (environment == null) throw new ArgumentNullException("environment");
@@ -114,12 +114,12 @@ public static class JobLaunch
             if (i > 0 && string.Equals(names[i - 1], name, StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("environment names differ only in case: " + name, "environment");
             block.Append(name).Append('=').Append(value).Append('\0');
         }
-        // [Constraint] an empty block is still terminated by two NULs; the marshaller appends the final one.
+        //◇ an empty block is still terminated by two NULs; the marshaller appends the final one.
         if (names.Count == 0) block.Append('\0');
         IntPtr native = Marshal.StringToHGlobalUni(block.ToString());
         try
         {
-            // [Constraint] CREATE_UNICODE_ENVIRONMENT.
+            //◆ CREATE_UNICODE_ENVIRONMENT.
             return Launch(commandLine, workingDirectory, stdoutPath, stderrPath, timeoutMs, IntPtr.Zero, native, 0x400);
         }
         finally { Marshal.FreeHGlobal(native); }
@@ -137,7 +137,7 @@ public static class JobLaunch
         try
         {
             var limits = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
-            // [Constraint] JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE retires job members when its handle closes.
+            //◇ JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE retires job members when its handle closes.
             limits.BasicLimitInformation.LimitFlags = 0x2000;
             int size = Marshal.SizeOf(typeof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION));
             if (!SetInformationJobObject(job, 9, ref limits, (uint)size)) throw new Win32Exception();
@@ -147,12 +147,12 @@ public static class JobLaunch
             using (SafeFileHandle stderr = CreateFile(stderrPath, 0x40000000, 1, ref security, 2, 0x80, IntPtr.Zero))
             {
                 if (stdout.IsInvalid || stderr.IsInvalid) throw new Win32Exception();
-                // [Constraint] Only these handles may be inherited (plus an explicitly named calibration handle, never
-                //   by default).
+                //◆ Only these handles may be inherited (plus an explicitly named calibration handle, never
+                //◆  by default).
                 IntPtr[] list = extraInheritable == IntPtr.Zero ? new[] { stdout.DangerousGetHandle(), stderr.DangerousGetHandle() } : new[] { stdout.DangerousGetHandle(), stderr.DangerousGetHandle(), extraInheritable };
                 IntPtr listMemory = Marshal.AllocHGlobal(IntPtr.Size * list.Length);
-                // [Constraint] the owned Job itself, given at creation so the child is never outside it (no unassigned
-                //   interval).
+                //◆ the owned Job itself, given at creation so the child is never outside it (no unassigned
+                //◆  interval).
                 IntPtr jobMemory = Marshal.AllocHGlobal(IntPtr.Size);
                 IntPtr attributes = IntPtr.Zero;
                 try
@@ -164,33 +164,33 @@ public static class JobLaunch
                     attributes = Marshal.AllocHGlobal(attributeSize);
                     if (!InitializeProcThreadAttributeList(attributes, 2, 0, ref attributeSize)) throw new Win32Exception();
                     if (!UpdateProcThreadAttribute(attributes, 0, (IntPtr)0x20002, listMemory, (IntPtr)(IntPtr.Size * list.Length), IntPtr.Zero, IntPtr.Zero)) throw new Win32Exception();
-                    // [Constraint] PROC_THREAD_ATTRIBUTE_JOB_LIST (Windows 10 / Server 2016+): the child is created
-                    //   already in this kill-on-close Job. Where unsupported this fails here, before any child exists.
+                    //◆ PROC_THREAD_ATTRIBUTE_JOB_LIST (Windows 10 / Server 2016+): the child is created
+                    //◆  already in this kill-on-close Job. Where unsupported this fails here, before any child exists.
                     if (!UpdateProcThreadAttribute(attributes, 0, (IntPtr)0x2000D, jobMemory, (IntPtr)IntPtr.Size, IntPtr.Zero, IntPtr.Zero)) throw new Win32Exception();
 
                     var info = new STARTUPINFOEX();
                     info.StartupInfo.cb = Marshal.SizeOf(typeof(STARTUPINFOEX));
-                    // [Constraint] STARTF_USESTDHANDLES selects only the explicitly supplied standard handles.
+                    //◇ STARTF_USESTDHANDLES selects only the explicitly supplied standard handles.
                     info.StartupInfo.dwFlags = 0x100;
                     info.StartupInfo.hStdInput = IntPtr.Zero;
                     info.StartupInfo.hStdOutput = stdout.DangerousGetHandle();
                     info.StartupInfo.hStdError = stderr.DangerousGetHandle();
                     info.lpAttributeList = attributes;
                     PROCESS_INFORMATION process;
-                    // [Constraint] A console child inherits the launcher's own console when there is one, so no further
-                    //   console host joins this Job; without one it gets its own windowless console (CREATE_NO_WINDOW),
-                    //   whose host is an ordinary Job member.
+                    //◆ A console child inherits the launcher's own console when there is one, so no further
+                    //◆  console host joins this Job; without one it gets its own windowless console (CREATE_NO_WINDOW),
+                    //◆  whose host is an ordinary Job member.
                     result.LauncherConsoleAttached = LauncherConsoleAttached();
-                    // [Constraint] CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT, plus CREATE_NO_WINDOW only without
-                    //   a console to share
+                    //◆ CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT, plus CREATE_NO_WINDOW only without
+                    //◆  a console to share
                     if (!CreateProcess(null, commandLine, IntPtr.Zero, IntPtr.Zero, true, 0x4 | 0x80000 | environmentFlags | (result.LauncherConsoleAttached ? 0u : 0x08000000u), environment, workingDirectory, ref info, out process)) throw new Win32Exception();
                     result.ChildPid = process.dwProcessId;
                     rootHandle = process.hProcess;
                     try
                     {
-                        // [Constraint] from here the child exists inside the owned Job: a failed read, resume or wait
-                        //   is recorded in rootFailure and goes through the one containment block below; nothing throws
-                        //   past an owned child.
+                        //◆ from here the child exists inside the owned Job: a failed read, resume or wait
+                        //◆  is recorded in rootFailure and goes through the one containment block below; nothing throws
+                        //◆  past an owned child.
                         long started, unusedExit, unusedKernel, unusedUser;
                         if (!GetProcessTimes(process.hProcess, out started, out unusedExit, out unusedKernel, out unusedUser)) rootFailure = "root creation time could not be read (error " + Marshal.GetLastWin32Error() + ")";
                         else result.ChildCreatedUtc = DateTime.FromFileTimeUtc(started);
@@ -207,8 +207,8 @@ public static class JobLaunch
                             WaitForSingleObject(process.hProcess, 10000);
                         }
                         else if (wait != 0 && rootFailure == null) rootFailure = "root wait failed";
-                        // [Constraint] The root's exit facts count only after its end is established and both reads
-                        //   succeed; otherwise the failure is kept (never a default exit code or a zero exit time).
+                        //◆ The root's exit facts count only after its end is established and both reads
+                        //◆  succeed; otherwise the failure is kept (never a default exit code or a zero exit time).
                         uint code; long created, exited, kernel, user;
                         if (rootFailure == null)
                         {
@@ -228,10 +228,10 @@ public static class JobLaunch
                 }
             }
 
-            // [Constraint] After the root (still held): one complete observation of the Job's own members decides. A
-            //   live member or an unestablished observation is contained here and fails the run; exited members are
-            //   recorded and never closed for anyone else. The bounded loop below only confirms containment after a
-            //   failure; it never decides a verdict.
+            //◆ After the root (still held): one complete observation of the Job's own members decides. A
+            //◆  live member or an unestablished observation is contained here and fails the run; exited members are
+            //◆  recorded and never closed for anyone else. The bounded loop below only confirms containment after a
+            //◆  failure; it never decides a verdict.
             JobObservation verdict = Observe(job, result.ChildPid, result.ChildCreatedUtc);
             result.TotalProcesses = verdict.Total; result.AccountedActive = verdict.Active; result.Members = verdict.Members; result.LiveMembers = verdict.Live; result.MembershipChanged = verdict.Changed;
             result.Unestablished = rootFailure ?? verdict.Unestablished;
@@ -240,10 +240,11 @@ public static class JobLaunch
                 result.ForcedCleanup = true;
                 TerminateJobObject(job, 3);
                 JobObservation after = Observe(job, result.ChildPid, result.ChildCreatedUtc);
-                // [Constraint] A never-resumed single root cannot create a new application descendant. When this
-                //   complete stable observation establishes no other member, close its kill-on-close Job before joining
-                //   its retained exact handle. Other member/unknown courses retain the Job observation handle; closing
-                //   it cannot prove their complete join.
+                //◇ A never-resumed single root cannot create a new application descendant.
+                //◆ When this complete stable observation establishes no other member, close its kill-on-close Job
+                //◆  before joining its retained exact handle. Other member/unknown courses retain the Job observation
+                //◆  handle.
+                //◇ Closing it cannot prove their complete join.
                 bool onlyUnstartedRoot = !rootResumed && !after.Changed && after.Unestablished == null && after.Total == 1 &&
                     (after.Members.Length == 0 || (after.Members.Length == 1 && after.Members[0].IsRoot));
                 if (onlyUnstartedRoot && CloseHandle(job))
@@ -254,8 +255,8 @@ public static class JobLaunch
                 else
                 {
                     for (int i = 0; i < 100 && (after.Live > 0 || after.Unestablished != null); i++) { System.Threading.Thread.Sleep(50); after = Observe(job, result.ChildPid, result.ChildCreatedUtc); }
-                    // [Constraint] confirmed only when the retained exact root handle is signalled too, so the root's
-                    //   end is observed itself.
+                    //◆ confirmed only when the retained exact root handle is signalled too, so the root's
+                    //◆  end is observed itself.
                     result.CleanupConfirmed = after.Live == 0 && after.Unestablished == null && WaitForSingleObject(rootHandle, 0) == 0;
                 }
             }
@@ -266,16 +267,16 @@ public static class JobLaunch
         return result;
     }
 
-    // [Constraint] Whether this launcher process is attached to a console now: a pre-launch observation, not a fact
-    //   about any child.
+    //◆ Whether this launcher process is attached to a console now: a pre-launch observation, not a fact
+    //◆  about any child.
     public static bool LauncherConsoleAttached() { return GetConsoleProcessList(new uint[1], 1) > 0; }
 
     private sealed class JobObservation { public int Total; public int Active; public JobMember[] Members; public int Live; public string Unestablished; public bool Changed; }
 
-    // [Constraint] One complete observation: accounting, the Job's own pid list, each member's identity and state,
-    //   accounting again. A round with a live or unknown member decides at once (even if membership also changed): an
-    //   adverse fact is never retried away. Only a round whose members all ended or are gone repeats when
-    //   TotalProcesses changed (a member joined meanwhile); bounded, and membership that never settles fails closed.
+    //◆ One complete observation: accounting, the Job's own pid list, each member's identity and state,
+    //◆  accounting again. A round with a live or unknown member decides at once (even if membership also changed): an
+    //◆  adverse fact is never retried away. Only a round whose members all ended or are gone repeats when
+    //◆  TotalProcesses changed (a member joined meanwhile); bounded, and membership that never settles fails closed.
     private static JobObservation Observe(IntPtr job, int rootPid, DateTime? rootCreated)
     {
         for (int round = 0; round < 8; round++)
@@ -303,14 +304,14 @@ public static class JobLaunch
     private static JobMember Member(IntPtr job, int pid, int rootPid, DateTime? rootCreated)
     {
         var member = new JobMember { Pid = pid, State = "unknown" };
-        // [Constraint] SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION: enough to confirm membership, identity and
-        //   state; nothing that acts.
+        //◆ SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION: enough to confirm membership, identity and
+        //◆  state; nothing that acts.
         IntPtr handle = OpenProcess(0x00100000 | 0x1000, false, pid);
         if (handle == IntPtr.Zero)
         {
             int error = Marshal.GetLastWin32Error();
-            // [Constraint] ERROR_INVALID_PARAMETER: no process has this identifier now, so the listed member no longer
-            //   exists.
+            //◆ ERROR_INVALID_PARAMETER: no process has this identifier now, so the listed member no longer
+            //◆  exists.
             if (error == 87) member.State = "gone"; else member.Detail = "pid " + pid + " could not be opened (error " + error + ")";
             return member;
         }
@@ -318,22 +319,22 @@ public static class JobLaunch
         {
             bool inJob;
             if (!IsProcessInJob(handle, job, out inJob)) { member.Detail = "membership of pid " + pid + " could not be read (error " + Marshal.GetLastWin32Error() + ")"; return member; }
-            // [Constraint] The identifier now names a process outside this Job: the listed member ended and its pid was
-            //   reused.
+            //◆ The identifier now names a process outside this Job: the listed member ended and its pid was
+            //◆  reused.
             if (!inJob) { member.State = "gone"; return member; }
             long created, exited, kernel, user;
             if (!GetProcessTimes(handle, out created, out exited, out kernel, out user)) { member.Detail = "times of pid " + pid + " could not be read (error " + Marshal.GetLastWin32Error() + ")"; return member; }
             member.CreatedUtc = DateTime.FromFileTimeUtc(created);
-            // [Constraint] the root's handle is held, so its pid cannot be reused: the pid identifies it, and a known
-            //   creation time must agree.
+            //◆ the root's handle is held, so its pid cannot be reused: the pid identifies it, and a known
+            //◆  creation time must agree.
             member.IsRoot = pid == rootPid;
             if (member.IsRoot && rootCreated.HasValue && member.CreatedUtc != rootCreated.Value) { member.Detail = "pid " + pid + " matches the retained root but not its creation time"; return member; }
             member.ImageName = ImageNameOf(handle);
             uint state = WaitForSingleObject(handle, 0);
             if (state == 0x102) { member.State = "live"; return member; }
             if (state != 0) { member.Detail = "state of pid " + pid + " could not be read"; return member; }
-            // [Constraint] Exit facts are read only now that the wait established the exit; an unreadable code or a
-            //   zero exit time stays unknown.
+            //◆ Exit facts are read only now that the wait established the exit; an unreadable code or a
+            //◆  zero exit time stays unknown.
             uint code;
             if (!GetExitCodeProcess(handle, out code)) { member.Detail = "exit code of pid " + pid + " could not be read"; return member; }
             if (!GetProcessTimes(handle, out created, out exited, out kernel, out user) || exited == 0) { member.Detail = "exit time of pid " + pid + " could not be established"; return member; }
@@ -343,8 +344,8 @@ public static class JobLaunch
         finally { CloseHandle(handle); }
     }
 
-    // [Constraint] Diagnostic only, never a decision input: the member's executable file name (no directory, so no user
-    //   path).
+    //◆ Diagnostic only, never a decision input: the member's executable file name (no directory, so no user
+    //◆  path).
     private static string ImageNameOf(IntPtr process)
     {
         var name = new StringBuilder(1024);
@@ -359,8 +360,8 @@ public static class JobLaunch
         return accounting;
     }
 
-    // [Constraint] JobObjectBasicProcessIdList (two DWORD counts, then ULONG_PTR identifiers); the buffer grows until
-    //   the list is complete.
+    //◆ JobObjectBasicProcessIdList (two DWORD counts, then ULONG_PTR identifiers); the buffer grows until
+    //◆  the list is complete.
     private static int[] ProcessIds(IntPtr job)
     {
         int capacity = 16;
@@ -370,7 +371,7 @@ public static class JobLaunch
             IntPtr buffer = Marshal.AllocHGlobal(size);
             try
             {
-                // [Constraint] ERROR_MORE_DATA (234) still reports the assigned count.
+                //◇ ERROR_MORE_DATA (234) still reports the assigned count.
                 if (!QueryInformationJobObject(job, 3, buffer, (uint)size, IntPtr.Zero) && Marshal.GetLastWin32Error() != 234) throw new Win32Exception();
                 int assigned = Marshal.ReadInt32(buffer, 0), listed = Marshal.ReadInt32(buffer, 4);
                 if (listed < assigned) { capacity = assigned + 32; continue; }
@@ -383,7 +384,7 @@ public static class JobLaunch
         throw new InvalidOperationException("the Job's process identifier list kept growing");
     }
 
-    // [Constraint] Calibration only: an inheritable event the caller may pass (or not) to see what a child can open.
+    //◆ Calibration only: an inheritable event the caller may pass (or not) to see what a child can open.
     public static IntPtr CreateInheritableEvent()
     {
         var security = new SECURITY_ATTRIBUTES { nLength = Marshal.SizeOf(typeof(SECURITY_ATTRIBUTES)), bInheritHandle = true };

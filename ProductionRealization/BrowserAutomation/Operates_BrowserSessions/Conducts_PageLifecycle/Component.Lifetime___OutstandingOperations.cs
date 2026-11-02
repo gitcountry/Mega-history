@@ -1,34 +1,36 @@
-// ◆ Owns one operation's cancellation activity through its actual callback/resource join.
+//◆ Owns operation cancellation through actual callback and resource join.
+//◆ Best-known arts: structured concurrency; explicit resource lifetime.
+//◇ Minimal sufficiency: retains acting callbacks until join; no detached cancellation task.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    // [Constraint] Owns: this host execution's start/stop latch, one current/pending registration and its exact issued
-    //   capability, cancellation sources, caller-registration handles, admitted delivery/callback counts and cleanup
-    //   until quiescent. The small memory ledger is private representation here; no State forwards cancellation or owns
-    //   a raw source.
-    // [Constraint] Excludes: provider effects, issuance, session identity allocation and interpreting cancellation as
-    //   observed stop.
-    // [Constraint] Lifetime: construction is inert. Register reserves setup before external callback registration can
-    //   run inline. Caller callbacks capture their exact registration identity and only request owned delivery; they do
-    //   not call the binding-level stop or run Cancel inline. One delivery at most per registration runs Cancel outside
-    //   memory locks; a blocked/throwing callback and queue/registration/disposal failure remain owed until actual
-    //   completion/retry. CancellationTokenRegistration.Dispose may wait: its admitted cleanup remains owned too. A
-    //   linked source must not transfer provider Cancel execution onto the caller. A protocol return, Chrome exit,
-    //   disabled token or requested Dispose does not prove this join. No new same-slot registration while the earlier
-    //   tail can still affect it.
-    // [Constraint] Bound: the existing private host serves one invocation/derived execution binding; no unbounded
-    //   cross-run registry. PageLifecycle validates the current host/session binding before use. First stop of that
-    //   binding latches closure before registration; a different known binding is refused without changing the owned
-    //   one.
-    // [Constraint] Lifetime: the one slot is free only after its use finished or was refused, its delivery thread has
-    //   ended (or none was started), its caller registration was disposed and its source was disposed; whichever of
-    //   Register's refusal, Finish, the delivery's own end or Retire reaches that point frees it, so cleanup a call
-    //   started progresses without a further call. A Cancel whose provider callback threw has still ended. Waits read
-    //   the received clock outside the gate and sleep on a wake count; a wake timer firing after its wait only counts.
+    //◆ Owns: this host execution's start/stop latch, one current/pending registration and its exact issued
+    //◆  capability, cancellation sources, caller-registration handles, admitted delivery/callback counts and cleanup
+    //◆  until quiescent. The small memory ledger is private representation here; no State forwards cancellation or owns
+    //◆  a raw source.
+    //◆ Excludes: provider effects, issuance, session identity allocation and interpreting cancellation as
+    //◆  observed stop.
+    //◆ Lifetime: construction is inert. Register reserves setup before external callback registration can
+    //◆  run inline. Caller callbacks capture their exact registration identity and only request owned delivery; they do
+    //◆  not call the binding-level stop or run Cancel inline. One delivery at most per registration runs Cancel outside
+    //◆  memory locks; a blocked/throwing callback and queue/registration/disposal failure remain owed until actual
+    //◆  completion/retry. CancellationTokenRegistration.Dispose may wait: its admitted cleanup remains owned too. A
+    //◆  linked source must not transfer provider Cancel execution onto the caller. A protocol return, Chrome exit,
+    //◆  disabled token or requested Dispose does not prove this join. No new same-slot registration while the earlier
+    //◆  tail can still affect it.
+    //◆ Bound: the existing private host serves one invocation/derived execution binding; no unbounded
+    //◆  cross-run registry. PageLifecycle validates the current host/session binding before use. First stop of that
+    //◆  binding latches closure before registration; a different known binding is refused without changing the owned
+    //◆  one.
+    //◆ Lifetime: the one slot is free only after its use finished or was refused, its delivery thread has
+    //◆  ended (or none was started), its caller registration was disposed and its source was disposed; whichever of
+    //◆  Register's refusal, Finish, the delivery's own end or Retire reaches that point frees it, so cleanup a call
+    //◆  started progresses without a further call. A Cancel whose provider callback threw has still ended. Waits read
+    //◆  the received clock outside the gate and sleep on a wake count; a wake timer firing after its wait only counts.
     internal sealed class OutstandingOperations : IOutstandingOperations
     {
         private readonly TimeProvider _time;
@@ -86,21 +88,21 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return status;
         }
 
-        public OperationStopRequest RequestStop(ExecutionBinding binding)
+        public OperationStopStatus RequestStop(ExecutionBinding binding)
         {
-            if (!Valid(binding)) return OperationStopRequest.Invalid;
+            if (!Valid(binding)) return OperationStopStatus.Invalid;
             Operation deliver = null;
-            OperationStopRequest answer;
+            OperationStopStatus answer;
             lock (_gate)
             {
                 if (_binding == null) _binding = binding;
-                else if (!Same(_binding, binding)) return OperationStopRequest.Foreign;
+                else if (!Same(_binding, binding)) return OperationStopStatus.Foreign;
                 _closed = true;
                 Operation current = _slot;
-                if (current == null || !current.CurrentLocked()) answer = OperationStopRequest.NothingRegistered;
+                if (current == null || !current.CurrentLocked()) answer = OperationStopStatus.NothingRegistered;
                 else
                 {
-                    answer = current.AdmittedLocked() ? OperationStopRequest.MayHaveStarted : OperationStopRequest.ClosedBeforeAdmission;
+                    answer = current.AdmittedLocked() ? OperationStopStatus.MayHaveStarted : OperationStopStatus.ClosedBeforeAdmission;
                     if (current.RequestDeliveryLocked()) deliver = current;
                 }
                 ChangedLocked();
@@ -167,9 +169,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        // [Constraint] a wake timer created inactive; each waiter re-arms it before every wait from that wait's own
-        //   remaining time, so a wake arriving early on the received clock is followed by a fresh arm, never by a wait
-        //   with nothing left to wake it (MonotonicCut.ArmInterval).
+        //◆ a wake timer created inactive; each waiter re-arms it before every wait from that wait's own
+        //◆  remaining time, so a wake arriving early on the received clock is followed by a fresh arm, never by a wait
+        //◆  with nothing left to wake it (MonotonicCut.ArmInterval).
         private ITimer Unarmed()
         {
             return _time.CreateTimer(Wake, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
@@ -199,8 +201,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private enum Use { Pending, Active, Finished, Refused }
         private enum Delivery { None, Starting, Ended, StartFailed }
 
-        // [Constraint] one registration: its source, caller registration and delivery thread. Every field is guarded by
-        //   the owner's gate, except the token, source and caller registration SetUp writes once before publication.
+        //◆ one registration: its source, caller registration and delivery thread. Every field is guarded by
+        //◆  the owner's gate, except the token, source and caller registration SetUp writes once before publication.
         private sealed class Operation : IOutstandingOperation
         {
             private readonly OutstandingOperations _owner;
@@ -305,8 +307,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 return OperationFinishStatus.Owed;
             }
 
-            // [Constraint] creates the source and the caller registration outside the gate; a caller already withdrawn
-            //   runs the callback inline here, which only marks delivery wanted on this pending registration.
+            //◆ creates the source and the caller registration outside the gate; a caller already withdrawn
+            //◆  runs the callback inline here, which only marks delivery wanted on this pending registration.
             internal bool SetUp()
             {
                 try
@@ -353,8 +355,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 return _admitted;
             }
 
-            // [Constraint] at most one delivery per registration: wanted while pending, started once active, retried
-            //   only after a failed thread start, and never for a finished or refused use (nothing acts on its token).
+            //◆ at most one delivery per registration: wanted while pending, started once active, retried
+            //◆  only after a failed thread start, and never for a finished or refused use (nothing acts on its token).
             internal bool RequestDeliveryLocked()
             {
                 if (_use == Use.Pending)
@@ -385,8 +387,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
             }
 
-            // [Constraint] Retire's retry of a release or disposal that failed earlier; an active use keeps its caller
-            //   registration.
+            //◆ Retire's retry of a release or disposal that failed earlier; an active use keeps its caller
+            //◆  registration.
             internal void RetryCleanup()
             {
                 lock (_owner._gate)
@@ -396,8 +398,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 ReleaseRegistration();
             }
 
-            // [Constraint] disposes the caller registration once, outside the gate: the wait it may impose is only for
-            //   this owner's own short callback. A throwing disposal keeps the registration owed for a retry.
+            //◆ disposes the caller registration once, outside the gate: the wait it may impose is only for
+            //◆  this owner's own short callback. A throwing disposal keeps the registration owed for a retry.
             internal void ReleaseRegistration()
             {
                 lock (_owner._gate)
@@ -461,8 +463,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
             }
 
-            // [Constraint] frees the slot once nothing of this registration can act; the source is disposed under the
-            //   gate (its Dispose runs no callback), so a freed slot never has an undisposed source behind it.
+            //◆ frees the slot once nothing of this registration can act; the source is disposed under the
+            //◆  gate (its Dispose runs no callback), so a freed slot never has an undisposed source behind it.
             private bool SettleLocked()
             {
                 if (_settled) return true;

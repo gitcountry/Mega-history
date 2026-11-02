@@ -1,5 +1,6 @@
-// ◆ Calibrates the owned-Job launcher's explicit child environment against a real child process.
-//   These assertions establish test infrastructure behavior only.
+//◆ Calibrates explicit child environment isolation against a real child process.
+//◆ Best-known arts: positive and negative calibration; process isolation.
+//◇ Minimal sufficiency: Two environment modes separate explicit child values from inherited ones.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -17,8 +18,8 @@ namespace Mega.Tests.TestFacilities.Controls_TestProcesses
             try
             {
                 IDictionary<string, string> before = HostEnvironment();
-                // [Constraint] cmd.exe supplies its own COMSPEC, PATHEXT and PROMPT only when they are absent, so the
-                //   block names them; any other listed variable came from the launch.
+                //◇ cmd.exe supplies its own COMSPEC, PATHEXT and PROMPT only when they are absent, so the
+                //◇  block names them; any other listed variable came from the launch.
                 var given = new Dictionary<string, string>
                 {
                     { "SystemRoot", Environment.GetEnvironmentVariable("SystemRoot") },
@@ -30,12 +31,12 @@ namespace Mega.Tests.TestFacilities.Controls_TestProcesses
                 };
                 JobLaunchResult explicitRun = JobLaunch.RunWithEnvironment(SetCommand(), root, given, Path.Combine(root, "explicit.out"), Path.Combine(root, "explicit.err"), 30000);
                 Assert.True(explicitRun.NormalCompletion && explicitRun.SingleProcess && explicitRun.ExitCode == 0, explicitRun.Describe());
-                // [Constraint] Listings may hold the host's real values when the launcher leaks them; each comparison
-                //   that reads one fails with a fixed message and never prints, hashes or logs a value.
+                //◆ Listings may hold the host's real values when the launcher leaks them; each comparison
+                //◆  that reads one fails with a fixed message and never prints, hashes or logs a value.
                 Assert.True(Same(Sorted(given), Sorted(Listed(Path.Combine(root, "explicit.out")))), "the explicit child's environment differs from the given block (values withheld)");
 
-                // [Constraint] The probe can see an inherited variable: the same child under Run lists the host's own
-                //   variables, so the explicit run's missing host names are an observed absence.
+                //◇ The probe can see an inherited variable: the same child under Run lists the host's own
+                //◇  variables, so the explicit run's missing host names are an observed absence.
                 JobLaunchResult inherited = JobLaunch.Run(SetCommand(), root, Path.Combine(root, "inherited.out"), Path.Combine(root, "inherited.err"), 30000, IntPtr.Zero);
                 Assert.True(inherited.NormalCompletion && inherited.ExitCode == 0, inherited.Describe());
                 IDictionary<string, string> inheritedListing = Listed(Path.Combine(root, "inherited.out"));

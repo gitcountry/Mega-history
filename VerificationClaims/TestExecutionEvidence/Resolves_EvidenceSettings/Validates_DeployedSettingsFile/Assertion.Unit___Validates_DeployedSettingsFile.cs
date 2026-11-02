@@ -1,5 +1,6 @@
-// ◆ Unit cases for SettingsResolution's protocol over a scripted settings-file port on controlled time: one read
-//   with the original cut and token, classification of every non-read outcome, and the final elapsed-first answer.
+//◆ Checks one original-cut settings read, typed failure classification and elapsed-first answers.
+//◆ Best-known arts: controlled-time protocol tests; scripted file port.
+//◇ Minimal sufficiency: no filesystem behavior is inferred from scripted snapshots.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -16,7 +17,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
         private static readonly TimeSpan Bound = TimeSpan.FromSeconds(5);
         private static readonly TimeSpan OneTick = TimeSpan.FromTicks(1);
 
-        // [Constraint] the protocol reads once, with exactly the request's cut and the caller's token.
         [Fact]
         public void ResolvePolicy_ReadsOnce_WithTheOriginalCutAndToken()
         {
@@ -33,9 +33,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             }
         }
 
-        // [Constraint] each non-read outcome keeps its own typed answer with no digest and no terms: no deployed file
-        //   is NoConfiguredCoverage, a replacement in progress or a failed query is Unavailable, a read that ran out of
-        //   time is Expired.
         [Fact]
         public void ResolvePolicy_ClassifiesEveryNonReadOutcome_WithoutTermsOrDigest()
         {
@@ -47,8 +44,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             AssertAnswer(PolicyResolutionStatus.Unavailable, InvalidSettingsReason.None, Resolve(null));
         }
 
-        // [Constraint] the elapsed check after the read: a lapse exactly at the bound once the read returned is Expired
-        //   whatever the read found; one tick less keeps the classification.
+        //◇ one tick less keeps the classification.
         [Fact]
         public void ResolvePolicy_AnswersExpired_WhenTheCutLapsesExactlyAfterTheRead()
         {
@@ -63,8 +59,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             AssertAnswer(PolicyResolutionStatus.NoConfiguredCoverage, InvalidSettingsReason.None, new SettingsResolution(twin, twinClock).ResolvePolicy(Request(twinClock), CancellationToken.None));
         }
 
-        // [Constraint] a withdrawal after the read answers Cancelled; withdrawn and lapsed together is Expired (elapsed
-        //   first); a withdrawal never turns into a typed classification.
         [Fact]
         public void ResolvePolicy_AnswersCancelled_WhenWithdrawnAfterTheRead_AndExpiredWhenAlsoLapsed()
         {
@@ -82,7 +76,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             }
         }
 
-        // [Constraint] a null request or a null or empty RequiredSchema is a caller defect, refused before any read.
         [Fact]
         public void ResolvePolicy_RefusesCallerDefects_BeforeReading()
         {
@@ -95,8 +88,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             Assert.Equal(0, file.Reads);
         }
 
-        // [Constraint] read bytes go to the grammar unchanged: the answer is the grammar's, with the digest of exactly
-        //   those bytes, and a lapse exactly after that read is still Expired with no terms or digest.
         [Fact]
         public void ResolvePolicy_AnswersTheGrammarForReadBytes_AndExpiredAfterALapse()
         {

@@ -1,16 +1,31 @@
-// ◆ The answer of video processing's native-tail retirement.
-using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
-
+//◆ The exact attempt still holding native custody, or observed physical retirement.
+using System;
+using System.Collections.Immutable;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
 {
-    public enum VideoRetirementStatus { Retired, Owed, Expired }
+    public enum VideoRetirementStatus { Retired, Owed, Expired, Cancelled }
 
-    // [Constraint] Acting names the exact execution-qualified job whose native call still acts when Owed; null
-    //   otherwise.
     public sealed class VideoRetirement
     {
-        public VideoRetirement(VideoRetirementStatus status, JobRef acting) { Status = status; Acting = acting; }
+        public VideoRetirement(
+            VideoRetirementStatus status,
+            ExecutionBinding binding,
+            string jobId,
+            string attemptId)
+        {
+            Status = status;
+            Binding = binding;
+            JobId = jobId;
+            AttemptId = attemptId;
+        }
         public VideoRetirementStatus Status { get; }
-        public JobRef Acting { get; }
+        public ExecutionBinding Binding { get; }
+        public string JobId { get; }
+        public string AttemptId { get; }
     }
 }

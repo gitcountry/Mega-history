@@ -1,4 +1,6 @@
-// ◆ Owns real profile-storage roots and junction stimuli; the process neighbour refuses before creating any child.
+//◆ Owns profile roots and junction stimuli; the process port refuses before child creation.
+//◆ Best-known arts: real-filesystem testing; explicit resource ownership.
+//◇ Minimal sufficiency: No browser is needed to test profile storage.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -9,13 +11,13 @@ using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    // [Constraint] Filesystem/native-slot cases only. No Chrome or B1 process-creation proof. Each instance owns a
-    //   unique test root; an optional shared profile parent belongs to its supplying arrangement. Subject absence
-    //   assertions precede teardown. Cleanup preserves both primary and cleanup failures and refuses a reparse root.
+    //◆ Filesystem/native-slot cases only. No Chrome or B1 process-creation proof. Each instance owns a
+    //◆  unique test root; an optional shared profile parent belongs to its supplying arrangement. Subject absence
+    //◆  assertions precede teardown. Cleanup preserves both primary and cleanup failures and refuses a reparse root.
     internal sealed class ProfileStorage : IDisposable
     {
         private readonly List<string> _junctions = new List<string>();
@@ -113,40 +115,5 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             if ((File.GetAttributes(Root) & FileAttributes.ReparsePoint) != 0) throw new InvalidOperationException("owned test root became redirected");
             Directory.Delete(Root, true);
         }
-    }
-
-    // [Constraint] Native case stimulus: the next timestamp after actual parent creation lapses the cut or cancels
-    //   the caller. It positively observes that filesystem effect, not an implementation-specific reading count.
-    internal sealed class ParentCreationClock : TimeProvider
-    {
-        private string _parent;
-        private bool _expire;
-        private CancellationTokenSource _withdrawn;
-        private int _armed;
-        private int _observed;
-        private long _offset;
-        internal bool ParentCreated { get { return Volatile.Read(ref _observed) != 0; } }
-        internal void Arm(string parent, bool expire, CancellationTokenSource withdrawn)
-        { _parent = parent; _expire = expire; _withdrawn = withdrawn; Volatile.Write(ref _armed, 1); }
-        public override long TimestampFrequency { get { return TimeProvider.System.TimestampFrequency; } }
-        public override long GetTimestamp()
-        {
-            if (Volatile.Read(ref _armed) != 0)
-            {
-                bool present = false;
-                try { present = (File.GetAttributes(_parent) & FileAttributes.Directory) != 0; }
-                catch (FileNotFoundException) { }
-                catch (DirectoryNotFoundException) { }
-                if (present && Interlocked.Exchange(ref _armed, 0) != 0)
-                {
-                    Volatile.Write(ref _observed, 1);
-                    if (_expire) Interlocked.Add(ref _offset, TimestampFrequency * 40);
-                    else _withdrawn.Cancel();
-                }
-            }
-            return TimeProvider.System.GetTimestamp() + Interlocked.Read(ref _offset);
-        }
-        public override ITimer CreateTimer(TimerCallback callback, object state, TimeSpan dueTime, TimeSpan period)
-        { return TimeProvider.System.CreateTimer(callback, state, dueTime, period); }
     }
 }

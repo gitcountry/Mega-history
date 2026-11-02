@@ -1,4 +1,6 @@
-// ◆ Tool case for the ExactChildProcess arrangement: a setup that fails after its child started ends that child.
+//◆ Checks that a failed child setup ends the child it already started.
+//◆ Best-known arts: failure-path cleanup calibration.
+//◇ Minimal sufficiency: one owned child; no product process claim.
 using System;
 using System.Diagnostics;
 using Xunit;
@@ -7,9 +9,8 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 {
     public sealed class ExactChildProcessToolTest
     {
-        // [Constraint] a child that reports malformed readiness makes construction fail with the parse error; before
-        //   rethrowing, the arrangement ended that started child: the owned Job confirmed cleanup with no live member,
-        //   and the reported PID, read once the failure has returned, names no running process started before then.
+        //◇ Oracle: the owned Job confirms cleanup with no live member, and the reported PID, read once the failure has
+        //◇  returned, names no running process started before then.
         [Fact]
         public void Construction_EndsTheStartedChild_WhenItsReadinessIsMalformed()
         {

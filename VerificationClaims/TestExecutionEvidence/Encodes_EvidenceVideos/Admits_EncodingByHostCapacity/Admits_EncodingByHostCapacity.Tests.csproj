@@ -11,9 +11,11 @@
     <ProjectReference Include="..\..\..\TestFacilities\Controls_TestProcesses\Controls_TestProcesses.Tests.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\SharedPrimitives\SharedPrimitives.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecutionEvidence\Encodes_EvidenceVideos\Admits_EncodingByHostCapacity\Admits_EncodingByHostCapacity.csproj" />
-    <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecutionEvidence\Maintains_EvidenceInventory\Maintains_EvidenceInventory.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecutionEvidence\Resolves_EvidenceSettings\Resolves_EvidenceSettings.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Observes_HostMachine\Observes_HostMachine.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecutionEvidence\Encodes_EvidenceVideos\Encodes_EvidenceVideos.csproj" />
   </ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
 </Project>

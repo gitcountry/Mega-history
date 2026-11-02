@@ -1,30 +1,32 @@
-// ◆ Box Serves_ReviewReads. Owns read-only review: locating executions, progressive review reads, readiness derivation
-//   and a bounded final wait. Hides readiness derivation and paging. Changes for review reading needs. Mutates nothing.
-//   Construction is inert.
+//◆ Construct read-only review and the pure evidence assessment on the current fact sources.
+//◆ Best-known arts: explicit composition; least authority.
+//◇ Minimal sufficiency: no publication store, generic query engine or duplicated policy owner.
 using System;
-using Mega.TestExecution.Maintains_ExecutionRecord;
-using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
-using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
-
+using System.Threading;
+using System.Collections.Immutable;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 namespace Mega.TestExecutionReview.Serves_ReviewReads
 {
     public sealed class ReviewReadsOffer
     {
-        public ReviewReadsOffer(ILocateExecutions locate, IReviewRead review, IFinalWait finalWait) { Locate = locate; Review = review; FinalWait = finalWait; }
+        public ReviewReadsOffer(ILocateExecutions locate, IReviewRead review, IFinalWait wait,
+            IEvidenceCompleteness completeness, ImmutableArray<IReviewRetirement> retirements)
+        { throw new NotImplementedException(); }
         public ILocateExecutions Locate { get; }
         public IReviewRead Review { get; }
-        public IFinalWait FinalWait { get; }
+        public IFinalWait Wait { get; }
+        public IEvidenceCompleteness Completeness { get; }
+        public ImmutableArray<IReviewRetirement> Retirements { get; }
     }
-
     public static class ReviewReadsBox
     {
-        public static ReviewReadsOffer Create(IInvocationRead invocations, IExecutionRead history, IEvidenceRead evidence, IPublicationRead publication, TimeProvider time)
-        {
-            Derives_ExecutionReadiness.IReadinessRules readiness = Derives_ExecutionReadiness.UnitFactory.Create();
-            return new ReviewReadsOffer(
-                Locates_Executions.UnitFactory.Create(invocations, history, evidence, publication, readiness),
-                Reads_ReviewSlices.UnitFactory.Create(history, evidence, publication, readiness),
-                Waits_ForFinalReadiness.UnitFactory.Create(invocations, history, evidence, publication, readiness, time));
-        }
+        //◆ Worker receives the pure assessment without constructing any native review-read or pause owner.
+        public static IEvidenceCompleteness CreateCompleteness()
+        { throw new NotImplementedException(); }
+        public static ReviewReadsOffer Create(StorageRoot readRoot, IRecordRead record, ReviewReadLimits limits, TimeProvider time)
+        { throw new NotImplementedException(); }
     }
 }

@@ -1,5 +1,6 @@
-// ◆ RuntimeChannelClient unit claims over the scripted transport: exact wire bytes, reply matching, outcome mapping
-//   and its connection exit.
+//◆ Checks exact request bytes, reply matching, outcome translation and channel exit.
+//◆ Best-known arts: protocol-contract tests over scripted transport.
+//◇ Minimal sufficiency: no native transport behavior is inferred.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
@@ -18,9 +19,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         private static readonly ProcessRef Host = new ProcessRef(4242, new DateTimeOffset(2026, 10, 25, 12, 0, 0, TimeSpan.Zero), null);
         private static readonly ChannelBinding Binding = new ChannelBinding(new LaunchBootstrap("pipe-c5-client", "credential-c5", "digest-c5"), Host);
 
-        // [Constraint] Answered (0), id "r1", payload 10 20, written out by hand.
+        //◆ Answered (0), id "r1", payload 10 20, written out by hand.
         private static readonly byte[] AnsweredR1 = { 0x00, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x31, 0x00, 0x02, 0x00, 0x00, 0x00, 0x10, 0x20 };
-        // [Constraint] Answered (0), id "r0", payload 99: a late answer to an earlier request.
+        //◆ Answered (0), id "r0", payload 99: a late answer to an earlier request.
         private static readonly byte[] AnsweredR0 = { 0x00, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x30, 0x00, 0x01, 0x00, 0x00, 0x00, 0x99 };
 
         private static ChannelFrame ExecuteR1()
@@ -87,7 +88,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(new byte[] { 0x10, 0x20 }, reply.Payload.ToArray());
         }
 
-        // [Constraint] Undelivered (5), id "r1", missing payload (-1), written out by hand.
+        //◆ Undelivered (5), id "r1", missing payload (-1), written out by hand.
         [Fact]
         public void Send_ReturnsAHostUndeliveredReplyUnchanged_NeverRemapped_AndLaterSendsStillWork()
         {
@@ -117,7 +118,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Single(transport.Written);
         }
 
-        // [Constraint] Retire (5), id "r9", missing payload (-1), written out by hand.
+        //◆ Retire (5), id "r9", missing payload (-1), written out by hand.
         private static readonly byte[] RetireR9 = { 0x05, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x39, 0x00, 0xFF, 0xFF, 0xFF, 0xFF };
 
         private static ChannelFrame RetireFrame()
@@ -172,7 +173,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Single(transport.Written);
         }
 
-        // [Constraint] OverBound (2), id "r1", empty payload: the host's Busy refusal, written out by hand.
+        //◆ OverBound (2), id "r1", empty payload: the host's Busy refusal, written out by hand.
         [Fact]
         public void Send_InOneClient_APostWriteOverBoundReadEndsTheChannel_SoALaterRetireFrameWritesNothing()
         {
@@ -265,7 +266,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Single(transport.Written);
         }
 
-        // [Constraint] Expired (3), id "r1", empty payload: a tag only the client itself may produce, written by hand.
+        //◆ Expired (3), id "r1", empty payload: a tag only the client itself may produce, written by hand.
         [Fact]
         public void Send_AnswersDisconnectedNotExpired_WhenTheHostWritesTheClientsLocalOutcomeTag()
         {

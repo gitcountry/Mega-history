@@ -1,18 +1,20 @@
-// ◆ The channel's own envelope around a request's or reply's opaque payload bytes.
+//◆ Encodes the channel envelope around opaque request or reply payload bytes.
+//◆ Best-known arts: length-prefixed framing; explicit wire grammar.
+//◇ Minimal sufficiency: one envelope per frame; no object serializer.
 using System.Collections.Immutable;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    // [Constraint] One transport frame holds exactly one envelope. Request: the ChannelFrameKind as one byte, the
-    //   request id, the payload. Reply: the ChannelReplyStatus as one byte, the request id, the payload. The request id
-    //   is an int32 little-endian count of UTF-16 code units (-1 for null) and those raw UTF-16LE units; the payload is
-    //   an int32 little-endian byte count (-1 for a missing payload) and its bytes unchanged; nothing follows. Decoding
-    //   answers null for an unknown kind or status, any other negative count, a truncated field or trailing bytes,
-    //   never a defaulted field. The payload's own fields are its owners' format, opaque here.
-    // [Constraint] Wire direction: a host reply's tag is Answered, OverBound or Undelivered only (a command's timeout
-    //   or result travels inside Answered's payload). Disconnected, Expired and Cancelled are the client's local
-    //   outcomes, so a received reply carrying one of them is malformed (null), as is any undeclared tag and an
-    //   Undelivered reply carrying a payload (empty included).
+    //◆ One transport frame holds exactly one envelope. Request: the ChannelFrameKind as one byte, the
+    //◆  request id, the payload. Reply: the ChannelReplyStatus as one byte, the request id, the payload. The request id
+    //◆  is an int32 little-endian count of UTF-16 code units (-1 for null) and those raw UTF-16LE units; the payload is
+    //◆  an int32 little-endian byte count (-1 for a missing payload) and its bytes unchanged; nothing follows. Decoding
+    //◆  answers null for an unknown kind or status, any other negative count, a truncated field or trailing bytes,
+    //◆  never a defaulted field. The payload's own fields are its owners' format, opaque here.
+    //◆ Wire direction: a host reply's tag is Answered, OverBound or Undelivered only (a command's timeout
+    //◆  or result travels inside Answered's payload). Disconnected, Expired and Cancelled are the client's local
+    //◆  outcomes, so a received reply carrying one of them is malformed (null), as is any undeclared tag and an
+    //◆  Undelivered reply carrying a payload (empty included).
     internal static class ChannelEnvelope
     {
         private const int HeadBytes = 1 + 4 + 4;
@@ -43,8 +45,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return new ChannelReply((ChannelReplyStatus)bytes[0], Id(bytes), payload);
         }
 
-        // [Constraint] the byte length of the one envelope a request or reply with these fields encodes to (head, two
-        //   bytes per request id unit, the payload), computed without encoding it; Encode allocates exactly this.
+        //◆ the byte length of the one envelope a request or reply with these fields encodes to (head, two
+        //◆  bytes per request id unit, the payload), computed without encoding it; Encode allocates exactly this.
         internal static long Length(string requestId, ImmutableArray<byte> payload)
         {
             return HeadBytes + 2L * (requestId == null ? 0 : requestId.Length) + (payload.IsDefault ? 0 : payload.Length);
@@ -77,7 +79,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return ImmutableArray.Create(bytes);
         }
 
-        // [Constraint] the payload count's offset when the whole envelope is well formed, otherwise -1.
+        //◆ the payload count's offset when the whole envelope is well formed, otherwise -1.
         private static int PayloadAt(byte[] bytes)
         {
             if (bytes == null || bytes.Length < HeadBytes) return -1;

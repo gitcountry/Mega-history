@@ -1,14 +1,14 @@
-// ◆ Box Operates_BrowserSessions. Owns the execution's browser sessions: page lifecycle (creation, effects, loss
-//   observation, retirement) and bounded screencast frame delivery. Hides CDP and the PuppeteerSharp SDK, page
-//   lifetime and screencast ingress. Changes for provider behaviour or the REQ-023 vocabulary.
+//◆ Construct browser lifecycle, native provider and bounded frame delivery.
+//◆ Best-known arts: composition root; explicit capabilities.
+//◇ Minimal sufficiency: one session owner and one frame stream need no outcome policy.
 using System;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions
 {
-    // [Constraint] Does not admit commands, decide outcomes or keep frames. Construction is inert.
+    //◆ Does not admit commands, decide outcomes or keep frames. Construction is inert.
     public sealed class BrowserSessionsOptions
     {
         public BrowserSessionsOptions(BrowserLaunchTerms launch, TimeProvider time) { Launch = launch; Time = time; }

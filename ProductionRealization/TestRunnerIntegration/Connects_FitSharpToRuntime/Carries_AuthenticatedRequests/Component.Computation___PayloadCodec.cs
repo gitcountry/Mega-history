@@ -1,4 +1,6 @@
-// ◆ The typed payload codec's version-2 encodings of channel requests and replies (IPayloadCodec states the wire).
+//◆ Encodes and decodes typed runtime channel requests and replies.
+//◆ Best-known arts: explicit wire schema; bounded decoding.
+//◇ Minimal sufficiency: one channel schema; no general serialization framework.
 using System;
 using System.Collections.Immutable;
 using System.IO;
@@ -7,17 +9,16 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    // [Constraint] Each field is written in IPayloadCodec's fixed version-2 order by its own statement here, never by
-    //   reflection or constructor order; every write first checks that the payload stays within the ceiling, and
-    //   every enum write that its value is a declared member.
+    //◆ Each field is written in IPayloadCodec's fixed version-3 order by its own statement here, never by
+    //◆  reflection or constructor order.
     internal sealed class PayloadCodec : IPayloadCodec
     {
-        private const byte Version = 2;
+        private const byte Version = 3;
         private const byte ActivateTag = 1;
         private const byte ExecuteTag = 2;
         private const byte EndTag = 3;
@@ -31,7 +32,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
 
         private readonly int _ceiling;
 
-        // [Constraint] ceiling: the connection's configured maxFrameBytes, the most bytes one payload may hold.
         internal PayloadCodec(int ceiling)
         {
             _ceiling = ceiling;
@@ -341,6 +341,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                     WriteTerminal(s, w, answer.Terminal);
                     WriteFlag(s, w, answer.ReleaseOwed);
                     WriteBlockers(s, w, answer.Blockers);
+                    WriteFault(s, w, answer.LastFault);
                     return ImmutableArray.Create(s.ToArray());
                 }
             }
@@ -361,8 +362,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                     TerminalSnapshot terminal = ReadTerminal(s, r);
                     bool releaseOwed = ReadFlag(r);
                     ImmutableArray<ReleaseBlocker> blockers = ReadBlockers(s, r);
+                    LifecycleFaultObservation fault = ReadFault(s, r);
                     if (s.Position != s.Length) return null;
-                    return new EndAnswer(status, terminal, releaseOwed, blockers);
+                    return new EndAnswer(status, terminal, releaseOwed, blockers, fault);
                 }
             }
             catch (EndOfStreamException) { return null; }
@@ -380,6 +382,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                     Head(s, w, ReleaseAnswerTag);
                     WriteEnum(s, w, (int)answer.Status, (int)ReleaseStatus.Cancelled);
                     WriteBlockers(s, w, answer.Blockers);
+                    WriteFault(s, w, answer.LastFault);
                     return ImmutableArray.Create(s.ToArray());
                 }
             }
@@ -398,8 +401,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                     if (!Head(r, ReleaseAnswerTag)) return null;
                     var status = (ReleaseStatus)ReadEnum(r, (int)ReleaseStatus.Cancelled);
                     ImmutableArray<ReleaseBlocker> blockers = ReadBlockers(s, r);
+                    LifecycleFaultObservation fault = ReadFault(s, r);
                     if (s.Position != s.Length) return null;
-                    return new ReleaseAnswer(status, blockers);
+                    return new ReleaseAnswer(status, blockers, fault);
                 }
             }
             catch (EndOfStreamException) { return null; }
@@ -447,7 +451,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             catch (ArgumentException) { return null; }
         }
 
-        // [Constraint] a copy of a received payload within the ceiling, or null (missing or over the ceiling).
+        //◆ a copy of a received payload within the ceiling, or null (missing or over the ceiling).
         private byte[] Bytes(ImmutableArray<byte> payload)
         {
             if (payload.IsDefault || payload.Length > _ceiling) return null;
@@ -456,8 +460,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return bytes;
         }
 
-        // [Constraint] refuses (ArgumentException, caught by the encoder) a write that would take the payload
-        //   past the ceiling, before anything is written.
+        //◆ refuses (ArgumentException, caught by the encoder) a write that would take the payload
+        //◆  past the ceiling, before anything is written.
         private void Need(MemoryStream s, long bytes)
         {
             if (s.Length + bytes > _ceiling) throw new ArgumentException("payload");
@@ -512,8 +516,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             w.Write(value);
         }
 
-        // [Constraint] refuses (ArgumentException, caught by the encoder) a value outside 0..last, the same declared
-        //   range ReadEnum admits, so no encoded enum is one the receiver must refuse.
+        //◆ refuses (ArgumentException, caught by the encoder) a value outside 0..last, the same declared
+        //◆  range ReadEnum admits, so no encoded enum is one the receiver must refuse.
         private void WriteEnum(MemoryStream s, BinaryWriter w, int value, int last)
         {
             if (value < 0 || value > last) throw new ArgumentException("enum");
@@ -527,7 +531,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return value == 1;
         }
 
-        // [Constraint] an enum's int32 within 0..last declared member; every enum read here is contiguous from 0.
+        //◆ an enum's int32 within 0..last declared member; every enum read here is contiguous from 0.
         private static int ReadEnum(BinaryReader r, int last)
         {
             int value = r.ReadInt32();
@@ -586,7 +590,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 return;
             }
             WriteInt(s, w, values.Length);
-            foreach (ReleaseBlocker value in values) WriteEnum(s, w, (int)value, (int)ReleaseBlocker.LineFactRefused);
+            foreach (ReleaseBlocker value in values) WriteEnum(s, w, (int)value, (int)ReleaseBlocker.LifecycleFault);
         }
 
         private static ImmutableArray<ReleaseBlocker> ReadBlockers(MemoryStream s, BinaryReader r)
@@ -595,8 +599,29 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             if (count == -1) return default(ImmutableArray<ReleaseBlocker>);
             if (count < 0 || (long)count * 4 > s.Length - s.Position) throw new ArgumentException("blockers");
             ReleaseBlocker[] items = new ReleaseBlocker[count];
-            for (int i = 0; i < count; i++) items[i] = (ReleaseBlocker)ReadEnum(r, (int)ReleaseBlocker.LineFactRefused);
+            for (int i = 0; i < count; i++) items[i] = (ReleaseBlocker)ReadEnum(r, (int)ReleaseBlocker.LifecycleFault);
             return ImmutableArray.Create(items);
+        }
+
+        private void WriteFault(MemoryStream s, BinaryWriter w, LifecycleFaultObservation value)
+        {
+            WriteFlag(s, w, value != null);
+            if (value == null) return;
+            WriteEnum(s, w, (int)value.Category, (int)LifecycleFaultCategory.Unexpected);
+            WriteFlag(s, w, value.Phase.HasValue);
+            if (value.Phase.HasValue) WriteEnum(s, w, (int)value.Phase.Value, (int)LifecycleFaultPhase.Released);
+            WriteFlag(s, w, value.Step.HasValue);
+            if (value.Step.HasValue) WriteEnum(s, w, (int)value.Step.Value, (int)LifecycleFaultStep.Kick);
+            WriteTime(s, w, value.Observed);
+        }
+
+        private static LifecycleFaultObservation ReadFault(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            var category = (LifecycleFaultCategory)ReadEnum(r, (int)LifecycleFaultCategory.Unexpected);
+            LifecycleFaultPhase? phase = ReadFlag(r) ? (LifecycleFaultPhase?)ReadEnum(r, (int)LifecycleFaultPhase.Released) : null;
+            LifecycleFaultStep? step = ReadFlag(r) ? (LifecycleFaultStep?)ReadEnum(r, (int)LifecycleFaultStep.Kick) : null;
+            return new LifecycleFaultObservation(category, phase, step, ReadTime(s, r));
         }
 
         private void WriteMoment(MemoryStream s, BinaryWriter w, DateTimeOffset value)

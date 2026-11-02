@@ -1,13 +1,13 @@
-// ◆ ScriptExecution box claims over a real named pipe: the box's fixture side and its declared server composition
-//   cooperating through activation (the answer shapes of an unsuccessful first activation, with and without a binding),
-//   a row, the end and the release, healthy and with an undeliverable row answer.
+//◆ Checks public fixture/server cooperation over a real pipe through activation, row, end and release.
+//◆ Best-known arts: public-contract integration tests; channel-loss injection.
+//◇ Minimal sufficiency: the pair runs in-process; no shipped host-entry or real execution claim.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
 using Xunit;
 
@@ -122,7 +122,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                 Assert.False(later.ContinueScript);
                 Assert.StartsWith("Refused: ", later.Message);
                 Assert.Single(pairing.Run.Lines);
-                pairing.Run.ReleaseAnswer = new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.LineFactsOwed));
+                pairing.Run.ReleaseAnswer = new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.LineFactsOwed), null);
                 ScriptEndAnswer ended = pairing.Fixture.EndExecution(new ScriptEndRequest(TimeSpan.FromSeconds(1)), CancellationToken.None);
                 Assert.Equal(ScriptEndStatus.Expired, ended.Status);
                 Assert.Contains("LineFactsOwed", ended.Message);
@@ -188,8 +188,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             return new ScriptActivateRequest(invocation, new ExternalReferences("run-d2", "test-d2", "1"), null, null, budget, releaseBudget);
         }
 
-        // The gate as the runner's next fixture names it: a second pairing on the same runner scope activates and the
-        // runtime side records the predecessor that request carried.
+        //◆ The gate as the runner's next fixture names it: a second pairing on the same runner scope
+        //◆  activates and the runtime side records the predecessor that request carried.
         private static RunnerPredecessor PredecessorTheNextFixtureNames(ChannelPairings pairings, RunnerScope runner)
         {
             var next = pairings.Create(runner);
@@ -259,7 +259,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                         var pairing = pairings.Create(runner);
                         Assert.Equal(StartRuntimeStatus.Started, pairing.Start().Status);
                         pairing.Run.ActivateAnswer = shape.Item1;
-                        if (!released) pairing.Run.ReleaseAnswer = new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.CleanupNotObserved));
+                        if (!released) pairing.Run.ReleaseAnswer = new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.CleanupNotObserved), null);
                         ScriptActivateAnswer answer = pairing.Fixture.Activate(Activation("inv-box-bound", Budget, TimeSpan.FromSeconds(1)), CancellationToken.None);
                         Assert.Equal(shape.Item2, answer.Status);
                         Assert.Equal("box-e2", answer.ExecutionId);
@@ -296,7 +296,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                 var pairing = pairings.Create(runner);
                 Assert.Equal(StartRuntimeStatus.Started, pairing.Start().Status);
                 pairing.Run.ActivateAnswer = new RunActivationAnswer(RunActivationStatus.Uncertain, ScriptedRunControl.DerivedBinding, FrozenPolicyKind.Resolved, RefusalExplanation.None);
-                pairing.Run.ReleaseAnswer = new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.CleanupNotObserved));
+                pairing.Run.ReleaseAnswer = new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.CleanupNotObserved), null);
                 ScriptActivateAnswer answer = pairing.Fixture.Activate(Activation("inv-box-unknown", TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)), CancellationToken.None);
                 Assert.Equal(ScriptActivateStatus.Expired, answer.Status);
                 Assert.Equal("box-e2", answer.ExecutionId);

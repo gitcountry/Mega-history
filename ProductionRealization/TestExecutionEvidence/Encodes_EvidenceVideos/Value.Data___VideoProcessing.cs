@@ -1,32 +1,93 @@
-// ◆ The processing request and its closed answer.
+//◆ One exact merged job's selected frame bindings and the native verification observation; no durable completion claim.
 using System;
+using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
-using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
-
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
 {
+    public enum VideoProcessingStatus { Verified, Pending, Irrecoverable, Busy, Refused, Uncertain, Unavailable, Expired, Cancelled }
+
+    public enum VideoPendingReason { None, Cpu, Disk, EncoderBusy, Sharing, IoFailure, Unknown, NativeTail }
+
+    public enum CleanupOutcome { Removed, AlreadyAbsent, Remaining }
+
     public sealed class ProcessVideoRequest
     {
-        public ProcessVideoRequest(WriterGrant grant, JobRef job, MonotonicCut cut) { Grant = grant; Job = job; Cut = cut; }
-        public WriterGrant Grant { get; }
-        public JobRef Job { get; }
+        public ProcessVideoRequest(
+            ExecutionBinding binding,
+            VideoJob job,
+            ImmutableArray<WindowFact> windows,
+            VideoSpecification specification,
+            CaptureTerms capture,
+            string attemptId,
+            string scratchLocator,
+            MonotonicCut cut)
+        {
+            Binding = binding;
+            Job = job;
+            Windows = windows;
+            Specification = specification;
+            Capture = capture;
+            AttemptId = attemptId;
+            ScratchLocator = scratchLocator;
+            Cut = cut;
+        }
+        public ExecutionBinding Binding { get; }
+        public VideoJob Job { get; }
+        public ImmutableArray<WindowFact> Windows { get; }
+        public VideoSpecification Specification { get; }
+        public CaptureTerms Capture { get; }
+        public string AttemptId { get; }
+        public string ScratchLocator { get; }
         public MonotonicCut Cut { get; }
     }
 
-    public enum VideoProcessingStatus { Completed, Pending, Irrecoverable, Busy, Refused, Uncertain, StaleAuthority, Unavailable, Expired, Cancelled }
-
     public sealed class VideoProcessingAnswer
     {
-        public VideoProcessingAnswer(VideoProcessingStatus status, EvidenceReference verifiedOutput, PendingReason pending, string irrecoverableReason, CleanupOutcome? scratch)
-        { Status = status; VerifiedOutput = verifiedOutput; Pending = pending; IrrecoverableReason = irrecoverableReason; Scratch = scratch; }
+        public VideoProcessingAnswer(
+            VideoProcessingStatus status,
+            VerifiedVideoCandidate verifiedOutput,
+            VideoPendingReason pending,
+            string irrecoverableReason,
+            CleanupOutcome? scratch)
+        {
+            Status = status;
+            VerifiedOutput = verifiedOutput;
+            Pending = pending;
+            IrrecoverableReason = irrecoverableReason;
+            Scratch = scratch;
+        }
         public VideoProcessingStatus Status { get; }
-        public EvidenceReference VerifiedOutput { get; }
-        public PendingReason Pending { get; }
+        public VerifiedVideoCandidate VerifiedOutput { get; }
+        public VideoPendingReason Pending { get; }
         public string IrrecoverableReason { get; }
-        // [Constraint] the established outcome of removing this job's scratch after its output was accepted (Removed,
-        //   AlreadyAbsent or Remaining); null when no removal was attempted. The caller records it against the job's
-        //   EncoderScratch duty.
         public CleanupOutcome? Scratch { get; }
+    }
+
+    public sealed class VerifiedVideoCandidate
+    {
+        public VerifiedVideoCandidate(string locator, ContentBinding content) { Locator = locator; Content = content; }
+        public string Locator { get; }
+        public ContentBinding Content { get; }
+    }
+
+    public sealed class VideoVerificationRequest
+    {
+        public VideoVerificationRequest(ExecutionBinding binding, VideoJob job, ImmutableArray<WindowFact> windows,
+            VideoSpecification specification, CaptureTerms capture, string attemptId, string outputRelativePath,
+            MonotonicCut cut)
+        { Binding = binding; Job = job; Windows = windows; Specification = specification;
+          Capture = capture; AttemptId = attemptId; OutputRelativePath = outputRelativePath; Cut = cut; }
+        public ExecutionBinding Binding { get; }
+        public VideoJob Job { get; }
+        public ImmutableArray<WindowFact> Windows { get; }
+        public VideoSpecification Specification { get; }
+        public CaptureTerms Capture { get; }
+        public string AttemptId { get; }
+        public string OutputRelativePath { get; }
+        public MonotonicCut Cut { get; }
     }
 }

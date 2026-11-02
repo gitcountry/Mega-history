@@ -1,5 +1,4 @@
-// ◆ Real image bytes written at test time by the platform's standard encoders (System.Drawing): JPEG at quality 55
-//   and PNG, from synthetic gradients; byte arrays only, every drawing resource disposed before returning.
+//◆ Supplies gradient JPEG(quality 55)/PNG bytes; transient drawing resources close before return.
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -14,7 +13,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
 
         internal static byte[] Png(int width, int height) { return Encode(width, height, false); }
 
-        // [Constraint] a copy that stops `drop` bytes before the end, so a JPEG loses its EOI and part of its scan.
+        //◆ a copy that stops `drop` bytes before the end, so a JPEG loses its EOI and part of its scan.
         internal static byte[] Shortened(byte[] bytes, int drop)
         {
             byte[] shorter = new byte[bytes.Length - drop];

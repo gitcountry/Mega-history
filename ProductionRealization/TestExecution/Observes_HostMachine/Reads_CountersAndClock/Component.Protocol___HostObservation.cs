@@ -1,5 +1,6 @@
-// ◆ Preserves exact-identity process observations from its Port, derives resource samples and correlates the received
-//   clock.
+//◆ Correlates exact process observations and derives one resource sample.
+//◆ Best-known arts: ports and adapters; pure interval reduction.
+//◇ Minimal sufficiency: no loss cache; callers retain their first loss.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -14,12 +15,9 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         private readonly IHostCounters _counters;
         private readonly TimeProvider _time;
 
-        // [Constraint] Owns: original-cut/token admission and final elapsed-first classification; exact requested
-        //   observation membership; resource-interval derivation (ResourceInterval) and clock-coordinate conversion
-        //   (ClockCoordinates). Process standing/source time are native observations, not decisions from resource
-        //   counters. Preserve the port's SourceTime and Observed without relabelling either. A missing, duplicate or
-        //   foreign port row makes the whole reading Unavailable; it never invents Exited. Consumers retaining first
-        //   loss own deduplication; this reader makes no read-local cache and no durable state.
+        //◆ Admit and answer under the original cut/token, elapsed first. Preserve native SourceTime and Observed.
+        //◆ Missing, duplicate or foreign rows make the whole reading Unavailable; counters never imply Exited.
+        //◇ Consumers retain and deduplicate their first loss; this reader owns no cache or durable state.
         internal HostObservation(IHostCounters counters, TimeProvider time) { _counters = counters; _time = time; }
 
         public ObserveProcessesResult ObserveProcesses(ObserveProcessesRequest request, CancellationToken cancellation)
@@ -77,7 +75,7 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             return new MachineSampleResult(ReadingStatus.Found, sample);
         }
 
-        // [Constraint] no raw reading established: null, never a reading with a substituted timestamp or domain.
+        //◆ no raw reading established: null, never a reading with a substituted timestamp or domain.
         public ClockReading ReadClock()
         {
             RawClock clock = _counters.ReadClock();
@@ -85,8 +83,8 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             return new ClockReading(clock.Timestamp, ClockCoordinates.Finding(clock, _time.TimestampFrequency));
         }
 
-        // [Constraint] exactly one row per requested process, in request order, each naming that exact process (PID and
-        //   start time).
+        //◆ exactly one row per requested process, in request order, each naming that exact process (PID and
+        //◆  start time).
         private static bool Matches(ImmutableArray<ProcessRef> requested, ImmutableArray<ProcessCounter> rows)
         {
             if (rows.IsDefault || rows.Length != requested.Length) return false;

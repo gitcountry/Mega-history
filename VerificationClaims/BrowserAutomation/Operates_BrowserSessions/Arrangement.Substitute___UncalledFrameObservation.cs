@@ -1,4 +1,6 @@
-// ◆ Refuses host observations: this Box case controls only frame binding, with no page or native observation.
+//◆ Refuses host reads in frame-binding-only Box cases; no page or native observation.
+//◆ Best-known arts: strict test double; forbidden-interaction checks.
+//◇ Minimal sufficiency: A refusal avoids an unrelated host observation fixture.
 using System;
 using System.Threading;
 using Mega.TestExecution.Observes_HostMachine;

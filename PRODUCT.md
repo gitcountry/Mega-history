@@ -818,7 +818,7 @@ Operator final-wait results — V:
 |---|---|
 | `0` | Every selected execution has accepted source and a verified local bundle, or the selection is explicitly empty. |
 | `1` | Terminal failed/incomplete finalization. |
-| `2` | Invalid input or report failure. |
+| `2` | Invalid input, a report failure, or a discovery failure: the invocation index did not list a selected execution. That is not proof that it was never produced, that nothing exists or that nothing is owed. |
 | `3` | The deadline was reached with unresolved pending/missing/corrupt publication details. |
 
 - These are finalization results, not automation verdicts: a failed test can still have a successfully completed review bundle.

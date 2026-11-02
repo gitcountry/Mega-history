@@ -1,5 +1,6 @@
-// ◆ Calibrates the neutral file-open oplock on owned temporary files: a held open, no open, and refused setups.
-//   These assertions establish test infrastructure behavior only.
+//◆ Calibrates held file opens, no-open silence and refused oplock acquisition.
+//◆ Best-known arts: positive and negative calibration; bounded real-effect tests.
+//◇ Minimal sufficiency: One owned file and explicit threads avoid machine-wide blocking.
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -11,9 +12,9 @@ using Xunit;
 
 namespace Mega.Tests.TestFacilities.Controls_FileOplocks
 {
-    // [Constraint] Every wait is bounded by a watchdog of this test, independent of the facility. Each other open
-    //   runs on its own thread, so a held open never blocks the test thread; disposal closes every oplock first, so
-    //   each held open ends before the owned directory is removed.
+    //◆ Every wait is bounded by a watchdog of this test, independent of the facility. Each other open
+    //◆  runs on its own thread, so a held open never blocks the test thread; disposal closes every oplock first, so
+    //◆  each held open ends before the owned directory is removed.
     public sealed class FileOpenOplockToolTest : IDisposable
     {
         private const int ErrorFileNotFound = 2;
@@ -47,8 +48,8 @@ namespace Mega.Tests.TestFacilities.Controls_FileOplocks
             Assert.Equal(Content.Length, opening.Result);
         }
 
-        // [Constraint] The paired negative: with no other open, no break is reported; the same oplock then reports the
-        //   first open that does arrive, so its silence was not a dead request.
+        //◇ The paired negative: with no other open, no break is reported; the same oplock then reports the
+        //◇  first open that does arrive, so its silence was not a dead request.
         [Fact]
         public void FileOpenOplock_ReportsNoBreak_WhileNoOtherOpenArrives()
         {
@@ -64,8 +65,7 @@ namespace Mega.Tests.TestFacilities.Controls_FileOplocks
             Assert.Equal(Content.Length, opening.Result);
         }
 
-        // [Constraint] Another handle kept open on the file refuses every read-write-handle grant, so the bounded retry
-        //   runs out and the setup fails with that refusal inside; once the handle closes, the same file is granted.
+        //◇ Another handle kept open on the file refuses every grant; once it closes, the same file is granted.
         [Fact]
         public void FileOpenOplock_Open_FailsTheSetup_WhenARefusalPersists()
         {
@@ -90,8 +90,6 @@ namespace Mega.Tests.TestFacilities.Controls_FileOplocks
             granted.Close();
         }
 
-        // [Constraint] A missing file is no refusal: the setup fails with the native error itself, never retried, and
-        //   opens only an existing file, so nothing is created.
         [Fact]
         public void FileOpenOplock_Open_OfAMissingFile_FailsWithoutRetry_AndCreatesNothing()
         {
@@ -104,8 +102,8 @@ namespace Mega.Tests.TestFacilities.Controls_FileOplocks
             Assert.Empty(Directory.GetFileSystemEntries(_directory));
         }
 
-        // [Workaround] Windows finishes deleting a file only when its last handle closes (a scanner can hold one for a
-        //   moment), so removal is retried for at most 2 s; a hold that outlasts it is reported, never ignored.
+        //◇ Windows finishes deleting a file only when its last handle closes (a scanner can hold one for a
+        //◇  moment), so removal is retried for at most 2 s; a hold that outlasts it is reported, never ignored.
         public void Dispose()
         {
             var problems = new List<string>();
@@ -153,7 +151,7 @@ namespace Mega.Tests.TestFacilities.Controls_FileOplocks
             return opening;
         }
 
-        // [Constraint] An unexpected grant is closed at once and answers no refusal, which fails the case.
+        //◆ An unexpected grant is closed at once and answers no refusal, which fails the case.
         private static Exception Refusal(string path)
         {
             try

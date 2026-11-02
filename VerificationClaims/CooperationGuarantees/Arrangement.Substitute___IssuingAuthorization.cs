@@ -1,32 +1,21 @@
-// ◆ IEffectAuthorization for the contained-browser scenarios, where the execution record is not a contributing owner:
-//   every request is recorded and answered FreshIssued; never evidence about the record or its authorization gate.
-using System.Collections.Generic;
+//◆ Supplies scripted issuance for contained-browser native cooperation, without a real Record contributor.
+//◆ Best-known arts: narrow contributing-owner isolation; explicit test-double scope.
+//◇ Minimal sufficiency: One monotonically numbered answer needs no grant, request ledger or durable Record fixture.
 using System.Threading;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.Tests.CooperationGuarantees
 {
-    // [Constraint] FreshIssued with the attempt's EffectIssuance (its revision is the request's ordinal) for every
-    //   request; the requests stay readable in order.
     internal sealed class IssuingAuthorization : IEffectAuthorization
     {
-        private readonly object _gate = new object();
-        private readonly List<IssueRequest> _requests = new List<IssueRequest>();
+        private int _revisions;
 
-        internal IssueRequest[] Requests()
+        public IssueAnswer Issue(CommandReference command, OperationBinding operation, string attemptId,
+            EffectReason reason, string justification, MonotonicCut cut, CancellationToken cancellation)
         {
-            lock (_gate) return _requests.ToArray();
-        }
-
-        public IssueResult AuthorizeEffect(IssueRequest request, CancellationToken cancellation)
-        {
-            int revision;
-            lock (_gate)
-            {
-                _requests.Add(request);
-                revision = _requests.Count;
-            }
-            return new IssueResult(IssueStatus.FreshIssued, new EffectIssuance(request.AttemptId, request.Reason, request.Justification, revision), null, RefusalExplanation.None);
+            return new IssueAnswer(IssueStatus.FreshIssued,
+                new EffectIssuance(attemptId, reason, justification, Interlocked.Increment(ref _revisions)), null, null);
         }
     }
 }

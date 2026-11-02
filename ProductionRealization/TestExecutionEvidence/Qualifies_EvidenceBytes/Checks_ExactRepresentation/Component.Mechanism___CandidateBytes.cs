@@ -1,6 +1,6 @@
-// ◆ Scoped bounded local-file or inline read; decides nothing. Each call owns the file handle and buffer it opens and
-//   closes them itself; a read still acting when the cut lapses keeps them inside this Mechanism until it returns, then
-//   closes them. No handle crosses the port.
+//◆ Owns one bounded candidate snapshot and its handle until the actual read returns.
+//◆ Best-known arts: bounded streaming; exact resource ownership.
+//◇ Minimal sufficiency: local or inline bytes only; no handle crosses the port.
 using System;
 using System.Collections.Immutable;
 using System.IO;
@@ -10,21 +10,22 @@ using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
 {
-    // [Constraint] a read proceeds in steps of at most StepBytes. Before opening, before each step and before the
-    //   final end-of-file read it checks the original cut and cancellation, elapsed first: Expired, or Unavailable
-    //   when withdrawn; once either has ended nothing further is submitted, and an open handle is closed before the
-    //   answer.
-    // [Constraint] a locator is read only when it is a fully qualified path strictly beneath the allowed root
-    //   (lexical containment; a reparse point inside the root is not resolved), else Unavailable. The file is opened
-    //   sharing read access only, so no writer can change it while it is read: a holder whose access or sharing
-    //   excludes that (a writer already open) answers Changed, since stable exact bytes could not be held; a missing,
-    //   denied or failed open or read (a locked byte range included) answers Unavailable, never empty bytes. The
-    //   length is read from the open handle and compared with the ceiling before any buffer exists (OverBound).
-    //   Bytes that end early or continue past that length answer Changed; under the exclusion these two branches are
-    //   unreachable and stay as a fail-closed guard. On local NTFS, while the handle is held, opening for write
-    //   (which truncation and a writable mapped view need), delete and rename are refused, and a writable mapped
-    //   view made before the read makes the open answer Changed; other file systems and redirectors are unobserved.
-    // [Constraint] inline bytes are copied in the same steps; a missing (default) array is Unavailable, never empty.
+    //◆ a read proceeds in steps of at most StepBytes. Before opening, before each step and before the
+    //◆  final end-of-file read it checks the original cut and cancellation, elapsed first: Expired, or Unavailable
+    //◆  when withdrawn; once either has ended nothing further is submitted, and an open handle is closed before the
+    //◆  answer.
+    //◆ a locator is read only when it is a fully qualified path strictly beneath the allowed root
+    //◆  (lexical containment; a reparse point inside the root is not resolved), else Unavailable. The file is opened
+    //◆  sharing read access only, so no writer can change it while it is read: a holder whose access or sharing
+    //◆  excludes that (a writer already open) answers Changed, since stable exact bytes could not be held; a missing,
+    //◆  denied or failed open or read (a locked byte range included) answers Unavailable, never empty bytes. The
+    //◆  length is read from the open handle and compared with the ceiling before any buffer exists (OverBound).
+    //◆  Bytes that end early or continue past that length answer Changed.
+    //◇ Under the exclusion those two branches are unreachable; they stay as a fail-closed guard. On local NTFS,
+    //◇  while the handle is held, opening for write (which truncation and a writable mapped view need), delete and
+    //◇  rename are refused, and a writable mapped view made before the read makes the open answer Changed; other
+    //◇  file systems and redirectors are unobserved.
+    //◆ inline bytes are copied in the same steps; a missing (default) array is Unavailable, never empty.
     internal sealed class CandidateBytes : ICandidateBytes
     {
         internal const int StepBytes = 64 * 1024;

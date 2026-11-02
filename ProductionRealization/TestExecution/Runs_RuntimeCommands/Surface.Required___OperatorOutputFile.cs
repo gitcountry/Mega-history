@@ -1,32 +1,33 @@
-// ◆ One create-new operator output and the exit of its physical write/close activity.
+//◆ Create one exact report or extracted range without replacing an existing output.
+//◆ Best-known arts: create-new publication; owned resource lifetime.
+//◇ Minimal sufficiency: one output owner covers directory checks, bytes, flush and actual close.
+using System;
 using System.Threading;
+using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
-
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecution.Controls_LiveExecution;
+using Mega.TestExecution.Controls_OwnedProcesses;
+using Mega.TestExecution.Settles_ExecutionObligations;
+using Mega.TestExecution.Observes_HostMachine;
+using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
+using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
+using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
+using Mega.TestExecutionReview.Serves_ReviewReads;
+using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
+using Mega.BrowserAutomation.Operates_BrowserSessions;
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal interface IOperatorOutputFile
     {
-        // [Constraint] Own admission of the actual directory/fileName received here under this call's original cut;
-        //   require a canonical absolute local physical existing directory, never relative/device/UNC or redirected
-        //   ancestors. Require one nonempty safe leaf: no separator, traversal, reserved device name, invalid Windows
-        //   filename character or trailing dot/space. Invalid refuses before any write. Never repair/create a
-        //   directory or demand the portable read's original source directory exists; Entry does no filesystem check.
-        //   Every answer is elapsed first, then withdrawal; an ended cut or withdrawn caller yields Expired, with no
-        //   restarted query/write budget. One admitted write per instance; reserve pending admission/query/creation
-        //   and cleanup before native work. Consume content for that attempt and retain it while acting. Create only
-        //   that file with exactly those bytes, never replacing/deleting/editing an existing output. Written only
-        //   after durable write and physical close completed within the original cut and before retirement;
-        //   AlreadyExists is no overwrite. A non-success or exception is no joined-resource claim: failed/partial
-        //   setup, late creation, validation queries, writes, close and callbacks stay this owner's through Retire.
-        OperatorOutputWrite CreateNew(string directory, string fileName, byte[] content, MonotonicCut cut, CancellationToken cancellation);
-
-        // [Constraint] Close further admission at once, even for an ended cut/withdrawn caller. A creation losing to
-        //   closure never publishes Written or a reusable writer. Retired only after actual destination queries,
-        //   creation/write/close, callback and cleanup activity joined, or never started; otherwise Owed under this
-        //   call's original cut, elapsed first. Repeated observations cannot discard or cancel the remaining owner.
-        OperatorOutputRetire Retire(MonotonicCut cut, CancellationToken cancellation);
+        //◆ Written requires actual flush and close within the original cut; a late or partial write remains owned
+        //◆ through Retire.
+        OutputWriteStatus CreateNew(string directory, string fileName, ImmutableArray<byte> bytes,
+            MonotonicCut cut, CancellationToken cancellation);
+        OutputRetirement Retire(MonotonicCut cut, CancellationToken cancellation);
     }
-
-    internal enum OperatorOutputWrite { Written, AlreadyExists, Unavailable, Expired, Invalid }
-    internal enum OperatorOutputRetire { Retired, Owed }
+    internal enum OutputWriteStatus { Written, AlreadyExists, Invalid, Unavailable, Expired, Cancelled }
 }

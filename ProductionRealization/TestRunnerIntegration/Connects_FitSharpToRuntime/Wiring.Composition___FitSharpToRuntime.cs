@@ -1,6 +1,6 @@
-// ◆ Box Connects_FitSharpToRuntime. Owns the FitSharp boundary: vocabulary translation, the authenticated channel, the
-//   private host launch and the runner's next-test gate. Hides named pipes, FitSharp vocabulary and launch. Changes for
-//   the FitSharp surface or the transport. Does not own run semantics.
+//◆ Composes fixture translation, authenticated channel, private launch and runner admission.
+//◆ Best-known arts: composition root; separation of runtime and compatibility policy.
+//◇ Minimal sufficiency: one gate per runner; no second execution controller.
 using System;
 using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Controls_OwnedProcesses;
@@ -8,8 +8,8 @@ using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
 {
-    // [Constraint] Two compositions: the fixture side in FitSharp (one runner scope, one fixture per fixture object)
-    //   and the server side in the host.
+    //◆ Two compositions: the fixture side in FitSharp (one runner scope, one fixture per fixture object)
+    //◆  and the server side in the host.
     public sealed class FixtureOptions
     {
         public FixtureOptions(string hostImage, int maxFrameBytes, TimeProvider time) { HostImage = hostImage; MaxFrameBytes = maxFrameBytes; Time = time; }
@@ -20,8 +20,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
 
     public sealed class ServerOptions
     {
-        // [Constraint] ExchangeBudget: the agreed exchange duration; the host stamps one MonotonicCut from it when a
-        //   request frame arrives.
+        //◆ ExchangeBudget: the agreed exchange duration; the host stamps one MonotonicCut from it when a
+        //◆  request frame arrives.
         public ServerOptions(string endpoint, int maxFrameBytes, TimeSpan exchangeBudget, TimeProvider time) { Endpoint = endpoint; MaxFrameBytes = maxFrameBytes; ExchangeBudget = exchangeBudget; Time = time; }
         public string Endpoint { get; }
         public int MaxFrameBytes { get; }
@@ -29,11 +29,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
         public TimeProvider Time { get; }
     }
 
-    // [Constraint] One originating runner process's fixture-side scope. Stock FitSharp creates a new fixture object per
-    //   test, so the next-test gate cannot live in a fixture object: the fixture entry creates one scope per runner
-    //   process and passes it to every CreateFixture. Opaque outside this box, and opaque to this composition too: it
-    //   carries the fixture unit's memberless IRunnerGate; the gate behind it (NextTestGate) is internal to that unit,
-    //   which alone creates and operates it.
+    //◆ One originating runner process's fixture-side scope: the fixture entry creates one per runner process and
+    //◆  passes it to every CreateFixture. Opaque outside this box, and to this composition too: it carries the
+    //◆  fixture unit's memberless IRunnerGate.
+    //◇ Stock FitSharp creates a new fixture object per test, so the next-test gate cannot live in a fixture object.
     public sealed class RunnerScope
     {
         internal RunnerScope(Serves_FitSharpFixture.IRunnerGate gate) { Gate = gate; }

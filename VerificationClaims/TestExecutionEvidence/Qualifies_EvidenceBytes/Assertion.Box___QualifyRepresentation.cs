@@ -1,11 +1,13 @@
-// ◆ Box cases for QualifyRepresentation and its retirement through EvidenceBytesBox, with the real candidate reader
-//   and the real platform decoder: real files on an owned root, inline values, and the clock the box receives.
+//◆ Checks public qualification/retirement with real candidate reads and platform decoding.
+//◆ Best-known arts: public-contract integration tests.
+//◇ Minimal sufficiency: owned files/inline values and injected clock; no private-unit shortcut.
 using System;
 using System.Collections.Immutable;
 using System.IO;
 using System.Security.Cryptography;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 using Xunit;
 
@@ -16,26 +18,24 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
         private static readonly RepresentationBounds Bounds = new RepresentationBounds(1 << 20, 960, 600);
         private static readonly TimeSpan Ample = TimeSpan.FromSeconds(30);
 
-        // [Constraint] C09: an unreadable candidate (missing, or outside the box's allowed root) answers Unavailable,
-        //   never Qualified and never a representation defect.
         [Fact]
         public void QualifyRepresentation_AnswersUnavailable_WhenCandidateReadUnavailable()
         {
             using (var root = new OwnedEvidenceRoot())
             {
-                byte[] text = Text(64);
+                byte[] jpeg = JpegSamples.Jpeg(64, 40);
                 EvidenceBytesOffer box = QualifiesEvidenceBytesSetup.Compose(root.Path, TimeProvider.System);
                 try
                 {
-                    string missing = Path.Combine(root.Path, "missing.txt");
-                    string outside = Path.Combine(Path.GetDirectoryName(root.Path), "outside.txt");
+                    string missing = Path.Combine(root.Path, "missing.jpg");
+                    string outside = Path.Combine(Path.GetDirectoryName(root.Path), "outside.jpg");
                     foreach (string locator in new[] { missing, outside })
                     {
-                        QualificationResult result = box.Qualification.QualifyRepresentation(TextRequest(Located(locator), text, Cut(TimeProvider.System)), CancellationToken.None);
+                        QualificationResult result = box.Qualification.QualifyRepresentation(TimedJpegRequest(Located(locator), jpeg, Cut(TimeProvider.System)), CancellationToken.None);
                         AssertAnswer(QualificationStatus.Unavailable, QualificationRefusal.None, result);
                     }
-                    string present = root.Write("present.txt", text);
-                    Assert.Equal(QualificationStatus.Qualified, box.Qualification.QualifyRepresentation(TextRequest(Located(present), text, Cut(TimeProvider.System)), CancellationToken.None).Status);
+                    string present = root.Write("present.jpg", jpeg);
+                    Assert.Equal(QualificationStatus.Qualified, box.Qualification.QualifyRepresentation(TimedJpegRequest(Located(present), jpeg, Cut(TimeProvider.System)), CancellationToken.None).Status);
                 }
                 finally
                 {
@@ -44,44 +44,22 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
             }
         }
 
-        // [Constraint] U08 through public seams: the controlled clock the box receives (EvidenceBytesOptions.Time)
-        //   lapses the cut at a reading taken during an inline read of four steps; the answer is Expired, never
-        //   Qualified. The clock that never lapses is the twin and qualifies the same bytes.
-        [Fact]
-        public void QualifyRepresentation_AnswersExpired_WhenAttemptLapsesDuringRead()
-        {
-            byte[] text = Text(200 * 1024);
-            for (long lapseAfter = 1; lapseAfter <= 3; lapseAfter++)
-            {
-                var clock = new SteppedClock(lapseAfter);
-                EvidenceBytesOffer box = QualifiesEvidenceBytesSetup.Compose(null, clock);
-                AssertAnswer(QualificationStatus.Expired, QualificationRefusal.None, box.Qualification.QualifyRepresentation(TextRequest(Inline(text), text, new MonotonicCut(0, Ample)), CancellationToken.None));
-                Assert.Equal(QualificationRetirement.Retired, box.Retirement.Retire(new MonotonicCut(0, Ample), CancellationToken.None));
-            }
-            var steady = new SteppedClock(SteppedClock.Never);
-            EvidenceBytesOffer twin = QualifiesEvidenceBytesSetup.Compose(null, steady);
-            Assert.Equal(QualificationStatus.Qualified, twin.Qualification.QualifyRepresentation(TextRequest(Inline(text), text, new MonotonicCut(0, Ample)), CancellationToken.None).Status);
-            Assert.Equal(QualificationRetirement.Retired, twin.Retirement.Retire(new MonotonicCut(0, Ample), CancellationToken.None));
-        }
-
-        // [Constraint] C09/REQ-008: the reader holds the candidate against writers for the whole read, so a writer
-        //   already holding it means exact bytes cannot be established: Unavailable with Changed, never Qualified or a
-        //   definitive defect. Once the writer closes, the same candidate qualifies.
+        //◇ Twin: once the writer closes, the same candidate qualifies.
         [Fact]
         public void QualifyRepresentation_AnswersUnavailableChanged_WhenAWriterHoldsTheCandidate()
         {
             using (var root = new OwnedEvidenceRoot())
             {
-                byte[] text = Text(1024);
-                string file = root.Write("held.txt", text);
+                byte[] jpeg = JpegSamples.Jpeg(64, 40);
+                string file = root.Write("held.jpg", jpeg);
                 EvidenceBytesOffer box = QualifiesEvidenceBytesSetup.Compose(root.Path, TimeProvider.System);
                 try
                 {
                     using (new FileStream(file, FileMode.Open, FileAccess.Write, FileShare.ReadWrite))
                     {
-                        AssertAnswer(QualificationStatus.Unavailable, QualificationRefusal.Changed, box.Qualification.QualifyRepresentation(TextRequest(Located(file), text, Cut(TimeProvider.System)), CancellationToken.None));
+                        AssertAnswer(QualificationStatus.Unavailable, QualificationRefusal.Changed, box.Qualification.QualifyRepresentation(TimedJpegRequest(Located(file), jpeg, Cut(TimeProvider.System)), CancellationToken.None));
                     }
-                    Assert.Equal(QualificationStatus.Qualified, box.Qualification.QualifyRepresentation(TextRequest(Located(file), text, Cut(TimeProvider.System)), CancellationToken.None).Status);
+                    Assert.Equal(QualificationStatus.Qualified, box.Qualification.QualifyRepresentation(TimedJpegRequest(Located(file), jpeg, Cut(TimeProvider.System)), CancellationToken.None).Status);
                 }
                 finally
                 {
@@ -90,36 +68,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
             }
         }
 
-        // [Constraint] a writer that tries to change the candidate between two read steps is refused by the read's
-        //   sharing; the answer qualifies exactly the producer-bound original bytes, and the file is unchanged.
-        [Fact]
-        public void QualifyRepresentation_QualifiesTheOriginalBytes_WhenAWriterTriesToChangeThemDuringTheRead()
-        {
-            using (var root = new OwnedEvidenceRoot())
-            {
-                byte[] text = Text(200 * 1024);
-                string file = root.Write("candidate.txt", text);
-                bool refused = false;
-                var clock = new SteppedClock(SteppedClock.Never, 3, () =>
-                {
-                    try
-                    {
-                        using (var writer = new FileStream(file, FileMode.Open, FileAccess.Write, FileShare.ReadWrite)) writer.WriteByte(0x7A);
-                    }
-                    catch (IOException) { refused = true; }
-                });
-                EvidenceBytesOffer box = QualifiesEvidenceBytesSetup.Compose(root.Path, clock);
-                QualificationResult result = box.Qualification.QualifyRepresentation(TextRequest(Located(file), text, new MonotonicCut(0, Ample)), CancellationToken.None);
-                Assert.True(refused);
-                Assert.Equal(QualificationStatus.Qualified, result.Status);
-                Assert.Equal(Sha256Hex(text), result.Qualified.Sha256);
-                Assert.Equal(text, File.ReadAllBytes(file));
-                Assert.Equal(QualificationRetirement.Retired, box.Retirement.Retire(new MonotonicCut(0, Ample), CancellationToken.None));
-            }
-        }
-
-        // [Constraint] a real JPEG from the platform encoder qualifies with the real decoder's dimensions, whether
-        //   inline or from a file under the root.
         [Fact]
         public void QualifyRepresentation_QualifiesARealJpeg_InlineOrFromAFile()
         {
@@ -149,9 +97,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
             }
         }
 
-        // [Constraint] the producer bound each of these bytes, so only the representation refuses them: a real JPEG
-        //   missing its last bytes is Truncated, a real PNG offered as JPEG is Malformed, and a real JPEG wider than
-        //   the bounds is OverBound while the bound equal to its size qualifies.
+        //◇ the producer bound each of these bytes, so only the representation refuses them; the bound equal
+        //◇  to the JPEG's size is the qualifying twin.
         [Fact]
         public void QualifyRepresentation_RefusesTruncatedForeignAndOversizedImages()
         {
@@ -173,9 +120,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
             }
         }
 
-        // [Constraint] after a real decode the box's retirement answers Retired once the decoder's context was torn
-        //   down; from then on QualifyRepresentation answers Unavailable (never Qualified, never a defect), and
-        //   retiring again stays Retired.
         [Fact]
         public void Retire_EndsQualification_AfterARealDecode()
         {
@@ -184,18 +128,18 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
             Assert.Equal(QualificationStatus.Qualified, box.Qualification.QualifyRepresentation(JpegRequest(Inline(jpeg), jpeg, Bounds), CancellationToken.None).Status);
             Assert.Equal(QualificationRetirement.Retired, box.Retirement.Retire(Cut(TimeProvider.System), CancellationToken.None));
             AssertAnswer(QualificationStatus.Unavailable, QualificationRefusal.None, box.Qualification.QualifyRepresentation(JpegRequest(Inline(jpeg), jpeg, Bounds), CancellationToken.None));
-            AssertAnswer(QualificationStatus.Unavailable, QualificationRefusal.None, box.Qualification.QualifyRepresentation(TextRequest(Inline(Text(8)), Text(8), Cut(TimeProvider.System)), CancellationToken.None));
+            AssertAnswer(QualificationStatus.Unavailable, QualificationRefusal.None, box.Qualification.QualifyRepresentation(TimedJpegRequest(Inline(JpegSamples.Jpeg(8, 8)), JpegSamples.Jpeg(8, 8), Cut(TimeProvider.System)), CancellationToken.None));
             Assert.Equal(QualificationRetirement.Retired, box.Retirement.Retire(Cut(TimeProvider.System), CancellationToken.None));
         }
 
-        private static QualificationRequest TextRequest(CandidateSource source, byte[] bound, MonotonicCut cut)
+        private static QualificationRequest TimedJpegRequest(CandidateSource source, byte[] bound, MonotonicCut cut)
         {
-            return new QualificationRequest(source, RepresentationKind.Utf8Text, RepresentationRules.Utf8TextV1Version, RepresentationRules.Utf8TextV1RuleId, new ProducerBinding(bound.Length, Sha256Hex(bound)), Bounds, cut);
+            return new QualificationRequest(source, RepresentationKind.Jpeg, RepresentationRules.JpegV1Version, RepresentationRules.JpegV1RuleId, new ContentBinding(bound.Length, Sha256Hex(bound)), Bounds, cut);
         }
 
         private static QualificationRequest JpegRequest(CandidateSource source, byte[] bound, RepresentationBounds bounds)
         {
-            return new QualificationRequest(source, RepresentationKind.Jpeg, RepresentationRules.JpegV1Version, RepresentationRules.JpegV1RuleId, new ProducerBinding(bound.Length, Sha256Hex(bound)), bounds, Cut(TimeProvider.System));
+            return new QualificationRequest(source, RepresentationKind.Jpeg, RepresentationRules.JpegV1Version, RepresentationRules.JpegV1RuleId, new ContentBinding(bound.Length, Sha256Hex(bound)), bounds, Cut(TimeProvider.System));
         }
 
         private static CandidateSource Inline(byte[] bytes)
@@ -211,13 +155,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
         private static MonotonicCut Cut(TimeProvider clock)
         {
             return new MonotonicCut(clock.GetTimestamp(), Ample);
-        }
-
-        private static byte[] Text(int length)
-        {
-            byte[] bytes = new byte[length];
-            for (int i = 0; i < length; i++) bytes[i] = (byte)('a' + i % 26);
-            return bytes;
         }
 
         private static string Sha256Hex(byte[] bytes)

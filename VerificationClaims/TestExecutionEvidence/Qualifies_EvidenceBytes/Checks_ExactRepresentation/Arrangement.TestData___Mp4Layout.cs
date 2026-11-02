@@ -1,5 +1,4 @@
-// ◆ Hand-built ISO BMFF box corpora shaped like the admitted single-track H.264 layout, and its defects; byte
-//   arrays only.
+//◆ Supplies hand-built single-track H.264 ISO-BMFF byte corpora and their defective variants.
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -8,7 +7,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
 {
     internal static class Mp4Layout
     {
-        // [Constraint] mdat's payload offset in Admitted: ftyp (24 bytes) then mdat's 8-byte header.
+        //◆ mdat's payload offset in Admitted: ftyp (24 bytes) then mdat's 8-byte header.
         internal const uint DataPayload = 32;
         internal const int SampleBytes = 6;
 
@@ -18,7 +17,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             return Concat(BigEndian32((uint)(8 + payload.Length)), Ascii(type), payload);
         }
 
-        // [Constraint] the 64-bit form: size field 1, then the whole box length in 8 bytes.
+        //◆ the 64-bit form: size field 1, then the whole box length in 8 bytes.
         internal static byte[] LargeBox(string type, params byte[][] parts)
         {
             byte[] payload = Concat(parts);
@@ -26,7 +25,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             return Concat(BigEndian32(1), Ascii(type), BigEndian32((uint)(total >> 32)), BigEndian32((uint)total), payload);
         }
 
-        // [Constraint] a raw header with any declared size, followed by the given payload as is.
+        //◆ a raw header with any declared size, followed by the given payload as is.
         internal static byte[] RawBox(uint declaredSize, string type, byte[] payload)
         {
             return Concat(BigEndian32(declaredSize), Ascii(type), payload);
@@ -45,7 +44,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             return Box("hdlr", BigEndian32(0), BigEndian32(0), Ascii(handler), new byte[12], new byte[] { 0 });
         }
 
-        // [Constraint] widthFixed/heightFixed are raw 16.16 values; Pixels(n) gives a whole number of pixels.
+        //◆ widthFixed/heightFixed are raw 16.16 values; Pixels(n) gives a whole number of pixels.
         internal static byte[] Tkhd(int version, uint widthFixed, uint heightFixed)
         {
             int size = version == 1 ? 96 : 84;
@@ -60,7 +59,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
 
         internal static uint Pixels(int whole) { return (uint)whole << 16; }
 
-        // [Constraint] a visual sample entry: the 78-byte header with width at 24 and height at 26, then children.
+        //◆ a visual sample entry: the 78-byte header with width at 24 and height at 26, then children.
         internal static byte[] SampleEntry(string type, int width, int height, params byte[][] children)
         {
             byte[] header = new byte[78];
@@ -80,10 +79,10 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         internal static byte[] Stsd(uint entries, params byte[][] entryBoxes) { return Box("stsd", BigEndian32(0), BigEndian32(entries), Concat(entryBoxes)); }
 
         internal static byte[] Stts(uint entries) { return Table("stts", entries, 8); }
-        // [Constraint] one stsc run from chunk 1 with samplesPerChunk samples per chunk and sample description 1.
+        //◆ one stsc run from chunk 1 with samplesPerChunk samples per chunk and sample description 1.
         internal static byte[] Stsc(uint samplesPerChunk) { return StscRuns(1, samplesPerChunk, 1); }
 
-        // [Constraint] stsc runs as consecutive (first chunk, samples per chunk, description) triples.
+        //◆ stsc runs as consecutive (first chunk, samples per chunk, description) triples.
         internal static byte[] StscRuns(params uint[] triples)
         {
             var parts = new List<byte[]> { BigEndian32(0), BigEndian32((uint)(triples.Length / 3)) };
@@ -91,8 +90,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             return Box("stsc", parts.ToArray());
         }
 
-        // [Constraint] a full box with entry count `entries` and that many zero-filled fixed-size entries whose first
-        //   field is 1.
+        //◆ a full box with entry count `entries` and that many zero-filled fixed-size entries whose first
+        //◆  field is 1.
         internal static byte[] Table(string type, uint entries, int entrySize)
         {
             byte[] body = new byte[entries * entrySize];
@@ -149,20 +148,20 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             return Moov(Mvhd(), VideoTrak(width, height, chunkOffset));
         }
 
-        // [Constraint] the admitted shape: ftyp, mdat, then moov with one mvhd and one complete video trak whose one
-        //   chunk starts mdat's payload.
+        //◆ the admitted shape: ftyp, mdat, then moov with one mvhd and one complete video trak whose one
+        //◆  chunk starts mdat's payload.
         internal static byte[] Admitted(int width, int height)
         {
             return Concat(Ftyp(), Mdat(), VideoMoov(width, height, DataPayload));
         }
 
-        // [Constraint] Admitted with moov replaced; the caller keeps chunk offsets at DataPayload.
+        //◆ Admitted with moov replaced; the caller keeps chunk offsets at DataPayload.
         internal static byte[] WithMoov(byte[] moov) { return Concat(Ftyp(), Mdat(), moov); }
 
-        // [Constraint] Admitted with trak replaced.
+        //◆ Admitted with trak replaced.
         internal static byte[] WithTrak(byte[] trak) { return WithMoov(Moov(Mvhd(), trak)); }
 
-        // [Constraint] Admitted with stbl replaced.
+        //◆ Admitted with stbl replaced.
         internal static byte[] WithStbl(byte[] stbl) { return WithTrak(Trak(Tkhd(0, Pixels(960), Pixels(600)), VideoMdia(stbl))); }
 
         internal static byte[] Concat(params byte[][] parts)

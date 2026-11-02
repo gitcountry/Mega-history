@@ -9,10 +9,8 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\SharedPrimitives\SharedPrimitives.csproj" />
-    <ProjectReference Include="..\..\TestExecutionEvidence\Maintains_EvidenceInventory\Maintains_EvidenceInventory.csproj" />
-    <ProjectReference Include="..\..\TestExecution\Enforces_SingleExecutionWriter\Enforces_SingleExecutionWriter.csproj" />
-    <ProjectReference Include="..\..\TestExecution\Maintains_ExecutionRecord\Maintains_ExecutionRecord.csproj" />
-    <ProjectReference Include="..\Publishes_SealedReviewBundles\Publishes_SealedReviewBundles.csproj" />
+    <ProjectReference Include="..\..\TestExecution\Keeps_ExecutionFacts\Keeps_ExecutionFacts.csproj" />
   </ItemGroup>
+  <ItemGroup><ProjectReference Include="..\..\TestExecutionEvidence\Resolves_EvidenceSettings\Resolves_EvidenceSettings.csproj" /></ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
 </Project>

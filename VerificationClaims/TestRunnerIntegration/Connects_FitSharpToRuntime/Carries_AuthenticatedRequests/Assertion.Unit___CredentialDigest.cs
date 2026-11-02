@@ -1,4 +1,6 @@
-// ◆ CredentialDigest unit claims against literal vectors computed outside Mega.
+//◆ Checks credential digests against literal vectors computed outside Mega.
+//◆ Best-known arts: known-answer cryptographic tests.
+//◇ Minimal sufficiency: independent expected digests; no authentication-protocol claim.
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests;
 using Xunit;
 

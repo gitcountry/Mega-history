@@ -1,6 +1,6 @@
-// ◆ Cases for OwnedProcesses over its own-unit IProcessHost substitute: controlled ownership order, never OS or
-//   handle behavior. Time is the ControlledClock: readings move only when a test moves them and no timer callback runs
-//   unless a case delivers it.
+//◆ Checks ownership order over inert pins and a manually delivered clock.
+//◆ Best-known arts: deterministic state-transition tests; explicit event delivery.
+//◇ Minimal sufficiency: no OS claim; time and timer callbacks move only by case action.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -29,9 +29,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(0, clock.ArmedTimers);
         }
 
-        // [Constraint] An unused box retires Retired at once, even under a lapsed cut, without arming a wait; a later
-        //   launch is refused AcquisitionClosed with nothing submitted and its reservation ended, and the box still
-        //   retires without an activity. The twin: a used box's retirement arms its wait for the activity's join.
+        //◇ The twin: a used box's retirement arms its wait for the activity's join.
         [Fact]
         public void UnusedBox_RetiresWithoutAnActivity_AndThenRefusesAcquisitionClosed_WhileAUsedBoxWaitsForItsJoin()
         {
@@ -113,9 +111,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(1, read.Members.Length);
         }
 
-        // [Constraint] The cut lapses while Create acts and no timer is delivered: the result's arrival wakes the
-        //   caller, whose elapsed-first check answers an Expired snapshot with no process fact. The slot alone then
-        //   takes the unpublished cleanup under its own cut and no token; once joined, nothing stays owed.
+        //◇ No timer is delivered, so the result's arrival is what wakes the caller after the cut lapsed.
         [Fact]
         public void Launch_AnswersExpired_WhenCreateReturnsAfterTheCut_WithTimerCallbacksHeld()
         {
@@ -168,10 +164,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        // [Constraint] The slot's cleanup of a late creation observes no exit: the process stays retained in its
-        //   reserved entry, listed by the scope's Retire as owed with its exact reference, and the cleanup that Retire
-        //   requested settles it once its exit is observed. Only the slot's unpublished cleanup kills through
-        //   Terminate; the scope cleanup requests stops (RequestKill) and awaits exits (AwaitExit).
+        //◇ Only the slot's unpublished cleanup kills through Terminate; the scope cleanup requests stops (RequestKill)
+        //◇  and awaits exits (AwaitExit).
         [Fact]
         public void Launch_RetainsTheUnpublishedProcess_WhenCleanupObservesNoExit_ThenRetireSettlesItOnce()
         {
@@ -270,8 +264,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Empty(o.Processes.ReadMembers(o.Scope).Members);
         }
 
-        // [Constraint] The recorded identity's pid is held by a process with another start time: AlreadyExited, and
-        //   that process is only released, never observed, killed or admitted.
         [Fact]
         public void Register_AnotherStartTimeAtThePid_AnswersAlreadyExited_ReleasingThatProcessUntouched()
         {
@@ -289,9 +281,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Empty(o.Processes.ReadMembers(o.Scope).Members);
         }
 
-        // [Constraint] Only Absent becomes AlreadyExited among the answers without a capability; a denied open (5), a
-        //   refusal of unknown cause (0) and a pin without a start time stay Unavailable. Nothing is admitted, killed
-        //   or observed, and only the one capability issued is released.
+        //◇ Only Absent becomes AlreadyExited among the answers without a capability; a denied open (5), a
+        //◇  refusal of unknown cause (0) and a pin without a start time stay Unavailable. Nothing is admitted, killed
+        //◇  or observed, and only the one capability issued is released.
         [Fact]
         public void Register_AnAbsentPid_AnswersAlreadyExited_WhileADeniedOrUnreadPinStaysUnavailable()
         {
@@ -322,8 +314,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
         }
 
-        // [Constraint] Elapsed first: an absence delivered after the cut lapsed during Pin, or another start time found
-        //   while the cut lapses during that process's release, answers Expired, never AlreadyExited.
+        //◇ Elapsed first: an absence delivered after the cut lapsed during Pin, or another start time found
+        //◇  while the cut lapses during that process's release, answers Expired, never AlreadyExited.
         [Fact]
         public void Register_AbsenceOrAnotherStartTimeFoundAsTheCutLapses_AnswersExpired()
         {
@@ -346,8 +338,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(AcquisitionRetirementStatus.Retired, absent.Quiesce());
         }
 
-        // [Constraint] An expected start time before the FILETIME epoch (the default value included) is no established
-        //   identity: Refused Invalid before any Pin, so its absence can never become AlreadyExited.
         [Fact]
         public void Register_AnUnestablishedExpectedStartTime_IsRefusedInvalid_BeforeAnyPin()
         {
@@ -363,9 +353,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(0, o.Host.Count("Pin"));
         }
 
-        // [Constraint] A pid not above zero is Refused Invalid before any Pin, also with an established start time.
-        //   The port is scripted to answer Absent, as the real open of pid 0 does (ERROR_INVALID_PARAMETER), so a
-        //   missing refusal would surface as AlreadyExited.
+        //◇ The port is scripted to answer Absent, as the real open of pid 0 does (ERROR_INVALID_PARAMETER), so a
+        //◇  missing refusal would surface as AlreadyExited.
         [Fact]
         public void Register_APidNotAboveZero_IsRefusedInvalid_BeforeAnyPin()
         {
@@ -405,8 +394,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Empty(o.Host.Released);
         }
 
-        // [Constraint] Kill through the member's own retained capability; Intervene returns the claim unreleased, so
-        //   the member stays listed until a retirement or passive release settles it.
         [Fact]
         public void Intervene_KillsTheExactMemberThroughItsRetainedHandle_AndKeepsItsPin()
         {
@@ -433,8 +420,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Same(created, o.Host.Released.Single());
         }
 
-        // [Constraint] Each refusal has its exactly sufficient twin in the same case: Kill of the same member, and the
-        //   exact reference, are observed after the refusals touched nothing.
+        //◇ Each refusal has its exactly sufficient twin in the same case: Kill of the same member, and the
+        //◇  exact reference, are observed after the refusals touched nothing.
         [Fact]
         public void Intervene_RefusesStopAsUnsupported_AndAForeignOrMalformedRequest_BeforeAnyNativeCall()
         {
@@ -456,8 +443,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(InterventionStatus.Observed, o.Processes.Intervene(new InterveneRequest(launched.Process, InterventionKind.Kill, o.Cut()), CancellationToken.None).Status);
         }
 
-        // [Constraint] The answer follows the last Terminate, elapsed first: a lapse or withdrawal inside that call
-        //   wins over its Exited. None of these answers releases the pin.
         [Fact]
         public void Intervene_ReportsFailedOrUnknown_DecidesElapsedFirstAfterTheKill_AndNeverReleases()
         {
@@ -490,8 +475,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(1, o.Processes.ReadMembers(o.Scope).Members.Length);
         }
 
-        // [Constraint] Each malformed or unsupported request is refused before Create, and its minimally corrected
-        //   twin launches: distinct names, no '=', a value present, a full image path, Disabled stdio.
+        //◇ Each refusal's minimally corrected twin launches: distinct names, no '=', a value present, a full image
+        //◇  path, Disabled stdio.
         [Fact]
         public void Launch_RefusesMalformedOrUnsupportedRequests_BeforeCreate_WhileEachCorrectedTwinLaunches()
         {
@@ -518,9 +503,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(3, o.Host.Count("Create"));
         }
 
-        // [Constraint] A creation that failed with error 5 is answered Failed with 5 inside the cut; when the cut
-        //   lapses inside that Create the answer is Expired and carries 0, for an owned and an independent launch
-        //   alike.
         [Fact]
         public void Launch_AndLaunchIndependent_CarryTheCreationErrorOnlyWhenTheAnswerIsFailed()
         {

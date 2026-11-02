@@ -1,4 +1,6 @@
-// ◆ Tests the shipping-command arrangement's failure preservation, cleanup and exclusive directory ownership.
+//◆ Checks real test-root ownership and preservation of setup, primary and cleanup failures.
+//◆ Best-known arts: adversarial teardown; exclusive native acquisition.
+//◇ Minimal sufficiency: The arrangement test needs no Mega workflow.
 using System;
 using System.IO;
 using Xunit;

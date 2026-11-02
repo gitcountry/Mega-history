@@ -1,5 +1,6 @@
-// ◆ Real-effects arrangement: an idle child of this assembly's own entry that inherits every inheritable handle of
-//   this process, for the lock handle's noninheritance case.
+//◆ Owns an idle compiled child that inherits every currently inheritable parent handle.
+//◆ Best-known arts: native positive calibration; exact-process cleanup.
+//◇ Minimal sufficiency: needed to expose inheritance; the explicit-handle-list launcher cannot.
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -7,11 +8,9 @@ using System.Threading;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHostCapacity
 {
-    // [Constraint] .NET Framework's Process.Start without the shell creates the child with inheritance on, so every
-    //   inheritable handle this process holds at that moment is inherited (the case calibrates this with a known
-    //   inheritable handle). The JobLaunch facility passes an explicit handle list and so cannot exercise this. The child
-    //   is bounded by its own 60 s watchdog and, if it does not exit when ordered, is killed through this exact Process
-    //   object, never by name.
+    //◇ Framework Process.Start inherits all inheritable handles; the explicit-handle-list facility cannot test this
+    //◇ trap.
+    //◆ A known-inheriting control calibrates the probe; 60 s child watchdog and exact-object kill bound cleanup.
     internal sealed class InheritingChildSetup : IDisposable
     {
         private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
@@ -45,7 +44,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_Encodin
 
         internal bool Alive { get { return !_child.HasExited; } }
 
-        // [Constraint] Orders the exit and returns the child's exit code once it ended within the bound.
+        //◆ Orders the exit and returns the child's exit code once it ended within the bound.
         internal int Exit()
         {
             Order();

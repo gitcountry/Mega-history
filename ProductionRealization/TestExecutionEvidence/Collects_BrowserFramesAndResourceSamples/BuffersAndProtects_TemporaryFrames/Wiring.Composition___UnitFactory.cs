@@ -1,31 +1,25 @@
-// ◆ Construction surface of unit BuffersAndProtects_TemporaryFrames (box Collects_BrowserFramesAndResourceSamples):
-//   inert wiring of its own components and Adapters.
+//◆ Construct the live frame pool or its selective later-writer cleanup capability.
+//◆ Best-known arts: composition root; explicit ownership; least authority.
+//◇ Minimal sufficiency: recovery composes cleanup directly without starting capture or sampling.
 using System;
+using System.Collections.Immutable;
+using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
-
+using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames
 {
-    // [Constraint] used only by Collects_BrowserFramesAndResourceSamples's box composition (boundary guard MEGA003);
-    //   each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
-        // [Constraint] the protected frame buffer over its temporary store Adapter, offered as protection, the
-        //   browser's frame sink and window reads.
-        public static void Create(string temporaryRoot, IExecutionWriteTail writeTail, TimeProvider time, out IFrameProtection protection, out IFrameSink sink, out IWindowFrames windows)
-        {
-            var pool = new TemporaryFramePool();
-            ProtectedFrameBuffer buffer = new ProtectedFrameBuffer(new TemporaryFrames(temporaryRoot, writeTail, time, pool), pool, time);
-            protection = buffer;
-            sink = buffer;
-            windows = buffer;
-        }
-
-        // [Constraint] the later writer's removal of an ended execution's temporary frames, over its own view of the
-        //   same store.
-        public static ITemporaryFrameCleanup CreateCleanup(string temporaryRoot, IExecutionWriteTail writeTail, TimeProvider time)
-        {
-            return new RecoveryGrantFrameRemoval(new TemporaryFrames(temporaryRoot, writeTail, time, null));
-        }
+        public static void Create(StorageRoot root, TimeProvider time, IJpegFramingRules jpeg, out IFrameSink sink,
+            out IFrameProtection protection, out IWindowFrames windows, out IFramePoolRetirement retirement)
+        { throw new System.NotImplementedException(); }
+        public static ITemporaryFrameCleanup CreateCleanup(StorageRoot root, TimeProvider time)
+        { throw new System.NotImplementedException(); }
     }
 }

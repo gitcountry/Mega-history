@@ -1,4 +1,4 @@
-// ◆ Closed values for HostObservation's own cases: exact process references, port rows, machine readings and clocks.
+//◆ Supplies closed process identities, port rows, machine readings and clock values.
 using System;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Controls_OwnedProcesses;

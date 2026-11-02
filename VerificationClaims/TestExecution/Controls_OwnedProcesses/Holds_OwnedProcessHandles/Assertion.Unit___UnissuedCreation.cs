@@ -1,5 +1,6 @@
-// ◆ Cases for a created process the host could not issue (Create's and CreateContained's fault course): the actual
-//   NativeProcessHost keeps it, settles it by course on real processes, and the slot holds the reservation until then.
+//◆ Checks retained, unissued processes and their reservation until native cleanup settles.
+//◆ Best-known arts: fault injection; real-process lifecycle observations.
+//◇ Minimal sufficiency: one failed-creation course per case; no fabricated cleanup.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -13,9 +14,10 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    // [Constraint] The allocation fault itself is not forced: KeepUnissued (internal for this unit's own test) places
-    //   a real process exactly where Create's fault course leaves it, through a handle the case opened, so the kept
-    //   course after the fault runs on real processes. Each child's own Job tells a kill (137) from its own end (23).
+    //◆ The allocation fault itself is not forced: KeepUnissued (internal for this unit's own test) places a real
+    //◆  process exactly where Create's fault course leaves it, through a handle the case opened, so the kept course
+    //◆  after the fault runs on real processes.
+    //◇ Each child's own Job tells a kill (137) from its own end (23).
     public sealed class UnissuedCreationUnitTest : IDisposable
     {
         private const int KillExitCode = 137;
@@ -44,9 +46,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(KillExitCode, job.ExitCode);
         }
 
-        // [Constraint] The decisive case: a kill refused through the kept handle never closes it while the process may
-        //   live. Stop and Continue answer Owed with the handle open; only after the process ended by itself (23, not a
-        //   kill) does Continue observe the exit and close the handle.
+        //◇ The decisive case: a kill refused through the kept handle never closes it while the process may
+        //◇  live. Stop and Continue answer Owed with the handle open; only after the process ended by itself (23, not a
+        //◇  kill) does Continue observe the exit and close the handle.
         [Fact]
         public void SettleUnissued_ARefusedKill_KeepsTheLiveProcessOwnedAndOpen_UntilItsExitIsObserved()
         {
@@ -69,8 +71,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.True(limited.IsClosed);
         }
 
-        // [Constraint] An independent creation's kept process is released, never killed: its handle closes at once and
-        //   it ends by itself (23). A process already claimed for stopping is untouched by that Release.
         [Fact]
         public void SettleUnissued_Release_ClosesAKeptIndependentCreation_NeverKillsIt_AndLeavesAStoppingOneKept()
         {
@@ -95,10 +95,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.True(refused.IsClosed);
         }
 
-        // [Constraint] The slot over the scripted port: an owned Create that throws after creation propagates that
-        //   exact fault; the port's Stop answers Owed, so the reservation stays owed (the scope's Retire is Owed) and
-        //   root retirement answers Owed while Continue is Owed. Once a later Continue settles, root retirement is
-        //   Retired and ends the reservation, and the scope retires.
         [Fact]
         public void Launch_FaultAfterCreation_KeepsTheReservationOwed_UntilRootRetirementObservesTheKeptProcessEnded()
         {
@@ -134,7 +130,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(new[] { "SettleUnissued:Stop", "SettleUnissued:Continue" }, Courses(o));
         }
 
-        // [Constraint] An independent creation's fault takes Release, never Stop: its process is never killed.
         [Fact]
         public void LaunchIndependent_FaultAfterCreation_ReleasesTheKeptProcess_AndNeverStopsIt()
         {
@@ -149,7 +144,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(new[] { "SettleUnissued:Release", "SettleUnissued:Continue" }, Courses(o));
         }
 
-        // [Constraint] A Pin that throws owns no process: the reservation ends with no SettleUnissued.
         [Fact]
         public void Register_PinFault_EndsTheReservation_WithoutSettlingAnyCreation()
         {
@@ -165,9 +159,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(new[] { "SettleUnissued:Continue" }, Courses(o));
         }
 
-        // [Constraint] The contained fault course on a real tree: a created root kept with its Job is never released
-        //   (Release leaves both kept and open, the tree running); Stop terminates the Job, reads it empty, observes
-        //   the root's exit through its kept handle and only then closes both; the root and its grandchild show 137.
+        //◇ The contained fault course on a real tree: a created root kept with its Job is never released
+        //◇  (Release leaves both kept and open, the tree running); Stop terminates the Job, reads it empty, observes
+        //◇  the root's exit through its kept handle and only then closes both; the root and its grandchild show 137.
         [Fact]
         public void SettleUnissued_AKeptContainedRoot_IsNeverReleased_AndStopEndsItsJobBeforeClosingBoth()
         {
@@ -198,11 +192,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(KillExitCode, LaunchedChild.ExitCodeWithin(grandchild, Generous));
         }
 
-        // [Constraint] The slot over the scripted port: a CreateContained that throws after creation propagates that
-        //   exact fault and takes Stop; while the host answers Owed, the contained reservation stays pending: a second
-        //   OwnedJob is refused Invalid, observation is Unknown, the scope's Retire and root retirement answer Owed.
-        //   Once a later Continue settles, root retirement is Retired, settles the reservation with no Job, and the
-        //   scope retires.
         [Fact]
         public void LaunchOwnedJob_FaultAfterCreation_KeepsTheContainedReservationPending_UntilTheKeptRootIsObservedEnded()
         {
@@ -230,11 +219,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(new[] { "SettleUnissued:Stop", "SettleUnissued:Continue", "SettleUnissued:Continue" }, Courses(o));
         }
 
-        // [Constraint] The keeper is registered before the creation effect: a Create held at its last check before
-        //   CreateProcess (here, the caller withdrawing at that reading) already has an in-flight keeper, and a
-        //   settlement then answers Owed with it counted and claims nothing; once the call ends with nothing created,
-        //   the keeper is vacated and the host reads Settled. The same for CreateContained, held at its check after
-        //   its Job was created.
+        //◇ A Create is held at its last check before CreateProcess (the caller withdrawing at that reading), and a
+        //◇  CreateContained at its check after its Job was created, so a settlement meets an in-flight keeper.
         [Fact]
         public void SettleUnissued_ACreationInFlight_IsOwedUntilItsKeeperIsVacated_ForCreateAndCreateContained()
         {
@@ -276,8 +262,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(0, afterContained.Kept);
         }
 
-        // [Constraint] A healthy issue vacates its keeper: after a real Create answered Created, the host keeps nothing
-        //   (Settled with no native call), and the issued pin alone owns the process.
         [Fact]
         public void SettleUnissued_AfterAHealthyCreate_KeepsNothing()
         {
@@ -297,9 +281,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             host.Release(created.Process);
         }
 
-        // [Constraint] After a faulted creation's Stop answers Owed and exactly one scope retirement requests cleanup,
-        //   the idle slot's paced Continue retries end the reservation once settleable, without another public
-        //   retirement or root closure. A still-owed retry must re-arm; the test releases its fault duty even on red.
+        //◇ Exactly one scope retirement requests cleanup and no public retirement or root closure follows, so only the
+        //◇  idle slot's paced Continue retries can end the reservation; a still-owed retry must re-arm. The test
+        //◇  releases its fault duty even on red.
         [Fact]
         public void Launch_FaultAfterCreation_TheIdleSlotRetriesTheKeptCreation_AndEndsTheReservationOnceSettled()
         {
@@ -372,7 +356,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return child;
         }
 
-        // [Constraint] Polls a condition the slot's activity establishes, under this test's real-time watchdog.
+        //◆ Polls a condition the slot's activity establishes, under this test's real-time watchdog.
         private static bool Until(Func<bool> condition)
         {
             var waited = System.Diagnostics.Stopwatch.StartNew();
@@ -387,7 +371,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return tree;
         }
 
-        // [Constraint] A handle that only waits and reads the exit code (never terminates), opened while it is alive.
+        //◆ A handle that only waits and reads the exit code (never terminates), opened while it is alive.
         private SafeWaitHandle Watch(int pid)
         {
             SafeWaitHandle watched = LaunchedChild.OpenWithoutTerminate(pid);

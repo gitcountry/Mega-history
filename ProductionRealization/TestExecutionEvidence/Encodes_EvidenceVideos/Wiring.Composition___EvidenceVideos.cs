@@ -1,44 +1,33 @@
-// ◆ Box Encodes_EvidenceVideos. Owns encoding an accepted job's frames into an evidence video: admission and exclusion,
-//   bounded native slices, decode-back binding and its own scratch. Hides Media Foundation. Changes for codec, platform
-//   or admission thresholds. Does not accept, record or retain the output. Construction is inert.
+//◆ Compose native selected-frame encoding and physical retirement without evidence-record authority.
+//◆ Best-known arts: composition root; capability segregation; owned asynchronous lifetime.
+//◇ Minimal sufficiency: scratch and exclusion paths plus the real clock replace history/catalog budgets and estimates.
 using System;
-using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Observes_HostMachine;
-using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
 {
     public sealed class EvidenceVideosOptions
     {
-        public EvidenceVideosOptions(string scratchRoot, string exclusionDirectory, TimeProvider time) { ScratchRoot = scratchRoot; ExclusionDirectory = exclusionDirectory; Time = time; }
+        public EvidenceVideosOptions(StorageRoot sourceRoot, string scratchRoot, string exclusionDirectory, TimeProvider time)
+        { SourceRoot = sourceRoot; ScratchRoot = scratchRoot; ExclusionDirectory = exclusionDirectory; Time = time; }
+        public StorageRoot SourceRoot { get; }
         public string ScratchRoot { get; }
         public string ExclusionDirectory { get; }
         public TimeProvider Time { get; }
     }
-
-    // [Constraint] video processing for the obligations owner, and the retirement of its native tail for the process
-    //   root that composed the box only.
     public sealed class EvidenceVideosOffer
     {
-        public EvidenceVideosOffer(IVideoProcessing processing, IVideoRetirement retirement) { Processing = processing; Retirement = retirement; }
+        public EvidenceVideosOffer(IVideoProcessing processing, IVideoRetirement retirement)
+        { Processing = processing; Retirement = retirement; }
         public IVideoProcessing Processing { get; }
         public IVideoRetirement Retirement { get; }
     }
-
     public static class EvidenceVideosBox
     {
-        // [Constraint] history: the execution's activation, where the admission terms are frozen (REQ-035);
-        //   observation: the machine samples an encoding attempt takes between slices; evidence: the job, its frames
-        //   and its frozen specification.
-        public static EvidenceVideosOffer Create(EvidenceVideosOptions options, IVideoJobs jobs, IEvidenceRead evidence, IExecutionRead history, IHostObservation observation, IOwnedProcessRead owned)
-        {
-            TimeProvider time = options.Time;
-            Admits_EncodingByHostCapacity.IEncodingAdmission admission = Admits_EncodingByHostCapacity.UnitFactory.Create(options.ExclusionDirectory, time);
-            IVideoProcessing processing;
-            IVideoRetirement retirement;
-            Encodes_AcceptedJobFrames.UnitFactory.Create(admission, jobs, evidence, history, observation, owned, options.ScratchRoot, time, out processing, out retirement);
-            return new EvidenceVideosOffer(processing, retirement);
-        }
+        public static EvidenceVideosOffer Create(EvidenceVideosOptions options, IHostObservation observation,
+            IJpegFramingRules jpeg)
+        { throw new System.NotImplementedException(); }
     }
 }

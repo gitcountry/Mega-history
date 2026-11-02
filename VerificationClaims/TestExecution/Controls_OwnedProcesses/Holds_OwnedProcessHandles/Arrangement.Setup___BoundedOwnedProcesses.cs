@@ -1,6 +1,6 @@
-// ◆ The cases' view of OwnedProcesses: every call that can park on the acquisition slot (Launch, Register,
-//   LaunchIndependent) runs on its own thread under an independent real-time watchdog of this test, so a hang fails
-//   the calling Fact by name. Every other call is forwarded as is. It decides nothing.
+//◆ Bounds callers of acquisition-slot operations with independent threads and test watchdogs.
+//◆ Best-known arts: timeout containment; transparent forwarding.
+//◇ Minimal sufficiency: other operations pass through unchanged; no invented product answer.
 using System;
 using System.Runtime.ExceptionServices;
 using System.Threading;
@@ -11,9 +11,9 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    // [Constraint] The watchdog is real time, independent of the clock under test and of the product's own cut, and
-    //   far above any answer these cases expect. A call that throws rethrows its own exception on the case's thread.
-    //   LastCaller is the thread that made the last bounded call, the caller the product saw.
+    //◆ The watchdog is real time, independent of the clock under test and of the product's own cut, and
+    //◆  far above any answer these cases expect. A call that throws rethrows its own exception on the case's thread.
+    //◆  LastCaller is the thread that made the last bounded call, the caller the product saw.
     internal sealed class BoundedOwnedProcesses : IOwnedProcessControl, IOwnedProcessRead, IIndependentLaunch
     {
         private readonly OwnedProcesses _inner;
@@ -67,9 +67,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
     }
 
-    // [Constraint] One call on a dedicated background thread, joined for at most its watchdog (Watchdog unless the
-    //   call names a longer one); a call still running then fails the case and is left parked on its own thread, so
-    //   the run goes on to the next case.
+    //◆ One call on a dedicated background thread, joined for at most its watchdog (Watchdog unless the
+    //◆  call names a longer one); a call still running then fails the case and is left parked on its own thread, so
+    //◆  the run goes on to the next case.
     internal static class BoundedCall
     {
         internal static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(10);

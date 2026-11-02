@@ -17,19 +17,17 @@
   <ItemGroup>
     <ProjectReference Include="..\..\BrowserAutomation\Operates_BrowserSessions\Operates_BrowserSessions.Composition.csproj" />
     <ProjectReference Include="..\..\SharedPrimitives\SharedPrimitives.csproj" />
+    <ProjectReference Include="..\Keeps_ExecutionFacts\Keeps_ExecutionFacts.csproj" />
+    <ProjectReference Include="..\Keeps_ExecutionFacts\Keeps_ExecutionFacts.Composition.csproj" />
     <ProjectReference Include="..\..\BrowserAutomation\Operates_BrowserSessions\Operates_BrowserSessions.csproj" />
     <ProjectReference Include="..\..\TestExecutionEvidence\Collects_BrowserFramesAndResourceSamples\Collects_BrowserFramesAndResourceSamples.Composition.csproj" />
     <ProjectReference Include="..\..\TestExecutionEvidence\Collects_BrowserFramesAndResourceSamples\Collects_BrowserFramesAndResourceSamples.csproj" />
     <ProjectReference Include="..\..\TestExecutionEvidence\Encodes_EvidenceVideos\Encodes_EvidenceVideos.Composition.csproj" />
     <ProjectReference Include="..\..\TestExecutionEvidence\Encodes_EvidenceVideos\Encodes_EvidenceVideos.csproj" />
-    <ProjectReference Include="..\..\TestExecutionEvidence\Maintains_EvidenceInventory\Maintains_EvidenceInventory.Composition.csproj" />
-    <ProjectReference Include="..\..\TestExecutionEvidence\Maintains_EvidenceInventory\Maintains_EvidenceInventory.csproj" />
     <ProjectReference Include="..\..\TestExecutionEvidence\Qualifies_EvidenceBytes\Qualifies_EvidenceBytes.Composition.csproj" />
     <ProjectReference Include="..\..\TestExecutionEvidence\Qualifies_EvidenceBytes\Qualifies_EvidenceBytes.csproj" />
     <ProjectReference Include="..\..\TestExecutionEvidence\Resolves_EvidenceSettings\Resolves_EvidenceSettings.Composition.csproj" />
     <ProjectReference Include="..\..\TestExecutionEvidence\Resolves_EvidenceSettings\Resolves_EvidenceSettings.csproj" />
-    <ProjectReference Include="..\..\TestExecutionReview\Publishes_SealedReviewBundles\Publishes_SealedReviewBundles.Composition.csproj" />
-    <ProjectReference Include="..\..\TestExecutionReview\Publishes_SealedReviewBundles\Publishes_SealedReviewBundles.csproj" />
     <ProjectReference Include="..\..\TestExecutionReview\Serves_ReviewReads\Serves_ReviewReads.Composition.csproj" />
     <ProjectReference Include="..\..\TestExecutionReview\Serves_ReviewReads\Serves_ReviewReads.csproj" />
     <ProjectReference Include="..\..\TestRunnerIntegration\Connects_FitSharpToRuntime\Connects_FitSharpToRuntime.Composition.csproj" />
@@ -38,10 +36,6 @@
     <ProjectReference Include="..\Controls_LiveExecution\Controls_LiveExecution.csproj" />
     <ProjectReference Include="..\Controls_OwnedProcesses\Controls_OwnedProcesses.Composition.csproj" />
     <ProjectReference Include="..\Controls_OwnedProcesses\Controls_OwnedProcesses.csproj" />
-    <ProjectReference Include="..\Enforces_SingleExecutionWriter\Enforces_SingleExecutionWriter.Composition.csproj" />
-    <ProjectReference Include="..\Enforces_SingleExecutionWriter\Enforces_SingleExecutionWriter.csproj" />
-    <ProjectReference Include="..\Maintains_ExecutionRecord\Maintains_ExecutionRecord.Composition.csproj" />
-    <ProjectReference Include="..\Maintains_ExecutionRecord\Maintains_ExecutionRecord.csproj" />
     <ProjectReference Include="..\Observes_HostMachine\Observes_HostMachine.Composition.csproj" />
     <ProjectReference Include="..\Observes_HostMachine\Observes_HostMachine.csproj" />
     <ProjectReference Include="..\Settles_ExecutionObligations\Settles_ExecutionObligations.Composition.csproj" />

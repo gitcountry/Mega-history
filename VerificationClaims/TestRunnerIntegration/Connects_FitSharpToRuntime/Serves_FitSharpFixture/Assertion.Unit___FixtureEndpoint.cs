@@ -1,6 +1,6 @@
-// ◆ FixtureEndpoint unit claims over a scripted channel and launch, a recording payload codec, the real runner gate
-//   and a FakeTimeProvider: startup, activation with its runner identity and acknowledgement, rows, the end and
-//   release exit, the startup-failure exit and retirement, healthy and adverse.
+//◆ Checks fixture startup, acknowledged activation, rows, end/release and retirement.
+//◆ Best-known arts: controlled channel/launch tests; real gate and fake time.
+//◇ Minimal sufficiency: scripts collaborators, not native pipe or process behavior.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
@@ -8,8 +8,8 @@ using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_PrivateRuntimeHost;
@@ -27,6 +27,31 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         private static readonly LaunchBootstrap Bootstrap = new LaunchBootstrap("pipe-d2", "credential-d2", "digest-d2");
         private static readonly ExecutionBinding E1 = new ExecutionBinding(new StorageRoot("root"), "e1", "a1");
         private static readonly TimeSpan Budget = TimeSpan.FromSeconds(30);
+
+        [Fact]
+        public void EndExecution_NamesLifecycleFaultWithoutInventingLineFactRefusal_AndAHealthyPeerReleases()
+        {
+            var c = new Case();
+            c.Activated();
+            c.Answer(new EndAnswer(EndStatus.Owed, null, true, ImmutableArray.Create(ReleaseBlocker.LifecycleFault), null));
+            c.Answer(new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.LifecycleFault), null));
+            c.Answer(new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.LifecycleFault), null));
+            c.Answer(new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty, null));
+            c.Pause.OnPause = () => c.Clock.Advance(TimeSpan.FromSeconds(15));
+            ScriptEndAnswer answer = c.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
+            Assert.Equal(ScriptEndStatus.Expired, answer.Status);
+            Assert.Contains("LifecycleFault", answer.Message);
+            Assert.DoesNotContain("LineFactRefused", answer.Message);
+            Assert.Equal(PredecessorStanding.Unreleased, c.Gate.Read().Standing);
+            Assert.Equal(1, c.Channel.PendingReplies);
+            Assert.Equal(ScriptRetireAnswer.Retired, c.Subject.Retire(new ScriptRetireRequest(Budget), CancellationToken.None));
+
+            var healthy = new Case();
+            healthy.Activated();
+            healthy.ReleasedEnd();
+            Assert.Equal(ScriptEndStatus.Released, healthy.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None).Status);
+            Assert.Equal(PredecessorStanding.None, healthy.Gate.Read().Standing);
+        }
 
         private sealed class Case
         {
@@ -89,8 +114,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
 
             internal void ReleasedEnd()
             {
-                Answer(new EndAnswer(EndStatus.TerminalReported, Terminal(), true, ImmutableArray<ReleaseBlocker>.Empty));
-                Answer(new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty));
+                Answer(new EndAnswer(EndStatus.TerminalReported, Terminal(), true, ImmutableArray<ReleaseBlocker>.Empty, null));
+                Answer(new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty, null));
             }
 
             internal ChannelFrameKind[] Kinds()
@@ -234,8 +259,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 var second = new Case(shared);
                 second.Start();
                 second.Answer(new RunActivationAnswer(RunActivationStatus.PredecessorUnsettled, carried, null, RefusalExplanation.None));
-                second.Answer(new EndAnswer(EndStatus.Refused, null, true, ImmutableArray<ReleaseBlocker>.Empty));
-                second.Answer(new ReleaseAnswer(ReleaseStatus.Refused, ImmutableArray<ReleaseBlocker>.Empty));
+                second.Answer(new EndAnswer(EndStatus.Refused, null, true, ImmutableArray<ReleaseBlocker>.Empty, null));
+                second.Answer(new ReleaseAnswer(ReleaseStatus.Refused, ImmutableArray<ReleaseBlocker>.Empty, null));
                 ScriptActivateAnswer answer = second.Activate("inv-2");
                 Assert.Equal(ScriptActivateStatus.PredecessorUnsettled, answer.Status);
                 Assert.Null(answer.ExecutionId);
@@ -427,7 +452,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 var c = new Case();
                 c.Start();
                 c.Answer(shape.Item1);
-                c.Answer(new EndAnswer(EndStatus.Refused, null, true, ImmutableArray<ReleaseBlocker>.Empty));
+                c.Answer(new EndAnswer(EndStatus.Refused, null, true, ImmutableArray<ReleaseBlocker>.Empty, null));
                 ScriptActivateAnswer answer = c.Activate();
                 Assert.Equal(shape.Item2, answer.Status);
                 Assert.Null(answer.ExecutionId);
@@ -457,7 +482,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             c.Start();
             c.Answer(new RunActivationAnswer(RunActivationStatus.Uncertain, E1, null, RefusalExplanation.None));
             c.Answer(new RunActivationAnswer(RunActivationStatus.PredecessorUnsettled, E1, null, RefusalExplanation.None));
-            c.Answer(new EndAnswer(EndStatus.Refused, null, true, ImmutableArray<ReleaseBlocker>.Empty));
+            c.Answer(new EndAnswer(EndStatus.Refused, null, true, ImmutableArray<ReleaseBlocker>.Empty, null));
             ScriptActivateAnswer answer = c.Activate();
             Assert.Equal(ScriptActivateStatus.PredecessorUnsettled, answer.Status);
             Assert.Null(answer.ExecutionId);
@@ -745,8 +770,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             var c = new Case();
             c.Start();
             c.Answer(new RunActivationAnswer(RunActivationStatus.Refused, E1, null, RefusalExplanation.Conflict));
-            c.Answer(new EndAnswer(EndStatus.Refused, null, true, ImmutableArray<ReleaseBlocker>.Empty));
-            c.Answer(new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty));
+            c.Answer(new EndAnswer(EndStatus.Refused, null, true, ImmutableArray<ReleaseBlocker>.Empty, null));
+            c.Answer(new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty, null));
             ScriptActivateAnswer answer = c.Activate();
             Assert.Equal(ScriptActivateStatus.Refused, answer.Status);
             Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.End, ChannelFrameKind.AwaitRelease }, c.Kinds());
@@ -764,8 +789,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             var c = new Case();
             c.Start();
             c.Answer(new RunActivationAnswer(RunActivationStatus.Failed, E1, null, RefusalExplanation.None));
-            c.Answer(new EndAnswer(EndStatus.Owed, null, true, ImmutableArray.Create(ReleaseBlocker.TerminalOwed)));
-            c.Answer(new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.TerminalOwed)));
+            c.Answer(new EndAnswer(EndStatus.Owed, null, true, ImmutableArray.Create(ReleaseBlocker.TerminalOwed), null));
+            c.Answer(new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.TerminalOwed), null));
             c.Pause.OnPause = () => c.Clock.Advance(Budget);
             Assert.Equal(ScriptActivateStatus.Failed, c.Activate().Status);
             Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.End, ChannelFrameKind.AwaitRelease, ChannelFrameKind.Retire }, c.Kinds());
@@ -899,10 +924,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         {
             var c = new Case();
             c.Activated();
-            c.Answer(new EndAnswer(EndStatus.TerminalReported, Terminal(), true, ImmutableArray<ReleaseBlocker>.Empty));
-            c.Answer(new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.CleanupNotObserved)));
-            c.Answer(new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.HandoffOwed)));
-            c.Answer(new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty));
+            c.Answer(new EndAnswer(EndStatus.TerminalReported, Terminal(), true, ImmutableArray<ReleaseBlocker>.Empty, null));
+            c.Answer(new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.CleanupNotObserved), null));
+            c.Answer(new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.HandoffOwed), null));
+            c.Answer(new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty, null));
             c.Pause.OnPause = () => c.Clock.Advance(TimeSpan.FromSeconds(1));
             long entry = c.Clock.GetTimestamp();
             ScriptEndAnswer answer = c.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
@@ -929,10 +954,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         {
             var c = new Case();
             c.Activated();
-            c.Answer(new EndAnswer(EndStatus.Owed, null, true, ImmutableArray.Create(ReleaseBlocker.LineFactRefused)));
-            c.Answer(new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.TerminalOwed, ReleaseBlocker.LineFactRefused)));
-            c.Answer(new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.TerminalOwed, ReleaseBlocker.LineFactRefused)));
-            c.Answer(new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty));
+            c.Answer(new EndAnswer(EndStatus.Owed, null, true, ImmutableArray.Create(ReleaseBlocker.LineFactRefused), null));
+            c.Answer(new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.TerminalOwed, ReleaseBlocker.LineFactRefused), null));
+            c.Answer(new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.TerminalOwed, ReleaseBlocker.LineFactRefused), null));
+            c.Answer(new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty, null));
             c.Pause.OnPause = () => c.Clock.Advance(TimeSpan.FromSeconds(15));
             ScriptEndAnswer answer = c.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
             Assert.Equal(ScriptEndStatus.Expired, answer.Status);
@@ -964,9 +989,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.False(activating.Gate.Read().ActivationAcknowledged);
             var ending = new Case();
             ending.Activated();
-            ending.Answer(new EndAnswer(EndStatus.TerminalReported, Terminal(), true, ImmutableArray<ReleaseBlocker>.Empty));
-            ending.Answer(new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.CleanupNotObserved)));
-            ending.Answer(new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty));
+            ending.Answer(new EndAnswer(EndStatus.TerminalReported, Terminal(), true, ImmutableArray<ReleaseBlocker>.Empty, null));
+            ending.Answer(new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.CleanupNotObserved), null));
+            ending.Answer(new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty, null));
             using (var withdrawal = new CancellationTokenSource())
             {
                 ending.Pause.OnPause = withdrawal.Cancel;
@@ -992,9 +1017,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(2, busy.Channel.PendingReplies);
             var owedEnd = new Case();
             owedEnd.Activated();
-            owedEnd.Answer(new EndAnswer(EndStatus.Owed, null, true, ImmutableArray.Create(ReleaseBlocker.TerminalOwed)));
+            owedEnd.Answer(new EndAnswer(EndStatus.Owed, null, true, ImmutableArray.Create(ReleaseBlocker.TerminalOwed), null));
             owedEnd.Channel.Queue(frame => Reply(frame, owedEnd.Codec.Malformed));
-            owedEnd.Answer(new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty));
+            owedEnd.Answer(new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty, null));
             ScriptEndAnswer malformed = owedEnd.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
             Assert.Equal(ScriptEndStatus.ReleaseOwed, malformed.Status);
             Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.End, ChannelFrameKind.AwaitRelease, ChannelFrameKind.Retire }, owedEnd.Kinds());
@@ -1017,7 +1042,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(PredecessorStanding.Unreleased, endUndelivered.Gate.Read().Standing);
             var releaseUndelivered = new Case();
             releaseUndelivered.Activated();
-            releaseUndelivered.Answer(new EndAnswer(EndStatus.TerminalReported, Terminal(), true, ImmutableArray<ReleaseBlocker>.Empty));
+            releaseUndelivered.Answer(new EndAnswer(EndStatus.TerminalReported, Terminal(), true, ImmutableArray<ReleaseBlocker>.Empty, null));
             releaseUndelivered.Status(ChannelReplyStatus.Undelivered);
             ScriptEndAnswer second = releaseUndelivered.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
             Assert.Equal(ScriptEndStatus.ReleaseOwed, second.Status);
@@ -1065,8 +1090,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             named.Start();
             named.Answer(new RunActivationAnswer(RunActivationStatus.Unavailable, E1, null, RefusalExplanation.None));
             named.Pause.OnPause = () => named.Clock.Advance(Budget);
-            named.Answer(new EndAnswer(EndStatus.TerminalReported, Terminal(), true, ImmutableArray<ReleaseBlocker>.Empty));
-            named.Answer(new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.HandoffOwed)));
+            named.Answer(new EndAnswer(EndStatus.TerminalReported, Terminal(), true, ImmutableArray<ReleaseBlocker>.Empty, null));
+            named.Answer(new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.HandoffOwed), null));
             ScriptActivateAnswer expired = named.Activate();
             Assert.Equal(ScriptActivateStatus.Expired, expired.Status);
             Assert.Equal("e1", expired.ExecutionId);
@@ -1098,8 +1123,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             subject.StartOwnedRuntime(new StartRuntimeRequest("script-1", Budget, Bootstrap), CancellationToken.None);
             channel.Queue(frame => Reply(frame, codec.EncodeActivationAnswer(new RunActivationAnswer(RunActivationStatus.Activated, E1, null, RefusalExplanation.None))));
             Assert.Equal(ScriptActivateStatus.Activated, subject.Activate(new ScriptActivateRequest("inv-1", null, null, null, Budget, Budget), CancellationToken.None).Status);
-            var owed = new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.TerminalOwed));
-            channel.Queue(frame => Reply(frame, codec.EncodeEndAnswer(new EndAnswer(EndStatus.Owed, null, true, ImmutableArray.Create(ReleaseBlocker.TerminalOwed)))));
+            var owed = new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.TerminalOwed), null);
+            channel.Queue(frame => Reply(frame, codec.EncodeEndAnswer(new EndAnswer(EndStatus.Owed, null, true, ImmutableArray.Create(ReleaseBlocker.TerminalOwed), null))));
             channel.Queue(frame => Reply(frame, codec.EncodeReleaseAnswer(owed)));
             channel.Queue(frame => Reply(frame, codec.EncodeReleaseAnswer(owed)));
             ScriptEndAnswer ended = null;
@@ -1118,7 +1143,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(PredecessorStanding.Unreleased, gate.Read().Standing);
         }
 
-        // [Constraint] A FakeTimeProvider that signals each timer it creates, so a case knows a Delay is armed.
+        //◆ A FakeTimeProvider that signals each timer it creates, so a case knows a Delay is armed.
         private sealed class TimerSignallingClock : FakeTimeProvider
         {
             internal readonly ManualResetEventSlim TimerCreated = new ManualResetEventSlim(false);

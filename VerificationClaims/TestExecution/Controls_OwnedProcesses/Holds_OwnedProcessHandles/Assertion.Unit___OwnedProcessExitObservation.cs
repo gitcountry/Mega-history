@@ -1,5 +1,6 @@
-// ◆ Register's one exit observation over the own-unit IProcessHost substitute: it runs under the caller's original cut
-//   and token, only an explicit StillRunning admits, and every other answer releases the never-owned pin.
+//◆ Checks registration under the original cut: only StillRunning admits; other answers release the pin.
+//◆ Best-known arts: boundary-value tests; explicit ownership accounting.
+//◇ Minimal sufficiency: one controlled exit observation; no native-process inference.
 using System;
 using System.Linq;
 using System.Threading;
@@ -29,8 +30,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        // [Constraint] A port that keeps its contract answers Expired once the cut it was given has lapsed; a live
-        //   process under an open caller cut is then still admitted.
+        //◇ A port that keeps its contract answers Expired once the cut it was given has lapsed; a live
+        //◇  process under an open caller cut is then still admitted.
         [Fact]
         public void Register_AdmitsALiveProcess_WhenTheObservationHonoursItsCut()
         {
@@ -44,9 +45,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(77, o.Processes.ReadMembers(o.Scope).Members.Single().Pid);
         }
 
-        // [Constraint] The lapse lands inside Pin, where the handoff answers an Expired snapshot and the slot releases
-        //   the pin, and inside ObserveSelf, where Register checks the cut again before its observation and releases
-        //   the delivered pin itself. Neither observes, and each pin is released untouched.
+        //◇ The lapse lands inside Pin, where the handoff answers an Expired snapshot and the slot releases
+        //◇  the pin, and inside ObserveSelf, where Register checks the cut again before its observation and releases
+        //◇  the delivered pin itself. Neither observes, and each pin is released untouched.
         [Fact]
         public void Register_LapseBeforeObservation_AnswersExpired_WithoutObserving_AndReleasesThePin()
         {

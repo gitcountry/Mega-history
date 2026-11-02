@@ -1,20 +1,20 @@
-// ◆ Scripted IEffectAuthorization for this unit's Protocol cases: records every issuance request and answers the
-//   case's scripted status, or compares the actual binding with a scripted admitted meaning.
+//◆ Records issuance, scripts status and compares actual binding with admitted meaning.
+//◆ Best-known arts: recording test double; semantic argument checking.
+//◇ Minimal sufficiency: One scripted authorization port avoids durable issuance setup.
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    // [Constraint] FreshIssued and UncertainIssued carry the attempt's EffectIssuance; every other status carries none.
-    //   When an admitted meaning is set for an intent, a request of that intent whose actual binding differs from it
-    //   in session id, authored target or digest (ordinal, exact) answers Refused with OperationMismatch, as the
-    //   record does; a Unit stand-in, never the real authorization gate.
+    //◆ Scripted Unit port, not the real record gate. Refuse mismatched actual binding;
+    //◆ only FreshIssued/ExistingIssuance return the candidate's effect identity.
     internal sealed class ScriptedEffectAuthorization : IEffectAuthorization
     {
         private readonly object _gate = new object();
-        private readonly List<IssueRequest> _requests = new List<IssueRequest>();
+        private readonly List<RecordedEffectIssue> _requests = new List<RecordedEffectIssue>();
         private readonly Dictionary<CommandIntent, OperationBinding> _admitted = new Dictionary<CommandIntent, OperationBinding>();
 
         internal ScriptedEffectAuthorization()
@@ -36,26 +36,37 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             {
                 if (actual == null || !_admitted.TryGetValue(actual.Intent, out meaning)) return false;
             }
-            return !string.Equals(meaning.SessionId, actual.SessionId, StringComparison.Ordinal) || !string.Equals(meaning.AuthoredTarget, actual.AuthoredTarget, StringComparison.Ordinal) || !string.Equals(meaning.ProtectedInputDigest, actual.ProtectedInputDigest, StringComparison.Ordinal);
+            return meaning.Binding == null || actual.Binding == null
+                || !string.Equals(meaning.Binding.Root.Identity, actual.Binding.Root.Identity, StringComparison.Ordinal)
+                || !string.Equals(meaning.Binding.ExecutionId, actual.Binding.ExecutionId, StringComparison.Ordinal)
+                || !string.Equals(meaning.Binding.ActivationId, actual.Binding.ActivationId, StringComparison.Ordinal)
+                || !string.Equals(meaning.SessionId, actual.SessionId, StringComparison.Ordinal)
+                || !string.Equals(meaning.AuthoredTarget, actual.AuthoredTarget, StringComparison.Ordinal)
+                || !string.Equals(meaning.ProtectedInputDigest, actual.ProtectedInputDigest, StringComparison.Ordinal);
         }
 
-        internal IssueRequest[] Requests()
+        internal RecordedEffectIssue[] Requests()
         {
             lock (_gate) return _requests.ToArray();
         }
 
-        public IssueResult AuthorizeEffect(IssueRequest request, CancellationToken cancellation)
+        public IssueAnswer Issue(CommandReference command, OperationBinding operation, string attemptId,
+            EffectReason reason, string justification,
+            MonotonicCut cut, CancellationToken cancellation)
         {
             int revision;
             lock (_gate)
             {
-                _requests.Add(request);
+                _requests.Add(new RecordedEffectIssue(command, operation, attemptId, reason, justification, cut));
                 revision = _requests.Count;
             }
-            if (Mismatched(request.Actual)) return new IssueResult(IssueStatus.Refused, null, null, RefusalExplanation.OperationMismatch);
+            if (Mismatched(operation))
+                return new IssueAnswer(IssueStatus.Refused, null, null,
+                    new FactWriteAnswer(FactWriteStatus.Refused, RecordFault.Invalid, null));
             IssueStatus answer = Answer;
-            EffectIssuance issued = answer == IssueStatus.FreshIssued || answer == IssueStatus.UncertainIssued ? new EffectIssuance(request.AttemptId, request.Reason, request.Justification, revision) : null;
-            return new IssueResult(answer, issued, null, RefusalExplanation.None);
+            EffectIssuance issued = answer == IssueStatus.FreshIssued || answer == IssueStatus.ExistingIssuance
+                ? new EffectIssuance(attemptId, reason, justification, revision) : null;
+            return new IssueAnswer(answer, issued, null, null);
         }
     }
 }

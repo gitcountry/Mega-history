@@ -1,6 +1,6 @@
-// ◆ A consumer-local IPayloadCodec for the fixture's cases: each encode records its exact value and answers an opaque
-//   token payload; each decode answers the recorded value of the kind asked for, or null. Its wire bytes are not the
-//   channel's version-1 encoding, which the codec's own unit proves.
+//◆ Records encoded values as opaque tokens and returns the requested recorded value or null.
+//◆ Best-known arts: consumer-local recording codec.
+//◇ Minimal sufficiency: not production wire bytes; actual encoding belongs to codec-unit tests.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -10,10 +10,10 @@ using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenticate
 
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpFixture
 {
-    // [Constraint] A token is four bytes naming one recorded value; a decode of another kind's token, an unknown token
-    //   or a malformed payload answers null, as the real codec's strict decode does. Encoding null answers no payload,
-    //   and so does encoding an Activate request while ActivateExceedsTheFrameBound is set, as the real codec does for
-    //   a payload beyond its frame bound.
+    //◆ A token is four bytes naming one recorded value; a decode of another kind's token, an unknown token
+    //◆  or a malformed payload answers null, as the real codec's strict decode does. Encoding null answers no payload,
+    //◆  and so does encoding an Activate request while ActivateExceedsTheFrameBound is set, as the real codec does for
+    //◆  a payload beyond its frame bound.
     internal sealed class RecordingCodec : IPayloadCodec
     {
         private readonly List<object> _values = new List<object>();

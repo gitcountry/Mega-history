@@ -1,9 +1,10 @@
-// ◆ Owed setup arrangement for Operates_BrowserSessions: nothing is built yet; nameof subjects are compile-bound
-//   intent, not coverage.
+//◆ Declares owed browser Box setup; compile-bound names are intent, not coverage.
+//◆ Best-known arts: test scope isolation; explicit incomplete setup.
+//◇ Minimal sufficiency: No constructed subject or passing case is claimed.
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
 {
-    // [Constraint] Composes this box through its public factory (owed).
+    //◆ Composes this box through its public factory (owed).
     internal static class OperatesBrowserSessionsSetup
     {
         internal static void Compose()

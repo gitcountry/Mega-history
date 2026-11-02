@@ -1,4 +1,6 @@
-// ◆ Platform JPEG decoder on its own native owner thread; one outstanding decode; reports measured facts only.
+//◆ Owns one outstanding platform JPEG decode on its native thread.
+//◆ Best-known arts: thread affinity; structured resource lifetime.
+//◇ Minimal sufficiency: one decode at a time; no decoder pool.
 using System;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -6,22 +8,21 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
 {
-    // [Constraint] the platform decoder is GDI+ (gdiplus.dll), driven only from this instance's owner thread: the
-    //   thread starts at the first admitted Decode, starts GDI+ there before its first decode, and shuts GDI+ down
-    //   there when retirement finds no decode pending; then it ends. A decode creates the image from an in-memory
-    //   stream of the exact bytes, reads its raw format and size, and locks its pixels so the decoder processes the
-    //   image. A failed step's status is judged by DecoderFailure (only the defective-data status is Undecodable;
-    //   any other status, and any unexpected exception, is Unavailable), and the work is always finished. A width or
-    //   height beyond Int32 is Undecodable. The facts established are format and dimensions only: GDI+ answers
-    //   Decoded for truncated or corrupt entropy data inside an intact SOI/EOI frame, so JPEG integrity rests on
-    //   JpegFacts' frame and the producer digest, not on this decode. GDI+ that cannot start, or a missing platform
-    //   entry point, is Unavailable. Format names: JpegFacts.DecodedFormat for JPEG, "png", "gif", "bmp", otherwise
-    //   "other".
-    // [Constraint] Decode checks the original cut and cancellation, elapsed first, before submitting (Expired, or
-    //   Unavailable when withdrawn), then waits for the owner thread within the cut; when the cut lapses or the caller
-    //   withdraws first it answers Unfinished and the decode keeps the slot until it returns. Retire waits within its
-    //   cut for any held decode and the teardown; withdrawal or a lapse while the owner thread still acts answers
-    //   Owed; a cut already lapsed on entry establishes nothing (Expired) unless the decoder never started.
+    //◆ the platform decoder is GDI+ (gdiplus.dll), driven only from this instance's owner thread: the
+    //◆  thread starts at the first admitted Decode, starts GDI+ there before its first decode, and shuts GDI+ down
+    //◆  there when retirement finds no decode pending; then it ends. A decode creates the image from an in-memory
+    //◆  stream of the exact bytes and reads its raw format and size. A failed step's status or exception is judged
+    //◆  by DecoderFailure, and the work is always finished. A width or height beyond Int32 is Undecodable. The facts
+    //◆  established are format and dimensions only. GDI+ that cannot start, or a missing platform entry point, is
+    //◆  Unavailable. Format names: JpegFacts.DecodedFormat for JPEG, "png", "gif", "bmp", otherwise "other".
+    //◇ A decode also locks the image's pixels, so the decoder processes the image.
+    //◇ GDI+ answers Decoded for truncated or corrupt entropy data inside an intact SOI/EOI frame, so JPEG integrity
+    //◇  rests on JpegFacts' frame and the producer digest, not on this decode.
+    //◆ Decode checks the original cut and cancellation, elapsed first, before submitting (Expired, or
+    //◆  Unavailable when withdrawn), then waits for the owner thread within the cut; when the cut lapses or the caller
+    //◆  withdraws first it answers Unfinished and the decode keeps the slot until it returns. Retire waits within its
+    //◆  cut for any held decode and the teardown; withdrawal or a lapse while the owner thread still acts answers
+    //◆  Owed; a cut already lapsed on entry establishes nothing (Expired) unless the decoder never started.
     internal sealed class DecodedImage : IDecodedImage
     {
         private static readonly Guid JpegRaw = new Guid("b96b3cae-0728-11d3-9d7b-0000f81ef32e");
@@ -36,8 +37,7 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
         private Thread _owner;
         private Work _pending;
         private Work _held;
-        private bool _retiring;
-        private bool _tornDown;
+        private bool _retiring = false;
 
         internal DecodedImage(TimeProvider time)
         {
@@ -85,31 +85,10 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
         }
 
         public DecodeRetirement Retire(MonotonicCut cut, CancellationToken cancellation)
-        {
-            lock (_gate)
-            {
-                _retiring = true;
-                Monitor.PulseAll(_gate);
-                if (_owner == null || _tornDown) return DecodeRetirement.Retired;
-                if (cut.Lapsed(_time.GetElapsedTime(cut.EntryTimestamp))) return DecodeRetirement.Expired;
-            }
-            using (cancellation.Register(Wake))
-            {
-                lock (_gate)
-                {
-                    while (!_tornDown)
-                    {
-                        TimeSpan remaining = cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp));
-                        if (remaining <= TimeSpan.Zero || cancellation.IsCancellationRequested) return DecodeRetirement.Owed;
-                        Monitor.Wait(_gate, Bounded(remaining));
-                    }
-                    return DecodeRetirement.Retired;
-                }
-            }
-        }
+        { throw new System.NotImplementedException(); }
 
-        // [Constraint] a wake interval for the remaining cut within Monitor.Wait's range; every wake rechecks elapsed
-        //   time first.
+        //◆ a wake interval for the remaining cut within Monitor.Wait's range; every wake rechecks elapsed
+        //◆  time first.
         private static TimeSpan Bounded(TimeSpan remaining)
         {
             TimeSpan interval = MonotonicCut.ArmInterval(remaining);
@@ -152,7 +131,6 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             if (started) GdiplusShutdown(token);
             lock (_gate)
             {
-                _tornDown = true;
                 Monitor.PulseAll(_gate);
             }
         }

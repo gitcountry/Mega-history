@@ -1,6 +1,6 @@
-// ◆ Cases for the acquisition slot through OwnedProcesses: Create and Pin held on the slot's activity, the caller's
-//   bounded handoff under delayed timer delivery, a result ready before the cut but taken after it, busy and closed
-//   refusals, a second box's progress, root retirement and a failed wait setup. Controlled host and clock only.
+//◆ Checks held acquisition, late handoff, busy/closed refusal and independent box progress.
+//◆ Best-known arts: controlled interleavings; delayed callback delivery.
+//◇ Minimal sufficiency: only clock and host are controlled; the actual slot owns the handoff.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
@@ -12,20 +12,15 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    // [Constraint] A held native call is a script that signals its entry and waits for the case's release (with a
-    //   watchdog), so the case acts exactly while Create or Pin is in flight on the slot's activity. A held caller
-    //   runs the unbounded call on its own thread, whose join is this test's independent watchdog; a call made on the
-    //   case's thread goes through the bounded Processes. Timers fire only when a case delivers them, so a caller
-    //   still waiting after a short real pause had no wake left but the held ones.
+    //◇ A held Create/Pin signals entry before waiting for case release; each held caller has an independent join bound.
+    //◇ Other calls use bounded Processes. Timers run only when delivered, so a still-waiting caller has no hidden wake.
     public sealed class AcquisitionSlotUnitTest
     {
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(10);
         private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(300);
 
-        // [Constraint] Create is held and the cut lapses with the caller's timer undelivered: the caller keeps waiting.
-        //   Delivering that timer wakes it; it reads elapsed time first and answers an Expired snapshot while Create
-        //   still acts. Until Create returns the slot answers Busy, submitting nothing, and the scope's retirement is
-        //   Owed with no reference; afterwards the slot alone cleans the late process up once.
+        //◇ Create is held and the cut lapses with the caller's timer undelivered, so only that timer's delivery wakes
+        //◇  the caller.
         [Fact]
         public void Launch_HeldCreate_WaitsWhileTheTimerIsHeld_ThenTheDeliveredTimerAnswersExpiredWhileCreateStillActs()
         {
@@ -67,8 +62,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
         }
 
-        // [Constraint] Create is held and no timer is delivered: the caller's withdrawal alone wakes it, and it answers
-        //   a Cancelled snapshot while Create still acts. The late process is cleaned up once by the slot.
+        //◇ No timer is delivered, so the caller's withdrawal alone wakes it.
         [Fact]
         public void Launch_HeldCreate_TheCallersWithdrawalAnswersCancelledWhileCreateStillActs()
         {
@@ -97,8 +91,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Empty(o.Processes.ReadMembers(o.Scope).Members);
         }
 
-        // [Constraint] Pin is held; the delivered timer answers an Expired snapshot while Pin still acts. The pin that
-        //   arrives later is never adopted, observed or terminated: the slot releases it once.
         [Fact]
         public void Register_HeldPin_TheDeliveredTimerAnswersExpired_AndTheLatePinIsReleasedNeverTerminated()
         {
@@ -126,10 +118,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
         }
 
-        // [Constraint] The required case: Create's result is ready before the cut, but the caller takes it only after
-        //   the cut lapsed (its first reading after the result woke it is held while the clock passes the cut). The
-        //   handoff answers an Expired snapshot and the slot alone cleans up once. The exactly permitted twin, the same
-        //   course taken before the cut, is Launched.
+        //◇ The caller's first reading after the result woke it is held while the clock passes the cut. The exactly
+        //◇  permitted twin, the same course taken before the cut, is Launched.
         [Fact]
         public void Launch_ResultReadyBeforeTheCut_TakenAfterIt_AnswersExpired_WhileTheSameCourseTakenInTimeLaunches()
         {
@@ -158,8 +148,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(AcquisitionRetirementStatus.Retired, timely.Quiesce());
         }
 
-        // [Constraint] The required case for a registration: the pin is ready before the cut and taken after it. The
-        //   answer is an Expired snapshot; the slot releases the pin once, never observing or terminating its target.
         [Fact]
         public void Register_PinReadyBeforeTheCut_TakenAfterIt_AnswersExpired_AndTheSlotReleasesThePin()
         {
@@ -178,9 +166,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Empty(o.Processes.ReadMembers(o.Scope).Members);
         }
 
-        // [Constraint] The required case for the independent launch: the creation is ready before the cut and taken
-        //   after it. The answer is an Expired snapshot with Creation Unknown; the slot releases the temporary pin once
-        //   and never terminates the process.
         [Fact]
         public void LaunchIndependent_CreationReadyBeforeTheCut_TakenAfterIt_AnswersASnapshot_AndTheSlotReleasesOnlyThePin()
         {
@@ -199,9 +184,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(0, o.Host.Count("Terminate"));
         }
 
-        // [Constraint] While one Create is held, every further acquisition of that box is refused AcquisitionBusy at
-        //   once, submitting nothing and ending its reservation, again and again; a second box launches meanwhile. Once
-        //   the held Create returns within its cut it is delivered and Launched, and the slot is free again.
+        //◇ A second box launches while the first box's Create is held.
         [Fact]
         public void Acquisitions_WhileOneActs_AreRefusedBusyRepeatedly_SubmittingNothing_WhileASecondBoxLaunches()
         {
@@ -238,10 +221,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(AcquisitionRetirementStatus.Retired, second.Quiesce());
         }
 
-        // [Constraint] Root retirement while Create is held: admission closes for good, the waiting caller is answered
-        //   at once with an Unknown snapshot (no process, creation not established), and the retirement is Owed while
-        //   Create acts. Later launches and registrations are refused AcquisitionClosed with nothing submitted. Once
-        //   Create returns, the slot cleans the late process up once and a repeated retirement joins the activity.
         [Fact]
         public void RootRetirement_DuringAHeldCreate_AnswersTheCallerUnknown_RefusesNewAcquisitions_AndIsOwedUntilTheJoin()
         {
@@ -280,8 +259,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(1, o.Host.Count("Create"));
         }
 
-        // [Constraint] Root retirement while Pin is held answers the waiting registration Unavailable with no
-        //   reference; the pin that arrives later is released once and never adopted or terminated.
         [Fact]
         public void RootRetirement_DuringAHeldPin_AnswersTheRegistrationUnavailable_AndTheLatePinIsReleasedOnce()
         {
@@ -306,10 +283,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Empty(o.Processes.ReadMembers(o.Scope).Members);
         }
 
-        // [Constraint] Root retirement reaches a course the activity has picked up but not yet submitted: the
-        //   activity's last reading before submission is held while the case retires the root. Nothing is submitted,
-        //   the waiting caller answers Unknown, the reservation ends and the activity is joined. The exactly permitted
-        //   twin, the same course resumed without retirement, submits its Create and launches.
+        //◇ The activity's last reading before submission is held while the case retires the root. The exactly permitted
+        //◇  twin, the same course resumed without retirement, submits its Create and launches.
         [Fact]
         public void RootRetirement_BeforeTheActivitySubmitsAnAdmittedCourse_SubmitsNothing_WhileTheSameCourseUnretiredLaunches()
         {
@@ -334,11 +309,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(AcquisitionRetirementStatus.Retired, open.Quiesce());
         }
 
-        // [Constraint] The handoff's order when both have happened before the caller decides: the cut lapses while
-        //   Create or Pin is held and root retirement then wakes the parked caller, whose elapsed-first check answers
-        //   Expired (Launch, Register, and the independent launch with Creation Unknown), never the closure snapshot.
-        //   A withdrawal whose wake is still being read when closure arrives answers Cancelled. The closure-only twins
-        //   are the RootRetirement cases above (Unknown, Unavailable).
+        //◇ The cut lapses while Create or Pin is held and root retirement then wakes the parked caller, so both
+        //◇  happened before it decides: Expired, never the closure snapshot. A withdrawal whose wake is still being
+        //◇  read when closure arrives answers Cancelled. The closure-only twins are the RootRetirement cases (Unknown,
+        //◇  Unavailable).
         [Fact]
         public void RootRetirement_AfterTheCutLapsedOrTheCallerWithdrew_WhileCreateOrPinIsHeld_AnswersExpiredOrCancelledFirst()
         {
@@ -394,11 +368,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(1, withdrawn.Host.Count("Terminate"));
         }
 
-        // [Constraint] Create is held and the caller is parked; an early timer wake makes it re-arm its wait, and the
-        //   clock refuses that arming. The arming failure itself reaches the caller; the acquisition stays the slot's
-        //   (Busy until settled), and once Create returns the slot cleans the late process up once and is joined. The
-        //   twin: the same early wake with arming allowed re-arms, keeps waiting, and the delivered cut timer then
-        //   answers Expired.
+        //◇ An early timer wake makes the parked caller re-arm its wait, and the clock refuses that arming. The twin:
+        //◇  the same early wake with arming allowed re-arms, keeps waiting, and the delivered cut timer then answers
+        //◇  Expired.
         [Fact]
         public void Launch_HeldCreate_ReArmingTheWaitFails_ThrowsToTheCaller_AndTheSlotSettlesTheLateProcessOnceAndJoins()
         {
@@ -442,10 +414,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(1, twin.Host.Count("Terminate"));
         }
 
-        // [Constraint] The result is ready and the caller releases its wait resources before taking delivery, and the
-        //   clock refuses the timer's disposal: the failure reaches the caller, but the result was not yet delivered,
-        //   so the slot keeps it and cleans the process up once; nothing is left without an owner and the scope
-        //   retires. The healthy twin is every delivered launch.
+        //◇ The caller releases its wait resources before taking delivery and the clock refuses the timer's disposal, so
+        //◇  the result was not yet delivered. The healthy twin is every delivered launch.
         [Fact]
         public void Launch_ReleasingTheWaitFailsBeforeDelivery_ThrowsToTheCaller_AndTheSlotStillOwnsAndSettlesTheProcess()
         {
@@ -465,10 +435,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
         }
 
-        // [Constraint] A temporary pin whose Release throws, on the slot's settlement of a late independent creation
-        //   and on the caller's own release after delivery: the pin stays owed by the box, so its retirement answers
-        //   Owed after the activity's join instead of certifying the release. Nothing is ever terminated. The twins
-        //   are the independent cases whose Release returns (Retired).
+        //◇ The temporary pin's Release throws both on the slot's settlement of a late independent creation and on the
+        //◇  caller's own release after delivery. The twins are the independent cases whose Release returns (Retired).
         [Fact]
         public void LaunchIndependent_TemporaryPinReleaseThrows_KeepsThePinOwed_AndRetirementAnswersOwed()
         {
@@ -495,11 +463,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(0, late.Host.Count("Terminate") + delivered.Host.Count("Terminate"));
         }
 
-        // [Constraint] The caller's wait cannot be set up (the clock refuses its timer): the failure reaches the
-        //   caller, the acquisition stays the slot's duty, and the slot settles it, so no reservation is orphaned and
-        //   the activity is joined. Both orders are placed: the refusal released only once Create is in flight (the
-        //   late process is cleaned up once), and the refusal before the activity's check before submission (held
-        //   there), when the abandoned course is never submitted and only its reservation ends.
+        //◇ Both orders are placed: the refusal released only once Create is in flight, and the refusal before the
+        //◇  activity's check before submission (held there), when the abandoned course is never submitted and only its
+        //◇  reservation ends.
         [Fact]
         public void Launch_WaitSetupFailure_ThrowsToTheCaller_AndTheSlotKeepsAndSettlesTheAcquisition()
         {
@@ -539,8 +505,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Single(early.Host.Released);
         }
 
-        // [Constraint] The root's acquisition retirement under a live 10 s cut and an already withdrawn token: it
-        //   closes admission and answers within 2 s, without waiting for the activity. The callers' own cuts stay live.
+        //◆ The root's acquisition retirement under a live 10 s cut and an already withdrawn token: it
+        //◆  closes admission and answers within 2 s, without waiting for the activity. The callers' own cuts stay live.
         private static AcquisitionRetirementStatus RetireWithdrawn(ControlledOwnedProcesses o)
         {
             using (var withdrawn = new CancellationTokenSource())
@@ -553,8 +519,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        // [Constraint] A first launch starts the activity and names its thread; the activity's next clock reading is
-        //   then its last check before submitting the second course, held while the case acts and resumed after.
+        //◆ A first launch starts the activity and names its thread; the activity's next clock reading is
+        //◆  then its last check before submitting the second course, held while the case acts and resumed after.
         private static LaunchResult LaunchWithHeldSubmission(ControlledOwnedProcesses o, Action whileHeld)
         {
             Assert.Equal(LaunchStatus.Launched, o.LaunchNow().Status);
@@ -567,8 +533,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return caller.Answer();
         }
 
-        // [Constraint] Starts the call on its own thread and returns once its native call is held and the caller is
-        //   parked in its handoff wait with its timer armed.
+        //◆ Starts the call on its own thread and returns once its native call is held and the caller is
+        //◆  parked in its handoff wait with its timer armed.
         private static Caller<T> Parked<T>(ControlledOwnedProcesses o, HeldCall held, Func<T> call) where T : class
         {
             var caller = new Caller<T>(call);
@@ -664,9 +630,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        // [Constraint] Inside the native call, just before its result returns, it waits until the caller is parked in
-        //   its handoff wait with its timer armed, then holds the caller's next clock reading: that reading is the one
-        //   the result's wake causes, so the result is ready before the case moves the clock.
+        //◆ Inside the native call, just before its result returns, it waits until the caller is parked in
+        //◆  its handoff wait with its timer armed, then holds the caller's next clock reading: that reading is the one
+        //◆  the result's wake causes, so the result is ready before the case moves the clock.
         private sealed class TakenAfterReady
         {
             private readonly ControlledClock _clock;

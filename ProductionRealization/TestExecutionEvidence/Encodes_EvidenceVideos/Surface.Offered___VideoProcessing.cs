@@ -1,13 +1,18 @@
-// ◆ One exact accepted job's processing attempt.
+//◆ Encode and verify one ordinary selected frame set without a record or catalog capability.
+//◆ Best-known arts: interface segregation; exact content binding; owned asynchronous native lifetime.
+//◇ Minimal sufficiency: one actual attempt slot replaces retained-job registries and estimated managed-memory gates.
 using System.Threading;
 
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
 {
     public interface IVideoProcessing
     {
-        // [Constraint] ProcessVideo [REQ-028, REQ-007, REQ-017]: Encode one accepted job into this box's scratch under
-        //   resource admission, decode it back to bind length and digest, and hand the candidate to
-        //   Maintains_EvidenceInventory's acceptance; scarcity stays Pending and accepted work is never dropped.
+        //◆ Verified certifies the candidate only; Worker must publish no-replace and commit Completed before input
+        //◆ deletion.
+        //◆ Pending follows retired work or retains its exact native tail; definite invalid bytes are Irrecoverable.
         VideoProcessingAnswer ProcessVideo(ProcessVideoRequest request, CancellationToken cancellation);
+        //◆ After a crash between no-replace publication and Completed, verify that exact existing output;
+        //◆ do not encode, overwrite, infer a saved digest, or require reclaimed raw input bytes to still exist.
+        VideoProcessingAnswer VerifyExisting(VideoVerificationRequest request, CancellationToken cancellation);
     }
 }

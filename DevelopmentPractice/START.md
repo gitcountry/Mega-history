@@ -2,16 +2,17 @@
 
 This is the one development entry. The assignment supplies the permitted work, writable root and exact starting freeze. These pages grant no implementation, adoption, merge, push or deployment authority.
 
-**Current stage.** Owner implementation is under way on the designed skeleton ([origin](../ORIGIN.md)): the startup checks in [INITIAL-WORK](INITIAL-WORK.md) are done, and assigned owners fill their owed bodies and product tests in reviewed freezes under the frozen execution plan, toward its real joins. Which owners are accepted, in progress or owed is not recorded here: the source's owed bodies and the current assignment state it.
+**Current stage.** This branch prepares a replacement implementation baseline. Affected production bodies and test cases are explicitly owed; it is not a running replacement or product acceptance. The current assignment identifies the permitted scope and exact freeze. Baseline approval settles boundaries, contracts, necessary parts and test homes before body implementation; review and runtime acceptance remain separate.
 
 Use this entry, then read only the relevant authorities:
 
 | Need | Source |
 |---|---|
-| What Mega must do | [PRODUCT.md](../PRODUCT.md), then the reached operation contracts and their Constraints in source |
+| What Mega must do | [PRODUCT.md](../PRODUCT.md), then the reached operation contracts and their specification in source |
 | Where code belongs and what it may use | [CONVENTIONS.md](../CONVENTIONS.md), source ownership/exclusions, actual project references and [CHECKS.md](../CHECKS.md) |
 | What a test may claim, share and run | [TEST-STANDARDS.md](../TEST-STANDARDS.md), the owed case intent in each test home and [behavior research](RESEARCH.md) |
-| How work advances and is reviewed | [BUILD-PLAYBOOK.md](../BUILD-PLAYBOOK.md); startup checks and first-wave packets in [INITIAL-WORK.md](INITIAL-WORK.md) |
+| Why the necessary design is sufficient | [ENGINEERING-BASIS.md](ENGINEERING-BASIS.md), with per-file applicability in CONVENTIONS |
+| How work advances and is reviewed | [BUILD-PLAYBOOK.md](../BUILD-PLAYBOOK.md); baseline startup and the first real path in [INITIAL-WORK.md](INITIAL-WORK.md) |
 | Actual local commands and proof limits | [COMMAND-ROUTE.md](COMMAND-ROUTE.md) |
 
 For an authorized owner-local code/regression change, use [mega-change-one-responsibility](AgentSkills/mega-change-one-responsibility/SKILL.md). For an independent coherent freeze or consequential contract/oracle change, use [mega-review-responsibility-freeze](AgentSkills/mega-review-responsibility-freeze/SKILL.md). These are repository-local guidance, not permission or proof of a change; each assignment still needs its own scoped verification and independent review.

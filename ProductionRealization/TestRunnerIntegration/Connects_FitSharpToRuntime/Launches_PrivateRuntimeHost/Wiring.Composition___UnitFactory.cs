@@ -1,15 +1,15 @@
-// ◆ Construction surface of unit Launches_PrivateRuntimeHost (box Connects_FitSharpToRuntime): inert wiring of its own
-//   components and Adapters.
+//◆ Constructs private-host launch from exact process-control and observation capabilities.
+//◆ Best-known arts: composition root; least authority.
+//◇ Minimal sufficiency: existing process owner is reused; no second native launcher.
 using System;
 using Mega.TestExecution.Controls_OwnedProcesses;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_PrivateRuntimeHost
 {
-    // [Constraint] used only by Connects_FitSharpToRuntime's box composition (boundary guard MEGA003); each call builds
-    //   new instances and forwards no operation.
+    //◆ used only by Connects_FitSharpToRuntime's box composition or this unit's own unit test
+    //◆  (boundary guard MEGA003); each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
-        // [Constraint] the private host launch.
         public static IRuntimeLaunch Create(IOwnedProcessControl processes, IOwnedProcessRead read, string hostImage, TimeProvider time)
         {
             return new PrivateHostLaunch(processes, read, hostImage, time);

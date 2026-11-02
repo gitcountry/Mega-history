@@ -8,7 +8,7 @@
   <PropertyGroup>
     <MegaDeclarationsRoot>$(MSBuildThisFileDirectory)</MegaDeclarationsRoot>
     <MegaSourceRoot>$(MSBuildThisFileDirectory)ProductionRealization\</MegaSourceRoot>
-    <!-- Test arrangements live beside src, one project per arrangement folder (grammar-v1); the guard derives each identity from it. -->
+    <!-- Test arrangements live beside ProductionRealization, one project per arrangement folder; the guard derives each identity from it. -->
     <MegaTestRoot>$(MSBuildThisFileDirectory)VerificationClaims\</MegaTestRoot>
     <MegaIsTest>$(MSBuildProjectFullPath.StartsWith($(MegaTestRoot)))</MegaIsTest>
     <!-- Every build writes one fresh output folder (build.ps1 passes MegaOut); nothing is cleaned recursively. -->
@@ -101,7 +101,7 @@
       <MegaPinnedSha256>$(MegaAsyncInterfacesSha256)</MegaPinnedSha256>
       <Private>false</Private>
     </Reference>
-    <!-- Collection-bearing values use ImmutableArray<T> (formation-62 DECISIONS.md). A compile reference here: package 1.5.0, the asset
+    <!-- Collection-bearing values use ImmutableArray<T>. A compile reference here: package 1.5.0, the asset
          NuGet selects for .NET Framework 4.5+, pinned by file hash below. Runs_RuntimeCommands.Entry declares the package
          (ExcludeAssets=compile) so its resolved runtime copy ships in that folder, and Exposes_FitSharpFixture.Entry copies the pinned file. -->
     <Reference Include="System.Collections.Immutable">
@@ -189,6 +189,7 @@
     <Error Condition="!$(MSBuildProjectFullPath.StartsWith($(MegaSourceRoot))) and '$(MegaIsTest)' != 'true'" Text="$(MSBuildProjectFullPath) is not under the skeleton source root $(MegaSourceRoot) or the test root $(MegaTestRoot)." />
     <Error Condition="'$(_SkipAnalyzers)' == 'true'" Text="Analyzers are skipped for $(MSBuildProjectName) (RunAnalyzers or RunAnalyzersDuringBuild); the boundary guard must run in every skeleton compilation." />
     <Error Condition="'@(Analyzer->Count())' != '1' or '@(_MegaGuardSupplied->Count())' != '1'" Text="The evaluated analyzer set must be exactly the reviewed guard for $(MSBuildProjectName); additional analyzers or generators require explicit adoption." />
+    <Error Condition="'$(CompilerResponseFile)$(CscToolExe)$(CscToolPath)' != ''" Text="$(MSBuildProjectName) sets CompilerResponseFile, CscToolExe or CscToolPath; these hand the compiler switches and configs, or another compiler, that the build's checks cannot see." />
     <Error Condition="'$(TreatWarningsAsErrors)' != 'true'" Text="$(MSBuildProjectName) turns off TreatWarningsAsErrors; a crashed boundary guard (AD0001) would then pass." />
     <Error Condition="$([System.String]::Copy('$(NoWarn);$(WarningsNotAsErrors)').Contains('AD0001'))" Text="$(MSBuildProjectName) suppresses AD0001 (NoWarn or WarningsNotAsErrors); a crashed boundary guard would then pass." />
   </Target>
@@ -256,6 +257,7 @@
       <_MegaLine Include="@(Compile->'source=%(FullPath)')" />
       <_MegaLine Include="@(ReferencePathWithRefAssemblies->'reference=%(FullPath)')" />
       <_MegaLine Include="@(Analyzer->'analyzer=%(FullPath)')" />
+      <_MegaLine Include="@(EditorConfigFiles->'analyzerconfig=%(FullPath)')" />
       <_MegaLine Include="skipAnalyzers=$(_SkipAnalyzers)" />
       <_MegaLine Include="errorlog=$(MegaErrorLog)" />
       <_MegaLine Include="assets=$(ProjectAssetsFile)" />

@@ -1,21 +1,22 @@
-// ◆ The pinned public FitSharp fixture (RI-01..10): reads the runner's startup configuration, maps each pinned call
-//   onto the runner scope's fixture execution and refuses visibly what it cannot carry.
+//◆ Maps pinned public FitSharp calls onto the runner-scoped execution boundary.
+//◆ Best-known arts: boundary adapter; explicit startup configuration.
+//◇ Minimal sufficiency: one fixture facade; unsupported calls fail visibly.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Computes_ValueDigests;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
 
-// [Constraint] Namespace, class and assembly stay Mega.Automation.RunnerIntegration.Mega: FitNesse pages name this
-//   type.
+//◆ Namespace, class and assembly stay Mega.Automation.RunnerIntegration.Mega: FitNesse pages name this
+//◆  type.
 namespace Mega.Automation.RunnerIntegration
 {
-    // [Constraint] Pinned identity Mega.Automation.RunnerIntegration.Mega and its member signatures: FitNesse pages
-    //   call them by name.
-    // [Constraint] Every visible refusal or failure is an ArgumentException whose message names the cause; FitSharp
-    //   shows it on the row. Each member forwards with CancellationToken.None: FitSharp offers no cancellation.
+    //◆ Pinned identity Mega.Automation.RunnerIntegration.Mega and its member signatures: FitNesse pages
+    //◆  call them by name.
+    //◆ Every visible refusal or failure is an ArgumentException whose message names the cause; FitSharp
+    //◆  shows it on the row. Each member forwards with CancellationToken.None: FitSharp offers no cancellation.
     public sealed class Mega : IDisposable
     {
         internal const string RuntimeExecutableSetting = "MEGA_RUNTIME_EXECUTABLE";
@@ -37,9 +38,9 @@ namespace Mega.Automation.RunnerIntegration
         private bool _rowsRefused;
         private string _executionId;
 
-        // [Constraint] binds this fixture object to RunnerComposition.CreateFixture(Root), the runner scope's one
-        //   fixture execution, or throws the cached HostConfigurationRefusal (ArgumentException, ParamName = the
-        //   refused setting).
+        //◆ binds this fixture object to RunnerComposition.CreateFixture(Root), the runner scope's one
+        //◆  fixture execution, or throws the cached HostConfigurationRefusal (ArgumentException, ParamName = the
+        //◆  refused setting).
         public Mega()
         {
             RootOrRefusal root = Root.Value;
@@ -51,34 +52,36 @@ namespace Mega.Automation.RunnerIntegration
 
         internal IScriptExecution Execution { get; }
 
-        // [Constraint] the runner process's one root, created lazily on the first fixture construction from the startup
-        //   input this entry acquires (ReadEnvironment), and kept for the AppDomain's life. A malformed configuration
-        //   is cached as its specific HostConfigurationRefusal and every fixture constructor throws it visibly; never a
-        //   type-initialization failure. Whether the stock runner's AppDomain is process-wide is an owed provider
-        //   observation (PROV.stock-runner-lifetime).
+        //◆ the runner process's one root, created lazily on the first fixture construction from the startup
+        //◆  input this entry acquires (ReadEnvironment), and kept for the AppDomain's life. A malformed configuration
+        //◆  is cached as its specific HostConfigurationRefusal and every fixture constructor throws it visibly; never a
+        //◆  type-initialization failure.
+        //◆ Owed: a provider observation that the stock runner's AppDomain is process-wide, which this one root per
+        //◆  runner process relies on; the discriminating case runs two tests in one stock runner process and observes
+        //◆  a single Acquire.
         private static readonly Lazy<RootOrRefusal> Root = new Lazy<RootOrRefusal>(Acquire);
 
-        // [Constraint] selects the runner process's one clock, TimeProvider.System, for every participant.
+        //◆ selects the runner process's one clock, TimeProvider.System, for every participant.
         private static RootOrRefusal Acquire()
         {
             return ReadEnvironment(TimeProvider.System);
         }
 
-        // [Constraint] Entry startup input: reads exactly these settings from the process environment, once, in this
-        //   order, and refuses the first missing or malformed one with its specific HostConfigurationRefusal; reads
-        //   nothing else (no file, registry, PATH or current directory) and starts nothing:
-        //     MEGA_RUNTIME_EXECUTABLE: the private host image, an absolute drive path (letter, ':', '\', no '"').
-        //     MEGA_CHANNEL_MAX_FRAME_BYTES: the channel frame bound the host also reads, 1 to 65536.
-        //     MEGA_FIXTURE_START_TIMEOUT_MS: StartRuntimeRequest.Budget.
-        //     MEGA_FIXTURE_ACTIVATE_TIMEOUT_MS: ScriptActivateRequest.Budget.
-        //     MEGA_FIXTURE_RELEASE_TIMEOUT_MS: the one release bound, ScriptActivateRequest.ReleaseBudget and
-        //       ScriptEndRequest.Budget.
-        //     MEGA_FIXTURE_ROW_TIMEOUT_MS: ScriptRowRequest.Budget.
-        //     MEGA_FIXTURE_RETIRE_TIMEOUT_MS: ScriptRetireRequest.Budget.
-        //   Numbers follow RuntimeDeployment's grammar: ASCII decimal digits only (no sign, space or separator),
-        //   positive, overflow checked; budgets are whole milliseconds. No default: an absent or empty value is
-        //   Missing, other text Malformed, zero or a value past its bound OutOfRange. A refusal names the setting,
-        //   never its value.
+        //◆ Entry startup input: reads exactly these settings from the process environment, once, in this
+        //◆  order, and refuses the first missing or malformed one with its specific HostConfigurationRefusal; reads
+        //◆  nothing else (no file, registry, PATH or current directory) and starts nothing:
+        //◆    MEGA_RUNTIME_EXECUTABLE: the private host image, an absolute drive path (letter, ':', '\', no '"').
+        //◆    MEGA_CHANNEL_MAX_FRAME_BYTES: the channel frame bound the host also reads, 1 to 65536.
+        //◆    MEGA_FIXTURE_START_TIMEOUT_MS: StartRuntimeRequest.Budget.
+        //◆    MEGA_FIXTURE_ACTIVATE_TIMEOUT_MS: ScriptActivateRequest.Budget.
+        //◆    MEGA_FIXTURE_RELEASE_TIMEOUT_MS: the one release bound, ScriptActivateRequest.ReleaseBudget and
+        //◆      ScriptEndRequest.Budget.
+        //◆    MEGA_FIXTURE_ROW_TIMEOUT_MS: ScriptRowRequest.Budget.
+        //◆    MEGA_FIXTURE_RETIRE_TIMEOUT_MS: ScriptRetireRequest.Budget.
+        //◆  Numbers follow RuntimeDeployment's grammar: ASCII decimal digits only (no sign, space or separator),
+        //◆  positive, overflow checked; budgets are whole milliseconds. No default: an absent or empty value is
+        //◆  Missing, other text Malformed, zero or a value past its bound OutOfRange. A refusal names the setting,
+        //◆  never its value.
         private static RootOrRefusal ReadEnvironment(TimeProvider clock)
         {
             string image = Environment.GetEnvironmentVariable(RuntimeExecutableSetting);
@@ -101,52 +104,52 @@ namespace Mega.Automation.RunnerIntegration
             return new RootOrRefusal(RunnerComposition.Compose(options), new FixtureBudgets(start, activate, release, row, retire), null);
         }
 
-        // [Constraint] at its first Begin, acquire one fresh immutable per-fixture LaunchBootstrap (endpoint,
-        //   credential and matching authentication digest) here. Retain it for this fixture's single
-        //   StartRuntimeRequest; never expose it as script output/evidence. No native input acquisition occurs in a
-        //   composition or product Protocol.
-        // [Constraint] Protocol: BeginExecution and BeginExecutionWithDuration map to
-        //   IScriptExecution.StartOwnedRuntime then Activate; a startup failure throws its primary failure after the
-        //   fixture's startup-failure delivery and connection close. EndExecution maps to
-        //   IScriptExecution.EndExecution, which closes the connection after its delivery course. Dispose maps to
-        //   IScriptExecution.Retire, the idempotent abandonment exit; whether the stock runner calls Dispose is an owed
-        //   provider observation, and the completed end paths do not depend on it. A cleanup that is owed or fails
-        //   never replaces the primary failure a member throws.
-        // [Constraint] Begin returns this fixture only on ScriptActivateStatus.Activated. A start other than Started,
-        //   or any other activation status, throws naming it. One StartRuntimeRequest per fixture: a Begin after one
-        //   was sent throws with nothing sent. A Begin refused by its parameters sends nothing and may be repeated.
+        //◆ at its first Begin, acquire one fresh immutable per-fixture LaunchBootstrap (endpoint,
+        //◆  credential and matching authentication digest) here. Retain it for this fixture's single
+        //◆  StartRuntimeRequest; never expose it as script output/evidence. No native input acquisition occurs in a
+        //◆  composition or product Protocol.
+        //◆ Protocol: BeginExecution and BeginExecutionWithDuration map to
+        //◆  IScriptExecution.StartOwnedRuntime then Activate; a startup failure throws its primary failure after the
+        //◆  fixture's startup-failure delivery and connection close. EndExecution maps to
+        //◆  IScriptExecution.EndExecution, which closes the connection after its delivery course. Dispose maps to
+        //◆  IScriptExecution.Retire, the idempotent abandonment exit; whether the stock runner calls Dispose is an owed
+        //◆  provider observation, and the completed end paths do not depend on it. A cleanup that is owed or fails
+        //◆  never replaces the primary failure a member throws.
+        //◆ Begin returns this fixture only on ScriptActivateStatus.Activated. A start other than Started,
+        //◆  or any other activation status, throws naming it. One StartRuntimeRequest per fixture: a Begin after one
+        //◆  was sent throws with nothing sent. A Begin refused by its parameters sends nothing and may be repeated.
         public Mega BeginExecution(string requestIdentity, string meaningFingerprint, string scriptInvocationIdentity, string runnerIdentity, string scriptIdentity, string requiredEvidenceSchema, string evidenceCapabilityFingerprint, string decisionProvenance)
         {
             return Begin(Terms(requestIdentity, meaningFingerprint, scriptInvocationIdentity, runnerIdentity, scriptIdentity, requiredEvidenceSchema, evidenceCapabilityFingerprint, decisionProvenance), null);
         }
 
-        // [Constraint] executionDurationSeconds crosses unchanged as ScriptActivateRequest.DurationOverride; the
-        //   fixture execution parses it and the runtime judges its range.
+        //◆ executionDurationSeconds crosses unchanged as ScriptActivateRequest.DurationOverride; the
+        //◆  fixture execution parses it and the runtime judges its range.
         public Mega BeginExecutionWithDuration(string requestIdentity, string meaningFingerprint, string scriptInvocationIdentity, string runnerIdentity, string scriptIdentity, string requiredEvidenceSchema, string evidenceCapabilityFingerprint, string decisionProvenance, string executionDurationSeconds)
         {
             return Begin(Terms(requestIdentity, meaningFingerprint, scriptInvocationIdentity, runnerIdentity, scriptIdentity, requiredEvidenceSchema, evidenceCapabilityFingerprint, decisionProvenance), executionDurationSeconds);
         }
 
-        // [Constraint] true only after this fixture's Begin answered Activated.
+        //◆ true only after this fixture's Begin answered Activated.
         public bool Acknowledged { get { return _acknowledged; } }
 
-        // [Constraint] never throws: "Mega <execution id>" after an Activated answer, otherwise "Mega (no Activated
-        //   answer)", which says nothing about an activation whose outcome stayed unknown.
+        //◆ never throws: "Mega <execution id>" after an Activated answer, otherwise "Mega (no Activated
+        //◆  answer)", which says nothing about an activation whose outcome stayed unknown.
         public override string ToString()
         {
             return _acknowledged ? "Mega " + _executionId : "Mega (no Activated answer)";
         }
 
-        // [Constraint] the Activated answer's execution identity; without an Activated answer it throws, claiming no
-        //   activation outcome.
+        //◆ the Activated answer's execution identity; without an Activated answer it throws, claiming no
+        //◆  activation outcome.
         public string ExecutionIdentity()
         {
             if (!_acknowledged) throw new ArgumentException("Mega has no Activated answer on this fixture.");
             return _executionId;
         }
 
-        // [Constraint] Returns only on Released; every other end throws visibly and leaves the runner gate closed.
-        //   Both carry the status, the outcome when known, and the fixture execution's message.
+        //◆ Returns only on Released; every other end throws visibly and leaves the runner gate closed.
+        //◆  Both carry the status, the outcome when known, and the fixture execution's message.
         public string EndExecution()
         {
             ScriptEndAnswer end = Execution.EndExecution(new ScriptEndRequest(_budgets.Release), CancellationToken.None);
@@ -155,22 +158,22 @@ namespace Mega.Automation.RunnerIntegration
             return text;
         }
 
-        // [Constraint] Unsupported: this fixture does not offer the legacy finalization lookup and always throws
-        //   exactly UnsupportedFinalization. Finalization runs off the release path (REQ-017) and this fixture observes
-        //   none of it, so the refusal claims neither that a finalization exists nor that it does not. It never answers
-        //   the execution identity or any other identity in its place, and End never waits for sealing. A company
-        //   script that calls this member is an uncommissioned compatibility gap.
+        //◆ Unsupported: this fixture does not offer the legacy finalization lookup and always throws
+        //◆  exactly UnsupportedFinalization. Finalization runs off the release path (REQ-017) and this fixture observes
+        //◆  none of it, so the refusal claims neither that a finalization exists nor that it does not. It never answers
+        //◆  the execution identity or any other identity in its place, and End never waits for sealing. A company
+        //◆  script that calls this member is an uncommissioned compatibility gap.
         public string FinalizationIdentity()
         {
             throw new ArgumentException(UnsupportedFinalization);
         }
 
-        // [Constraint] Returns the row answer's Message normally for typed Passed or Neutral; every other status
-        //   throws with that Message, preserving visible failure/refusal/unknown. ScriptRowAnswer.ContinueScript is
-        //   not surfaced: continuation is the fixture execution's own latch, which refuses every row after a stop.
-        // [Constraint] A row this entry refuses by its parameters (Row) throws with nothing sent and stops the script
-        //   the same way: every later row of this fixture throws RowsStopped with nothing sent, so one authoring
-        //   mistake halts the script whether this entry or the fixture execution detects it.
+        //◆ Returns the row answer's Message normally for typed Passed or Neutral; every other status
+        //◆  throws with that Message, preserving visible failure/refusal/unknown. ScriptRowAnswer.ContinueScript is
+        //◆  not surfaced: continuation is the fixture execution's own latch, which refuses every row after a stop.
+        //◆ A row this entry refuses by its parameters (Row) throws with nothing sent and stops the script
+        //◆  the same way: every later row of this fixture throws RowsStopped with nothing sent, so one authoring
+        //◆  mistake halts the script whether this entry or the fixture execution detects it.
         public string ExecuteAuthoredRow(string sourcePage, string sourceRow, string sourceGroup, string originalCommand, string originalFields)
         {
             if (_rowsRefused) throw new ArgumentException(RowsStopped);
@@ -187,7 +190,7 @@ namespace Mega.Automation.RunnerIntegration
             return answer.Message;
         }
 
-        // [Constraint] Retired returns; Owed throws, and a later Dispose is a new Retire with its own budget.
+        //◆ Retired returns; Owed throws, and a later Dispose is a new Retire with its own budget.
         public void Dispose()
         {
             ScriptRetireAnswer retired = Execution.Retire(new ScriptRetireRequest(_budgets.Retire), CancellationToken.None);
@@ -210,16 +213,16 @@ namespace Mega.Automation.RunnerIntegration
             return this;
         }
 
-        // [Constraint] The pinned Begin parameters as the box requests carry them: InvocationId is
-        //   scriptInvocationIdentity, required non-empty; the start's script identity is scriptIdentity exactly as
-        //   given (empty stays empty); the ExternalReferences are Run runnerIdentity, Test scriptIdentity, Attempt
-        //   requestIdentity, each an empty value absent (null) and non-empty text kept exactly. They are caller labels
-        //   only (REQ-001): never the runner's process identity, writer authority, idempotency or an aggregated
-        //   execution.
-        //   No request field carries meaningFingerprint, requiredEvidenceSchema, evidenceCapabilityFingerprint or
-        //   decisionProvenance: a non-empty value is refused before launch, naming the parameter but never its value;
-        //   none is dropped or folded into another field. This development mapping leaves company callers that pass
-        //   them uncommissioned. SoftMaximumOverride has no pinned parameter and is always absent.
+        //◆ The pinned Begin parameters as the box requests carry them: InvocationId is
+        //◆  scriptInvocationIdentity, required non-empty; the start's script identity is scriptIdentity exactly as
+        //◆  given (empty stays empty); the ExternalReferences are Run runnerIdentity, Test scriptIdentity, Attempt
+        //◆  requestIdentity, each an empty value absent (null) and non-empty text kept exactly. They are caller labels
+        //◆  only (REQ-001): never the runner's process identity, writer authority, idempotency or an aggregated
+        //◆  execution. No request field carries meaningFingerprint, requiredEvidenceSchema,
+        //◆  evidenceCapabilityFingerprint or decisionProvenance: a non-empty value is refused before launch, naming the
+        //◆  parameter but never its value; none is dropped or folded into another field. This development mapping
+        //◆  leaves company callers that pass them uncommissioned. SoftMaximumOverride has no pinned parameter and is
+        //◆  always absent.
         private static BeginTerms Terms(string requestIdentity, string meaningFingerprint, string scriptInvocationIdentity, string runnerIdentity, string scriptIdentity, string requiredEvidenceSchema, string evidenceCapabilityFingerprint, string decisionProvenance)
         {
             if (!string.IsNullOrEmpty(meaningFingerprint)) return BeginTerms.Refused("no contract carries meaningFingerprint");
@@ -231,13 +234,13 @@ namespace Mega.Automation.RunnerIntegration
             return new BeginTerms(null, scriptInvocationIdentity, references, scriptIdentity);
         }
 
-        // [Constraint] The pinned row parameters as ScriptRowRequest carries them, a development serialization:
-        //   Row is sourceRow as invariant ASCII decimal digits within Int32 (non-negative); Cells are originalCommand
-        //   followed by originalFields split on every U+0009 TAB exactly, with no trimming, escaping or empty-field
-        //   removal, all text kept as supplied. Null or empty originalFields gives the one empty Target cell; a null or
-        //   empty originalCommand, or a malformed or overflowing sourceRow, is refused before anything is sent.
-        //   sourcePage and sourceGroup cross unchanged. Bound: no field can carry a literal TAB; a commissioned
-        //   serialization is a reviewed change here, never an inferred escape format.
+        //◆ The pinned row parameters as ScriptRowRequest carries them, a development serialization:
+        //◆  Row is sourceRow as invariant ASCII decimal digits within Int32 (non-negative); Cells are originalCommand
+        //◆  followed by originalFields split on every U+0009 TAB exactly, with no trimming, escaping or empty-field
+        //◆  removal, all text kept as supplied. Null or empty originalFields gives the one empty Target cell; a null or
+        //◆  empty originalCommand, or a malformed or overflowing sourceRow, is refused before anything is sent.
+        //◆  sourcePage and sourceGroup cross unchanged. Bound: no field can carry a literal TAB; a commissioned
+        //◆  serialization is a reviewed change here, never an inferred escape format.
         private static string Row(string sourceRow, string originalCommand, string originalFields, out int row, out ImmutableArray<string> cells)
         {
             row = 0;
@@ -282,7 +285,7 @@ namespace Mega.Automation.RunnerIntegration
             return value;
         }
 
-        // [Constraint] the value of non-empty ASCII decimal digits when at most bound; -1 for anything else.
+        //◆ the value of non-empty ASCII decimal digits when at most bound; -1 for anything else.
         private static long Digits(string text, long bound)
         {
             if (string.IsNullOrEmpty(text)) return -1;

@@ -1,11 +1,13 @@
-// ◆ FrameDisclosure and JpegFrameSize on literal inputs: which card, border and bands an interval carries, and the
-//   size a JPEG frame header declares; the decoded-pixel oracle for the same policy is the encoder's real case.
+//◆ Checks disclosure cards, borders and uncertainty bands on literal inputs.
+//◆ Best-known arts: pure-function boundary tests; independent expected values.
+//◇ Minimal sufficiency: decoded pixels are checked in real encoder cases, not inferred here.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames;
-using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Xunit;
 
@@ -18,7 +20,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [Fact]
         public void For_BetweenIsNeverMissingHeldOrAWindowStart_ItCarriesOnlyAnUnestablishedBoundary()
         {
-            JobWindow window = Window(default(ImmutableArray<EvidenceGap>));
+            WindowFact window = Window(default(ImmutableArray<MissingExtent>));
             Disclosures between = FrameDisclosure.For(new TimelineInterval(0, "w", TimelineSegment.Between, -1, 0, 10, false, false), window, true);
             AssertDisclosures(between, DisclosureCard.Between, false, false, DisclosureBoundary.None);
             Disclosures flagged = FrameDisclosure.For(new TimelineInterval(0, "w", TimelineSegment.Between, -1, 0, 10, false, true), window, true);
@@ -28,12 +30,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [Fact]
         public void For_GapAndFrame_CarryHeldMissingAndBoundaryAsTheirFactsSay()
         {
-            JobWindow known = Window(ImmutableArray.Create(Gap(100, 200, true)));
+            WindowFact known = Window(ImmutableArray.Create(Gap(100, 200, true)));
             AssertDisclosures(FrameDisclosure.For(Interval(TimelineSegment.Frame, 0, 100, true, false), known, false), DisclosureCard.None, true, false, DisclosureBoundary.None);
             AssertDisclosures(FrameDisclosure.For(Interval(TimelineSegment.Frame, 150, 300, false, false), known, true), DisclosureCard.None, false, true, DisclosureBoundary.Window);
             AssertDisclosures(FrameDisclosure.For(Interval(TimelineSegment.Gap, 200, 250, false, true), known, true), DisclosureCard.Gap, false, true, DisclosureBoundary.Unestablished);
             AssertDisclosures(FrameDisclosure.For(Interval(TimelineSegment.Gap, 300, 400, true, false), known, false), DisclosureCard.Gap, false, false, DisclosureBoundary.None);
-            JobWindow unestablished = Window(ImmutableArray.Create(Gap(100, 200, false)));
+            WindowFact unestablished = Window(ImmutableArray.Create(Gap(100, 200, false)));
             AssertDisclosures(FrameDisclosure.For(Interval(TimelineSegment.Frame, 900, 1000, false, false), unestablished, false), DisclosureCard.None, false, true, DisclosureBoundary.None);
         }
 
@@ -49,20 +51,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(new[] { false, false, false, true, true }, first.ToArray());
         }
 
-        [Fact]
-        public void JpegFrameSize_ReadsTheFirstFrameHeader_RefusesAnythingElse()
-        {
-            byte[] header = { 0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x04, 0x00, 0x00, 0xFF, 0xC0, 0x00, 0x08, 0x08, 0x00, 0xC8, 0x01, 0x40, 0x03 };
-            JpegSize size = JpegFrameSize.Read(header);
-            Assert.True(size.Found);
-            Assert.Equal(320, size.Width);
-            Assert.Equal(200, size.Height);
-            Assert.False(JpegFrameSize.Read(new byte[] { 0x00, 0xD8, 0xFF, 0xC0 }).Found);
-            Assert.False(JpegFrameSize.Read(new byte[] { 0xFF, 0xD8, 0xFF, 0xDA, 0x00, 0x08, 0, 0, 0, 0, 0, 0 }).Found);
-            Assert.False(JpegFrameSize.Read(new byte[] { 0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x11, 0x08 }).Found);
-            Assert.False(JpegFrameSize.Read(null).Found);
-        }
-
         private static void AssertDisclosures(Disclosures actual, DisclosureCard card, bool held, bool missing, DisclosureBoundary boundary)
         {
             Assert.Equal(card, actual.Card);
@@ -76,15 +64,15 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return new TimelineInterval(0, "w", segment, segment == TimelineSegment.Frame ? 0 : -1, start, end, held, unestablished);
         }
 
-        private static JobWindow Window(ImmutableArray<EvidenceGap> missing)
+        private static WindowFact Window(ImmutableArray<MissingExtent> missing)
         {
-            return new JobWindow("w", Point(0, true), Point(1000, true), false, ImmutableArray<JobFrame>.Empty, missing);
+            return new WindowFact("w", new CommandReference("exec-1", "admission", 1), TriggerClass.BlockingFailure, new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure), "profile-test", Point(0, true), Point(1000, true), false, Point(0, true), ImmutableArray<FrameReference>.Empty, missing);
         }
 
-        private static EvidenceGap Gap(long from, long to, bool known)
+        private static MissingExtent Gap(long from, long to, bool known)
         {
             var obligation = new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure);
-            return new EvidenceGap("g", obligation, EvidenceRequirement.Required, GapKind.CaptureMissing, "window", Point(from, known), Point(to, known), "test extent");
+            return new MissingExtent(Point(from, known), Point(to, known), "test extent");
         }
 
         private static ObservationTime Point(long tick, bool known)

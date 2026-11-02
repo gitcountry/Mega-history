@@ -1,5 +1,6 @@
-// ◆ Unit cases for Mp4Structure: the real Media Foundation output and its changed and truncated counterparts, and
-//   hand-built corpora for each admitted form and each refused defect; pure.
+//◆ Checks admitted MP4 structure against real sink bytes, corruptions and hand-built forms.
+//◆ Best-known arts: golden corpora; adversarial binary-format tests.
+//◇ Minimal sufficiency: pure parsing assertions; no encoding performed here.
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation;
 using Xunit;
@@ -24,9 +25,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal("mp4-mega-encoder-layout-v1", result.Qualified.RuleId);
         }
 
-        // [Constraint] each counterpart changes one field of the real bytes and is bound by its producer, so the
-        //   layout, not the binding, refuses it. A changed sample byte still qualifies: frame content belongs to the
-        //   encoder's decode-back, and this rule claims only the layout.
+        //◇ each counterpart changes one field of the real bytes and is bound by its producer, so the
+        //◇  layout, not the binding, refuses it. A changed sample byte still qualifies: frame content belongs to the
+        //◇  encoder's decode-back, and this rule claims only the layout.
         [Fact]
         public void Decide_JudgesChangedAndTruncatedRealOutput_ByItsLayout()
         {
@@ -44,10 +45,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal(QualificationStatus.Qualified, Decide(sample).Status);
         }
 
-        // [Constraint] opaque uuid/free/skip, a 64-bit mdat, a version-1 tkhd, co64, several chunks and several stsc
-        //   runs are the same layout; the exactly sufficient sizes (an empty 8-byte box, an empty 16-byte 64-bit box,
-        //   an 8-byte ftyp payload, samples ending exactly at mdat's end, a uniform size filling mdat) are the twins of
-        //   the refusals.
+        //◇ the exactly sufficient sizes (an empty 8-byte box, an empty 16-byte 64-bit box, an 8-byte ftyp payload,
+        //◇  samples ending exactly at mdat's end, a uniform size filling mdat) are the twins of the refusals.
         [Fact]
         public void Decide_Qualifies_EquivalentAdmittedForms()
         {
@@ -156,8 +155,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             for (int i = 0; i < malformed.Length; i++) AssertSpecimen(QualificationRefusal.Malformed, malformed, i);
         }
 
-        // [Constraint] audio-only or another codec, fragmented or metadata without usable media, duplicate or
-        //   missing required boxes and other top-level shapes are outside the admitted profile.
         [Fact]
         public void Decide_RefusesUnsupportedLayout_ForShapesOutsideTheAdmittedProfile()
         {
@@ -209,8 +206,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             for (int i = 0; i < unsupported.Length; i++) AssertSpecimen(QualificationRefusal.UnsupportedLayout, unsupported, i);
         }
 
-        // [Constraint] nesting inside an opaque box is never entered, and nesting where a required box belongs is
-        //   refused without walking it; both answer promptly with no recursion.
         [Fact]
         public void Decide_WalksNoDeeperThanTheLayout_WhateverTheNesting()
         {
@@ -249,7 +244,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             return slice;
         }
 
-        // [Constraint] a copy with `value` written `delta` bytes after the first occurrence of box type `type`.
+        //◆ a copy with `value` written `delta` bytes after the first occurrence of box type `type`.
         private static byte[] Patched(byte[] bytes, string type, int delta, byte[] value)
         {
             byte[] copy = (byte[])bytes.Clone();

@@ -1,5 +1,6 @@
-// ◆ An owned-process substitute that "launches" nothing: it publishes this test process as both the runner's Self and
-//   the launched host, and holds no pin, so the launch's exit-release finds nothing to release.
+//◆ Reports this process as runner and launched host, without launching or pinning anything.
+//◆ Best-known arts: consumer-local identity substitute.
+//◇ Minimal sufficiency: exit release has no pin to release; no process-start claim.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -8,9 +9,9 @@ using Mega.TestExecution.Controls_OwnedProcesses;
 
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 {
-    // [Constraint] Launch answers Launched with this process and records the request; ReleaseExited answers NoPin and
-    //   Retire answers Retired (nothing is owned). Register, Intervene and ObserveContainedMembers are never reached by
-    //   the fixture side and fail the case if they are.
+    //◆ Launch answers Launched with this process and records the request; ReleaseExited answers NoPin and
+    //◆  Retire answers Retired (nothing is owned). Register, Intervene and ObserveContainedMembers are never reached by
+    //◆  the fixture side and fail the case if they are.
     internal sealed class OwnProcessHost : IOwnedProcessControl, IOwnedProcessRead
     {
         private readonly ProcessRef _self;

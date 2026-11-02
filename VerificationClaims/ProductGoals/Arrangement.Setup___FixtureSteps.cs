@@ -1,5 +1,6 @@
-// ◆ The fixture-steps child: runs one case's steps against the public pinned fixture in this fresh process and reports
-//   each step's return or exception; the case decides what they mean.
+//◆ Runs authored fixture steps in one fresh process and records their actual answers.
+//◆ Best-known arts: consumer-driven testing; isolated process state.
+//◇ Minimal sufficiency: One literal step grammar needs no test execution framework.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -7,11 +8,11 @@ using Fixture = global::Mega.Automation.RunnerIntegration.Mega;
 
 namespace Mega.Tests.ProductGoals
 {
-    // [Constraint] Steps: one per line, the action then its arguments in ChildText form. Report, written whole (beside,
-    //   then renamed) after the last step: per step "ok <value>" or "threw <exception kind> <ParamName> <message>".
-    //   Actions: new (a fixture becomes current), begin (8 arguments), begin-duration (9), row (5), end, dispose,
-    //   acknowledged, text, execution, finalization, and set-env (name, value; null removes), which changes only this
-    //   child process's own environment between steps.
+    //◆ Steps: one per line, the action then its arguments in ChildText form. Report, written whole (beside,
+    //◆  then renamed) after the last step: per step "ok <value>" or "threw <exception kind> <ParamName> <message>".
+    //◆  Actions: new (a fixture becomes current), begin (8 arguments), begin-duration (9), row (5), end, dispose,
+    //◆  acknowledged, text, execution, finalization, and set-env (name, value; null removes), which changes only this
+    //◆  child process's own environment between steps.
     internal static class FixtureSteps
     {
         internal static int Run(string stepsPath, string reportPath)
@@ -58,8 +59,8 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        // [Constraint] The exception's exact type when it is one the fixture is expected to throw, otherwise "other";
-        //   a derived type is never reported as its base.
+        //◆ The exception's exact type when it is one the fixture is expected to throw, otherwise "other";
+        //◆  a derived type is never reported as its base.
         private static string Kind(Exception failure)
         {
             if (failure is ArgumentNullException || failure is ArgumentOutOfRangeException) return "other";

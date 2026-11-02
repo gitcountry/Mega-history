@@ -1,5 +1,6 @@
-// ◆ Scripted IHostObservation for this unit's Protocol cases: readings from the case's controlled clock, scripted
-//   failed readings and scripted process standings.
+//◆ Supplies controlled-clock readings, read failures and scripted process standings.
+//◆ Best-known arts: scripted test double; failure partition testing.
+//◇ Minimal sufficiency: No host collector is needed for these Unit decisions.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -9,8 +10,8 @@ using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    // [Constraint] reading n (1-based, in call order) is null when Unreadable(n) says so; otherwise its Timestamp is
-    //   the clock's raw timestamp and Observed that same reading in persisted units, in one fixed test clock domain.
+    //◆ reading n (1-based, in call order) is null when Unreadable(n) says so; otherwise its Timestamp is
+    //◆  the clock's raw timestamp and Observed that same reading in persisted units, in one fixed test clock domain.
     internal sealed class ScriptedHostObservation : IHostObservation
     {
         internal const string Domain = "mega-clock-page-lifecycle-test";
@@ -28,8 +29,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         internal Func<int, bool> Unreadable { get; set; }
 
-        // [Constraint] while set, every ReadClock throws (after counting the reading); a real-Chrome case sets it only
-        //   while it waits on a callback and nothing else reads the clock.
+        //◆ while set, every ReadClock throws (after counting the reading); a real-Chrome case sets it only
+        //◆  while it waits on a callback and nothing else reads the clock.
         internal bool ThrowOnRead
         {
             get { return Volatile.Read(ref _throwOnRead) != 0; }

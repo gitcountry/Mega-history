@@ -1,4 +1,6 @@
-// ◆ Unit cases for ValueDigest: literal digests of the canonical byte form, and the distinctions that form promises.
+//◆ Tests canonical value digests and their promised distinctions.
+//◆ Best-known arts: independent oracle; representation boundary testing.
+//◇ Minimal sufficiency: External literal digests avoid calculating expectations with the subject.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -7,7 +9,7 @@ using Xunit;
 
 namespace Mega.Tests.SharedPrimitives.Computes_ValueDigests
 {
-    // [Constraint] Every expected digest is a literal computed outside Mega, never from ValueDigest.
+    //◇ Every expected digest is a literal computed outside Mega, never from ValueDigest.
     public sealed class IntegrityUnitTest
     {
         private static string Of(params string[] values) { return ValueDigest.Of(ImmutableArray.Create(values)); }

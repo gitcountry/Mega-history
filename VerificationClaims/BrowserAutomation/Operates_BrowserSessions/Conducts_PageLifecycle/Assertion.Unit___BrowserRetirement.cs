@@ -1,4 +1,6 @@
-// ◆ Controlled retirement regressions over PageLifecycle and its real operation owner; no filesystem or browser run.
+//◆ Tests retirement over PageLifecycle and its real outstanding-operation owner.
+//◆ Best-known arts: deterministic concurrency testing; causal regression controls.
+//◇ Minimal sufficiency: Scripted ports avoid filesystem and browser runs for Unit decisions.
 using System;
 using System.Collections.Immutable;
 using System.Runtime.ExceptionServices;
@@ -7,7 +9,7 @@ using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 using Xunit;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
@@ -95,11 +97,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 processesQuiet.Set();
                 providerQuiet.Set();
                 use.Release();
-                // [Constraint] The cancellation tail remains a blocker after the provider use can return.
+                //◇ The cancellation tail remains a blocker after the provider use can return.
                 Assert.Equal(0, world.Log.Count("RemoveProfiles"));
                 cancellation.Release();
                 action.Result();
-                // [Constraint] Advance only the owner's named pause; no second retirement call enables progress.
+                //◇ Advance only the owner's named pause; no second retirement call enables progress.
                 world.Clock.AwaitArmed(TimeSpan.FromMilliseconds(100), 1);
                 world.Clock.Advance(TimeSpan.FromMilliseconds(100));
                 deletion.AwaitEntered();
@@ -348,8 +350,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 world.Clock.Advance(TimeSpan.FromSeconds(1));
                 Assert.True(world.Host.Now().ReceiptTick > loss.Received.ReceiptTick);
                 reading.Release();
-                // [Constraint] Observe the actual activity through the received provider call, then join that thread.
-                //   No later retirement request drives progress; the original caller may have ended its wait as Owed.
+                //◇ Observe the actual activity through the received provider call, then join that thread.
+                //◇ No later retirement request drives progress; the original caller may have ended its wait as Owed.
                 Assert.True(removed.Wait(ArmedTimerClock.Watchdog));
                 Thread cleanup = Volatile.Read(ref activity);
                 Assert.NotNull(cleanup);
@@ -362,7 +364,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(loss.Sequence, kept.Sequence);
                 Assert.Equal(ClosureScope.Execution, kept.ClosureScope);
                 Assert.Null(kept.ClosureBegan);
-                // [Constraint] A fresh later loss tests the owner's current closure context, beyond the kept object.
+                //◇ A fresh later loss tests the owner's current closure context, beyond the kept object.
                 world.Clock.Advance(TimeSpan.FromSeconds(1));
                 page.Closure = new ProviderPageClosure(true, world.Host.Now());
                 var fresh = world.Pages.ReadBoundary(new ReadBoundaryRequest(world.Binding, kept.Sequence, world.Cut(PageLifecycleWorld.Budget)), CancellationToken.None);

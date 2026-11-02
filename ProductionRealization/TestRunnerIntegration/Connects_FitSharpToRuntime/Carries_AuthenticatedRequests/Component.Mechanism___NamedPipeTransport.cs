@@ -1,5 +1,6 @@
-// ◆ Named-pipe transport that authenticates its one connection (exact peer process identity both ways, the
-//   credential through CredentialDigest) and then carries length-prefixed frames.
+//◆ Authenticates exact peer identities and carries length-prefixed pipe frames.
+//◆ Best-known arts: authenticated IPC; exact process identity; owned handles.
+//◇ Minimal sufficiency: one connection and framing transport; no broker service.
 using System;
 using System.Collections.Immutable;
 using System.IO.Pipes;
@@ -12,35 +13,35 @@ using Mega.TestExecution.Controls_OwnedProcesses;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    // [Constraint] One local overlapped byte pipe \\.\pipe\<endpoint>: the host creates its only instance (first
-    //   instance, remote clients rejected, default security); the fixture opens it for read and write at
-    //   identification level. Every frame is an int32 little-endian length and that many bytes. Handshake, after each
-    //   side has checked the other's PID and start time (GetNamedPipeClientProcessId or ServerProcessId, then the
-    //   process's creation time): the fixture's credential frame (raw UTF-16LE code units, at most HandshakeBytes),
-    //   then the host's one-byte answer frame, 1 accepted or 0 refused. A credential frame of odd length or over the
-    //   bound is a malformed shape: Refused. Any other answer frame (empty, longer, another byte) is Disconnected.
-    // [Constraint] Provider limit: the peer PID (and the start time read for it) is the named-pipe provider's
-    //   attribution of the connected endpoint, not proof of every later writer's identity; the credential match stays
-    //   an independent check.
-    // [Constraint] Native I/O goes through the framework's asynchronous PipeStream (BeginWaitForConnection,
-    //   BeginRead, BeginWrite) over the handle created here. Each started operation is counted as acting and is
-    //   ended by its own completion callback, which the framework invokes once the operation completes; the callback
-    //   ends the operation, publishes its outcome, and only then stops counting it. A caller waits for that outcome
-    //   within its own cut and token; one that leaves keeps the operation held, and no later call is needed. An
-    //   operation whose start throws was never started and stops counting at once. The stream and handle are
-    //   disposed exactly once, by whichever party ends the last acting operation, setup or cancellation after Close
-    //   was asked (or by Close itself when none acts); Closed is published only after that disposal. Waits use the
-    //   framework's WaitAsync and Delay over the received TimeProvider; nothing here owns an event, timer or thread.
-    // [Constraint] Mega registers no cancellation callback of its own. It reads the caller's token
-    //   (IsCancellationRequested) at each admission and wait decision, and is woken by it only through the
-    //   framework's registrations inside WaitAsync and Delay, which do short nonblocking notification; a token
-    //   that ends a wait cancels the handle's I/O (CancelIoEx) on the waiting thread, itself counted as acting. An
-    //   operation started after Close or a cancellation ended admission is cancelled the same way as soon as its start
-    //   returns. Every Mega call that uses the pipe handle runs inside a counted setup, operation, start or
-    //   cancellation, and none begins once the release is claimed.
-    // [Constraint] Both ends are blocking-mode (PIPE_WAIT) byte pipes, whose WriteFile completes only once every
-    //   requested byte is written or it fails; the framework's EndWrite reports that failure and exposes no count,
-    //   so a write that ends without failure transferred its whole frame.
+    //◆ One local overlapped byte pipe \\.\pipe\<endpoint>: the host creates its only instance (first
+    //◆  instance, remote clients rejected, default security); the fixture opens it for read and write at
+    //◆  identification level. Every frame is an int32 little-endian length and that many bytes. Handshake, after each
+    //◆  side has checked the other's PID and start time (GetNamedPipeClientProcessId or ServerProcessId, then the
+    //◆  process's creation time): the fixture's credential frame (raw UTF-16LE code units, at most HandshakeBytes),
+    //◆  then the host's one-byte answer frame, 1 accepted or 0 refused. A credential frame of odd length or over the
+    //◆  bound is a malformed shape: Refused. Any other answer frame (empty, longer, another byte) is Disconnected.
+    //◆ Provider limit: the peer PID (and the start time read for it) is the named-pipe provider's
+    //◆  attribution of the connected endpoint, not proof of every later writer's identity; the credential match stays
+    //◆  an independent check.
+    //◆ Native I/O goes through the framework's asynchronous PipeStream (BeginWaitForConnection,
+    //◆  BeginRead, BeginWrite) over the handle created here. Each started operation is counted as acting and is
+    //◆  ended by its own completion callback, which the framework invokes once the operation completes; the callback
+    //◆  ends the operation, publishes its outcome, and only then stops counting it. A caller waits for that outcome
+    //◆  within its own cut and token; one that leaves keeps the operation held, and no later call is needed. An
+    //◆  operation whose start throws was never started and stops counting at once. The stream and handle are
+    //◆  disposed exactly once, by whichever party ends the last acting operation, setup or cancellation after Close
+    //◆  was asked (or by Close itself when none acts); Closed is published only after that disposal. Waits use the
+    //◆  framework's WaitAsync and Delay over the received TimeProvider; nothing here owns an event, timer or thread.
+    //◆ Mega registers no cancellation callback of its own. It reads the caller's token
+    //◆  (IsCancellationRequested) at each admission and wait decision, and is woken by it only through the
+    //◆  framework's registrations inside WaitAsync and Delay, which do short nonblocking notification; a token
+    //◆  that ends a wait cancels the handle's I/O (CancelIoEx) on the waiting thread, itself counted as acting. An
+    //◆  operation started after Close or a cancellation ended admission is cancelled the same way as soon as its start
+    //◆  returns. Every Mega call that uses the pipe handle runs inside a counted setup, operation, start or
+    //◆  cancellation, and none begins once the release is claimed.
+    //◇ Both ends are blocking-mode (PIPE_WAIT) byte pipes, whose WriteFile completes only once every
+    //◇ requested byte is written or it fails; the framework's EndWrite reports that failure and exposes no count,
+    //◇ so a write that ends without failure transferred its whole frame.
     internal sealed class NamedPipeTransport : ITransport
     {
         private const int HandshakeBytes = 65536;
@@ -204,7 +205,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             }
         }
 
-        // [Constraint] Ends one counted operation or setup; the last one to end after Close was asked releases.
+        //◆ Ends one counted operation or setup; the last one to end after Close was asked releases.
         private void EndActing()
         {
             bool release;
@@ -216,7 +217,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             if (release) ReleaseNow();
         }
 
-        // [Constraint] Under _gate: claims the one release once Close was asked and nothing acts.
+        //◆ Under _gate: claims the one release once Close was asked and nothing acts.
         private bool ClaimRelease()
         {
             if (!_closing || _acting > 0 || _releaseClaimed) return false;
@@ -224,10 +225,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return true;
         }
 
-        // [Constraint] The one release: disposes the stream and, in its own guarded step, the handle it was made over
-        //   (the handle alone when no stream was made), then publishes Closed as its last act. A disposal that throws
-        //   certifies nothing: Closed is not published, so Close keeps answering Acting, and nothing escapes onto a
-        //   framework thread.
+        //◆ The one release: disposes the stream and, in its own guarded step, the handle it was made over
+        //◆  (the handle alone when no stream was made), then publishes Closed as its last act. A disposal that throws
+        //◆  certifies nothing: Closed is not published, so Close keeps answering Acting, and nothing escapes onto a
+        //◆  framework thread.
         private void ReleaseNow()
         {
             PipeStream stream;
@@ -250,8 +251,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             lock (_gate) return (_authenticated || !authenticated) && !_ended;
         }
 
-        // [Constraint] Wraps an adopted handle in the framework stream; a stream that cannot be made leaves the handle
-        //   for the release. False when Close already ended admission.
+        //◆ Wraps an adopted handle in the framework stream; a stream that cannot be made leaves the handle
+        //◆  for the release. False when Close already ended admission.
         private bool Adopt(SafePipeHandle handle, bool host)
         {
             lock (_gate) _handle = handle;
@@ -301,10 +302,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return end == CutEnd.Withdrawn ? TransportStatus.Disconnected : TransportStatus.Done;
         }
 
-        // [Constraint] One frame, resuming the held read's partial header or body; Expired keeps the read held. An
-        //   over-bound frame ends admission, except for the handshake's credential, whose 0 refusal is still written:
-        //   there the read state is reset, and the stream is left unsynchronized, so its caller (Accept) must end the
-        //   connection after that refusal; no later read is possible.
+        //◆ One frame, resuming the held read's partial header or body; Expired keeps the read held. An
+        //◆  over-bound frame ends admission, except for the handshake's credential, whose 0 refusal is still written:
+        //◆  there the read state is reset, and the stream is left unsynchronized, so its caller (Accept) must end the
+        //◆  connection after that refusal; no later read is possible.
         private TransportStatus ReadFrame(int maxFrameBytes, bool endOnOverBound, MonotonicCut cut, CancellationToken cancellation, out byte[] frame)
         {
             frame = null;
@@ -349,8 +350,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             }
         }
 
-        // [Constraint] Waits for an earlier held write first, then writes the whole length-prefixed frame as one
-        //   operation; Expired keeps it held.
+        //◆ Waits for an earlier held write first, then writes the whole length-prefixed frame as one
+        //◆  operation; Expired keeps it held.
         private TransportStatus WriteFrame(byte[] frame, MonotonicCut cut, CancellationToken cancellation)
         {
             PipeOp held;
@@ -380,8 +381,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return Ended(TransportStatus.Disconnected).Status;
         }
 
-        // [Constraint] Done once the operation's outcome is published (its own success is read separately). Expired
-        //   leaves it held; a token that ended the wait cancels the handle's I/O and ends admission (Disconnected).
+        //◆ Done once the operation's outcome is published (its own success is read separately). Expired
+        //◆  leaves it held; a token that ended the wait cancels the handle's I/O and ends admission (Disconnected).
         private TransportStatus Settle(PipeOp op, MonotonicCut cut, CancellationToken cancellation)
         {
             CutEnd end = WaitFor(op.Done.Task, cut, cancellation);
@@ -392,8 +393,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return TransportStatus.Disconnected;
         }
 
-        // [Constraint] None once done completed, otherwise how the cut ended, elapsed time read first. Each wait is
-        //   the framework's WaitAsync over the received clock; an early wake rechecks.
+        //◆ None once done completed, otherwise how the cut ended, elapsed time read first. Each wait is
+        //◆  the framework's WaitAsync over the received clock; an early wake rechecks.
         private CutEnd WaitFor(Task done, MonotonicCut cut, CancellationToken cancellation)
         {
             while (true)
@@ -408,7 +409,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             }
         }
 
-        // [Constraint] One Connect retry pause of ConnectRetry, cut short by the cut or token.
+        //◆ One Connect retry pause of ConnectRetry, cut short by the cut or token.
         private CutEnd Pause(MonotonicCut cut, CancellationToken cancellation)
         {
             TimeSpan elapsed = _time.GetElapsedTime(cut.EntryTimestamp);
@@ -421,11 +422,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
         }
 
-        // [Constraint] Starts one counted operation unless admission ended; null when it was not started (its start
-        //   threw, so nothing acts for it). The starting call is counted too, until Begin has returned and its
-        //   post-start check is done, so a completion callback that runs early (even inside Begin) cannot let the
-        //   release happen while this call still uses the stream. After a start that returns, ended admission cancels
-        //   it at once.
+        //◆ Starts one counted operation unless admission ended; null when it was not started (its start
+        //◆  threw, so nothing acts for it). The starting call is counted too, until Begin has returned and its
+        //◆  post-start check is done, so a completion callback that runs early (even inside Begin) cannot let the
+        //◆  release happen while this call still uses the stream. After a start that returns, ended admission cancels
+        //◆  it at once.
         private PipeOp Start(Operation operation, byte[] buffer, int offset, int count)
         {
             PipeStream stream;
@@ -462,8 +463,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return op;
         }
 
-        // [Constraint] The framework's one completion callback per started operation: ends it, publishes its outcome,
-        //   then stops counting it (which may perform the release). Nothing escapes onto the framework's thread.
+        //◆ The framework's one completion callback per started operation: ends it, publishes its outcome,
+        //◆  then stops counting it (which may perform the release). Nothing escapes onto the framework's thread.
         private void Completed(IAsyncResult result)
         {
             var op = (PipeOp)result.AsyncState;
@@ -483,9 +484,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             EndActing();
         }
 
-        // [Constraint] The cancelling party is counted as acting for the whole native CancelIoEx call (its SafeHandle
-        //   reference included), so the release, and Closed, cannot happen until that call has returned. Once the
-        //   release is claimed there is nothing left to cancel and no call is made.
+        //◆ The cancelling party is counted as acting for the whole native CancelIoEx call (its SafeHandle
+        //◆  reference included), so the release, and Closed, cannot happen until that call has returned. Once the
+        //◆  release is claimed there is nothing left to cancel and no call is made.
         private void CancelAll()
         {
             SafePipeHandle handle;
@@ -500,8 +501,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             finally { EndActing(); }
         }
 
-        // [Constraint] The pipe peer's PID and creation time against expectedPeer; Unknown when either could not be
-        //   read, never a match.
+        //◆ The pipe peer's PID and creation time against expectedPeer; Unknown when either could not be
+        //◆  read, never a match.
         private Identity Peer(bool host, ProcessRef expectedPeer, out int pid)
         {
             pid = 0;
@@ -561,7 +562,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
 
         private enum Identity { Expected, Other, Unknown }
 
-        // [Constraint] One started operation: its target buffer and the outcome its completion callback publishes.
+        //◆ One started operation: its target buffer and the outcome its completion callback publishes.
         private sealed class PipeOp
         {
             internal PipeOp(Operation operation, byte[] buffer)

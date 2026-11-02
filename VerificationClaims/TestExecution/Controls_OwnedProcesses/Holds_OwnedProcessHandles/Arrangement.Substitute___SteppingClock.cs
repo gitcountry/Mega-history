@@ -1,13 +1,14 @@
-// ◆ A test clock whose timestamp moves only by script: every reading is counted, and at each chosen reading time steps
-//   a day forward and stays there. It creates no timer.
+//◆ Counts readings and advances one day at a chosen reading, without a timer.
+//◆ Best-known arts: deterministic clock injection.
+//◇ Minimal sufficiency: one scripted timestamp transition; no scheduler.
 using System;
 using System.Threading;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    // [Constraint] Places a lapse between two named native checks of the actual host: a cut stamped before the chosen
-    //   reading is lapsed at it and after it, while a cut stamped at or after it starts fresh, so the same clock can
-    //   place a later lapse for another call.
+    //◆ Places a lapse between two named native checks of the actual host: a cut stamped before the chosen
+    //◆  reading is lapsed at it and after it, while a cut stamped at or after it starts fresh, so the same clock can
+    //◆  place a later lapse for another call.
     internal sealed class SteppingClock : TimeProvider
     {
         private static readonly long Step = TimeSpan.FromDays(1).Ticks;
@@ -25,9 +26,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             lock (_gate) _lapseAt = reading;
         }
 
-        // [Constraint] The caller's withdrawal placed the same way: at the chosen reading the test's token source is
-        //   cancelled, after the reading and before the caller looks at its token, so the check that made that reading
-        //   sees the withdrawal and no lapse.
+        //◆ The caller's withdrawal placed the same way: at the chosen reading the test's token source is
+        //◆  cancelled, after the reading and before the caller looks at its token, so the check that made that reading
+        //◆  sees the withdrawal and no lapse.
         internal void WithdrawAt(long reading, CancellationTokenSource withdrawal)
         {
             lock (_gate)

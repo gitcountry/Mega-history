@@ -1,17 +1,18 @@
-// ◆ Construction surface of unit Derives_ExecutionReadiness (box Serves_ReviewReads): inert wiring of its own
-//   components and Adapters.
+//◆ Construct the pure coverage and readiness offers.
+//◆ Best-known arts: dependency inversion; construction without effects.
+//◇ Minimal sufficiency: the two calculations share one pure owner and no private unit type escapes.
 using System;
-
+using System.Threading;
+using System.Collections.Immutable;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
 {
-    // [Constraint] used only by Serves_ReviewReads's box composition (boundary guard MEGA003); each call builds new
-    //   instances and forwards no operation.
     public static class UnitFactory
     {
-        // [Constraint] the readiness rules.
-        public static IReadinessRules Create()
-        {
-            return new ReadinessRules();
-        }
+        public static void Create(out IEvidenceCompleteness completeness, out IReadinessRules readiness)
+        { throw new NotImplementedException(); }
     }
 }

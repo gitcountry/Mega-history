@@ -1,4 +1,6 @@
-// ◆ IFrameSink for the contained-browser scenarios: accepts and keeps every frame offer the real stream delivers.
+//◆ Retains actual browser frame offers for the contained-browser cooperation.
+//◆ Best-known arts: recording test double; bounded positive-event rendezvous.
+//◇ Minimal sufficiency: One received frame needs no evidence store or encoder.
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -6,8 +8,8 @@ using Mega.BrowserAutomation.Operates_BrowserSessions;
 
 namespace Mega.Tests.CooperationGuarantees
 {
-    // [Constraint] every offer is Accepted and kept in arrival order; AwaitFrame waits, bounded by the watchdog, for
-    //   the first Frame offer of one session.
+    //◆ every offer is Accepted and kept in arrival order; AwaitFrame waits, bounded by the watchdog, for
+    //◆  the first Frame offer of one session.
     internal sealed class RecordingFrameSink : IFrameSink
     {
         private readonly object _gate = new object();

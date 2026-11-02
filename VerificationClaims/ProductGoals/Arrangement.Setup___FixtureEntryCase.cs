@@ -1,5 +1,6 @@
-// ◆ Owns one fixture-entry case's root and runs this test executable's fixture-steps child in an owned Job with a
-//   complete explicit environment; the assertions own every oracle.
+//◆ Owns actual fixture-entry child invocation, its isolated environment and failure evidence.
+//◆ Best-known arts: process isolation; exception-safe teardown.
+//◇ Minimal sufficiency: One child case needs no browser or shared orchestration fixture.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -22,20 +23,20 @@ namespace Mega.Tests.ProductGoals
             Directory.CreateDirectory(Path.Combine(_root, "temp"));
         }
 
-        // [Constraint] An absolute path in this case's root where no file exists: a start against it fails at host
-        //   process creation.
+        //◆ An absolute path in this case's root where no file exists: a start against it fails at host
+        //◆  process creation.
         internal string AbsentHostImage { get { return Path.Combine(_root, "absent-host", "Mega.Runtime.exe"); } }
 
-        // [Constraint] This test executable, beside the test assembly.
+        //◆ This test executable, beside the test assembly.
         internal static string ExecutablePath
         {
             get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Executable); }
         }
 
-        // [Constraint] The complete environment the child receives: the platform's SystemRoot, this case's TEMP and
-        //   TMP, and every fixture-entry setting with an ordinary valid value (the host image is AbsentHostImage). A
-        //   case removes or replaces names to establish its condition; nothing of the test host's environment reaches
-        //   the child.
+        //◆ The complete environment the child receives: the platform's SystemRoot, this case's TEMP and
+        //◆  TMP, and every fixture-entry setting with an ordinary valid value (the host image is AbsentHostImage). A
+        //◆  case removes or replaces names to establish its condition; nothing of the test host's environment reaches
+        //◆  the child.
         internal Dictionary<string, string> CompleteEnvironment()
         {
             string temp = Path.Combine(_root, "temp");
@@ -54,7 +55,7 @@ namespace Mega.Tests.ProductGoals
             };
         }
 
-        // [Constraint] One step: an action and its arguments, each argument any text (null included).
+        //◆ One step: an action and its arguments, each argument any text (null included).
         internal static string Step(string action, params string[] arguments)
         {
             var line = new StringBuilder(action);
@@ -76,7 +77,7 @@ namespace Mega.Tests.ProductGoals
             return new FixtureRun(launch, reported, File.Exists(stderr) ? File.ReadAllText(stderr) : "");
         }
 
-        // [Constraint] The standard Windows argument quoting that CommandLineToArgvW and the CLR invert exactly.
+        //◆ The standard Windows argument quoting that CommandLineToArgvW and the CLR invert exactly.
         private static string Quote(string argument)
         {
             if (argument.Length > 0 && argument.IndexOfAny(new[] { ' ', '\t', '"' }) < 0) return argument;
@@ -98,7 +99,7 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    // [Constraint] One child run as observed: the owned Job's facts and each step's outcome in order.
+    //◆ One child run as observed: the owned Job's facts and each step's outcome in order.
     internal sealed class FixtureRun
     {
         internal FixtureRun(JobLaunchResult launch, string[] report, string error)

@@ -1,6 +1,6 @@
-// ◆ The recovery-watch arrangement: this test executable, as the owned Job's root, starts the shipping EXE in recovery
-//   mode as its own child, so the recovery and every process it starts stay members of that one Job, and observes
-//   those members to their end; it never ends a process and the assertions own every oracle.
+//◆ Observes the exact launched recovery child and its owned process cohort through actual exit.
+//◆ Best-known arts: native process accounting; explicit resource lifetime.
+//◇ Minimal sufficiency: One Job and finite watch replace PID-name polling.
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -14,15 +14,10 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.ProductGoals
 {
-    // [Constraint] Child side (Run, in the Job root): the request's lines are the bound in milliseconds, then the image
-    //   and its arguments in ChildText form. The image starts with this root's own complete environment, no window (so
-    //   it gets its own windowless console, whose host is one more Job member) and redirected output. After its end,
-    //   every other member of this root's own Job is observed: creation time, parent pid, whether its image is the
-    //   started image, and its raw command line read while it is live; then its end, within the bound. A member that
-    //   joins meanwhile is observed too; the watch ends when a listing shows no unobserved member and every observed
-    //   one has ended. The report is written whole (beside, then renamed). Exit Settled only when the started image and
-    //   every member were observed to end within the bound, otherwise Unsettled; nothing is ended here, so at a lapsed
-    //   bound the launching Job's own containment is the cleanup.
+    //◆ Launch with explicit environment/windowless console; pin exact identity before observing every owned Job member.
+    //◆ Record observed birth/parent/image/command line and exit; Settled covers observed members only.
+    //◆ Total native creation accounting separately gates complete observation/no-replay; absence is never exit.
+    //◆ At expiry, launching Job containment owns cleanup; this observer never terminates product work.
     internal static class RecoveryWatch
     {
         internal const int Settled = 0;
@@ -103,7 +98,7 @@ namespace Mega.Tests.ProductGoals
             return left <= 0 ? 0 : left > int.MaxValue ? int.MaxValue : (int)left;
         }
 
-        // [Constraint] The standard Windows argument quoting that CommandLineToArgvW and the CLR invert exactly.
+        //◆ The standard Windows argument quoting that CommandLineToArgvW and the CLR invert exactly.
         internal static string Quote(string argument)
         {
             if (argument.Length > 0 && argument.IndexOfAny(new[] { ' ', '\t', '"' }) < 0) return argument;
@@ -119,8 +114,8 @@ namespace Mega.Tests.ProductGoals
             return text.Append('\\', slashes * 2).Append('"').ToString();
         }
 
-        // [Constraint] JobObjectBasicProcessIdList of this process's own (innermost) Job: a null Job handle names it.
-        //   The buffer grows until the list is complete; a failed query throws (the root then exits Faulted).
+        //◆ JobObjectBasicProcessIdList of this process's own (innermost) Job: a null Job handle names it.
+        //◆  The buffer grows until the list is complete; a failed query throws (the root then exits Faulted).
         private static int[] JobProcessIds()
         {
             int capacity = 16;
@@ -142,10 +137,10 @@ namespace Mega.Tests.ProductGoals
             throw new InvalidOperationException("the Job's process identifier list kept growing");
         }
 
-        // [Constraint] One observed member. Its identity is the pid, confirmed by a listing of this Job taken after the
-        //   handle was opened (the held handle keeps the pid from reuse), plus its creation time. State: live, exited
-        //   (exit code and time read after the wait established the end), gone (no longer listed or no longer existing:
-        //   ended, exit facts unknown) or unknown (not openable). A fact that could not be read stays absent ("~").
+        //◆ One observed member. Its identity is the pid, confirmed by a listing of this Job taken after the
+        //◆  handle was opened (the held handle keeps the pid from reuse), plus its creation time. State: live, exited
+        //◆  (exit code and time read after the wait established the end), gone (no longer listed or no longer existing:
+        //◆  ended, exit facts unknown) or unknown (not openable). A fact that could not be read stays absent ("~").
         private sealed class Member
         {
             private IntPtr _handle;
@@ -164,8 +159,8 @@ namespace Mega.Tests.ProductGoals
             internal static Member Open(int pid, string image)
             {
                 var member = new Member { _pid = pid, State = "unknown" };
-                // [Constraint] SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION: enough to identify, read and await;
-                //   nothing that acts on the process.
+                //◇ SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION: enough to identify, read and await;
+                //◇  nothing that acts on the process.
                 IntPtr handle = OpenProcess(0x00100000 | 0x1000, false, pid);
                 if (handle == IntPtr.Zero)
                 {
@@ -215,8 +210,8 @@ namespace Mega.Tests.ProductGoals
                 _handle = IntPtr.Zero;
             }
 
-            // [Constraint] "member <pid> <parent> <created> <started image 1|0> <state> <exit code> <exited>
-            //   <command line> <detail> <queried image>", times as UTC FILETIME ticks, text in ChildText form.
+            //◆ "member <pid> <parent> <created> <started image 1|0> <state> <exit code> <exited>
+            //◆  <command line> <detail> <queried image>", times as UTC FILETIME ticks, text in ChildText form.
             internal string Line()
             {
                 return "member " + _pid.ToString(CultureInfo.InvariantCulture) + " " + _parent.ToString(CultureInfo.InvariantCulture) + " " +
@@ -225,8 +220,8 @@ namespace Mega.Tests.ProductGoals
                     (_exited == 0 ? "~" : _exited.ToString(CultureInfo.InvariantCulture)) + " " + ChildText.Encode(_commandLine) + " " + ChildText.Encode(_detail) + " " + ChildText.Encode(_image);
             }
 
-            // [Constraint] ProcessCommandLineInformation (60): a UNICODE_STRING whose buffer follows it in the same
-            //   output; null when it could not be read.
+            //◇ ProcessCommandLineInformation (60): a UNICODE_STRING whose buffer follows it in the same
+            //◇  output; null when it could not be read.
             private static string CommandLineOf(IntPtr handle)
             {
                 int size;
@@ -266,9 +261,9 @@ namespace Mega.Tests.ProductGoals
         [DllImport("ntdll")] private static extern int NtQueryInformationProcess(IntPtr process, int cls, IntPtr info, int size, out int returned);
     }
 
-    // [Constraint] Test side: owns nothing beyond this run's files in the given case folder, which its case owns. Runs
-    //   the recovery-watch root in an owned Job with the case's complete explicit environment, bounded by the watch
-    //   bound plus a margin, and reads back what the root reported.
+    //◆ Test side: owns nothing beyond this run's files in the given case folder, which its case owns. Runs
+    //◆  the recovery-watch root in an owned Job with the case's complete explicit environment, bounded by the watch
+    //◆  bound plus a margin, and reads back what the root reported.
     internal static class RecoveryWatchLaunch
     {
         private const int Margin = 60000;
@@ -283,8 +278,8 @@ namespace Mega.Tests.ProductGoals
             return RunImage(caseFolder, environment, boundMs, ShippingRuntimeCommand.ExecutablePath, arguments);
         }
 
-        // [Constraint] The calibration may name an ordinary process instead of recovery, through the identical
-        //   watch/Job path, so a short-lived child which disappears before observation can be challenged faithfully.
+        //◇ The calibration may name an ordinary process instead of recovery, through the identical
+        //◇  watch/Job path, so a short-lived child which disappears before observation can be challenged faithfully.
         internal static WatchedRecovery RunImage(string caseFolder, IDictionary<string, string> environment, int boundMs, string image, params string[] arguments)
         {
             string name = "watch-" + Guid.NewGuid().ToString("N");
@@ -302,8 +297,8 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    // [Constraint] One watch as reported: the Job's facts, the started recovery (pid, exit code when it ended, its
-    //   output) and every other member the root observed. Nothing here decides an outcome.
+    //◆ One watch as reported: the Job's facts, the started recovery (pid, exit code when it ended, its
+    //◆  output) and every other member the root observed. Nothing here decides an outcome.
     internal sealed class WatchedRecovery
     {
         internal WatchedRecovery(JobLaunchResult launch, string[] report, string rootError)
@@ -371,8 +366,8 @@ namespace Mega.Tests.ProductGoals
         internal string Detail { get; }
         internal string Image { get; }
 
-        // [Constraint] The raw command line split by CommandLineToArgvW, the Windows parser the CLR's own argument
-        //   split follows; element 0 is the image as written. Null when no command line was read.
+        //◆ The raw command line split by CommandLineToArgvW, the Windows parser the CLR's own argument
+        //◆  split follows; element 0 is the image as written. Null when no command line was read.
         internal string[] Arguments()
         {
             if (CommandLine == null) return null;

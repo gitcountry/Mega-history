@@ -1,26 +1,25 @@
-// ◆ Construction surface of unit Dispatches_OwedWork (box Settles_ExecutionObligations): inert wiring of its own
-//   components and Adapters.
+//◆ Construct live kick or background dispatch without starting either during composition.
+//◆ Best-known arts: composition root; explicit independent lifetimes; least authority.
+//◇ Minimal sufficiency: foreground callers need only launch retirement, not recovery and encoder owners.
 using System;
+using System.Collections.Immutable;
+using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Maintains_ExecutionRecord;
-using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
-using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
-
 namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
 {
-    // [Constraint] used only by Settles_ExecutionObligations's box composition (boundary guard MEGA003); each call
-    //   builds new instances and forwards no operation.
     public static class UnitFactory
     {
-        // [Constraint] the caller-side kick with its retirement (one KickTenure), and the worker-side dispatch loop
-        //   with its dispatch exclusion Adapter and its own run and census State. The independent launch reaches only
-        //   the kick.
-        public static void Create(IRecovery recovery, IInvocationRead invocations, IEvidenceRead evidence, IPublicationRead publication, IIndependentLaunch independentLaunch, string dispatchExclusionDirectory, WorkerLaunchTerms worker, TimeProvider time, out IWorkKick kick, out IKickRetirement kickRetirement, out IWorkDispatch dispatch)
-        {
-            KickTenure tenure = new KickTenure(independentLaunch, worker, time);
-            kick = tenure;
-            kickRetirement = tenure;
-            dispatch = new DispatchLoop(recovery, invocations, evidence, publication, new DispatchExclusion(dispatchExclusionDirectory, time), new DispatchRun(), new CensusTally(), time);
-        }
+        public static void CreateKick(IIndependentLaunch launch, TimeSpan launchBudget, TimeProvider time,
+            out IWorkKick kick, out IKickRetirement retirement)
+        { throw new System.NotImplementedException(); }
+        public static IWorkDispatch CreateDispatch(StorageRoot root, IRecovery recovery, IRecordRead record,
+            string exclusionDirectory, int pageItems, TimeSpan idleBound, TimeProvider time)
+        { throw new System.NotImplementedException(); }
     }
 }

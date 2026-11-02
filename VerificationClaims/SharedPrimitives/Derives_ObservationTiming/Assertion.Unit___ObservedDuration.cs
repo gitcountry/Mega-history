@@ -1,12 +1,14 @@
-// ◆ Unit cases for ObservedDuration: exact tick-to-unit conversion, and the duration between two observations.
+//◆ Tests exact tick conversion and duration between observations.
+//◆ Best-known arts: independent oracle; arithmetic boundary testing.
+//◇ Minimal sufficiency: Literal integer results need no timing fixture.
 using System;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Xunit;
 
 namespace Mega.Tests.SharedPrimitives.Derives_ObservationTiming
 {
-    // [Constraint] Every expected conversion is a literal computed outside Mega with arbitrary-precision integers
-    //   (floor of timestamp * 10^7 / frequency).
+    //◇ Every expected conversion is a literal computed outside Mega with arbitrary-precision integers (floor of
+    //◇  timestamp * 10^7 / frequency).
     public sealed class ObservedDurationUnitTest
     {
         private const long Max = long.MaxValue;

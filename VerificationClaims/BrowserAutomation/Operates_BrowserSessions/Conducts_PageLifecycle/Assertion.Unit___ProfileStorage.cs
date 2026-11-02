@@ -1,4 +1,6 @@
-// ◆ Real filesystem profile ownership/removal cases over the actual Mechanism/Lifetime and a refusing process port.
+//◆ Tests profile ownership/removal over real filesystem Mechanism and Lifetime.
+//◆ Best-known arts: real-effect testing; resource lifecycle testing.
+//◇ Minimal sufficiency: A refusing process port avoids launching a browser.
 using System.Collections.Immutable;
 using System.IO;
 using System.Threading;
@@ -8,7 +10,7 @@ using Xunit;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    // [Constraint] Native-slot only. These cases never launch Chrome; fake process retirement is not B1 proof.
+    //◆ Native-slot only. These cases never launch Chrome; fake process retirement is not B1 proof.
     public sealed class ProfileStorageUnitTest
     {
         [Fact]

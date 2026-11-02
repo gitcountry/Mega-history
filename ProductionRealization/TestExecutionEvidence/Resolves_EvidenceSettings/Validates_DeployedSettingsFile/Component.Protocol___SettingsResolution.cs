@@ -1,19 +1,12 @@
-// ◆ Reads one whole snapshot of the settings file and applies the terms policy.
+//◆ Resolves a deployed snapshot into frozen evidence terms or typed failure.
+//◆ Best-known arts: snapshot validation; explicit failure results.
+//◇ Minimal sufficiency: one read and one grammar; no partial or cached policy.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_DeployedSettingsFile
 {
-    // [Constraint] Protocol: ResolvePolicy, in order:
-    //   0 a null request or a null or empty RequiredSchema is refused as a caller defect before any read;
-    //   1 one whole read of the file under the request's original cut and token;
-    //   2 classification of that one snapshot: Absent is NoConfiguredCoverage (no file deployed); TornReplacement or
-    //     Unavailable is Unavailable; Expired is Expired; Read goes to PolicyTermsGrammar.Validate with exactly
-    //     those bytes;
-    //   3 the answer is decided elapsed first after the read returned: a lapsed cut is Expired, else a withdrawn
-    //     caller is Cancelled, else the classification. Only a Resolved answer carries terms, and only an answer
-    //     from read bytes carries their digest; no answer is ever a default or partial terms.
     internal sealed class SettingsResolution : IPolicyResolutionRead
     {
         private readonly ISettingsFile _file;
@@ -25,6 +18,7 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
             _time = time;
         }
 
+        //◆ Resolve one snapshot under the offered policy contract; final expiry precedes withdrawal.
         public PolicyResolutionResult ResolvePolicy(PolicyResolutionRequest request, CancellationToken cancellation)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));

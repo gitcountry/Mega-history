@@ -1,4 +1,4 @@
-// ◆ Request and closed answer of the one resolution.
+//◆ Request and closed answer of the one resolution.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -6,9 +6,9 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings
 {
-    // [Constraint] the typed-terms schema identities. A deployed file whose validated terms name another schema than
-    //   the request's RequiredSchema is Incompatible. The file's first line names the text representation; this names
-    //   the typed terms version. Each id keeps its meaning: changed terms get a new id.
+    //◆ the typed-terms schema identities. A deployed file whose validated terms name another schema than
+    //◆  the request's RequiredSchema is Incompatible. The file's first line names the text representation; this names
+    //◆  the typed terms version. Each id keeps its meaning: changed terms get a new id.
     public sealed class EvidenceSettingsSchema
     {
         private EvidenceSettingsSchema() { }
@@ -18,8 +18,8 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings
     public sealed class PolicyResolutionRequest
     {
         public PolicyResolutionRequest(string requiredSchema, MonotonicCut cut) { RequiredSchema = requiredSchema; Cut = cut; }
-        // [Constraint] the schema the caller can apply, normally EvidenceSettingsSchema.Current; null or empty is a
-        //   caller defect, refused before any read.
+        //◆ the schema the caller can apply, normally EvidenceSettingsSchema.Current; null or empty is a
+        //◆  caller defect, refused before any read.
         public string RequiredSchema { get; }
         public MonotonicCut Cut { get; }
     }

@@ -1,11 +1,12 @@
-// ◆ Controlled time for the exclusion's admission checks: every timestamp read is counted, and a test can lapse the
-//   cut or act at one numbered read.
+//◆ Places a lapse or stimulus at one selected timestamp reading for exclusion cases.
+//◆ Best-known arts: deterministic clock fault injection.
+//◇ Minimal sufficiency: one counted reading boundary; no timer scheduler.
 using System;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHostCapacity
 {
-    // [Constraint] Time stands still except that from read LapseAt onward every reading is one hour later, and the
-    //   action registered for read n runs as that read is taken. No timer exists here; the exclusion creates none.
+    //◆ Time stands still except that from read LapseAt onward every reading is one hour later, and the
+    //◆  action registered for read n runs as that read is taken. No timer exists here; the exclusion creates none.
     internal sealed class ReadCountingClock : TimeProvider
     {
         private static readonly long Hour = TimeSpan.FromHours(1).Ticks;
@@ -30,7 +31,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_Encodin
             return read >= _lapseAt ? Hour : 0;
         }
 
-        // [Constraint] Reading `read` and every later one fall one hour after a cut stamped earlier.
+        //◆ Reading `read` and every later one fall one hour after a cut stamped earlier.
         internal void LapseAt(long read) { _lapseAt = read; }
 
         internal void At(long read, Action action)
@@ -39,7 +40,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_Encodin
             _action = action;
         }
 
-        // [Constraint] Readings return to the cut's own instant, for the next call's own arrangement.
+        //◆ Readings return to the cut's own instant, for the next call's own arrangement.
         internal void Reset()
         {
             _lapseAt = long.MaxValue;

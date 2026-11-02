@@ -1,5 +1,6 @@
-// ◆ A scripted delivery activity for the stream's protocol cases: records starts, wakes and stop requests, answers a
-//   scripted stop standing and can hold one wake to keep an ingress callback acting.
+//◆ Records starts/wakes/stops, scripts stop standing and can hold a wake inside ingress.
+//◆ Best-known arts: scripted test double; deterministic callback rendezvous.
+//◇ Minimal sufficiency: One held wake exposes acting-callback retirement without a scheduler model.
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -8,8 +9,8 @@ using Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames
 {
-    // [Constraint] Each Stop records whether the queue was already sealed when it was requested. A held wake waits at
-    //   most RecordingFrameSink.HoldBound, and Dispose releases it.
+    //◆ Each Stop records whether the queue was already sealed when it was requested. A held wake waits at
+    //◆  most RecordingFrameSink.HoldBound, and Dispose releases it.
     internal sealed class ScriptedFrameDelivery : IFrameDelivery, IDisposable
     {
         private static readonly TimeSpan WaitBound = TimeSpan.FromSeconds(10);

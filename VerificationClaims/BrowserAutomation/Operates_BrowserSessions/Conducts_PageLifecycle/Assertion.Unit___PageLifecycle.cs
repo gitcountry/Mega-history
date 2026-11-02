@@ -1,5 +1,6 @@
-// ◆ Unit cases for the PageLifecycle Protocol over its real OutstandingOperations and scripted neighbours; a Unit
-//   result, never Box, Pair or real-browser proof.
+//◆ Tests real PageLifecycle and OutstandingOperations with scripted neighbour ports.
+//◆ Best-known arts: test scope isolation; causal regression controls.
+//◇ Minimal sufficiency: Unit evidence does not claim Box, Pair or real-browser behavior.
 using System;
 using System.Collections.Immutable;
 using System.Runtime.ExceptionServices;
@@ -8,8 +9,9 @@ using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle;
 using Mega.SharedPrimitives.Computes_ValueDigests;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Observes_HostMachine;
 using Xunit;
 
@@ -51,7 +53,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             SessionAnswer missing = world.Pages.EstablishSession(world.Establish(Budget), CancellationToken.None);
             Assert.Null(missing);
             Assert.Equal(0, world.Log.Count("page1.Execute:Navigate"));
-            // The arrangement's normal teardown still retires the actually returned page and operation activity.
+            //◇ The arrangement's normal teardown still retires the actually returned page and operation
+            //◇ activity.
         }
 
         [Fact]
@@ -89,7 +92,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Assert.Equal("true", compared.ProtectedExpected);
                     Assert.Equal("true", compared.ProtectedObserved);
                     Assert.True(compared.Matched);
-                    Assert.Null(facts.Issuance);
+                    Assert.Null(facts.IssueAnswer);
                 }
                 catch (Exception primary) { failure = primary; }
                 finally { failure = StopAndJoinVisibility(stop, run, failure); }
@@ -166,11 +169,14 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.NotNull(answer.Observed);
             Assert.True(answer.DeliveryObserved);
             Assert.True(answer.CompletionObserved);
-            Assert.Equal(IssueStatus.FreshIssued, answer.Issuance);
+            Assert.Equal(IssueStatus.FreshIssued, answer.IssueAnswer);
             Assert.Equal("establish", answer.Issued.AttemptId);
             Assert.Equal(0, answer.EndedByLoss);
             Assert.Equal(BrowserRefusal.None, answer.Refusal);
-            IssueRequest issued = Assert.Single(world.Record.Requests());
+            RecordedEffectIssue issued = Assert.Single(world.Record.Requests());
+            Assert.Equal(world.Binding.Root.Identity, issued.Actual.Binding.Root.Identity);
+            Assert.Equal(world.Binding.ExecutionId, issued.Actual.Binding.ExecutionId);
+            Assert.Equal(world.Binding.ActivationId, issued.Actual.Binding.ActivationId);
             Assert.Equal(CommandIntent.EstablishSession, issued.Actual.Intent);
             Assert.Equal("", issued.Actual.SessionId);
             Assert.Equal("https://start.example/login", issued.Actual.AuthoredTarget);
@@ -194,10 +200,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         public void PageLifecycle_PerformsNothing_WhenEstablishmentIssuanceIsNotFresh()
         {
             var world = World();
-            world.Record.Answer = IssueStatus.UncertainIssued;
+            world.Record.Answer = IssueStatus.ExistingIssuance;
             SessionAnswer answer = world.Pages.EstablishSession(world.Establish(Budget), CancellationToken.None);
             Assert.Equal(SessionStatus.NotStarted, answer.Status);
-            Assert.Equal(IssueStatus.UncertainIssued, answer.Issuance);
+            Assert.Equal(IssueStatus.ExistingIssuance, answer.IssueAnswer);
             Assert.Null(answer.Started);
             Assert.Null(answer.Session);
             Assert.Empty(world.Log.Calls());
@@ -275,8 +281,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Same(idle, facts.Diagnostics[0]);
             Assert.Equal("log line", facts.Diagnostics[1].Message);
             Assert.Same(tail, facts.Diagnostics[2]);
-            Assert.Equal(2, page.EndSpanCalls); // establishment had its own final snapshot.
-            Assert.Equal(IssueStatus.FreshIssued, facts.Issuance);
+            //◇ the establishment had its own final snapshot.
+            Assert.Equal(2, page.EndSpanCalls);
+            Assert.Equal(IssueStatus.FreshIssued, facts.IssueAnswer);
             page.Prefix = ImmutableArray<DiagnosticEntry>.Empty;
             page.OnEndSpan = null;
             EffectFacts next = world.Pages.Perform(world.Action(session, CommandIntent.ActivateTarget, "#next", null, "after-carry", Budget), CancellationToken.None);
@@ -304,8 +311,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.NotEqual(session.SessionId, next.Session.SessionId);
         }
 
-        // [Constraint] the actual establishment navigation's diagnostics survive its answer; partial collection
-        //   remains partial independently of a successful session and a later healthy operation still progresses.
         [Fact]
         public void PageLifecycle_EstablishCarriesActualDiagnostics_WithoutInferringCompleteCollection()
         {
@@ -345,10 +350,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.NotNull(facts.Ended);
             Assert.Equal("log line", Assert.Single(facts.Diagnostics).Message);
             Assert.Equal(DiagnosticsCollection.Observed, facts.DiagnosticsCollection);
-            Assert.Equal(IssueStatus.FreshIssued, facts.Issuance);
+            Assert.Equal(IssueStatus.FreshIssued, facts.IssueAnswer);
             Assert.Equal(1, world.Log.Count("page1.Execute:EnterText"));
             Assert.True(world.Log.IndexOf("page1.BeginOperationSpan") < world.Log.IndexOf("page1.Execute:EnterText"));
-            IssueRequest issued = world.Record.Requests()[1];
+            RecordedEffectIssue issued = world.Record.Requests()[1];
             Assert.Equal(CommandIntent.EnterText, issued.Actual.Intent);
             Assert.Equal("session-1", issued.Actual.SessionId);
             Assert.Equal("#user", issued.Actual.AuthoredTarget);
@@ -369,10 +374,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.False(unknown.CompletionObserved);
             Assert.Equal(0, unknown.EndedByLoss);
             Assert.Equal(1, world.Log.Count("page1.Execute:ActivateTarget"));
-            world.Record.Answer = IssueStatus.UncertainIssued;
+            world.Record.Answer = IssueStatus.ExistingIssuance;
             EffectFacts retried = world.Pages.Perform(world.Action(session, CommandIntent.ActivateTarget, "#submit", null, "click-1", Budget), CancellationToken.None);
             Assert.Equal(EffectStatus.NotStarted, retried.Status);
-            Assert.Equal(IssueStatus.UncertainIssued, retried.Issuance);
+            Assert.Equal(IssueStatus.ExistingIssuance, retried.IssueAnswer);
             Assert.Null(retried.Started);
             Assert.Equal(1, world.Log.Count("page1.Execute:ActivateTarget"));
         }
@@ -429,7 +434,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.True(facts.Polls[1].Satisfied);
             Assert.False(facts.DeliveryObserved);
             Assert.True(facts.CompletionObserved);
-            Assert.Null(facts.Issuance);
+            Assert.Null(facts.IssueAnswer);
             Assert.Null(facts.Issued);
             Assert.Single(world.Record.Requests());
             ComparisonCell cell = Assert.Single(Assert.Single(facts.Details).Cells);
@@ -550,7 +555,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(EffectStatus.Refused, facts.Status);
             Assert.Equal(BrowserRefusal.SessionClosed, facts.Refusal);
             Assert.Equal(0, world.Log.Count("page1.Execute:EnterText"));
-            var foreign = new Mega.TestExecution.Enforces_SingleExecutionWriter.ExecutionBinding(new Mega.TestExecution.Enforces_SingleExecutionWriter.StorageRoot("root-1"), "exec-2", "activation-1");
+            var foreign = new Mega.SharedPrimitives.Identifies_ExecutionSources.ExecutionBinding(new Mega.SharedPrimitives.Identifies_ExecutionSources.StorageRoot("root-1"), "exec-2", "activation-1");
             Assert.Equal(BrowserInterveneStatus.Failed, world.Pages.Intervene(new BrowserInterveneRequest(foreign, world.Cut(Budget)), CancellationToken.None).Status);
         }
 
@@ -574,8 +579,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(BrowserRefusal.SessionClosed, after.Refusal);
         }
 
-        // [Constraint] containment course (c): the known member's exit and every other join do not make a Partial
-        //   membership Retired; its twin with Exact membership is the case above.
+        //◇ Its twin with Exact membership is the case above.
         [Fact]
         public void PageLifecycle_RetireStaysOwed_WhenProcessMembershipIsPartial()
         {
@@ -605,9 +609,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(BrowserRetireStatus.Retired, world.Pages.RetireBrowser(world.Retire(Budget), CancellationToken.None).Status);
         }
 
-        // [Constraint] Root's contained-retirement conjunction: B1's Retired counts only with its ownership fact
-        //   present and empty. A Retired answer with a missing (default) StillOwned, or one still listing a process,
-        //   proves nothing and leaves the browser Owed; the complete answer then retires it.
         [Fact]
         public void PageLifecycle_RetireStaysOwed_WhenB1AnswersRetiredWithoutAPresentEmptyStillOwned()
         {
@@ -652,11 +653,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(1, world.Log.Count("page1.Close"));
         }
 
-        // [Constraint] containment course (a), F2(b) settled: a RetireBrowser whose caller had already lapsed, or had
-        //   withdrawn, still passes B1's Retire the caller's original cut and token, once on that caller thread with no
-        //   substitute cut or fallback; independent cleanup attempts have their own thread/cut. While B1 owes the
-        //   scope the answer is Expired or Cancelled, never Retired. The clock moves between each request and its
-        //   call, so a substitute cut would differ.
+        //◇ The clock moves between each request and its call, so a substitute cut would differ.
         [Fact]
         public void PageLifecycle_RequestsProcessRetirementUnderTheOriginalCut_WhenTheCallerHadAlreadyLapsedOrWithdrawn()
         {
@@ -688,9 +685,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        // [Constraint] U02 interleaving: RetireBrowser arrives while the establishment's Subscribe is held; the stop
-        //   reaches that call through its token, Navigate is never dispatched, and the page it subscribed is then
-        //   unsubscribed and closed by the retirement.
         [Fact]
         public void PageLifecycle_StopsStreamItBegan_WhenStopSupersedesHeldStart()
         {
@@ -742,7 +736,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             world.Pages.RetireBrowser(world.Retire(Budget), CancellationToken.None);
             Assert.Same(loss, Assert.Single(Losses(world, 0).Losses));
             Assert.Single(world.Host.Observed());
-            var foreign = new Mega.TestExecution.Enforces_SingleExecutionWriter.ExecutionBinding(new Mega.TestExecution.Enforces_SingleExecutionWriter.StorageRoot("root-1"), "exec-2", "activation-1");
+            var foreign = new Mega.SharedPrimitives.Identifies_ExecutionSources.ExecutionBinding(new Mega.SharedPrimitives.Identifies_ExecutionSources.StorageRoot("root-1"), "exec-2", "activation-1");
             Assert.Equal(BoundaryReadingStatus.Unavailable, world.Pages.ReadBoundary(new ReadBoundaryRequest(foreign, 0, world.Cut(Budget)), CancellationToken.None).Status);
         }
 
@@ -759,7 +753,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.NotNull(ended.Observed);
             Assert.Equal(0, ended.EndedByLoss);
             Assert.True(world.Log.IndexOf("page1.Unsubscribe") < world.Log.IndexOf("page1.Close"));
-            IssueRequest issued = world.Record.Requests()[1];
+            RecordedEffectIssue issued = world.Record.Requests()[1];
             Assert.Equal(CommandIntent.EndSession, issued.Actual.Intent);
             Assert.Equal("session-1", issued.Actual.SessionId);
             Assert.Equal("#sign-out", issued.Actual.AuthoredTarget);
@@ -775,45 +769,61 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return new EstablishSessionRequest(world.Binding, world.Scope, startLocation, world.Attempt("establish"), world.Cut(Budget));
         }
 
-        private static OperationBinding SessionLine(CommandIntent intent, string sessionId, string authoredTarget)
+        //◆ Only the expected origin context changes; the real protocol still reaches the issuance port.
+        [Fact]
+        public void PageLifecycle_PerformsNothingWhenAdmittedExecutionBindingDiffers()
         {
-            return new OperationBinding(intent, sessionId, authoredTarget, ValueDigest.Of(ImmutableArray<string>.Empty));
+            foreach (ExecutionBinding expected in new[]
+            {
+                new ExecutionBinding(new StorageRoot("other-root"), "exec-1", "activation-1"),
+                new ExecutionBinding(new StorageRoot("root-1"), "other-execution", "activation-1"),
+                new ExecutionBinding(new StorageRoot("root-1"), "exec-1", "other-activation"),
+            })
+            {
+                var world = World();
+                world.Record.Admit(SessionLine(expected, CommandIntent.EstablishSession, "", "https://start.example/login"));
+                SessionAnswer answer = world.Pages.EstablishSession(world.Establish(Budget), CancellationToken.None);
+                Assert.Equal(SessionStatus.NotStarted, answer.Status);
+                Assert.Equal(IssueStatus.Refused, answer.IssueAnswer);
+                Assert.Single(world.Record.Requests());
+                Assert.Empty(world.Log.Calls());
+            }
+        }
+        private static OperationBinding SessionLine(ExecutionBinding binding, CommandIntent intent, string sessionId, string authoredTarget)
+        {
+            return new OperationBinding(binding, intent, sessionId, authoredTarget, ValueDigest.Of(ImmutableArray<string>.Empty));
         }
 
-        // [Constraint] session-line ruling: both session lines consume no ProtectedValue or ExpectedValues, so each
-        //   binds ValueDigest.Of the empty sequence, never a digest of the value the line authored (here a nonempty
-        //   "remember-me" the provider never consumes); against admitted meanings with that empty digest both issue.
+        //◇ Each line authors a nonempty "remember-me" the provider never consumes, so a digest of the authored value
+        //◇ would differ from the empty consumed sequence.
         [Fact]
         public void PageLifecycle_BindsTheEmptyConsumedPayload_ForBothSessionLines_WhateverValueTheLineAuthored()
         {
             var world = World();
             string unconsumed = ValueDigest.Of(ImmutableArray.Create("remember-me"));
-            world.Record.Admit(SessionLine(CommandIntent.EstablishSession, "", "https://start.example/login"));
-            world.Record.Admit(SessionLine(CommandIntent.EndSession, "session-1", "#sign-out"));
+            world.Record.Admit(SessionLine(world.Binding, CommandIntent.EstablishSession, "", "https://start.example/login"));
+            world.Record.Admit(SessionLine(world.Binding, CommandIntent.EndSession, "session-1", "#sign-out"));
             SessionAnswer established = world.Pages.EstablishSession(world.Establish(Budget), CancellationToken.None);
             Assert.Equal(SessionStatus.Established, established.Status);
             SessionEndAnswer ended = world.Pages.EndSession(new EndSessionRequest(established.Session, "#sign-out", world.Attempt("end-1"), world.Cut(Budget)), CancellationToken.None);
             Assert.Equal(SessionEndStatus.Ended, ended.Status);
-            IssueRequest[] issued = world.Record.Requests();
+            RecordedEffectIssue[] issued = world.Record.Requests();
             Assert.Equal(2, issued.Length);
-            foreach (IssueRequest each in issued)
+            foreach (RecordedEffectIssue each in issued)
             {
                 Assert.Equal(ValueDigest.Of(ImmutableArray<string>.Empty), each.Actual.ProtectedInputDigest);
                 Assert.NotEqual(unconsumed, each.Actual.ProtectedInputDigest);
             }
         }
 
-        // [Constraint] session-line ruling: the exact original targets are preserved, never normalized: the
-        //   establishment binds and navigates to its StartLocation byte for byte, and EndSession binds the received
-        //   AuthoredTarget byte for byte.
         [Fact]
         public void PageLifecycle_PreservesTheExactOriginalTargets_OfBothSessionLines()
         {
             var world = World();
             const string start = " HTTPS://Start.Example/Login?Next=%2F#Top ";
             const string target = "  #Sign-Out  ";
-            world.Record.Admit(SessionLine(CommandIntent.EstablishSession, "", start));
-            world.Record.Admit(SessionLine(CommandIntent.EndSession, "session-1", target));
+            world.Record.Admit(SessionLine(world.Binding, CommandIntent.EstablishSession, "", start));
+            world.Record.Admit(SessionLine(world.Binding, CommandIntent.EndSession, "session-1", target));
             string navigated = null;
             var page = new ScriptedPage(world.Log, "page1");
             page.OnExecute = call =>
@@ -827,44 +837,39 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(start, navigated);
             SessionEndAnswer ended = world.Pages.EndSession(new EndSessionRequest(established.Session, target, world.Attempt("end-1"), world.Cut(Budget)), CancellationToken.None);
             Assert.Equal(SessionEndStatus.Ended, ended.Status);
-            IssueRequest[] issued = world.Record.Requests();
+            RecordedEffectIssue[] issued = world.Record.Requests();
             Assert.Equal(start, issued[0].Actual.AuthoredTarget);
             Assert.Equal(target, issued[1].Actual.AuthoredTarget);
             Assert.Equal("session-1", issued[1].Actual.SessionId);
         }
 
-        // [Constraint] session-line ruling: a changed consumed start location, or a changed session, is refused by the
-        //   record (OperationMismatch) and nothing is performed: no Open, no Unsubscribe or Close.
         [Fact]
         public void PageLifecycle_PerformsNothing_WhenTheConsumedStartLocationOrSessionChanged()
         {
             var world = World();
-            world.Record.Admit(SessionLine(CommandIntent.EstablishSession, "", "https://start.example/login"));
+            world.Record.Admit(SessionLine(world.Binding, CommandIntent.EstablishSession, "", "https://start.example/login"));
             SessionAnswer moved = world.Pages.EstablishSession(EstablishAt(world, "https://start.example/elsewhere"), CancellationToken.None);
             Assert.Equal(SessionStatus.NotStarted, moved.Status);
-            Assert.Equal(IssueStatus.Refused, moved.Issuance);
+            Assert.Equal(IssueStatus.Refused, moved.IssueAnswer);
             Assert.Empty(world.Log.Calls());
             SessionRef session = world.Established();
-            world.Record.Admit(SessionLine(CommandIntent.EndSession, "session-9", "#sign-out"));
+            world.Record.Admit(SessionLine(world.Binding, CommandIntent.EndSession, "session-9", "#sign-out"));
             SessionEndAnswer other = world.Pages.EndSession(new EndSessionRequest(session, "#sign-out", world.Attempt("end-1"), world.Cut(Budget)), CancellationToken.None);
             Assert.Equal(SessionEndStatus.NotStarted, other.Status);
-            Assert.Equal(IssueStatus.Refused, other.Issuance);
+            Assert.Equal(IssueStatus.Refused, other.IssueAnswer);
             Assert.Equal(0, world.Log.Count("page1.Unsubscribe"));
             Assert.Equal(0, world.Log.Count("page1.Close"));
         }
 
-        // [Constraint] session-line ruling: a changed EndSession authored target is refused and closes nothing; a null
-        //   target is Refused Invalid before any issuance; the exact admitted target then ends the session (healthy
-        //   twin).
         [Fact]
         public void PageLifecycle_PerformsNothing_WhenTheEndSessionAuthoredTargetChanged()
         {
             var world = World();
             SessionRef session = world.Established();
-            world.Record.Admit(SessionLine(CommandIntent.EndSession, "session-1", "#sign-out"));
+            world.Record.Admit(SessionLine(world.Binding, CommandIntent.EndSession, "session-1", "#sign-out"));
             SessionEndAnswer changed = world.Pages.EndSession(new EndSessionRequest(session, "#log-out", world.Attempt("end-1"), world.Cut(Budget)), CancellationToken.None);
             Assert.Equal(SessionEndStatus.NotStarted, changed.Status);
-            Assert.Equal(IssueStatus.Refused, changed.Issuance);
+            Assert.Equal(IssueStatus.Refused, changed.IssueAnswer);
             Assert.Equal(0, world.Log.Count("page1.Close"));
             int requests = world.Record.Requests().Length;
             SessionEndAnswer missing = world.Pages.EndSession(new EndSessionRequest(session, null, world.Attempt("end-2"), world.Cut(Budget)), CancellationToken.None);
@@ -876,8 +881,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(1, world.Log.Count("page1.Close"));
         }
 
-        // [Constraint] F2 regression: a page whose Close waits out its whole cut must not leave the owned-process
-        //   stop to be requested under a lapsed cut, where B1 submits no termination.
+        //◇ Under a lapsed cut B1 submits no termination, so a close that waits out its whole cut must not leave the
+        //◇ owned-process stop to be requested after it.
         [Fact]
         public void PageLifecycle_RequestsProcessRetirementUnderTheLiveCut_WhenAPageCloseWaitsItsWholeCut()
         {
@@ -886,8 +891,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             var page = new ScriptedPage(world.Log, "page1");
             page.OnClose = call =>
             {
-                // [Constraint] This fault spends only the public caller's close cut, not an independent cleanup
-                //   attempt's own budget. A nonzero caller close would still lapse its later B1 request.
+                //◇ This fault spends only the public caller's close cut, not an independent cleanup
+                //◇ attempt's own budget. A nonzero caller close would still lapse its later B1 request.
                 if (Thread.CurrentThread.ManagedThreadId == caller)
                     world.Clock.Advance(call.Cut.Remaining(world.Clock.GetElapsedTime(call.Cut.EntryTimestamp)));
                 return new ProviderCloseOutcome(ProviderStatus.Expired, 1);
@@ -899,8 +904,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.True(world.Log.IndexOf("page1.Close") < world.Log.IndexOf("Retire"));
         }
 
-        // [Constraint] F2 regression, provider side: a provider Retire that waits out its whole cut must not leave the
-        //   owned-process stop to be requested under a lapsed cut; the request pass gives it no budget of its own.
+        //◇ The request pass gives the owned-process stop no budget of its own, so it must not be left to a lapsed cut.
         [Fact]
         public void PageLifecycle_RequestsProcessRetirementUnderTheLiveCut_WhenTheProviderRetireWaitsItsWholeCut()
         {
@@ -918,8 +922,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(1, world.Chrome.RetiresOn(Thread.CurrentThread.ManagedThreadId));
         }
 
-        // [Constraint] F4 regression: a page whose close does not join never keeps a later page from having its own
-        //   Unsubscribe and Close requested in the same retirement pass.
         [Fact]
         public void PageLifecycle_RequestsEveryIdlePageClose_WhenAnEarlierPageCloseDidNotJoin()
         {
@@ -936,8 +938,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.True(world.Log.IndexOf("page2.Close") < world.Log.IndexOf("Retire"));
         }
 
-        // [Constraint] F3 regression: a poll whose own call answered ConnectionLost publishes and names that loss even
-        //   when the readings after it fail, its receipt time then explicitly absent.
         [Fact]
         public void PageLifecycle_PublishesAndNamesAPollsConnectionLoss_WhenItsReadingFails()
         {
@@ -959,8 +959,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(session.SessionId, loss.Session.SessionId);
         }
 
-        // [Constraint] F6: the provider's own Retire not joined keeps the browser Owed although B1 retired, no use
-        //   or operation acts and membership is Exact; its twin with Done is Retired.
+        //◇ Its twin with Done is Retired.
         [Fact]
         public void PageLifecycle_RetireStaysOwed_WhenTheProviderRetireIsNotDone()
         {
@@ -974,8 +973,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(BrowserRetireStatus.Retired, world.Pages.RetireBrowser(world.Retire(Budget), CancellationToken.None).Status);
         }
 
-        // [Constraint] a call whose page closed under it names that PageClosed loss (the provider's reported closure),
-        //   published with its session and the provider's receipt before the answer.
         [Fact]
         public void PageLifecycle_PublishesAndNamesThePageClosure_WhenItsOwnCallAnswersPageClosed()
         {
@@ -998,8 +995,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(session.SessionId, loss.Session.SessionId);
         }
 
-        // [Constraint] closure context: a loss received after the session's EndSession began carries Session scope
-        //   with that session and its begin reading; one received after RetireBrowser began carries Execution scope.
         [Fact]
         public void PageLifecycle_TagsLossesWithWhatThisBoxHadBegunClosing()
         {
@@ -1025,8 +1020,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.NotNull(disconnect.ClosureBegan);
         }
 
-        // [Constraint] a second operation while the first one's registration still acts is refused OperationOwed
-        //   with nothing dispatched or issued.
         [Fact]
         public void PageLifecycle_RefusesASecondOperationAsOwed_WhileTheFirstStillActs()
         {
@@ -1051,8 +1044,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(0, world.Log.Count("page1.Execute:EnterText"));
         }
 
-        // [Constraint] an end whose Close settles as a provider failure is Failed with CompletionObserved and no
-        //   delivery; the session no longer accepts operations.
         [Fact]
         public void PageLifecycle_AnswersEndFailed_WhenTheProviderCloseFails()
         {
@@ -1077,7 +1068,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(SessionStatus.Unknown, answer.Status);
             Assert.Null(answer.Started);
             Assert.Null(answer.Observed);
-            Assert.Equal(IssueStatus.FreshIssued, answer.Issuance);
+            Assert.Equal(IssueStatus.FreshIssued, answer.IssueAnswer);
             Assert.Empty(world.Log.Calls());
         }
 

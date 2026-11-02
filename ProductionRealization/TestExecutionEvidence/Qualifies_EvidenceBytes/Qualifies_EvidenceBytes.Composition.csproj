@@ -4,6 +4,7 @@
     <AssemblyName>Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Composition</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="Checks_JpegFraming\Checks_JpegFraming.csproj" />
     <Compile Include="Wiring.Composition___*.cs" />
   </ItemGroup>
   <ItemGroup>

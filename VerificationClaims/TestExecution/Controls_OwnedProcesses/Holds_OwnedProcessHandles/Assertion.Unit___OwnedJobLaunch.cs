@@ -1,5 +1,6 @@
-// ◆ Cases for the OwnedJob course of OwnedProcesses, over the scripted port and on a real tree: one Job per scope,
-//   its launch, its membership observation and its shutdown by Retire or by an unadmitted launch's cleanup.
+//◆ Checks one Job per scope, observed membership and retirement of actual or scripted launches.
+//◆ Best-known arts: lifecycle integration tests; failure-path containment.
+//◇ Minimal sufficiency: real trees prove native effects; scripted courses prove protocol order.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -15,9 +16,9 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    // [Constraint] The scripted cases' Jobs and pins are inert (ScriptedProcessHost): they prove ownership order and
-    //   honest answers, not OS behaviour; the real cases run the actual NativeProcessHost under the composed unit.
-    //   A held native call is released by its case under this test's real-time watchdog.
+    //◆ The scripted cases' Jobs and pins are inert (ScriptedProcessHost): they prove ownership order and
+    //◆  honest answers, not OS behaviour; the real cases run the actual NativeProcessHost under the composed unit.
+    //◆  A held native call is released by its case under this test's real-time watchdog.
     public sealed class OwnedJobLaunchUnitTest : IDisposable
     {
         private const int KillExitCode = 137;
@@ -47,9 +48,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.True(ControlledOwnedProcesses.Same(launched.Process, observed.Members.Single()));
         }
 
-        // [Constraint] One OwnedJob per scope, decided with the reservation: a second one is refused Invalid while the
-        //   first is still being created (never AcquisitionBusy) and after it is owned, with no second CreateContained;
-        //   an ordinary None launch into the same scope is unaffected.
+        //◇ The second OwnedJob launch is tried both while the first is still being created (never AcquisitionBusy) and
+        //◇  after it is owned; an ordinary None launch into the same scope is the control.
         [Fact]
         public void Launch_ASecondOwnedJob_IsRefusedInvalid_BeforeAnyCreation_WhetherTheFirstIsPendingOrOwned()
         {
@@ -118,8 +118,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(0, o.Host.Count("Create"));
         }
 
-        // [Constraint] NoContainment only when it is true: no OwnedJob launch was ever reserved in the scope. An
-        //   ordinary None launch is a member of the scope and never of a Job; no membership round runs.
         [Fact]
         public void ObserveContainedMembers_WithNoOwnedJobLaunch_IsNoContainment_AndANoneLaunchIsNeverAJobMember()
         {
@@ -136,8 +134,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.True(ControlledOwnedProcesses.Same(ordinary.Process, o.Processes.ReadMembers(o.Scope).Members.Single()));
         }
 
-        // [Constraint] A failed or faulted OwnedJob launch leaves the scope with no Job, and observation answers
-        //   Unknown, never NoContainment, with no round; a later OwnedJob launch may reserve again.
         [Fact]
         public void ObserveContainedMembers_AfterAFailedOrFaultedOwnedJobLaunch_IsUnknown_NeverNoContainment()
         {
@@ -205,8 +201,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(0, o.Host.Count("ObserveMembers"));
         }
 
-        // [Constraint] A new member pinned in time becomes an ordinary exact member of the scope, which ReadMembers then
-        //   lists; the round receives every pin the scope already holds in its Job, so none is opened again.
         [Fact]
         public void ObserveContainedMembers_ANewJobMemberInTime_IsAdmittedAsAnOrdinaryExactMember()
         {
@@ -237,9 +231,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(2, heldAgain.Length);
         }
 
-        // [Constraint] A round whose cut lapsed while it acted is answered Expired; its new pin stays owned by the
-        //   scope but is never admitted or published, and nothing stops the Job or any member. Only the scope's
-        //   Retire then stops the Job and releases that pin.
         [Fact]
         public void ObserveContainedMembers_ARoundThatOutlivesItsCut_KeepsItsNewPinOwned_NeverAdmitsIt_AndStopsNothing()
         {
@@ -315,9 +306,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(1, o.Host.Count("ObserveMembers"));
         }
 
-        // [Constraint] A held membership round never delays the stop of the scope's known Job: while the round holds
-        //   the Job, Retire requests the Job's stop (lent) and every pin's stop and answers Owed, and ReleaseContainment
-        //   waits until the round returned its claim; a later attempt then claims, reads empty and releases the Job.
         [Fact]
         public void Retire_WhileARoundHoldsTheJob_StillRequestsItsStop_AndReleasesItOnlyAfterTheRoundReturns()
         {
@@ -369,9 +357,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
         }
 
-        // [Constraint] Retire requests the Job's stop and every pin's stop before any wait, releases the Job only
-        //   after it was read empty and each pin only after its observed exit, and leaves the scope closed to
-        //   observation and to any later OwnedJob launch.
         [Fact]
         public void Retire_AnOwnedJob_RequestsEveryStopBeforeAnyWait_AndReleasesTheJobOnlyAfterItWasReadEmpty()
         {
@@ -396,8 +381,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
         }
 
-        // [Constraint] A Job not read empty stays owned, claimed and unreleased, and the scope Owed; a later attempt
-        //   that reads it empty releases it, and root retirement then joins an idle cleanup.
         [Fact]
         public void Retire_AJobNotYetReadEmpty_StaysOwedAndUnreleased_UntilALaterAttemptReadsItEmpty()
         {
@@ -415,9 +398,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
         }
 
-        // [Constraint] A contained launch delivered after its caller lapsed is never admitted: the slot's unpublished
-        //   contained cleanup reads the Job empty, releases it, awaits the root's exit and releases the root. The
-        //   scope then has no Job, so observation is Unknown, never NoContainment.
         [Fact]
         public void Launch_OwnedJob_CreatedAfterTheCallerLapsed_TakesTheUnpublishedContainedCleanup_AndIsNeverAdmitted()
         {
@@ -442,8 +422,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
         }
 
-        // [Constraint] When that cleanup cannot read the Job empty, it requests the root's stop, releases the root after
-        //   its observed exit and leaves the Job owned by the scope, unreleased; the scope's Retire then ends it.
         [Fact]
         public void Launch_OwnedJob_UnpublishedCleanupThatCannotReadTheJobEmpty_LeavesItOwnedByTheScope_UntilRetire()
         {
@@ -471,9 +449,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Single(o.Host.ReleasedJobs);
             Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
         }
-        // [Constraint] The course on real processes: an OwnedJob tree worker's real grandchild becomes an exact member
-        //   of the scope with its published identity, an ordinary None worker of the same scope never does, and Retire
-        //   kills all three (each shows exit 137), reads the Job empty and releases every pin and the Job.
+        //◇ An ordinary None worker of the same scope is the control that never becomes a Job member; each of the three
+        //◇  shows exit 137, the kill's code.
         [Fact]
         public void OwnedJob_RealTree_ObservesTheGrandchildExactly_ANoneWorkerIsNeverAMember_AndRetireEndsAll()
         {
@@ -512,9 +489,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(AcquisitionRetirementStatus.Retired, composed.Quiesce());
         }
 
-        // [Constraint] Healthy progress: released, the tree ends by itself (exit 29); a later round still lists its
-        //   held members and kills nothing, and Retire then reads the Job empty and releases everything without
-        //   changing either exit.
+        //◇ Healthy twin: released, the tree ends by itself (exit 29), and Retire leaves either exit unchanged.
         [Fact]
         public void OwnedJob_RealTreeThatEndsByItself_IsRetiredWithoutAKill()
         {
@@ -542,9 +517,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(AcquisitionRetirementStatus.Retired, composed.Quiesce());
         }
 
-        // [Constraint] Whatever a failed case left: every release file is written, every scope retired (which kills
-        //   and releases through the unit itself) and every composition joined, then each root removed; refusals are
-        //   reported, never ignored.
+        //◆ Whatever a failed case left: every release file is written, every scope retired (which kills
+        //◆  and releases through the unit itself) and every composition joined, then each root removed; refusals are
+        //◆  reported, never ignored.
         public void Dispose()
         {
             var problems = new List<string>();
@@ -584,7 +559,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return new LaunchRequest(scope, spec.Image, spec.Arguments, spec.Environment, spec.Stdio, containment, Live());
         }
 
-        // [Constraint] Rounds until one lists the pid as a member, at most this test's watchdog.
+        //◆ Rounds until one lists the pid as a member, at most this test's watchdog.
         private static ContainedMembersResult AwaitMember(ComposedOwnedProcesses composed, OwnedScope scope, int pid)
         {
             var waited = Stopwatch.StartNew();
@@ -598,7 +573,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return observed;
         }
 
-        // [Constraint] Handles that only wait and read the exit code (never terminate), opened while each is alive.
+        //◆ Handles that only wait and read the exit code (never terminate), opened while each is alive.
         private SafeWaitHandle[] Watch(params int[] pids)
         {
             var handles = new SafeWaitHandle[pids.Length];

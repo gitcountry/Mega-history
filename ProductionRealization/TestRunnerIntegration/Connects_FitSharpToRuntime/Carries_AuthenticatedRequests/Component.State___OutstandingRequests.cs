@@ -1,22 +1,23 @@
-// ◆ The one open request, its first answer, the fixed send queue and the closed flag (no I/O under it).
+//◆ Owns one open request, its first answer and a bounded send queue.
+//◆ Best-known arts: first-writer wins; bounded state machine.
+//◇ Minimal sufficiency: no I/O under the state lock; no multi-request dispatcher.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    // [Constraint] under this State's own short lock: at most one open request; exactly one answer per open request id
-    //   (the first to arrive, whether the dispatch's reply or the timeout answer), queued with its own cut; a send
-    //   queue of fixed capacity two (the open request's answer and one refusal); and a closed flag after peer loss or
-    //   failed initial serving setup or unused retirement, after which nothing is admitted and answers are ChannelGone.
-    //   The most recent write's outcome is kept as a bounded diagnostic only (a refusal's write can replace it); it is no
-    //   delivery
-    //   ledger, and its absence never means Undeliverable: Delivered is established only by the runner's
-    //   reported-terminal acknowledgment (AwaitRelease, RecordDelivery), never by a queued reply or a Done write.
-    // [Constraint] A request occupies admission from Open until the writer has taken its winning answer and any
-    //   dispatch begun for it has returned (FinishDispatch), so a later request is answered Busy at once instead of
-    //   waiting unseen behind a callback still acting. An answer that wins before the request's dispatch began means it
-    //   is never dispatched (TryBeginDispatch answers false) and owes no dispatch return.
+    //◆ under this State's own short lock: at most one open request; exactly one answer per open request id
+    //◆  (the first to arrive, whether the dispatch's reply or the timeout answer), queued with its own cut; a send
+    //◆  queue of fixed capacity two (the open request's answer and one refusal); and a closed flag after peer loss or
+    //◆  failed initial serving setup or unused retirement, after which nothing is admitted and answers are ChannelGone.
+    //◆  The most recent write's outcome is kept as a bounded diagnostic only (a refusal's write can replace it); it is
+    //◆  no delivery ledger, and its absence never means Undeliverable: Delivered is established only by the runner's
+    //◆  reported-terminal acknowledgment (AwaitRelease, RecordDelivery), never by a queued reply or a Done write.
+    //◆ A request occupies admission from Open until the writer has taken its winning answer and any
+    //◆  dispatch begun for it has returned (FinishDispatch), so a later request is answered Busy at once instead of
+    //◆  waiting unseen behind a callback still acting. An answer that wins before the request's dispatch began means it
+    //◆  is never dispatched (TryBeginDispatch answers false) and owes no dispatch return.
     internal sealed class OutstandingRequests
     {
         private readonly object _gate = new object();
@@ -40,9 +41,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         private string _writtenId;
         private TransportStatus _writtenOutcome;
 
-        // [Constraint] Admitted opens requestId. While another request is open, a refusal (OverBound, empty payload,
-        //   the given cut) takes the one refusal place: Busy, or Full when that place is still taken. Closed after
-        //   Close.
+        //◆ Admitted opens requestId. While another request is open, a refusal (OverBound, empty payload,
+        //◆  the given cut) takes the one refusal place: Busy, or Full when that place is still taken. Closed after
+        //◆  Close.
         internal RequestAdmission Open(string requestId, MonotonicCut refusalCut)
         {
             lock (_gate)
@@ -65,7 +66,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             }
         }
 
-        // [Constraint] true once, for the open request before any answer won; the caller then dispatches it.
+        //◆ true once, for the open request before any answer won; the caller then dispatches it.
         internal bool TryBeginDispatch(string requestId)
         {
             lock (_gate)
@@ -76,7 +77,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             }
         }
 
-        // [Constraint] the begun dispatch of requestId has returned; it frees admission once its answer was taken too.
+        //◆ the begun dispatch of requestId has returned; it frees admission once its answer was taken too.
         internal void FinishDispatch(string requestId)
         {
             lock (_gate)
@@ -107,8 +108,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             }
         }
 
-        // [Constraint] the earliest queued entry, for the one writer; taking the open request's answer settles that
-        //   request's answer. Nothing after Close.
+        //◆ the earliest queued entry, for the one writer; taking the open request's answer settles that
+        //◆  request's answer. Nothing after Close.
         internal bool TryDequeueSend(out QueuedReply reply)
         {
             lock (_gate)
@@ -135,7 +136,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             }
         }
 
-        // [Constraint] Under _gate: frees admission once the answer was taken and no begun dispatch still acts.
+        //◆ Under _gate: frees admission once the answer was taken and no begun dispatch still acts.
         private void ReleaseIfSettled()
         {
             if (!_answerTaken || (_dispatchBegun && !_dispatchReturned)) return;
@@ -143,7 +144,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             _openId = null;
         }
 
-        // [Constraint] the outcome of writing the entry the writer last took (requestId names it).
+        //◆ the outcome of writing the entry the writer last took (requestId names it).
         internal void RecordWrite(string requestId, TransportStatus outcome)
         {
             lock (_gate)
@@ -156,7 +157,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             }
         }
 
-        // [Constraint] the recorded outcome of the most recent written entry, when it was for requestId.
+        //◆ the recorded outcome of the most recent written entry, when it was for requestId.
         internal bool TryReadWrite(string requestId, out TransportStatus outcome)
         {
             lock (_gate)
@@ -166,8 +167,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             }
         }
 
-        // [Constraint] the same latched admission closure read under this State's short gate; never a guess from
-        //   silence.
+        //◆ the same latched admission closure read under this State's short gate; never a guess from
+        //◆  silence.
         internal bool IsClosed { get { lock (_gate) return _closed; } }
 
         internal void Close()

@@ -1,5 +1,6 @@
-// ◆ Box cases for IOwnedProcessRead through the public factory: this host's exact identity at each read, and members
-//   that follow launch and retirement.
+//◆ Checks current host identity and launched/retired members through the public process-read offer.
+//◆ Best-known arts: public-contract integration tests; exact-identity observations.
+//◇ Minimal sufficiency: real box composition; no unit-private access.
 using System;
 using System.Diagnostics;
 using System.Linq;

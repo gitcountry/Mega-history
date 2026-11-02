@@ -1,27 +1,35 @@
-// ◆ Construction surface of unit Conducts_ExecutionLifecycle (box Controls_LiveExecution): inert wiring of its own
-//   components and Adapters.
+//◆ Construct the live lifecycle with one owned deadline and the original execution record ports.
+//◆ Best-known arts: composition root; dependency inversion; explicit ownership.
+//◇ Minimal sufficiency: no separate grant authority or background completion enters foreground release.
 using System;
+using System.Collections.Immutable;
+using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.TestExecution.Keeps_ExecutionFacts;
+
 using Mega.BrowserAutomation.Operates_BrowserSessions;
+using Mega.TestExecution.Observes_HostMachine;
+using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
 using Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
-using Mega.TestExecution.Maintains_ExecutionRecord;
-using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecution.Settles_ExecutionObligations;
-using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
-
 namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    // [Constraint] used only by Controls_LiveExecution's box composition (boundary guard MEGA003); each call builds new
-    //   instances and forwards no operation.
     public static class UnitFactory
     {
-        // [Constraint] the execution lifecycle, offered as the box's run control, with its two wake Lifetimes
-        //   constructed here and received.
-        public static IRunControl Create(ILineExecution lines, IExecutionAuthority authority, IExecutionActivation activation, IExecutionHistoryRecord history, IExecutionRead read, IPolicyResolutionRead policy, IBrowserSessions sessions, IBrowserEffects effects, ICaptureControl capture, ILiveHandoff handoff, IWorkKick kick, IOwnedProcessControl processes, IHostObservation observation, string holder, TimeProvider time)
-        {
-            return new ExecutionLifecycle(lines, authority, activation, history, read, policy, sessions, effects, capture, handoff, kick, processes, observation, new ExecutionDeadline(time), new OwedEndingProgress(time), holder, time);
-        }
+        public static IRunControl Create(StorageRoot root,
+            ILineExecution lines,
+            IRecordControl record,
+            IRecordCommands commands,
+            IRecordRead read,
+            IExecutionOutcomeRules outcomes, IPolicyResolutionRead policy, IBrowserSessions sessions,
+            IBrowserEffects effects, ICaptureControl capture, ILiveHandoff handoff, IWorkKick kick,
+            IOwnedProcessControl processes, IOwnedProcessRead processRead, IHostObservation observation,
+            TimeProvider time)
+        { throw new System.NotImplementedException(); }
     }
 }

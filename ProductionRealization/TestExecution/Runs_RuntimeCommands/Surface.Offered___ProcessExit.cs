@@ -1,15 +1,29 @@
-// ◆ The process root's owned exit: returns only once its actual retirements and wake resources have joined.
+//◆ Keep a process alive until every native or running owner it constructed has actually retired.
+//◆ Best-known arts: structured resource lifetime; explicit shutdown.
+//◇ Minimal sufficiency: the process root joins concrete owners, not a generic retirement service.
+using System;
+using System.Threading;
+using System.Collections.Immutable;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecution.Controls_LiveExecution;
+using Mega.TestExecution.Controls_OwnedProcesses;
+using Mega.TestExecution.Settles_ExecutionObligations;
+using Mega.TestExecution.Observes_HostMachine;
+using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
+using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
+using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
+using Mega.TestExecutionReview.Serves_ReviewReads;
+using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
+using Mega.BrowserAutomation.Operates_BrowserSessions;
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal interface IProcessExit
     {
-        // [Constraint] Apply RuntimeHostComposition's process-exit order; each owner invocation is its own attempt.
-        //   Server receives the configured duration unchanged and stamps its own cut. Cut-taking ports receive one
-        //   cut stamped at admission; never translate another owner's remaining budget into a new cut.
-        //   Owed or exceptional/partial exit retains ownership, reports nonsecret standing and paces another attempt;
-        //   no busy spin, finite native-completion claim, healthy-host kill, Dispose hook or later call is required.
-        //   Normal return requires every held retirement plus this activity's wake/callback/disposal resources joined.
-        //   Operator output is its own tail even when the read root holds no native box retirement.
+        //◆ No normal return while any owner is Owed; each bounded observation retains the original acting resource.
         void AwaitRetired();
     }
 }

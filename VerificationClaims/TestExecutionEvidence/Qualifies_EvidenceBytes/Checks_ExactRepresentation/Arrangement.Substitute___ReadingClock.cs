@@ -1,12 +1,13 @@
-// ◆ A clock whose readings are counted: it reads timestamp 0 until a chosen reading and a lapsed timestamp after it,
-//   and can run a stimulus at one reading, so a case places a lapse or an outside effect between two steps.
+//◆ Places a lapse or outside stimulus at one counted clock read between qualification steps.
+//◆ Best-known arts: deterministic time injection.
+//◇ Minimal sufficiency: one threshold/step callback; no timer machinery.
 using System;
 using System.Threading;
 
 namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
 {
-    // [Constraint] reading n (1-based) is lapsed when n > LapseAfter; the lapsed timestamp is one hour past 0, beyond
-    //   any cut a case stamps at 0. The stimulus runs once, inside reading StimulusAt, before it returns.
+    //◆ reading n (1-based) is lapsed when n > LapseAfter; the lapsed timestamp is one hour past 0, beyond
+    //◆  any cut a case stamps at 0. The stimulus runs once, inside reading StimulusAt, before it returns.
     internal sealed class ReadingClock : TimeProvider
     {
         private readonly long _lapseAfter;

@@ -1,12 +1,13 @@
-// ◆ Owns one product case's roots and runs the shipping runtime command EXE in an owned Job with an explicit
-//   environment; the assertions own every oracle.
+//◆ Owns real shipping-command calls, isolated roots and preserved primary/cleanup failures.
+//◆ Best-known arts: exclusive resource acquisition; exception-safe cleanup.
+//◇ Minimal sufficiency: One owned invocation needs no product-private composition.
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Text;
-using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
+
 using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.ProductGoals
@@ -19,16 +20,12 @@ namespace Mega.Tests.ProductGoals
         private int _runs;
         private bool _retainOriginalEvidence;
 
-        // [Constraint] dataRootLeaf may hold spaces; the data root, its .frames child and the publication root exist,
-        //   nothing else is provisioned. The child's TEMP and TMP are this case's own folder. The publication root is
-        //   a short folder of the platform temp path, within PublicationRootBudget.MaxLength. Check that precondition
-        //   before creating either root, so an unsuitable TEMP cannot masquerade as a startup-path refusal.
+        //◆ Root names may contain spaces; own data/.frames/publication/TEMP exist before child launch.
+        //◆ Native path admission, not a deleted store-specific length quota, decides supported product targets.
         internal ShippingRuntimeCommand(string dataRootLeaf)
         {
             string parent = Path.GetTempPath().TrimEnd('\\');
             int publicationLength = parent.Length + 1 + 8;
-            if (publicationLength > PublicationRootBudget.MaxLength)
-                throw new InvalidOperationException("the platform TEMP leaves no room for the publication-root budget");
             _root = NewDirectory(parent, 40, "mega-rc-");
             try
             {
@@ -48,8 +45,8 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        // [Constraint] Captures the assertion before cleanup so a cleanup fault cannot replace it. Failed cases keep
-        //   complete copies of all owned roots, or retain the originals if copying fails. Run already joined its Job.
+        //◆ Captures the assertion before cleanup so a cleanup fault cannot replace it. Failed cases keep
+        //◆  complete copies of all owned roots, or retain the originals if copying fails. Run already joined its Job.
         internal static void WithRoots(string dataRootLeaf, Action<ShippingRuntimeCommand> body)
         {
             ShippingRuntimeCommand command = null;
@@ -76,9 +73,9 @@ namespace Mega.Tests.ProductGoals
             if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
         }
 
-        // [Constraint] Creates one new, empty publication-root folder directly under the platform temp path whose full
-        //   path is exactly length characters, and removes it on Dispose. The precondition is that the temp path leaves
-        //   room for a name of at least one character; a longer temp path fails the case rather than shortening it.
+        //◆ Creates one new, empty publication-root folder directly under the platform temp path whose full
+        //◆  path is exactly length characters, and removes it on Dispose. The precondition is that the temp path leaves
+        //◆  room for a name of at least one character; a longer temp path fails the case rather than shortening it.
         internal string PublicationRootOfLength(int length)
         {
             string parent = Path.GetTempPath().TrimEnd('\\');
@@ -89,12 +86,10 @@ namespace Mega.Tests.ProductGoals
             return path;
         }
 
-        // [Constraint] A new absolute path of at most the budget that does not exist, under the platform temp path.
+        //◆ An absent absolute path under owned platform TEMP; actual native admission determines supported use.
         internal string AbsentShortPath()
         {
             string parent = Path.GetTempPath().TrimEnd('\\');
-            if (parent.Length + 1 + 8 > PublicationRootBudget.MaxLength)
-                throw new InvalidOperationException("the platform TEMP exceeds the publication-root budget");
             for (int attempt = 0; attempt < 32; attempt++)
             {
                 string path = Path.Combine(parent, Guid.NewGuid().ToString("N").Substring(0, 8));
@@ -105,8 +100,8 @@ namespace Mega.Tests.ProductGoals
             throw new IOException("could not select an absent publication path");
         }
 
-        // [Constraint] CreateDirectory's native create-new answer owns the directory; an existing file or directory
-        //   is never adopted or later deleted. Retry only name collisions, before any product operation begins.
+        //◆ CreateDirectory's native create-new answer owns the directory; an existing file or directory
+        //◆  is never adopted or later deleted. Retry only name collisions, before any product operation begins.
         internal static string NewDirectory(string parent, int leafLength, string prefix)
         {
             if (leafLength < prefix.Length + 1 || leafLength > 255)
@@ -127,9 +122,9 @@ namespace Mega.Tests.ProductGoals
         internal string FailureEvidenceRoot { get; private set; }
         internal string Root { get { return _root; } }
 
-        // [Constraint] The complete process environment the EXE receives: the platform's SystemRoot, this case's TEMP
-        //   and TMP, and every RuntimeDeployment setting with an ordinary valid value; a case removes or replaces names
-        //   to establish its condition. Nothing of the test host's environment reaches the child.
+        //◆ The complete process environment the EXE receives: the platform's SystemRoot, this case's TEMP
+        //◆  and TMP, and every RuntimeDeployment setting with an ordinary valid value; a case removes or replaces names
+        //◆  to establish its condition. Nothing of the test host's environment reaches the child.
         internal Dictionary<string, string> CompleteEnvironment()
         {
             string temp = Path.Combine(_root, "temp");
@@ -156,7 +151,7 @@ namespace Mega.Tests.ProductGoals
             };
         }
 
-        // [Constraint] The EXE this test assembly's declared reference copied beside it.
+        //◆ The EXE this test assembly's declared reference copied beside it.
         internal static string ExecutablePath
         {
             get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Executable); }
@@ -173,7 +168,7 @@ namespace Mega.Tests.ProductGoals
             return new CommandRun(result, File.ReadAllText(stdout), File.ReadAllText(stderr));
         }
 
-        // [Constraint] The standard Windows argument quoting that CommandLineToArgvW and the CLR invert exactly.
+        //◆ The standard Windows argument quoting that CommandLineToArgvW and the CLR invert exactly.
         private static string Quote(string argument)
         {
             if (argument.Length > 0 && argument.IndexOfAny(new[] { ' ', '\t', '"' }) < 0) return argument;

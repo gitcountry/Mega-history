@@ -1,5 +1,6 @@
-// ◆ Scripted IChromeProvider and IProviderPage for this unit's Protocol cases: each call is logged in order and answers
-//   by its case's script, holding when told; a Unit stand-in, never provider or Pair proof.
+//◆ Logs scripted provider/page calls and holds selected answers for Unit cases.
+//◆ Best-known arts: scripted test double; ordered interaction testing.
+//◇ Minimal sufficiency: No provider or Pair behavior is inferred from the script.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -9,11 +10,11 @@ using Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    // [Constraint] the one ordered record of every scripted provider call in a case.
+    //◆ the one ordered record of every scripted provider call in a case.
     internal sealed class CallLog
     {
         private readonly object _gate = new object();
@@ -71,8 +72,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         internal int Index { get; }
     }
 
-    // [Constraint] Owner-unit Substitute of the private IChromeProvider Port. Open hands out the next prepared page, or
-    //   a fresh default one, only when it answers Done; every opened page is kept in Opened.
+    //◆ Owner-unit Substitute of the private IChromeProvider Port. Open hands out the next prepared page, or
+    //◆  a fresh default one, only when it answers Done; every opened page is kept in Opened.
     internal sealed class ScriptedChromeProvider : IChromeProvider
     {
         private readonly object _gate = new object();
@@ -95,10 +96,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         internal ProviderCloseOutcome RetireOutcome { get; set; }
         internal ProviderDiagnostics OpenDiagnostics { get; set; } = new ProviderDiagnostics(ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.NotCollected);
 
-        // [Constraint] when set, Retire answers through it (for example after waiting out its cut) instead of
-        //   RetireOutcome.
+        //◆ when set, Retire answers through it (for example after waiting out its cut) instead of
+        //◆  RetireOutcome.
         internal Func<MonotonicCut, CancellationToken, ProviderCloseOutcome> OnRetire { get; set; }
         internal ProcessMembership Membership { get; set; }
+        internal Func<ProcessMembership> OnReadMembership { get; set; }
         internal int RetiresOn(int thread)
         {
             int count = 0;
@@ -163,12 +165,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         public ProcessMembership ReadMembership()
         {
-            return Membership;
+            return OnReadMembership == null ? Membership : OnReadMembership();
         }
     }
 
-    // [Constraint] Owner-unit Substitute of IProviderPage; defaults: Execute Completed and delivered, Observe one
-    //   Observed detail with one Observed cell "ready", Subscribe/Unsubscribe/Close Done with no callback running.
+    //◆ Owner-unit Substitute of IProviderPage; defaults: Execute Completed and delivered, Observe one
+    //◆  Observed detail with one Observed cell "ready", Subscribe/Unsubscribe/Close Done with no callback running.
     internal sealed class ScriptedPage : IProviderPage
     {
         private int _executes;

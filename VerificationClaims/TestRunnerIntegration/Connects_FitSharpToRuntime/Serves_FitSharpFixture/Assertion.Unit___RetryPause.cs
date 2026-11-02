@@ -1,5 +1,6 @@
-// ◆ RetryPause unit claims on a FakeTimeProvider: one bounded wait that ends only with the clock, never past the cut,
-//   and at once for a lapsed cut or a withdrawn caller.
+//◆ Checks clock-driven retry waits, cut limits and prompt refusal of lapse/withdrawal.
+//◆ Best-known arts: deterministic FakeTimeProvider tests.
+//◇ Minimal sufficiency: one bounded wait mechanism; no real sleep-based oracle.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
