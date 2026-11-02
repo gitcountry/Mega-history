@@ -13,7 +13,8 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.ProductGoals
 {
-    //◆ All actions share300s; answers240s, then exit30s/stderr5s/drain60s remain inside420s Job bound.
+    //◆ All actions share one caller-chosen steps budget (300000ms default); answers240s, then
+    //◆  exit30s/stderr5s/drain60s run after it, independent of its value.
     //◆ Transport fault stops without replay/bye; flush known answers, identities, exits and drain facts.
     //◆ Exact nonce marker uses remaining cut; own driver clocks never name product occurrence times.
     //◆ Only explicit product actions construct owed schema observers; neutral transport stays independent.
@@ -34,6 +35,14 @@ namespace Mega.Tests.ProductGoals
 
         internal static int Run(string runnerImage, string fixtureAssembly, string stepsPath, string reportPath)
         {
+            return Run(runnerImage, fixtureAssembly, stepsPath, reportPath, StepsBudgetMs);
+        }
+
+        //◆ As Run, but with this caller's own explicit steps budget instead of the default StepsBudgetMs.
+        //◆  The same one Stopwatch still gates every pause/marker/observer/exchange through Left, never
+        //◆  refreshed per action; AnswerBoundMs/RunnerExitBoundMs/ErrorReadBoundMs/DrainBoundMs are unchanged.
+        internal static int Run(string runnerImage, string fixtureAssembly, string stepsPath, string reportPath, int stepsBudgetMs)
+        {
             string[] steps = File.ReadAllLines(stepsPath);
             string workersPath, afterPath;
             bool armed = NextTestReleaseObservation.TryParseAfterRunner(steps, out workersPath, out afterPath);
@@ -53,8 +62,8 @@ namespace Mega.Tests.ProductGoals
                 using (Process runner = Process.Start(start))
                 {
                     var budget = Stopwatch.StartNew();
-                    using (var nextRelease = NextTestReleaseObservation.IsNeeded(steps) ? new NextTestReleaseObservation(runner.Id, runnerImage, () => Left(budget, int.MaxValue), report.Add) : null)
-                    using (var heldPayload = HeldPayloadWorkerInterruption.IsNeeded(steps) ? new HeldPayloadWorkerInterruption(runner.Id, runnerImage, () => Left(budget, int.MaxValue), report.Add, (image, mode, ownedRoot) => KillObservedWorker(image, mode, ownedRoot, exitedMember)) : null)
+                    using (var nextRelease = NextTestReleaseObservation.IsNeeded(steps) ? new NextTestReleaseObservation(runner.Id, runnerImage, () => Left(budget, stepsBudgetMs, int.MaxValue), report.Add) : null)
+                    using (var heldPayload = HeldPayloadWorkerInterruption.IsNeeded(steps) ? new HeldPayloadWorkerInterruption(runner.Id, runnerImage, () => Left(budget, stepsBudgetMs, int.MaxValue), report.Add, (image, mode, ownedRoot) => KillObservedWorker(image, mode, ownedRoot, exitedMember)) : null)
                     {
                         Exception primary = null;
                         string fault = null;
@@ -68,7 +77,7 @@ namespace Mega.Tests.ProductGoals
                             report.Add("runner " + Number(runner.Id) + " " + Number(CreatedTicks(runner.Handle)));
                             Stream input = runner.StandardInput.BaseStream;
                             Stream output = runner.StandardOutput.BaseStream;
-                            string handshake = Bounded(() => Handshake(output), Left(budget, AnswerBoundMs), out fault);
+                            string handshake = Bounded(() => Handshake(output), Left(budget, stepsBudgetMs, AnswerBoundMs), out fault);
                             report.Add("handshake " + ChildText.Encode(handshake));
                             if (fault == null)
                             {
@@ -96,7 +105,7 @@ namespace Mega.Tests.ProductGoals
                                     if (parts[0] == "pause")
                                     {
                                         int pause = int.Parse(ChildText.Decode(parts[1]), NumberStyles.None, CultureInfo.InvariantCulture);
-                                        if (pause > Left(budget, int.MaxValue)) { fault = "the steps budget cannot hold a " + Number(pause) + " ms pause"; break; }
+                                        if (pause > Left(budget, stepsBudgetMs, int.MaxValue)) { fault = "the steps budget cannot hold a " + Number(pause) + " ms pause"; break; }
                                         System.Threading.Thread.Sleep(pause);
                                         continue;
                                     }
@@ -104,7 +113,7 @@ namespace Mega.Tests.ProductGoals
                                     {
                                         if (parts.Length != 4) throw new InvalidDataException("await-marker needs an owned marker path, the expected nonce and a bound in milliseconds");
                                         int markerBound = int.Parse(ChildText.Decode(parts[3]), NumberStyles.None, CultureInfo.InvariantCulture);
-                                        string barrier = AwaitMarker(ChildText.Decode(parts[1]), ChildText.Decode(parts[2]), Math.Min(markerBound, Left(budget, int.MaxValue)), report);
+                                        string barrier = AwaitMarker(ChildText.Decode(parts[1]), ChildText.Decode(parts[2]), Math.Min(markerBound, Left(budget, stepsBudgetMs, int.MaxValue)), report);
                                         if (barrier != null) { fault = barrier; break; }
                                         continue;
                                     }
@@ -117,7 +126,7 @@ namespace Mega.Tests.ProductGoals
                                     {
                                         if (parts.Length != 3) throw new InvalidDataException("await-host-exit needs the host image and a bound in milliseconds");
                                         int exitBound = int.Parse(ChildText.Decode(parts[2]), NumberStyles.None, CultureInfo.InvariantCulture);
-                                        report.Add(AwaitHostExit(runner.Id, ChildText.Decode(parts[1]), Math.Min(exitBound, Left(budget, int.MaxValue)), awaitedHost));
+                                        report.Add(AwaitHostExit(runner.Id, ChildText.Decode(parts[1]), Math.Min(exitBound, Left(budget, stepsBudgetMs, int.MaxValue)), awaitedHost));
                                         continue;
                                     }
                                     if (parts[0] == "kill-runner")
@@ -126,7 +135,7 @@ namespace Mega.Tests.ProductGoals
                                         long birth = CreatedTicks(runner.Handle);
                                         if (birth <= 0 || !Members().Contains(runner.Id) || WaitForSingleObject(runner.Handle, 0) != 258)
                                             throw new InvalidOperationException("the exact owned runner was not established live");
-                                        int bound = Left(budget, RunnerExitBoundMs);
+                                        int bound = Left(budget, stepsBudgetMs, RunnerExitBoundMs);
                                         if (bound <= 0 || !TerminateProcess(runner.Handle, KilledExitCode) || WaitForSingleObject(runner.Handle, (uint)bound) != 0)
                                             throw new InvalidOperationException("the owned runner's termination was not observed");
                                         uint code;
@@ -182,7 +191,7 @@ namespace Mega.Tests.ProductGoals
                                         instruction.AddRange(new[] { "call", Instance });
                                         for (int i = 1; i < parts.Length; i++) instruction.Add(ChildText.Decode(parts[i]));
                                     }
-                                    string result = Bounded(() => Exchange(input, output, instruction), Left(budget, AnswerBoundMs), out fault);
+                                    string result = Bounded(() => Exchange(input, output, instruction), Left(budget, stepsBudgetMs, AnswerBoundMs), out fault);
                                     if (fault != null) break;
                                     report.Add("answer " + ChildText.Encode(result));
                                 }
@@ -212,10 +221,10 @@ namespace Mega.Tests.ProductGoals
             return FixtureEntryChild.Completed;
         }
 
-        //◆ What remains of StepsBudgetMs, at most cap and never below zero.
-        private static int Left(Stopwatch budget, int cap)
+        //◆ What remains of the caller's own stepsBudgetMs, at most cap and never below zero.
+        private static int Left(Stopwatch budget, int stepsBudgetMs, int cap)
         {
-            long left = StepsBudgetMs - budget.ElapsedMilliseconds;
+            long left = stepsBudgetMs - budget.ElapsedMilliseconds;
             return (int)Math.Max(0, Math.Min(cap, left));
         }
 

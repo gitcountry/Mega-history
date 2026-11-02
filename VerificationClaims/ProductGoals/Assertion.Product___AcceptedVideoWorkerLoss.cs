@@ -1,4 +1,4 @@
-//◆ Declares owed exact owned-worker death and later-owner recovery of one original accepted video.
+//◆ Declares exact owned-process death, later-owner recovery of one accepted video and its participant facts.
 //◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
 //◇ Minimal sufficiency: One held open plus one healthy next execution avoid a synthetic worker-crash simulator.
 using System;
@@ -30,9 +30,26 @@ namespace Mega.Tests.ProductGoals
         private const string NextRun = "wl-runner-2";
         private const string NextTest = "wl-script-2";
         private const string NextAttempt = "wl-attempt-b";
+        //◆ The host-loss case's own references, distinct from every worker-loss one above, so neither case's
+        //◆  rows can be read as the other's even though both own separate roots.
+        private const string HostRun = "hl-runner-1";
+        private const string HostTest = "hl-script-1";
+        private const string HostAttempt = "hl-attempt-a";
+        private const string HostNextRun = "hl-runner-2";
+        private const string HostNextTest = "hl-script-2";
+        private const string HostNextAttempt = "hl-attempt-b";
         //◆ SlimSteps' own chosen termination code for an owned member it ends, so an observed exit of exactly
         //◆  this value is proof of this stimulus's own kill rather than an unrelated death.
         private const int KilledExitCode = 9;
+        //◆ The exact role text every producer of a participant row names for these two boundaries, so one
+        //◆  process reads the same whoever recorded it (ExecutionRecovery's own SubjectOf).
+        private const string WorkerRole = "shared-video-worker";
+        private const string HostRole = "runtime-host";
+        //◆ The three participant observations this record can carry. An identity record names a subject; the
+        //◆  other two are answers ABOUT a subject, and only an exit may carry an occurrence.
+        private const string IdentityObserved = "ProcessIdentityObserved";
+        private const string ExitObserved = "ProcessExitObserved";
+        private const string NotPresent = "ProcessNotPresent";
 
         //◆ One real blocking-free course makes an actual continued failure on this case's own page, so the
         //◆ FailureVideo its trigger class names is owed and its frames are promised. One produced frame is held
@@ -108,14 +125,15 @@ namespace Mega.Tests.ProductGoals
             Assert.Contains("break observed", phases);
             string interrupted = Single(phases, "interrupted ");
             Assert.False(interrupted.StartsWith("interrupted none", StringComparison.Ordinal), interrupted);
-            Ended(interrupted);
+            ParticipantPin killed = Ended(interrupted);
             //◆ The killed worker's own exit was actually observed and carries this stimulus's own code, so the
             //◆  death is established rather than inferred from an absent process.
             Assert.Equal("interrupted-exit " + KilledExitCode.ToString(CultureInfo.InvariantCulture),
                 Single(phases, "interrupted-exit "));
 
             Dictionary<string, string> read = Reading(runnerCase);
-            string activation = Activation(runnerCase, read, execution);
+            ParticipantPin activationHost;
+            string activation = Activation(runnerCase, read, execution, out activationHost);
 
             //◆ The record as it actually stands with the worker dead and no later owner yet: one accepted job
             //◆  of this execution, no progress row of any standing, and no output. Nothing here infers a
@@ -123,6 +141,9 @@ namespace Mega.Tests.ProductGoals
             //◆  acceptance and an outcome the product appends no progress row at all.
             string jobId;
             string authoredRows;
+            string killedIdentityKey;
+            string killedIdentityParticipant;
+            string killedIdentityObserved;
             using (JsonDocument document = Rows(runnerCase, read, execution, activation))
             {
                 JsonElement answer = document.RootElement.GetProperty("answer");
@@ -139,6 +160,23 @@ namespace Mega.Tests.ProductGoals
                 //◆  membership: a frame outside the failure window would be removed as unpromised instead,
                 //◆  and a break on that removal would prove nothing about any encode.
                 HeldInput(answer, entry.GetProperty("job"), heldFrame);
+
+                //◆ The killed worker's own identity row already stands PUBLICLY, recorded by that worker
+                //◆  itself: the exact pid and birth this case ended, in the worker role. It establishes that
+                //◆  this process RAN and owned this execution's recovery pass.
+                //◇ It is NOT evidence that any native encode began, and nothing here reads it as such: its
+                //◇ producer writes it before reaching anything native, so the held-payload break asserted
+                //◇ above remains the one positive witness of a real held native read.
+                JsonElement killedIdentity = OwnIdentity(answer, killed, WorkerRole);
+                killedIdentityKey = killedIdentity.GetProperty("identity").GetString();
+                killedIdentityParticipant = killedIdentity.GetProperty("participant").GetRawText();
+                killedIdentityObserved = killedIdentity.GetProperty("observed").GetRawText();
+                //◆ Nothing has answered about that loss yet: with the worker dead and no later owner, the
+                //◆  record holds its identity and no observation of it at all, so the AFTER read below
+                //◆  observes a real transition rather than restating what already stood here.
+                Assert.Empty(About(answer, killed));
+                //◆ Whatever host rows this prefix holds, they name this execution's own activated host.
+                HostRowsNameActivation(answer, activationHost);
             }
             //◆ The retained source the recovery must read still exists after its own worker died, under this
             //◆  execution's own frame folder: the promised membership outlived the loss.
@@ -211,6 +249,16 @@ namespace Mega.Tests.ProductGoals
                 //◆ One accepted job in total, counted by the overview's own unbounded count rather than by a
                 //◆  bounded page, so the exactly-once claim below rests on the whole execution.
                 Assert.Equal("1", body.GetProperty("counts").GetProperty("jobs").GetString());
+                //◆ ONE original trigger for the whole execution, and it is the authored row's own continued
+                //◆  failure. This count is the reached consumer's own unbounded tally over every classifier it
+                //◆  has: a failing result, a recorded deadline, a boundary observation, an irrecoverable job
+                //◆  and an evidence gap. So the participant rows asserted above added no original loss and
+                //◆  requested no further footage, and this execution's only promised video stays the one its
+                //◆  authored failure asked for.
+                //◇ The expectation is this case's own: exactly one row of its three fails, no deadline passed,
+                //◇ the job completed and nothing recorded a gap. A participant row re-kinded to a boundary
+                //◇ observation at the runtime-host boundary would be counted here and fail this literal.
+                Assert.Equal("1", body.GetProperty("counts").GetProperty("triggers").GetString());
                 JsonElement local = body.GetProperty("localPublication");
                 Assert.NotEqual(JsonValueKind.Null, local.ValueKind);
                 Assert.Equal("Verified", local.GetProperty("standing").GetString());
@@ -266,6 +314,24 @@ namespace Mega.Tests.ProductGoals
                 //◆  original rows keep their own admission identities, results and issuance shapes, and the
                 //◆  one effectful session command keeps its original issuance attempt.
                 Assert.Equal(authoredRows, AuthoredResults(answer));
+
+                //◆ The killed worker's own identity row survived the whole recovery EXACTLY: the same durable
+                //◆  key, and its participant and its first finding time byte for byte as its own producer
+                //◆  wrote them. A later pass reuses an already accepted row instead of restamping it, so a
+                //◆  rewritten identity or a refreshed observation time fails right here.
+                JsonElement preserved = OwnIdentity(answer, killed, WorkerRole);
+                Assert.Equal(killedIdentityKey, preserved.GetProperty("identity").GetString());
+                Assert.Equal(killedIdentityParticipant, preserved.GetProperty("participant").GetRawText());
+                Assert.Equal(killedIdentityObserved, preserved.GetProperty("observed").GetRawText());
+                //◆ A later owner recorded its own distinct worker identity, so this output was produced by
+                //◆  another process and not by the one this case ended.
+                DistinctSuccessor(answer, killed);
+                //◆ And that later owner answered truthfully about the predecessor it replaced: an observed
+                //◆  exit keeping the occurrence its reading established, or a nonpresence keeping none. No
+                //◆  fabricated cause, no invented death instant and no encoder child identity can pass.
+                TruthfulLoss(answer, killed, WorkerRole);
+                //◆ Every host row still names this execution's own activated runtime host.
+                HostRowsNameActivation(answer, activationHost);
             }
 
             //◆ The output is an actual file at its own execution-relative name, and the record's whole binding
@@ -294,6 +360,212 @@ namespace Mega.Tests.ProductGoals
                 "--mega-review", "overview", "--execution", execution, "--activation", activation,
                 "--format", "json");
             Assert.Equal(0, again.Launch.ExitCode);
+        }
+
+        //◆ The exact live runtime host of one healthy execution is ended while that execution is still open,
+        //◆ after its activation and one positively completed authored row stand durably. Nothing records a
+        //◆ cause: a host killed outright writes no ending fact and no later process can observe how it went,
+        //◆ so this execution's own cause stays unknown by construction and this case keeps it that way.
+        //◆ Recovery is the product's own ordinary route, the same one the worker-loss case above uses: one
+        //◆ healthy next execution on the same data root releases normally, its release kicks a worker, and
+        //◆ that worker's bounded dispatch pass sweeps the root by folder and reaches this orphaned record.
+        //◆ It then records its own identity and answers truthfully about the host the activation names.
+        //◇ The named condition is exactly what the evidence carries: the exact activated host dies while its
+        //◇ execution is open. This claims NO terminal, NO publication and NO readiness: the honest outcome of
+        //◇ an unobserved host death is an unelected terminal, and asserting one would invent the cause the
+        //◇ product deliberately refuses to guess. A Published claim here would be a false healthy case.
+        //◇ Expected values are this case's own: the page, references, rows and killed exit code are authored
+        //◇ here. The record is only observed; no job, grant, progress row or artifact is ever seeded.
+        //◇ Reached-consumer bound, stated not hidden: SlimSteps ends a child only once its Job holds nothing
+        //◇ but itself, within its own drain, so a slower host answers drained false rather than passing.
+        //◇ Asymmetry disclosed: unlike the worker-loss case this asserts no RunnerExit for the first child.
+        //◇ A runner exit code after its own host was killed under it is promised nowhere, so claiming one
+        //◇ would be this case inventing a contract; its drain is asserted instead.
+        [Fact]
+        public void AcceptedVideoHostLoss_RecordsATruthfulHostObservationWithoutElectingACause_WhenItsExactActivatedRuntimeHostDiesWhileTheExecutionIsOpen()
+        {
+            var runnerCase = new StockRunnerCase();
+            SlimRun run = runnerCase.Run(
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecution", HostAttempt, "", "hl-invocation-1", HostRun,
+                    HostTest, "", "", ""),
+                StockRunnerCase.Step("call", "ExecutionIdentity"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
+                    "EstablishSession", runnerCase.Page),
+                //◆ A real passing row, so this execution has one positively completed authored command of its
+                //◆  own standing in the record before anything is killed.
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "2", CourseGroup,
+                    "VerifyProperty", "#greeting\ttext\tHello Mega"),
+                //◆ End the exact private host of this runner, by image, parent and a creation time re-read
+                //◆  through the very handle that terminates it. No End, release, Dispose or bye is sent, so
+                //◆  nothing ever asked this execution to stop and no ending fact can be recorded.
+                StockRunnerCase.Step("kill-host", runnerCase.RuntimeImage));
+
+            Assert.True(run.Launch.NormalCompletion, run.Describe());
+            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
+            //◆ Five Slim steps answer; kill-host is a driver action and answers nothing.
+            Assert.Equal(5, run.Answers.Length);
+            string execution = run.Answers[2];
+            Assert.False(string.IsNullOrEmpty(execution)
+                || execution.StartsWith(SlimException, StringComparison.Ordinal), run.Describe());
+            Assert.StartsWith("Passed: ", run.Answers[3]);
+            Assert.StartsWith("Passed: ", run.Answers[4]);
+            //◆ The kill is positive and exact: one owned member ended by its revalidated pid and birth, with
+            //◆  this stimulus's own observed exit code. A refusal would carry no identity at all.
+            Assert.NotNull(run.Killed);
+            Assert.Null(run.Killed.Refusal);
+            Assert.True(run.Killed.Pid > 0 && run.Killed.CreatedTicks > 0, run.Describe());
+            Assert.Equal(KilledExitCode, run.Killed.ExitCode);
+            Assert.True(run.Drained, run.Describe());
+            var killedHost = new ParticipantPin(run.Killed.Pid, run.Killed.CreatedTicks);
+
+            Dictionary<string, string> read = Reading(runnerCase);
+            ParticipantPin activationHost;
+            string activation = Activation(runnerCase, read, execution, out activationHost);
+            //◆ The process this case ended IS the host this execution's own public activation names, so the
+            //◆  loss asserted below is this execution's own host and not another process of the same image.
+            Assert.Equal(activationHost.Pid, killedHost.Pid);
+            Assert.Equal(activationHost.CreatedTicks, killedHost.CreatedTicks);
+
+            //◆ The record as it stands with the host dead and no later owner: its authored rows, and no
+            //◆  answer about the host at all. This is the baseline the AFTER read is a transition from.
+            string admittedRows;
+            using (JsonDocument document = Rows(runnerCase, read, execution, activation))
+            {
+                JsonElement answer = document.RootElement.GetProperty("answer");
+                CompletePage(answer);
+                admittedRows = AdmittedRows(answer);
+                Assert.Empty(About(answer, killedHost));
+                HostRowsNameActivation(answer, activationHost);
+            }
+
+            //◆ The ordinary shipping route to a later owner, with no manual recovery request: one healthy
+            //◆  next execution on this same data root, whose own normal release kicks a worker whose bounded
+            //◆  dispatch pass sweeps this root by folder and so reaches the orphaned record above.
+            SlimRun next = runnerCase.Run(
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecution", HostNextAttempt, "", "hl-invocation-2",
+                    HostNextRun, HostNextTest, "", "", ""),
+                StockRunnerCase.Step("call", "ExecutionIdentity"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
+                    "EstablishSession", runnerCase.Page),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "2", CourseGroup,
+                    "VerifyProperty", "#greeting\ttext\tHello Mega"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "3", CourseGroup,
+                    "EndSession", ""),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"));
+
+            //◆ The healthy next execution actually completed in its own right: every authored row passed, it
+            //◆  released succeeded, and its child drained, so the earlier host loss blocked no later work.
+            Assert.True(next.Launch.NormalCompletion, next.Describe());
+            Assert.Equal(FixtureEntryChild.Completed, next.Launch.ExitCode);
+            Assert.Equal(8, next.Answers.Length);
+            Assert.NotEqual(execution, next.Answers[2]);
+            Assert.StartsWith("Passed: ", next.Answers[3]);
+            Assert.StartsWith("Passed: ", next.Answers[4]);
+            Assert.StartsWith("Passed: ", next.Answers[5]);
+            Assert.StartsWith("Released: Succeeded", next.Answers[6]);
+            Assert.Equal("0", next.RunnerExit);
+            Assert.True(next.Drained, next.Describe());
+
+            using (JsonDocument document = Rows(runnerCase, read, execution, activation))
+            {
+                JsonElement answer = document.RootElement.GetProperty("answer");
+                CompletePage(answer);
+                //◆ A later owner answered truthfully about this execution's own activated host: an observed
+                //◆  exit keeping the occurrence its reading established, or a nonpresence keeping none at
+                //◆  all. A nonpresence is not read as an exit and no death instant is inferred from it.
+                TruthfulLoss(answer, killedHost, HostRole);
+                HostRowsNameActivation(answer, activationHost);
+                //◆ A worker identity row stands, so the host observation above has a durable producer in this
+                //◆  record rather than an anonymous author. This claims existence only, and deliberately not
+                //◆  distinctness: the process this case ended is the HOST, which no worker-role row can name,
+                //◆  so excluding it would be a condition that could never fail. The exact distinct-predecessor
+                //◆  condition belongs to the worker-loss case and is kept there.
+                int producers = 0;
+                foreach (JsonElement row in ParticipantRows(answer))
+                    if (row.GetProperty("observation").GetString() == IdentityObserved
+                        && row.GetProperty("participant").GetProperty("role").GetString() == WorkerRole)
+                        producers++;
+                Assert.True(producers >= 1, "this execution's record names no worker identity at all, so the"
+                    + " host observation it holds has no recorded producer of its own");
+                //◆ Nothing was replayed: the original authored rows keep their own admission identities and
+                //◆  standing results, so no row was admitted or resolved a second time.
+                Assert.Equal(admittedRows, AdmittedRows(answer));
+            }
+
+            //◆ The cause stays unknown, which is the honest outcome of an unobserved host death: no process
+            //◆ recorded why this execution stopped, so the one shared outcome authority elects no terminal
+            //◆ from no recorded cause and the recovery appends none. An elected terminal here would be a
+            //◆ cause this product invented, so this is asserted rather than waived.
+            CommandRun overview = runnerCase.Command(read,
+                "--mega-review", "overview", "--execution", execution, "--activation", activation,
+                "--format", "json");
+            Assert.True(overview.Launch.NormalCompletion && overview.Launch.SingleProcess, overview.Describe());
+            Assert.Equal(0, overview.Launch.ExitCode);
+            using (JsonDocument document = JsonDocument.Parse(overview.Output))
+            {
+                JsonElement answer = document.RootElement.GetProperty("answer");
+                Assert.Equal("Found", answer.GetProperty("status").GetString());
+                JsonElement body = answer.GetProperty("overview");
+                JsonElement terminal = body.GetProperty("terminal");
+                Assert.True(terminal.ValueKind == JsonValueKind.Null, "this execution's cause was never"
+                    + " recorded, so a terminal here is one the product elected from none: "
+                    + terminal.GetRawText());
+                //◆ NO original trigger at all for the whole execution: both authored rows passed, no deadline
+                //◆  passed, no job was ever accepted and nothing recorded a gap, so nothing of this execution
+                //◆  owes footage. The host observation asserted above is an operational note and must stay
+                //◆  outside this tally.
+                //◇ This is the oracle for the one named wrong implementation. The reached consumer counts a
+                //◇ boundary observation at the runtime-host boundary carrying an observed exit or a
+                //◇ nonpresence as an original loss, so re-kinding that row from Participant to
+                //◇ BoundaryObservation would make this count one and fail here, instead of silently adding a
+                //◇ footage obligation to an execution that promised none.
+                Assert.Equal("0", body.GetProperty("counts").GetProperty("triggers").GetString());
+            }
+        }
+
+        //◆ This execution's own authored rows exactly as this page presents them: each row number with its
+        //◆  one admission identity and its standing result, in row order. Two reads must agree across a
+        //◆  recovery, so a re-admitted row or a rewritten identity fails whatever result it carries.
+        //◆ Unlike AuthoredResults, this projects whatever rows the page holds rather than one scenario's own
+        //◆  three, because this case authors two rows and claims no issuance shape of its own.
+        private static string AdmittedRows(JsonElement answer)
+        {
+            var results = new Dictionary<int, string>();
+            var admissions = new Dictionary<int, List<string>>();
+            foreach (JsonElement entry in answer.GetProperty("timeline").EnumerateArray())
+            {
+                JsonElement command = entry.GetProperty("command");
+                if (command.ValueKind == JsonValueKind.Null) continue;
+                JsonElement admission = command.GetProperty("admission");
+                if (admission.ValueKind == JsonValueKind.Null) continue;
+                int row = admission.GetProperty("meaning").GetProperty("row").GetInt32();
+                string identity = admission.GetProperty("reference").GetProperty("admissionId").GetString();
+                if (!admissions.ContainsKey(row)) admissions[row] = new List<string>();
+                if (!admissions[row].Contains(identity)) admissions[row].Add(identity);
+                JsonElement result = command.GetProperty("result");
+                //◆ The record's own append order is the version order, so the last recorded version of an
+                //◆  admission carries that row's standing result.
+                if (result.ValueKind != JsonValueKind.Null)
+                    results[row] = result.GetProperty("kind").GetString();
+            }
+            var rows = new List<int>(admissions.Keys);
+            rows.Sort();
+            Assert.NotEmpty(rows);
+            var projected = new List<string>();
+            foreach (int row in rows)
+            {
+                List<string> identities = admissions[row];
+                Assert.True(identities.Count == 1, "authored row " + row + " carries " + identities.Count
+                    + " distinct admission identities, so one of them is a replay of that row");
+                Assert.False(string.IsNullOrEmpty(identities[0]),
+                    "authored row " + row + " was admitted without an identity");
+                projected.Add(row.ToString(CultureInfo.InvariantCulture) + " " + identities[0] + " "
+                    + (results.ContainsKey(row) ? results[row] : "no-result"));
+            }
+            return string.Join("|", projected);
         }
 
         //◆ This case's own deployed settings plus a required FailureVideo for the class a failing
@@ -375,6 +647,159 @@ namespace Mega.Tests.ProductGoals
             Assert.Contains(windows[0].GetString(), owned);
         }
 
+        //◆ Every Participant lifecycle row of this page, in page order. A participant row is a lifecycle fact,
+        //◆  so it occupies the timeline entry's own lifecycle slot and leaves its command slot null; that is
+        //◆  why the authored-command projection above cannot see these rows at all.
+        private static List<JsonElement> ParticipantRows(JsonElement answer)
+        {
+            var found = new List<JsonElement>();
+            foreach (JsonElement entry in answer.GetProperty("timeline").EnumerateArray())
+            {
+                JsonElement lifecycle = entry.GetProperty("lifecycle");
+                if (lifecycle.ValueKind == JsonValueKind.Null) continue;
+                if (lifecycle.GetProperty("kind").GetString() == "Participant") found.Add(lifecycle);
+            }
+            return found;
+        }
+
+        //◆ That exact pid and creation instant, compared on the one UTC basis both sides resolve from the OS
+        //◆  creation FILETIME. No monotonic tick of any clock domain is read here.
+        private static bool Names(JsonElement participant, ParticipantPin pin)
+        {
+            if (participant.ValueKind == JsonValueKind.Null) return false;
+            return participant.GetProperty("pid").GetInt32() == pin.Pid
+                && participant.GetProperty("startTime").GetDateTimeOffset().UtcTicks == pin.CreatedTicks;
+        }
+
+        //◆ Every row that is an answer ABOUT that exact process rather than its own identity record, so an
+        //◆  identity is never read as an observation of itself.
+        private static List<JsonElement> About(JsonElement answer, ParticipantPin pin)
+        {
+            var found = new List<JsonElement>();
+            foreach (JsonElement row in ParticipantRows(answer))
+            {
+                if (row.GetProperty("observation").GetString() == IdentityObserved) continue;
+                if (!Names(row.GetProperty("participant"), pin)) continue;
+                found.Add(row);
+            }
+            return found;
+        }
+
+        //◆ Inert by its own recorded shape, whatever it found: no command, no effect, no delivery and no
+        //◆  closure, so a participant row elects nothing and attributes no cause to the process it names.
+        //◆ The row's own participantId and its nested participant role must agree, and the boundary must be
+        //◆  the one that owns that role, so a row cannot name one kind of process in the shape of another.
+        private static void Inert(JsonElement row, string role)
+        {
+            Assert.Equal(role, row.GetProperty("participant").GetProperty("role").GetString());
+            Assert.Equal(role, row.GetProperty("participantId").GetString());
+            Assert.Equal(role == WorkerRole ? "SharedVideoWorker" : "RuntimeHost",
+                row.GetProperty("boundary").GetString());
+            Assert.Equal(JsonValueKind.Null, row.GetProperty("command").ValueKind);
+            Assert.Equal("None", row.GetProperty("effect").GetString());
+            Assert.Equal("None", row.GetProperty("delivery").GetString());
+            Assert.Equal(JsonValueKind.Null, row.GetProperty("ownClosureBegan").ValueKind);
+            Assert.Equal("None", row.GetProperty("closureScope").GetString());
+            Assert.Equal(JsonValueKind.Null, row.GetProperty("session").ValueKind);
+        }
+
+        //◆ The ONE row that is this exact process's own durable identity record: the identity observation of
+        //◆  that pid and birth in its boundary's own role. A different count is this record's own failure to
+        //◆  hold one producer identity, not a process identity this case may choose between.
+        //◆ An identity finding is not an exit, so it carries no source at all.
+        private static JsonElement OwnIdentity(JsonElement answer, ParticipantPin pin, string role)
+        {
+            var found = new List<JsonElement>();
+            foreach (JsonElement row in ParticipantRows(answer))
+            {
+                if (row.GetProperty("observation").GetString() != IdentityObserved) continue;
+                if (!Names(row.GetProperty("participant"), pin)) continue;
+                found.Add(row);
+            }
+            Assert.True(found.Count == 1, "this execution's record holds " + found.Count
+                + " own-identity participant rows for " + pin.Describe()
+                + ", so none of them is that process's one durable identity record");
+            Inert(found[0], role);
+            Assert.Equal(JsonValueKind.Null, found[0].GetProperty("source").ValueKind);
+            Assert.False(string.IsNullOrEmpty(found[0].GetProperty("identity").GetString()),
+                "a participant identity row was recorded under no identity of its own");
+            return found[0];
+        }
+
+        //◆ The ONE truthful answer this record holds about that exact process after its loss: either an
+        //◆  observed exit carrying the occurrence the reading actually established, or a nonpresence carrying
+        //◆  no occurrence at all. Those are the only two findings a reader may record, and this accepts
+        //◆  exactly them: an Alive or unreadable participant records nothing and would fail the count.
+        private static void TruthfulLoss(JsonElement answer, ParticipantPin pin, string role)
+        {
+            List<JsonElement> found = About(answer, pin);
+            Assert.True(found.Count == 1, "this execution's record holds " + found.Count
+                + " observations about " + pin.Describe() + " after its loss, so none of them is the one"
+                + " answer a later owner recorded about it");
+            JsonElement row = found[0];
+            Inert(row, role);
+            string observation = row.GetProperty("observation").GetString();
+            JsonElement source = row.GetProperty("source");
+            if (observation == NotPresent)
+            {
+                //◆ A nonpresence is knowledge, not an event: it asserts no prior existence, exit, exit code,
+                //◆  occurrence or cause, so it carries no source and this case infers no death instant from
+                //◆  it. Nothing below guesses when or why the process went.
+                Assert.Equal(JsonValueKind.Null, source.ValueKind);
+                return;
+            }
+            Assert.True(observation == ExitObserved, "a later owner recorded " + observation + " about "
+                + pin.Describe() + ", which is neither an observed exit nor a nonpresence");
+            //◆ An established exit keeps its genuine occurrence. The host reader states one as an Observed
+            //◆  UTC interval [exit, exit + resolution] and derives NO source tick from UTC, so sourceKnown is
+            //◆  deliberately NOT required here: requiring it would discard a real recorded exit time.
+            Assert.NotEqual(JsonValueKind.Null, source.ValueKind);
+            Assert.Equal("Observed", source.GetProperty("utcDisposition").GetString());
+            Assert.Equal("Interval", source.GetProperty("shape").GetString());
+            DateTimeOffset opened = source.GetProperty("utcBefore").GetDateTimeOffset();
+            DateTimeOffset closed = source.GetProperty("utcAfter").GetDateTimeOffset();
+            Assert.True(closed > opened, "the recorded exit occurrence spans no interval, so its own"
+                + " resolution is not positive: " + source.GetRawText());
+            //◆ One UTC clock on both sides of this comparison, never a tick of another domain: the recorded
+            //◆  exit cannot precede the birth this case pinned through the handle that ended the process.
+            Assert.True(opened.UtcTicks >= pin.CreatedTicks, "the recorded exit occurrence precedes the"
+                + " process's own birth, so it is no occurrence of " + pin.Describe() + ": "
+                + source.GetRawText());
+        }
+
+        //◆ At least one own-identity row of a DIFFERENT process of the worker role, and none of them is the
+        //◆  killed one: the work was resumed by a later owner that recorded itself, never by a revived
+        //◆  original. The killed identity is excluded by its exact pid and birth, not by its position.
+        private static void DistinctSuccessor(JsonElement answer, ParticipantPin killed)
+        {
+            int successors = 0;
+            foreach (JsonElement row in ParticipantRows(answer))
+            {
+                if (row.GetProperty("observation").GetString() != IdentityObserved) continue;
+                JsonElement participant = row.GetProperty("participant");
+                if (participant.GetProperty("role").GetString() != WorkerRole) continue;
+                if (Names(participant, killed)) continue;
+                successors++;
+            }
+            Assert.True(successors >= 1, "this execution's record names no worker identity other than the"
+                + " killed " + killed.Describe() + ", so no later owner ever recorded itself");
+        }
+
+        //◆ Every participant row of the runtime-host role names the exact host this execution's own
+        //◆  activation recorded. This is that invariant and not an existence claim: a host still alive is
+        //◆  neither an exit nor a nonpresence, so no row for it is recorded and none is required here.
+        private static void HostRowsNameActivation(JsonElement answer, ParticipantPin activationHost)
+        {
+            foreach (JsonElement row in ParticipantRows(answer))
+            {
+                JsonElement participant = row.GetProperty("participant");
+                if (participant.GetProperty("role").GetString() != HostRole) continue;
+                Assert.True(Names(participant, activationHost), "a runtime-host participant row names a"
+                    + " process other than this execution's own activated host " + activationHost.Describe()
+                    + ": " + participant.GetRawText());
+            }
+        }
+
         //◆ The index entries of one role, in page order.
         private static List<JsonElement> Roles(JsonElement answer, string role)
         {
@@ -438,9 +863,11 @@ namespace Mega.Tests.ProductGoals
             return string.Join("|", projected);
         }
 
-        //◆ The activation this execution actually recorded, located by its execution alone.
+        //◆ The activation this execution actually recorded, located by its execution alone, together with the
+        //◆  exact runtime host that activation itself names. The host is read from the same one locate answer,
+        //◆  so no second command is run and both facts come from one public read of one binding.
         private static string Activation(StockRunnerCase runnerCase, Dictionary<string, string> read,
-            string execution)
+            string execution, out ParticipantPin host)
         {
             CommandRun locate = runnerCase.Command(read,
                 "--mega-review", "locate", "--execution", execution, "--max-items", "2",
@@ -455,6 +882,14 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(execution, binding.GetProperty("executionId").GetString());
                 string activation = binding.GetProperty("activationId").GetString();
                 Assert.False(string.IsNullOrEmpty(activation), locate.Describe());
+                //◆ A live activation always names the host process that opened it, so an absent or
+                //◆  unestablished host identity here is a real failure rather than a tolerated absence.
+                JsonElement recorded = items[0].GetProperty("activation").GetProperty("host");
+                Assert.NotEqual(JsonValueKind.Null, recorded.ValueKind);
+                int pid = recorded.GetProperty("pid").GetInt32();
+                Assert.True(pid > 0, locate.Describe());
+                Assert.Equal(HostRole, recorded.GetProperty("role").GetString());
+                host = new ParticipantPin(pid, recorded.GetProperty("startTime").GetDateTimeOffset().UtcTicks);
                 return activation;
             }
         }
@@ -493,7 +928,9 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ The ended worker is named by an actual pid and birth, so no interruption is claimed from absence.
-        private static void Ended(string line)
+        //◆ Those two values are returned because the public participant rows below are compared against this
+        //◆  exact process and against no other of its role.
+        private static ParticipantPin Ended(string line)
         {
             string[] parts = line.Split(' ');
             Assert.Equal(3, parts.Length);
@@ -503,6 +940,23 @@ namespace Mega.Tests.ProductGoals
                 && pid > 0, line);
             Assert.True(long.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture,
                 out createdTicks) && createdTicks > 0, line);
+            return new ParticipantPin(pid, createdTicks);
+        }
+
+        //◆ One exact OS process identity this case pinned itself: its pid and its creation instant as UTC
+        //◆  ticks, which is the same basis a recorded ParticipantIdentity carries in StartTime.UtcTicks
+        //◆  (both sides resolve the one OS creation FILETIME), so every comparison below is exact rather
+        //◆  than a tolerance, and no tick of a monotonic domain is ever involved.
+        private sealed class ParticipantPin
+        {
+            internal ParticipantPin(int pid, long createdTicks) { Pid = pid; CreatedTicks = createdTicks; }
+            internal int Pid { get; }
+            internal long CreatedTicks { get; }
+            internal string Describe()
+            {
+                return "pid " + Pid.ToString(CultureInfo.InvariantCulture) + " born "
+                    + CreatedTicks.ToString(CultureInfo.InvariantCulture);
+            }
         }
 
         //◆ The payload's own SHA-256 as lowercase hex, which is the exact form every producer of a content
