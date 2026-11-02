@@ -20,8 +20,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         private readonly ITemporaryFrames _files;
         private readonly FramePoolState _state;
         private readonly IJpegFramingRules _jpeg;
-        //◆ The one process clock this unit's composition supplies: the only thing it is read for is whether an
-        //◆  original cut has already ended before this unit submits or answers.
+        //◆ Supplied clock, read only to check whether an original cut has already ended before submitting or
+        //◆  answering.
         private readonly TimeProvider _time;
 
         internal FrameBuffer(ITemporaryFrames files, FramePoolState state, IJpegFramingRules jpeg,

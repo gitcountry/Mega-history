@@ -3773,6 +3773,363 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
+        //◆ The fourth post-closure exception, exactly as narrow as it is stated: on a real recovery course over a
+        //◆ record whose own writer already closed and handed it over, each inert Participant observation commits and
+        //◆ reads back whole, an exact retry converges with no second row, a changed payload under an accepted
+        //◆ identity conflicts, and every other lifecycle shape -- including each single forged field of an otherwise
+        //◆ inert Participant -- is still refused Closed with nothing appended. The same observation through the live
+        //◆ RecordLifecycle entry on the same closed course is refused, and after finalization even the recovery
+        //◆ entry is refused. The admission, result, latched terminal, closure, handoff and Evidence stream the
+        //◆ original tenure established are untouched throughout.
+        //◇ The decisive controls are paired, so no answer here can pass for the wrong reason. The live refusal and
+        //◇ the recovery acceptance use the SAME fact object on the SAME closed course one call apart, so only the
+        //◇ entry point explains the different answers. Each forged fact differs from the accepted observation in
+        //◇ exactly one field. The absence finding commits with no source at all and is refused with any source,
+        //◇ whether its tick is known or only its UTC bracket is, so what is refused is the claimed occurrence and
+        //◇ not the finding or the host.
+        //◇ Record policy over supplied file I/O is all this proves: no host or worker process dies here, and no
+        //◇ assertion below claims a physical death or a successor's work.
+        [Fact]
+        public void RecordRecoveredLifecycle_AppendsInertParticipantsAfterClosureAndRefusesEveryOtherShapeOrEntry()
+        {
+            using (var arrangement = new RecordCourseArrangement("operational-participant"))
+            {
+                //◆ The original tenure runs its whole live course, closes the recording, binds the handoff the
+                //◆ closure hands over and actually releases both files: this is the state a later operational
+                //◆ observation really arrives in.
+                IRecordControl control;
+                IRecordCommands commands;
+                IRecordCapture capture;
+                IRecordWork work;
+                IRecordRead read;
+                arrangement.Course(out control, out commands, out capture, out work, out read);
+                Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                commands.Activate(arrangement.Activation("meaning-OP"), arrangement.Cut(), CancellationToken.None);
+                CommandAdmission admission = arrangement.Admission("adm-OP", 1L, "#user");
+                Assert.Equal(FactWriteStatus.Committed, commands.Admit(admission, arrangement.Cut(),
+                    CancellationToken.None).Write.Status);
+                var basis = new TerminalBasis(BasisKind.Command, "adm-OP");
+                var elected = new TerminalProposal(TerminalOutcome.Succeeded, 1L, arrangement.Observed(322345670L),
+                    basis);
+                CommandWriteAnswer completed = commands.RecordResult(admission.Reference, null,
+                    arrangement.Succeeded("provider-ok"), ContinuationKind.Continue, 0, elected, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, completed.Write.Status);
+                Assert.Equal(TerminalOutcome.Succeeded, completed.Terminal.Outcome);
+                Assert.Equal(FactWriteStatus.Committed, capture.RecordWindow(arrangement.Window("window-OP",
+                    admission.Reference, 2), arrangement.Cut(), CancellationToken.None).Status);
+                FactWriteAnswer sealedCapture = capture.CloseCapture(arrangement.Closure("capture-OP",
+                    ImmutableArray.Create("window-OP"), ImmutableArray.Create(new string[0]),
+                    ImmutableArray.Create(new string[0])), arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, sealedCapture.Status);
+                RecordPrefix evidence = sealedCapture.Prefix;
+                Assert.Equal(FactWriteStatus.Committed, commands.CloseRecording(new RecordingClosure("closure-OP",
+                    basis, arrangement.Observed(322345671L)), arrangement.Cut(), CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Committed, commands.BindHandoff(arrangement.Handoff("handoff-OP",
+                    evidence, RecordFault.None), arrangement.Cut(), CancellationToken.None).Status);
+                RecordCloseAnswer released = control.Close(arrangement.Cut(), CancellationToken.None);
+                Assert.True(released.CommandsClosed);
+                Assert.True(released.EvidenceClosed);
+                long evidenceBytes = new FileInfo(arrangement.EvidencePath).Length;
+                Assert.Equal(evidenceBytes, evidence.End);
+
+                //◆ The recovery course's authority is the real one: its open is granted only because that writer
+                //◆ released the files, and it replays the accepted closure and handoff before anything new is judged.
+                IRecordControl recovery;
+                IRecordCommands recoveryCommands;
+                IRecordCapture recoveryCapture;
+                IRecordWork recoveryWork;
+                IRecordRead recoveryRead;
+                arrangement.Course(out recovery, out recoveryCommands, out recoveryCapture, out recoveryWork,
+                    out recoveryRead);
+                RecordOpenAnswer opened = recovery.Open(arrangement.Binding, RecordOpenPurpose.Recovery,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordOpenStatus.Opened, opened.Status);
+                Assert.Equal(5L, opened.Commands.LastSequence);
+
+                //◆ The one observation this exception exists for: the shared video worker this course actually
+                //◆ identified, with that process's own positive identity and birth, and no other claim at all.
+                var worker = new ParticipantIdentity(9312, arrangement.Moment(13), "shared-video-worker");
+                ObservationTime seen = arrangement.Observed(322345680L);
+                ObservationTime found = arrangement.Observed(322345679L);
+                var present = new LifecycleFact("participant-OP", LifecycleFactKind.Participant,
+                    BoundaryKind.SharedVideoWorker, BoundaryObservationKind.ProcessIdentityObserved,
+                    ObservedEffect.None, TerminalDeliveryStanding.None, "worker-OP", worker, null, seen, found,
+                    null, OwnClosureScope.None, null, null, 0L);
+
+                //◆ That same fact through the live entry, on this same closed course, is refused Closed and appends
+                //◆ nothing: a live writer may not record a lifecycle fact of any kind after the closure.
+                long afterReplay = new FileInfo(arrangement.CommandsPath).Length;
+                FactWriteAnswer liveEntry = recoveryCommands.RecordLifecycle(present, null, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Refused, liveEntry.Status);
+                Assert.Equal(RecordFault.Closed, liveEntry.Fault);
+                Assert.Equal(afterReplay, new FileInfo(arrangement.CommandsPath).Length);
+
+                //◆ The recovery entry accepts it one call later, so the entry point is what carries the permission.
+                FactWriteAnswer appended = recoveryWork.RecordRecoveredLifecycle(present, null, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, appended.Status);
+                Assert.Equal(RecordFault.None, appended.Fault);
+                Assert.Equal(6L, appended.Prefix.LastSequence);
+
+                //◆ An exact retry converges on that row with no second append, and a changed payload under the same
+                //◆ identity conflicts instead of replacing it.
+                long afterParticipant = new FileInfo(arrangement.CommandsPath).Length;
+                FactWriteAnswer retried = recoveryWork.RecordRecoveredLifecycle(present, null, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Existing, retried.Status);
+                Assert.Equal(6L, retried.Prefix.LastSequence);
+                //◆ A second, different process claimed under that accepted identity conflicts: the established row
+                //◆ is not replaced and no row is added for the new claim.
+                var restated = new LifecycleFact("participant-OP", LifecycleFactKind.Participant,
+                    BoundaryKind.SharedVideoWorker, BoundaryObservationKind.ProcessIdentityObserved,
+                    ObservedEffect.None, TerminalDeliveryStanding.None, "worker-OP",
+                    new ParticipantIdentity(9999, arrangement.Moment(13), "shared-video-worker"), null, seen,
+                    found, null, OwnClosureScope.None, null, null, 0L);
+                FactWriteAnswer changed = recoveryWork.RecordRecoveredLifecycle(restated, null, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Conflict, changed.Status);
+                Assert.Equal(RecordFault.Invalid, changed.Fault);
+                Assert.Equal(afterParticipant, new FileInfo(arrangement.CommandsPath).Length);
+
+                //◆ An ordinary recovered lifecycle fact with the terminal it proposes is still refused after the
+                //◆ closure, exactly as before this exception existed.
+                RefusesAfterClosure(arrangement, recoveryWork, arrangement.Lifecycle("life-OP",
+                    LifecycleFactKind.LiveOwnershipEnded, null), new TerminalProposal(TerminalOutcome.Interrupted,
+                    1L, arrangement.Observed(322345681L), new TerminalBasis(BasisKind.Lifecycle, "life-OP")),
+                    afterParticipant);
+
+                //◆ One forged field at a time, each otherwise the accepted observation: the kind tag, a proposed
+                //◆ terminal, the boundary, the finding, the process identity, its pid, its birth, a command
+                //◆ attribution, an effect, a terminal delivery, an own-closure instant, an own-closure scope, a
+                //◆ closure target and a session. Every one is refused Closed and appends nothing.
+                RefusesAfterClosure(arrangement, recoveryWork, new LifecycleFact("forged-kind",
+                    LifecycleFactKind.BoundaryObservation, BoundaryKind.SharedVideoWorker,
+                    BoundaryObservationKind.ProcessIdentityObserved, ObservedEffect.None,
+                    TerminalDeliveryStanding.None, "worker-OP", worker, null, seen, found, null,
+                    OwnClosureScope.None, null, null, 0L), null, afterParticipant);
+                RefusesAfterClosure(arrangement, recoveryWork, new LifecycleFact("forged-terminal",
+                    LifecycleFactKind.Participant, BoundaryKind.SharedVideoWorker,
+                    BoundaryObservationKind.ProcessIdentityObserved, ObservedEffect.None,
+                    TerminalDeliveryStanding.None, "worker-OP", worker, null, seen, found, null,
+                    OwnClosureScope.None, null, null, 0L),
+                    new TerminalProposal(TerminalOutcome.Interrupted, 1L, arrangement.Observed(322345682L),
+                        new TerminalBasis(BasisKind.Lifecycle, "forged-terminal")), afterParticipant);
+                RefusesAfterClosure(arrangement, recoveryWork, new LifecycleFact("forged-boundary",
+                    LifecycleFactKind.Participant, BoundaryKind.Chrome,
+                    BoundaryObservationKind.ProcessIdentityObserved, ObservedEffect.None,
+                    TerminalDeliveryStanding.None, "worker-OP", worker, null, seen, found, null,
+                    OwnClosureScope.None, null, null, 0L), null, afterParticipant);
+                RefusesAfterClosure(arrangement, recoveryWork, new LifecycleFact("forged-finding",
+                    LifecycleFactKind.Participant, BoundaryKind.SharedVideoWorker,
+                    BoundaryObservationKind.Disconnected, ObservedEffect.None, TerminalDeliveryStanding.None,
+                    "worker-OP", worker, null, seen, found, null, OwnClosureScope.None, null, null, 0L), null,
+                    afterParticipant);
+                RefusesAfterClosure(arrangement, recoveryWork, new LifecycleFact("forged-no-identity",
+                    LifecycleFactKind.Participant, BoundaryKind.SharedVideoWorker,
+                    BoundaryObservationKind.ProcessIdentityObserved, ObservedEffect.None,
+                    TerminalDeliveryStanding.None, "worker-OP", null, null, seen, found, null,
+                    OwnClosureScope.None, null, null, 0L), null, afterParticipant);
+                RefusesAfterClosure(arrangement, recoveryWork, new LifecycleFact("forged-pid",
+                    LifecycleFactKind.Participant, BoundaryKind.SharedVideoWorker,
+                    BoundaryObservationKind.ProcessIdentityObserved, ObservedEffect.None,
+                    TerminalDeliveryStanding.None, "worker-OP",
+                    new ParticipantIdentity(0, arrangement.Moment(13), "shared-video-worker"), null, seen, found,
+                    null, OwnClosureScope.None, null, null, 0L), null, afterParticipant);
+                RefusesAfterClosure(arrangement, recoveryWork, new LifecycleFact("forged-birth",
+                    LifecycleFactKind.Participant, BoundaryKind.SharedVideoWorker,
+                    BoundaryObservationKind.ProcessIdentityObserved, ObservedEffect.None,
+                    TerminalDeliveryStanding.None, "worker-OP",
+                    new ParticipantIdentity(9312, default(DateTimeOffset), "shared-video-worker"), null, seen,
+                    found, null, OwnClosureScope.None, null, null, 0L), null, afterParticipant);
+                RefusesAfterClosure(arrangement, recoveryWork, new LifecycleFact("forged-command",
+                    LifecycleFactKind.Participant, BoundaryKind.SharedVideoWorker,
+                    BoundaryObservationKind.ProcessIdentityObserved, ObservedEffect.None,
+                    TerminalDeliveryStanding.None, "worker-OP", worker, admission.Reference, seen, found, null,
+                    OwnClosureScope.None, null, null, 0L), null, afterParticipant);
+                RefusesAfterClosure(arrangement, recoveryWork, new LifecycleFact("forged-effect",
+                    LifecycleFactKind.Participant, BoundaryKind.SharedVideoWorker,
+                    BoundaryObservationKind.ProcessIdentityObserved, ObservedEffect.Observed,
+                    TerminalDeliveryStanding.None, "worker-OP", worker, null, seen, found, null,
+                    OwnClosureScope.None, null, null, 0L), null, afterParticipant);
+                RefusesAfterClosure(arrangement, recoveryWork, new LifecycleFact("forged-delivery",
+                    LifecycleFactKind.Participant, BoundaryKind.SharedVideoWorker,
+                    BoundaryObservationKind.ProcessIdentityObserved, ObservedEffect.None,
+                    TerminalDeliveryStanding.Delivered, "worker-OP", worker, null, seen, found, null,
+                    OwnClosureScope.None, null, null, 0L), null, afterParticipant);
+                RefusesAfterClosure(arrangement, recoveryWork, new LifecycleFact("forged-own-closure",
+                    LifecycleFactKind.Participant, BoundaryKind.SharedVideoWorker,
+                    BoundaryObservationKind.ProcessIdentityObserved, ObservedEffect.None,
+                    TerminalDeliveryStanding.None, "worker-OP", worker, null, seen, found, found,
+                    OwnClosureScope.None, null, null, 0L), null, afterParticipant);
+                RefusesAfterClosure(arrangement, recoveryWork, new LifecycleFact("forged-closure-scope",
+                    LifecycleFactKind.Participant, BoundaryKind.SharedVideoWorker,
+                    BoundaryObservationKind.ProcessIdentityObserved, ObservedEffect.None,
+                    TerminalDeliveryStanding.None, "worker-OP", worker, null, seen, found, null,
+                    OwnClosureScope.Execution, null, null, 0L), null, afterParticipant);
+                RefusesAfterClosure(arrangement, recoveryWork, new LifecycleFact("forged-closure-target",
+                    LifecycleFactKind.Participant, BoundaryKind.SharedVideoWorker,
+                    BoundaryObservationKind.ProcessIdentityObserved, ObservedEffect.None,
+                    TerminalDeliveryStanding.None, "worker-OP", worker, null, seen, found, null,
+                    OwnClosureScope.None, new ObservedSession("session-OP", 1), null, 0L), null, afterParticipant);
+                RefusesAfterClosure(arrangement, recoveryWork, new LifecycleFact("forged-session",
+                    LifecycleFactKind.Participant, BoundaryKind.SharedVideoWorker,
+                    BoundaryObservationKind.ProcessIdentityObserved, ObservedEffect.None,
+                    TerminalDeliveryStanding.None, "worker-OP", worker, null, seen, found, null,
+                    OwnClosureScope.None, null, new ObservedSession("session-OP", 1), 0L), null, afterParticipant);
+
+                //◆ A process this course did not find has no occurrence instant, so an absence carrying a known
+                //◆ source time is refused like any other forged field.
+                RefusesAfterClosure(arrangement, recoveryWork, new LifecycleFact("forged-absence-instant",
+                    LifecycleFactKind.Participant, BoundaryKind.RuntimeHost,
+                    BoundaryObservationKind.ProcessNotPresent, ObservedEffect.None, TerminalDeliveryStanding.None,
+                    "host-OP", new ParticipantIdentity(7731, arrangement.Moment(9), "runtime-host"), null, seen,
+                    found, null, OwnClosureScope.None, null, null, 0L), null, afterParticipant);
+                //◆ An unknown source TICK is not an absent source: this authored time disclaims the tick while its
+                //◆ Observed UtcDisposition still brackets when the process went, so a not-present finding must
+                //◆ carry no source at all. The course's own reading time stays in Observed, which it keeps.
+                RefusesAfterClosure(arrangement, recoveryWork, new LifecycleFact("forged-absence-bracket",
+                    LifecycleFactKind.Participant, BoundaryKind.RuntimeHost,
+                    BoundaryObservationKind.ProcessNotPresent, ObservedEffect.None, TerminalDeliveryStanding.None,
+                    "host-OP", new ParticipantIdentity(7731, arrangement.Moment(9), "runtime-host"), null, seen,
+                    new ObservationTime("clock-domain-1", false, 0L, 322345690L, Disposition.Observed,
+                        arrangement.Moment(21), arrangement.Moment(22), TimeShape.Point,
+                        TimeSpan.FromMilliseconds(1)),
+                    null, OwnClosureScope.None, null, null, 0L), null, afterParticipant);
+
+                //◆ The exit finding is the second observation this exception admits, and it keeps its own known
+                //◆ source instant, because an exit really did occur at one.
+                var exited = new LifecycleFact("participant-OP-exit", LifecycleFactKind.Participant,
+                    BoundaryKind.SharedVideoWorker, BoundaryObservationKind.ProcessExitObserved,
+                    ObservedEffect.None, TerminalDeliveryStanding.None, "worker-OP", worker, null, seen, found,
+                    null, OwnClosureScope.None, null, null, 0L);
+                FactWriteAnswer ended = recoveryWork.RecordRecoveredLifecycle(exited, null, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, ended.Status);
+                Assert.Equal(7L, ended.Prefix.LastSequence);
+
+                //◆ The same absence carrying no source at all is accepted: the third admitted finding, on this
+                //◆ exception's second admitted boundary, so the two refusals above are the claimed occurrence and
+                //◆ not the finding or the host.
+                var absent = new LifecycleFact("participant-OP-absent", LifecycleFactKind.Participant,
+                    BoundaryKind.RuntimeHost, BoundaryObservationKind.ProcessNotPresent, ObservedEffect.None,
+                    TerminalDeliveryStanding.None, "host-OP",
+                    new ParticipantIdentity(7731, arrangement.Moment(9), "runtime-host"), null, seen, null, null,
+                    OwnClosureScope.None, null, null, 0L);
+                FactWriteAnswer missing = recoveryWork.RecordRecoveredLifecycle(absent, null, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, missing.Status);
+                Assert.Equal(8L, missing.Prefix.LastSequence);
+
+                //◆ Nothing the original tenure established moved: its admission still converges on its own row and
+                //◆ still carries the terminal that tenure latched, and no Evidence byte was written.
+                CommandWriteAnswer converged = recoveryCommands.Admit(admission, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Existing, converged.Write.Status);
+                Assert.Equal(TerminalOutcome.Succeeded, converged.Terminal.Outcome);
+                Assert.Equal("adm-OP", converged.Terminal.Basis.FactId);
+                Assert.Equal(evidenceBytes, new FileInfo(arrangement.EvidencePath).Length);
+
+                //◆ Finalization then binds the stable end, and after it even the recovery entry is refused: the
+                //◆ exception stops at the finalized boundary like every other new row.
+                FactWriteAnswer settled = recoveryWork.Finalize(arrangement.Finalized("final-OP", basis, evidence,
+                    EvidenceCompleteness.Complete), arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, settled.Status);
+                Assert.Equal(9L, settled.Prefix.LastSequence);
+                long afterFinalized = new FileInfo(arrangement.CommandsPath).Length;
+                var late = new LifecycleFact("participant-OP-late", LifecycleFactKind.Participant,
+                    BoundaryKind.SharedVideoWorker, BoundaryObservationKind.ProcessExitObserved,
+                    ObservedEffect.None, TerminalDeliveryStanding.None, "worker-OP", worker, null, seen, found,
+                    null, OwnClosureScope.None, null, null, 0L);
+                RefusesAfterClosure(arrangement, recoveryWork, late, null, afterFinalized);
+                //◆ An already accepted observation still converges across that boundary, as every accepted key
+                //◆ does: finalization refuses a new fact, never an established one.
+                Assert.Equal(FactWriteStatus.Existing, recoveryWork.RecordRecoveredLifecycle(present, null,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                Assert.Equal(afterFinalized, new FileInfo(arrangement.CommandsPath).Length);
+                Assert.Equal(evidenceBytes, new FileInfo(arrangement.EvidencePath).Length);
+                RecordCloseAnswer retired = recovery.Close(arrangement.Cut(), CancellationToken.None);
+                Assert.True(retired.CommandsClosed);
+
+                //◆ All three observations really persisted and read back whole through the public ports, beside the
+                //◆ original facts, with no terminal of their own and no field invented for them.
+                SourceRead sources = recoveryRead.ReadSources(arrangement.Root, arrangement.Binding,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, sources.Status);
+                Assert.Equal(9L, sources.Commands.LastSequence);
+                Assert.Equal(settled.Prefix.End, sources.FinalizedCommands.End);
+                ICommandFactReader reader;
+                Assert.Equal(RecordReadStatus.Read, recoveryRead.OpenCommands(arrangement.Root, sources.Commands,
+                    out reader, arrangement.Cut(), CancellationToken.None));
+                arrangement.Retain(reader);
+                CommandPage page = reader.ReadNext(20, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, page.Status);
+                Assert.Equal(9, page.Facts.Length);
+                Assert.Equal(CommandFactKind.Admission, page.Facts[1].Kind);
+                Assert.Equal("adm-OP", page.Facts[1].Command.Admission.Reference.AdmissionId);
+                Assert.Equal(TerminalOutcome.Succeeded, page.Facts[2].Terminal.Outcome);
+                Assert.Equal(CommandFactKind.RecordingClosed, page.Facts[3].Kind);
+                Assert.Equal("closure-OP", page.Facts[3].RecordingClosed.Identity);
+                Assert.Equal(CommandFactKind.Handoff, page.Facts[4].Kind);
+                Assert.Equal("handoff-OP", page.Facts[4].Handoff.Identity);
+                Assert.Equal(evidence.LastSequence, page.Facts[4].Handoff.Evidence.LastSequence);
+                Assert.Equal(CommandFactKind.Lifecycle, page.Facts[5].Kind);
+                LifecycleFact storedWorker = page.Facts[5].Lifecycle;
+                Assert.Equal("participant-OP", storedWorker.Identity);
+                Assert.Equal(LifecycleFactKind.Participant, storedWorker.Kind);
+                Assert.Equal(BoundaryKind.SharedVideoWorker, storedWorker.Boundary);
+                Assert.Equal(BoundaryObservationKind.ProcessIdentityObserved, storedWorker.Observation);
+                Assert.Equal("worker-OP", storedWorker.ParticipantId);
+                Assert.Equal(9312, storedWorker.Participant.Pid);
+                Assert.Equal(arrangement.Moment(13), storedWorker.Participant.StartTime);
+                Assert.Equal("shared-video-worker", storedWorker.Participant.Role);
+                Assert.Equal(322345680L, storedWorker.Observed.SourceTick);
+                Assert.Equal(322345679L, storedWorker.Source.SourceTick);
+                Assert.Equal(ObservedEffect.None, storedWorker.Effect);
+                Assert.Equal(TerminalDeliveryStanding.None, storedWorker.Delivery);
+                Assert.Equal(OwnClosureScope.None, storedWorker.ClosureScope);
+                Assert.Null(storedWorker.Command);
+                Assert.Null(storedWorker.OwnClosureBegan);
+                Assert.Null(storedWorker.ClosureTarget);
+                Assert.Null(storedWorker.Session);
+                //◆ The row proposes no terminal of its own, so the accepted outcome cannot have come from it.
+                Assert.Null(page.Facts[5].Terminal);
+                Assert.Equal(CommandFactKind.Lifecycle, page.Facts[6].Kind);
+                Assert.Equal("participant-OP-exit", page.Facts[6].Lifecycle.Identity);
+                Assert.Equal(BoundaryObservationKind.ProcessExitObserved, page.Facts[6].Lifecycle.Observation);
+                Assert.Equal(322345679L, page.Facts[6].Lifecycle.Source.SourceTick);
+                Assert.Null(page.Facts[6].Terminal);
+                Assert.Equal(CommandFactKind.Lifecycle, page.Facts[7].Kind);
+                Assert.Equal("participant-OP-absent", page.Facts[7].Lifecycle.Identity);
+                Assert.Equal(BoundaryKind.RuntimeHost, page.Facts[7].Lifecycle.Boundary);
+                Assert.Equal(BoundaryObservationKind.ProcessNotPresent, page.Facts[7].Lifecycle.Observation);
+                Assert.Equal(7731, page.Facts[7].Lifecycle.Participant.Pid);
+                //◆ The absence kept no occurrence instant, which is the whole reason it was admitted.
+                Assert.Null(page.Facts[7].Lifecycle.Source);
+                Assert.Null(page.Facts[7].Terminal);
+                Assert.Equal(CommandFactKind.Finalized, page.Facts[8].Kind);
+                Assert.Equal("final-OP", page.Facts[8].Finalized.Identity);
+                Assert.Equal(ReaderCloseStatus.Retired,
+                    reader.Close(arrangement.Cut(), CancellationToken.None).Status);
+            }
+        }
+
+        //◆ One forged shape submitted through the recovery entry after the closure: refused Closed, with the
+        //◆ Commands stream exactly the length it was. Each caller supplies its own identity, so a refusal here can
+        //◆ never be an already accepted key quietly converging.
+        private static void RefusesAfterClosure(RecordCourseArrangement arrangement, IRecordWork work,
+            LifecycleFact forged, TerminalProposal terminal, long commandsBytes)
+        {
+            FactWriteAnswer refused = work.RecordRecoveredLifecycle(forged, terminal, arrangement.Cut(),
+                CancellationToken.None);
+            Assert.Equal(FactWriteStatus.Refused, refused.Status);
+            Assert.Equal(RecordFault.Closed, refused.Fault);
+            Assert.Equal(commandsBytes, new FileInfo(arrangement.CommandsPath).Length);
+        }
+
         //◆ Finalization binds the exact Evidence prefix this course accepted and returns its own post-append Commands
         //◆ prefix, which no field of the row it just wrote could have carried. A boundary that is not the accepted
         //◆ one conflicts, a basis that is not the accepted terminal's is refused, and neither appends a byte. Once
@@ -5245,6 +5602,172 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(evidence.End, publicationRow.Publication.Evidence.End);
                 Assert.Equal(ReaderCloseStatus.Retired,
                     reader.Close(arrangement.Cut(), CancellationToken.None).Status);
+            }
+        }
+
+        //◆ A refusal at the next frame's offset retains authenticated Commands and the exact resume position.
+        //◇ Port standings are controlled; the prior native bytes and caller's unchanged cut are real.
+        [Fact]
+        public void ReadNext_PreservesTheAcceptedCommandsPageAcrossANamedReadFaultThenResumesExactlyOnAHealthyRetry()
+        {
+            using (var arrangement = new RecordCourseArrangement("read-fault-commands"))
+            {
+                var ports = new RecordFilePorts(arrangement.Clock);
+                IRecordControl control;
+                IRecordCommands commands;
+                IRecordRead read;
+                arrangement.InstrumentedCourse(ports, out control, out commands, out read);
+                MonotonicCut cut = arrangement.Cut();
+                Assert.Equal(RecordOpenStatus.Opened,
+                    control.Open(arrangement.Binding, RecordOpenPurpose.Live, cut, CancellationToken.None).Status);
+                commands.Activate(arrangement.Activation("meaning-RF"), cut, CancellationToken.None);
+
+                SourceRead afterActivation = read.ReadSources(arrangement.Root, arrangement.Binding, cut,
+                    CancellationToken.None);
+                RecordPrefix firstAccepted = afterActivation.Commands;
+
+                commands.Admit(arrangement.Admission("adm-rf1", 1L, "#rf1"), cut, CancellationToken.None);
+                commands.Admit(arrangement.Admission("adm-rf2", 2L, "#rf2"), cut, CancellationToken.None);
+                commands.Admit(arrangement.Admission("adm-rf3", 3L, "#rf3"), cut, CancellationToken.None);
+
+                SourceRead accepted = read.ReadSources(arrangement.Root, arrangement.Binding, cut,
+                    CancellationToken.None);
+                Assert.Equal(4L, accepted.Commands.LastSequence);
+
+                ICommandFactReader expiring;
+                Assert.Equal(RecordReadStatus.Read, read.OpenCommands(arrangement.Root, accepted.Commands,
+                    out expiring, cut, CancellationToken.None));
+                arrangement.Retain(expiring);
+                ports.ExpireReadAt(RecordStream.Commands, firstAccepted.End);
+                CommandPage lapsed = expiring.ReadNext(10, arrangement.MaximumRowBytes * 8, cut,
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Expired, lapsed.Status);
+                Assert.Equal(RecordFault.None, lapsed.Fault);
+                Assert.Single(lapsed.Facts);
+                Assert.Equal(1L, lapsed.Facts[0].Sequence);
+                Assert.Equal(CommandFactKind.Activation, lapsed.Facts[0].Kind);
+                Assert.Equal("meaning-RF", lapsed.Facts[0].Activation.MeaningDigest);
+                Assert.Equal(2L, lapsed.NextSequence);
+
+                CommandPage resumed = expiring.ReadNext(10, arrangement.MaximumRowBytes * 8, cut,
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, resumed.Status);
+                Assert.Equal(3, resumed.Facts.Length);
+                Assert.Equal(2L, resumed.Facts[0].Sequence);
+                Assert.Equal("adm-rf1", resumed.Facts[0].Command.Admission.Reference.AdmissionId);
+                Assert.Equal(3L, resumed.Facts[1].Sequence);
+                Assert.Equal("adm-rf2", resumed.Facts[1].Command.Admission.Reference.AdmissionId);
+                Assert.Equal(4L, resumed.Facts[2].Sequence);
+                Assert.Equal("adm-rf3", resumed.Facts[2].Command.Admission.Reference.AdmissionId);
+                Assert.Equal(5L, resumed.NextSequence);
+                Assert.Equal(RecordReadStatus.End,
+                    expiring.ReadNext(10, arrangement.MaximumRowBytes * 8, cut, CancellationToken.None).Status);
+                expiring.Close(cut, CancellationToken.None);
+
+                ICommandFactReader cancelling;
+                Assert.Equal(RecordReadStatus.Read, read.OpenCommands(arrangement.Root, accepted.Commands,
+                    out cancelling, cut, CancellationToken.None));
+                arrangement.Retain(cancelling);
+                ports.CancelReadAt(RecordStream.Commands, firstAccepted.End);
+                CommandPage cancelled = cancelling.ReadNext(10, arrangement.MaximumRowBytes * 8, cut,
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Cancelled, cancelled.Status);
+                Assert.Equal(RecordFault.None, cancelled.Fault);
+                Assert.Single(cancelled.Facts);
+                Assert.Equal(1L, cancelled.Facts[0].Sequence);
+                Assert.Equal(2L, cancelled.NextSequence);
+
+                CommandPage resumedAfterCancel = cancelling.ReadNext(10, arrangement.MaximumRowBytes * 8, cut,
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, resumedAfterCancel.Status);
+                Assert.Equal(3, resumedAfterCancel.Facts.Length);
+                Assert.Equal(2L, resumedAfterCancel.Facts[0].Sequence);
+                Assert.Equal(5L, resumedAfterCancel.NextSequence);
+                cancelling.Close(cut, CancellationToken.None);
+            }
+        }
+
+        //◆ The Evidence cursor retains prior samples and resumes exactly after a named file-port refusal.
+        //◇ Each independent cursor receives its own one-shot fault at the first accepted prefix's end.
+        [Fact]
+        public void ReadNext_PreservesTheAcceptedEvidencePageAcrossANamedReadFaultThenResumesExactlyOnAHealthyRetry()
+        {
+            using (var arrangement = new RecordCourseArrangement("read-fault-evidence"))
+            {
+                var ports = new RecordFilePorts(arrangement.Clock);
+                IRecordControl control;
+                IRecordCommands commands;
+                IRecordCapture capture;
+                IRecordRead read;
+                arrangement.InstrumentedCourse(ports, out control, out commands, out capture, out read);
+                MonotonicCut cut = arrangement.Cut();
+                Assert.Equal(RecordOpenStatus.Opened,
+                    control.Open(arrangement.Binding, RecordOpenPurpose.Live, cut, CancellationToken.None).Status);
+
+                FactWriteAnswer firstSample = capture.RecordSample(arrangement.Sample("tick-rf1", 11.5), cut,
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, firstSample.Status);
+                RecordPrefix firstAccepted = firstSample.Prefix;
+
+                FactWriteAnswer gap1 = capture.RecordGap(arrangement.Gap("gap-rf1", GapKind.Missing, "no sample",
+                    arrangement.Admission("adm-rf50", 5L, "#rfx").Reference), cut, CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, gap1.Status);
+                FactWriteAnswer gap2 = capture.RecordGap(arrangement.Gap("gap-rf2", GapKind.Missing, "no sample",
+                    arrangement.Admission("adm-rf50", 5L, "#rfx").Reference), cut, CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, gap2.Status);
+                Assert.Equal(3L, gap2.Prefix.LastSequence);
+
+                SourceRead accepted = read.ReadSources(arrangement.Root, arrangement.Binding, cut,
+                    CancellationToken.None);
+                Assert.Equal(3L, accepted.Evidence.LastSequence);
+
+                IEvidenceFactReader expiring;
+                Assert.Equal(RecordReadStatus.Read, read.OpenEvidence(arrangement.Root, accepted.Evidence,
+                    out expiring, cut, CancellationToken.None));
+                arrangement.Retain(expiring);
+                ports.ExpireReadAt(RecordStream.Evidence, firstAccepted.End);
+                EvidencePage lapsed = expiring.ReadNext(10, arrangement.MaximumRowBytes * 8, cut,
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Expired, lapsed.Status);
+                Assert.Equal(RecordFault.None, lapsed.Fault);
+                Assert.Single(lapsed.Facts);
+                Assert.Equal(1L, lapsed.Facts[0].Sequence);
+                Assert.Equal(EvidenceFactKind.ResourceSample, lapsed.Facts[0].Kind);
+                Assert.Equal("tick-rf1", lapsed.Facts[0].ResourceSample.TickId);
+                Assert.Equal(2L, lapsed.NextSequence);
+
+                EvidencePage resumed = expiring.ReadNext(10, arrangement.MaximumRowBytes * 8, cut,
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, resumed.Status);
+                Assert.Equal(2, resumed.Facts.Length);
+                Assert.Equal(2L, resumed.Facts[0].Sequence);
+                Assert.Equal("gap-rf1", resumed.Facts[0].Gap.Identity);
+                Assert.Equal(3L, resumed.Facts[1].Sequence);
+                Assert.Equal("gap-rf2", resumed.Facts[1].Gap.Identity);
+                Assert.Equal(4L, resumed.NextSequence);
+                Assert.Equal(RecordReadStatus.End,
+                    expiring.ReadNext(10, arrangement.MaximumRowBytes * 8, cut, CancellationToken.None).Status);
+                expiring.Close(cut, CancellationToken.None);
+
+                IEvidenceFactReader cancelling;
+                Assert.Equal(RecordReadStatus.Read, read.OpenEvidence(arrangement.Root, accepted.Evidence,
+                    out cancelling, cut, CancellationToken.None));
+                arrangement.Retain(cancelling);
+                ports.CancelReadAt(RecordStream.Evidence, firstAccepted.End);
+                EvidencePage cancelled = cancelling.ReadNext(10, arrangement.MaximumRowBytes * 8, cut,
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Cancelled, cancelled.Status);
+                Assert.Equal(RecordFault.None, cancelled.Fault);
+                Assert.Single(cancelled.Facts);
+                Assert.Equal(1L, cancelled.Facts[0].Sequence);
+                Assert.Equal(2L, cancelled.NextSequence);
+
+                EvidencePage resumedAfterCancel = cancelling.ReadNext(10, arrangement.MaximumRowBytes * 8, cut,
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, resumedAfterCancel.Status);
+                Assert.Equal(2, resumedAfterCancel.Facts.Length);
+                Assert.Equal(4L, resumedAfterCancel.NextSequence);
+                cancelling.Close(cut, CancellationToken.None);
             }
         }
 

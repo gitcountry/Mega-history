@@ -226,6 +226,111 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Null(ports.Cursors[3]);
         }
 
+        //◆ A reconcile that answers unavailable while still NAMING its own owed obligation is work this worker
+        //◆ cannot advance, not an untrusted read: a completed traversal reaching only such work is Unavailable,
+        //◆ so its caller can finish honestly instead of reading a still-owed root as quiet.
+        //◇ The control is the same folder and the same completed page answered Settled, which is Idle, so the
+        //◇ standing follows the reconcile's own named owed answer and not every pass that settles nothing new.
+        [Fact]
+        public void RunDispatch_ReportsUnavailable_WhenItsCompletedTraversalReachedOnlyBlockedWork()
+        {
+            var storage = new StorageRoot(_root.Sub("root-blocked"));
+            var ports = new ScriptedDispatchFiles();
+            var record = new ScriptedRecordRead();
+            var recovery = new ScriptedRecovery();
+            record.Validates("alpha", new ExecutionBinding(storage, "alpha", "activation-alpha"));
+            recovery.Owes("alpha", ReconcileStatus.Unavailable, ReconcilePending.FinalizationOwed, true);
+            var dispatch = new WorkDispatch(storage, recovery, record, ports, ports, 5, TimeProvider.System);
+
+            ports.Pages(ImmutableArray.Create("alpha"), null, true, false);
+            DispatchSummary blocked = dispatch.RunDispatch(new RunDispatchRequest(null, Cut()),
+                CancellationToken.None);
+            Assert.Equal(DispatchStanding.Unavailable, blocked.Standing);
+            //◇ It was actually reached and its answer trusted: counted as visited, owed by neither the pending
+            //◇ nor the settled count, and disclosed as no partial read.
+            Assert.Equal(1, blocked.Visited);
+            Assert.Equal(0, blocked.Pending);
+            Assert.Equal(0, blocked.Settled);
+            Assert.True(blocked.TraversalComplete);
+            Assert.False(blocked.Partial);
+            //◇ Its disclosed custody still travels, so no caller reads this standing as custody handed back.
+            Assert.True(blocked.NativeCustodyOwed);
+            Assert.Equal(1, recovery.AskedFor("alpha"));
+
+            var settling = new ScriptedRecovery();
+            settling.Answers("alpha", ReconcileStatus.Settled, false);
+            var settled = new WorkDispatch(storage, settling, record, ports, ports, 5, TimeProvider.System);
+            ports.Pages(ImmutableArray.Create("alpha"), null, true, false);
+            DispatchSummary healthy = settled.RunDispatch(new RunDispatchRequest(null, Cut()),
+                CancellationToken.None);
+            Assert.Equal(DispatchStanding.Idle, healthy.Standing);
+            Assert.True(healthy.TraversalComplete);
+        }
+
+        //◆ Blocked work never swallows work that can still progress: reached eligible work and Busy both keep
+        //◆ this pass runnable Pending. And one blocked pass certifies no root — its own traversal and trust
+        //◆ standings travel unchanged, so an incomplete or untrusted page is reached again, never abandoned.
+        [Fact]
+        public void RunDispatch_KeepsProgressableWorkRunnable_AndCertifiesNoRootFromOneBlockedPass()
+        {
+            var storage = new StorageRoot(_root.Sub("root-mixed"));
+            var ports = new ScriptedDispatchFiles();
+            var record = new ScriptedRecordRead();
+            var recovery = new ScriptedRecovery();
+            record.Validates("record-blocked", new ExecutionBinding(storage, "record-blocked", "activation-1"));
+            record.Validates("video-eligible", new ExecutionBinding(storage, "video-eligible", "activation-2"));
+            record.Answers("untrusted", RecordReadStatus.Unavailable);
+            recovery.Owes("record-blocked", ReconcileStatus.Unavailable, ReconcilePending.FinalizationOwed, true);
+            recovery.Answers("video-eligible", ReconcileStatus.Pending, true);
+            var dispatch = new WorkDispatch(storage, recovery, record, ports, ports, 5, TimeProvider.System);
+
+            //◆ A mixed root: the blocked record does not hide the still-eligible video work, and both of them
+            //◆  were actually attempted in that one pass.
+            ports.Pages(ImmutableArray.Create("record-blocked", "video-eligible"), null, true, false);
+            DispatchSummary mixed = dispatch.RunDispatch(new RunDispatchRequest(null, Cut()),
+                CancellationToken.None);
+            Assert.Equal(DispatchStanding.Pending, mixed.Standing);
+            Assert.Equal(2, mixed.Visited);
+            Assert.Equal(1, mixed.Pending);
+            Assert.True(mixed.TraversalComplete);
+            Assert.Equal(1, recovery.AskedFor("record-blocked"));
+            Assert.Equal(1, recovery.AskedFor("video-eligible"));
+
+            //◆ This standing answers for the PASS, never for the root: an incomplete page of blocked work
+            //◆  alone still reports its own traversal as unfinished, so no caller may conclude the root from
+            //◆  it while pages it has not reached may hold eligible work.
+            ports.Pages(ImmutableArray.Create("record-blocked"), "record-blocked", false, false);
+            DispatchSummary unfinished = dispatch.RunDispatch(new RunDispatchRequest(null, Cut()),
+                CancellationToken.None);
+            Assert.Equal(DispatchStanding.Unavailable, unfinished.Standing);
+            Assert.False(unfinished.TraversalComplete);
+            Assert.False(unfinished.Partial);
+            //◇ It reached one, which is what separates this standing from a request this dispatcher could not
+            //◇ act on at all.
+            Assert.Equal(1, unfinished.Visited);
+
+            //◆ A read this pass could not trust is disclosed Partial beside that standing and certifies no
+            //◆  complete traversal, so an untrusted observation is never read as a blocked root.
+            ports.Pages(ImmutableArray.Create("record-blocked", "untrusted"), null, true, true);
+            DispatchSummary untrusted = dispatch.RunDispatch(new RunDispatchRequest(null, Cut()),
+                CancellationToken.None);
+            Assert.True(untrusted.Partial);
+            Assert.False(untrusted.TraversalComplete);
+            Assert.Equal(0, untrusted.Pending);
+
+            //◆ An execution another activation still holds answers Busy, which is live work progressing
+            //◆  elsewhere: it stays runnable Pending and is never read as blocked.
+            var contended = new ScriptedRecovery();
+            contended.Answers("record-blocked", ReconcileStatus.Busy, true);
+            var busyDispatch = new WorkDispatch(storage, contended, record, ports, ports, 5,
+                TimeProvider.System);
+            ports.Pages(ImmutableArray.Create("record-blocked"), null, true, false);
+            DispatchSummary busy = busyDispatch.RunDispatch(new RunDispatchRequest(null, Cut()),
+                CancellationToken.None);
+            Assert.Equal(DispatchStanding.Pending, busy.Standing);
+            Assert.Equal(1, busy.Pending);
+        }
+
         //◆ The queued successor reaches durable work on its own paced call, with no later kick, and the place it
         //◆ gives up when it takes Run is reservable again by a late worker.
         [Fact]

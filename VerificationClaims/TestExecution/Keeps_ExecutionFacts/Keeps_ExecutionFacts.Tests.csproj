@@ -10,6 +10,8 @@
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionEvidence\Resolves_EvidenceSettings\Resolves_EvidenceSettings.csproj" />
     <!-- The arrangement launches the competing Commands-file holder as an owned Job with observed cleanup. -->
     <ProjectReference Include="..\..\TestFacilities\Controls_TestProcesses\Controls_TestProcesses.Tests.csproj" />
+    <!-- The arrangement holds one real Windows oplock, so an actual record-file open is held inside the kernel. -->
+    <ProjectReference Include="..\..\TestFacilities\Controls_FileOplocks\Controls_FileOplocks.Tests.csproj" />
   </ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
 </Project>

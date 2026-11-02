@@ -8,6 +8,9 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.ProductGoals
@@ -39,11 +42,34 @@ namespace Mega.Tests.ProductGoals
     }
 
     //◆ The one pinned local proof browser image (the same image and SHA-256 CooperationGuarantees
-    //◆  verifies), checked before every arrangement; never a system Chrome or a download.
+    //◆  verifies), checked before every arrangement; never a system Chrome or a download. The root is the
+    //◆  standard PLAYWRIGHT_BROWSERS_PATH when the environment explicitly sets it (portable-kit laptop use),
+    //◆  else the existing default root; either way the pinned chromium-1228/chrome-win64/chrome.exe leaf and
+    //◆  its exact SHA-256 pin are unchanged. An explicitly set but empty value refuses outright; it is never
+    //◆  silently replaced by the default root. The hash is checked right here in ResolveImage, so every
+    //◆  reader of Image (StockRunnerCase's own Require call included, which may still repeat it) is pinned --
+    //◆  not only the one caller that happens to re-verify it.
     internal static class PinnedBrowserImage
     {
-        internal const string Image = @"C:\MegaTools\ms-playwright\chromium-1228\chrome-win64\chrome.exe";
+        private const string DefaultRoot = @"C:\MegaTools\ms-playwright";
+        private const string PinnedRelativePath = @"chromium-1228\chrome-win64\chrome.exe";
+
+        internal static readonly string Image = ResolveImage();
         internal const string Sha256 = "b798f9e53a98d29eb7f36f8c409f905d3184780a04d2bcb56989067194784bd1";
+
+        private static string ResolveImage()
+        {
+            string root = Environment.GetEnvironmentVariable("PLAYWRIGHT_BROWSERS_PATH");
+            if (root != null && root.Length == 0) throw new InvalidOperationException(
+                "PLAYWRIGHT_BROWSERS_PATH is explicitly set empty; refused, no fallback to the default root");
+            string image = Path.Combine(root ?? DefaultRoot, PinnedRelativePath);
+            string actual;
+            using (SHA256 hash = SHA256.Create())
+            using (FileStream stream = File.OpenRead(image))
+                actual = string.Concat(hash.ComputeHash(stream).Select(b => b.ToString("x2", CultureInfo.InvariantCulture)));
+            if (actual != Sha256) throw new InvalidOperationException("the pinned browser image " + image + " has SHA-256 " + actual);
+            return image;
+        }
     }
 
     //◆ Lifetime: every process it starts lives and ends inside one JobLaunch call. The case root and its
@@ -230,13 +256,29 @@ namespace Mega.Tests.ProductGoals
         //◆  invented, no product state is inspected and this does not alter the ordinary Run route or its bounds.
         internal SlimRun Run(IDictionary<string, string> environment, Action<string> reportReady, params string[] steps)
         {
+            return RunWithin(environment, reportReady, SlimRunBoundMs, (string)null, steps);
+        }
+
+        //◆ As RunWithin, but also conveys this caller's own explicit inner steps budget as SlimSteps' own
+        //◆  optional sixth "slim" argument, so a materially longer outer Job bound has a matching longer
+        //◆  inner script budget; boundMs must leave this script's own exit/stderr/drain cleanup headroom
+        //◆  above stepsBudgetMs. The five-argument command line and its byte behavior are unchanged for
+        //◆  every other caller.
+        internal SlimRun RunWithin(IDictionary<string, string> environment, Action<string> reportReady, int boundMs, int stepsBudgetMs, params string[] steps)
+        {
+            return RunWithin(environment, reportReady, boundMs, stepsBudgetMs.ToString(CultureInfo.InvariantCulture), steps);
+        }
+
+        private SlimRun RunWithin(IDictionary<string, string> environment, Action<string> reportReady, int boundMs, string stepsBudgetMsArgument, params string[] steps)
+        {
             int run = ++_runs;
             string stepsPath = Path.Combine(_root, "slim-" + run + ".txt");
             string report = Path.Combine(_root, "slim-report-" + run + ".txt");
             File.WriteAllLines(stepsPath, steps);
             if (reportReady != null) reportReady(report);
-            string line = Quoted(FixtureEntryChild.ExecutablePath) + " slim " + Quoted(Path.Combine(Deployment, "Runner.exe")) + " " + Quoted(Path.Combine(Deployment, FixtureAssembly)) + " " + Quoted(stepsPath) + " " + Quoted(report);
-            JobLaunchResult launch = JobLaunch.RunWithEnvironment(line, _root, environment, Path.Combine(_root, "slim-" + run + ".out"), Path.Combine(_root, "slim-" + run + ".err"), SlimRunBoundMs);
+            string line = Quoted(FixtureEntryChild.ExecutablePath) + " slim " + Quoted(Path.Combine(Deployment, "Runner.exe")) + " " + Quoted(Path.Combine(Deployment, FixtureAssembly)) + " " + Quoted(stepsPath) + " " + Quoted(report)
+                + (stepsBudgetMsArgument == null ? "" : " " + Quoted(stepsBudgetMsArgument));
+            JobLaunchResult launch = JobLaunch.RunWithEnvironment(line, _root, environment, Path.Combine(_root, "slim-" + run + ".out"), Path.Combine(_root, "slim-" + run + ".err"), boundMs);
             string[] reported = Shared(report).Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries);
             string error = Shared(Path.Combine(_root, "slim-" + run + ".err"));
             return new SlimRun(launch, reported, error, _root);
@@ -348,6 +390,98 @@ namespace Mega.Tests.ProductGoals
                 else if (parts[0] == "driver-clock") progress.ClockLabels.Add(ChildText.Decode(parts[1]));
             }
             return progress;
+        }
+    }
+
+    //◆ A per-case transient observer: on its own owned Task, polls this run's incremental report
+    //◆  (StockRunnerProgress) for one named complete driver-clock label, locates the public binding
+    //◆  by run/test/attempt, invokes the caller's neutral action with it, then always releases the
+    //◆  marker nonce so the blocked script can proceed, merging the action's and its own cleanup's
+    //◆  faults for Join to re-throw. Neutral: it knows no Mega field; the action owns every oracle.
+    //◇ Case-local per this file's own Lifetime precedent; not a shared watcher or query framework.
+    internal sealed class StockRunnerAfterLabelObserver
+    {
+        private readonly Task _task;
+        private volatile bool _stopped;
+        private bool _joined;
+        private Exception _fault;
+
+        internal StockRunnerAfterLabelObserver(StockRunnerCase runnerCase, Dictionary<string, string> read,
+            string reportPath, string label, int labelBoundMs, string markerPath, string nonce,
+            string run, string test, string attempt,
+            Action<StockRunnerCase, Dictionary<string, string>, string, string> action)
+        {
+            _task = Task.Run(() =>
+            {
+                Exception bodyFault = null;
+                try
+                {
+                    var waited = System.Diagnostics.Stopwatch.StartNew();
+                    while (!StockRunnerProgress.Read(reportPath).ClockLabels.Contains(label))
+                    {
+                        //◆ A caller that already failed stops this wait rather than leaving the Task
+                        //◆  polling and launching review children past its own Fact; the stop is reported
+                        //◆  as this observer's fault, never as a satisfied oracle.
+                        if (_stopped)
+                            throw new OperationCanceledException("the observer was stopped before the label "
+                                + label + " completed");
+                        if (waited.ElapsedMilliseconds >= labelBoundMs)
+                            throw new TimeoutException("the label " + label + " did not complete within "
+                                + labelBoundMs + " ms");
+                        Thread.Sleep(100);
+                    }
+                    if (_stopped) throw new OperationCanceledException("the observer was stopped before locate");
+                    CommandRun locate = runnerCase.Command(read, "--mega-review", "locate", "--run", run,
+                        "--test", test, "--attempt", attempt, "--max-items", "2", "--max-bytes", "1048576",
+                        "--format", "json");
+                    if (!locate.Launch.NormalCompletion || locate.Launch.ExitCode != 0)
+                        throw new InvalidOperationException("the observer's own locate did not complete: "
+                            + locate.Describe());
+                    string execution, activation;
+                    using (JsonDocument document = JsonDocument.Parse(locate.Output))
+                    {
+                        JsonElement items = document.RootElement.GetProperty("answer").GetProperty("items");
+                        if (items.GetArrayLength() != 1)
+                            throw new InvalidOperationException("the observer's own locate found "
+                                + items.GetArrayLength() + " executions, not exactly one");
+                        JsonElement binding = items[0].GetProperty("binding");
+                        execution = binding.GetProperty("executionId").GetString();
+                        activation = binding.GetProperty("activationId").GetString();
+                    }
+                    if (_stopped) throw new OperationCanceledException("the observer was stopped before its action");
+                    action(runnerCase, read, execution, activation);
+                }
+                catch (Exception failure) { bodyFault = failure; }
+
+                Exception cleanupFault = null;
+                try { File.WriteAllText(markerPath, nonce, new UTF8Encoding(false)); }
+                catch (Exception failure) { cleanupFault = failure; }
+
+                _fault = bodyFault != null && cleanupFault != null ? new AggregateException(bodyFault, cleanupFault)
+                    : bodyFault ?? cleanupFault;
+            });
+        }
+
+        //◆ Asks the label wait to end early. It is a request, not a join: only Join's own observed wait
+        //◆  says the Task actually ended, and an in-flight bounded read is never abandoned mid-way.
+        internal void Stop()
+        {
+            _stopped = true;
+        }
+
+        //◆ Joins the owned Task under its own bound and re-throws any merged action/cleanup fault; a
+        //◆  timeout here is itself the failure (the Task may still be alive and is reported as such),
+        //◆  never a silent pass. Idempotent: the outcome is surfaced once, so a caller may join on its
+        //◆  own happy path and again from its unconditional cleanup without doubling the fault.
+        internal void Join(int boundMs)
+        {
+            if (_joined) return;
+            bool ended = _task.Wait(boundMs);
+            if (!ended) throw new TimeoutException("the observer did not end within " + boundMs
+                + " ms and may still be acting");
+            _joined = true;
+            if (_fault != null) throw new InvalidOperationException(
+                "the observer's own action or cleanup failed", _fault);
         }
     }
 

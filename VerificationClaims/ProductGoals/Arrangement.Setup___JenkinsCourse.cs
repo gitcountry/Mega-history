@@ -349,6 +349,67 @@ namespace Mega.Tests.ProductGoals
             return timeline;
         }
 
+        //◆ The one real public overview export (ReviewRetrieval.Overview's own single bounded fold over the
+        //◆  whole fixed pair): no continuation exists, so this binds execution+activation once and returns the
+        //◆  real answer exactly as read. A real Pending/Partial readiness/completeness is not forced toward
+        //◆  Published; the course Fact discloses it, never substitutes it for process exit0.
+        internal static JsonElement Overview(StockRunnerCase runnerCase, string executionId, string activationId, string readsFolder, List<JenkinsCourseRead> reads)
+        {
+            Directory.CreateDirectory(readsFolder);
+            CommandRun run = runnerCase.Command(ReviewEnvironment(runnerCase),
+                new[] { "--mega-review", "overview", "--execution", executionId, "--activation", activationId, "--format", "json" });
+            string filePath = Path.Combine(readsFolder, "overview.json");
+            File.WriteAllText(filePath, run.Output, new UTF8Encoding(false));
+            reads.Add(new JenkinsCourseRead("overview.json", Sha256File(filePath), run.Launch));
+            RequireReviewSuccess(run, "overview");
+            using (JsonDocument document = JsonDocument.Parse(run.Output))
+            {
+                return document.RootElement.GetProperty("answer").Clone();
+            }
+        }
+
+        //◆ Follow After exactly as RowsWithReads (same real continuation law): the token decides traversal
+        //◆  completeness, never the status string, and a healthy page's own fault must stay None. The bound
+        //◆  source pin is re-checked every page, so a changed identity mid-traversal is caught rather than
+        //◆  silently mixed into one series. Real samples/gaps only: no sleep, no synthesized sample ever joins
+        //◆  this list, and genuinely zero samples is returned exactly as read, not withheld or replaced.
+        internal static List<JsonElement> Series(StockRunnerCase runnerCase, string executionId, string activationId, string readsFolder, List<JenkinsCourseRead> reads)
+        {
+            Directory.CreateDirectory(readsFolder);
+            var samples = new List<JsonElement>();
+            string after = null;
+            string bound = null;
+            int page = 0;
+            while (true)
+            {
+                page++;
+                if (page > 10) throw new InvalidOperationException("series pagination did not reach a complete page within 10 requests");
+                var arguments = new List<string> { "--mega-review", "series", "--execution", executionId, "--activation", activationId, "--format", "json", "--max-items", "100", "--max-bytes", "1048576" };
+                if (after != null) { arguments.Add("--after"); arguments.Add(after); }
+                CommandRun run = runnerCase.Command(ReviewEnvironment(runnerCase), arguments.ToArray());
+                string fileName = "series-" + page.ToString("000", CultureInfo.InvariantCulture) + ".json";
+                string filePath = Path.Combine(readsFolder, fileName);
+                File.WriteAllText(filePath, run.Output, new UTF8Encoding(false));
+                reads.Add(new JenkinsCourseRead(fileName, Sha256File(filePath), run.Launch));
+                RequireReviewSuccess(run, "series");
+                using (JsonDocument document = JsonDocument.Parse(run.Output))
+                {
+                    JsonElement answer = document.RootElement.GetProperty("answer");
+                    string status = answer.GetProperty("status").GetString();
+                    string fault = answer.GetProperty("fault").GetString();
+                    if ((status != "Found" && status != "Partial") || fault != "None") throw new InvalidOperationException("series page " + page + " is not a healthy Found/Partial, fault-None page: " + run.Describe());
+                    string pin = SourcePin(answer.GetProperty("source"));
+                    if (bound == null) bound = pin;
+                    else if (pin != bound) throw new InvalidOperationException("series page " + page + " source identity changed mid-traversal: " + run.Describe());
+                    foreach (JsonElement sample in answer.GetProperty("samples").EnumerateArray()) samples.Add(sample.Clone());
+                    JsonElement afterElement = answer.GetProperty("after");
+                    after = afterElement.ValueKind == JsonValueKind.Null ? null : afterElement.GetString();
+                }
+                if (after == null) break;
+            }
+            return samples;
+        }
+
         //◇ Bind frozen prefixes, excluding the independently advancing operational tail.
         private static string SourcePin(JsonElement source)
         {

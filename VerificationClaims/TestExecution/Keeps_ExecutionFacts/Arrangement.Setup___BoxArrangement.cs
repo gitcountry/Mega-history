@@ -8,12 +8,14 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Threading;
+using System.Threading.Tasks;
 using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
+using Mega.Tests.TestFacilities.Controls_FileOplocks;
 using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
@@ -53,6 +55,13 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         private static readonly TimeSpan HolderAcquisitionBound = TimeSpan.FromSeconds(30);
         private const int HolderReleasedExitCode = 0;
 
+        //◆ Bounds of the one owned native hold. The break notification must arrive well inside its wait; a genuinely
+        //◆  held operation must still be outstanding after its quiet window; and the join outlasts the system's own
+        //◆  oplock break-acknowledgement timeout, so a released hold always ends in a joined activity.
+        private static readonly TimeSpan NativeBreakBound = TimeSpan.FromSeconds(10);
+        private static readonly TimeSpan NativeQuiet = TimeSpan.FromMilliseconds(500);
+        private static readonly TimeSpan ActivityJoinBound = TimeSpan.FromSeconds(120);
+
         private readonly List<IRecordControl> _courses = new List<IRecordControl>();
         private readonly List<ICommandFactReader> _commandReaders = new List<ICommandFactReader>();
         private readonly List<IEvidenceFactReader> _evidenceReaders = new List<IEvidenceFactReader>();
@@ -64,6 +73,10 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         private Thread _holderLauncher;
         private JobLaunchResult _holderResult;
         private Exception _holderLaunchFailure;
+        private readonly ScheduledTime _scheduled = new ScheduledTime();
+        private FileOpenOplock _nativeHold;
+        private string _nativeHeldPath;
+        private Task _activity;
 
         internal BoxArrangement(string caseName)
         {
@@ -99,6 +112,85 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             ExecutionFactsOffer offer = ExecutionFactsBox.Create(Clock, maximumRowBytes);
             _courses.Add(offer.Control);
             return offer;
+        }
+
+        //◆ One course composed through the same public Box factory on this arrangement's manual reading, for a case
+        //◆  whose claim is a native return arriving after the caller's own cut ended. The cut a case hands in and the
+        //◆  clock the record measures it against are then the one instance MonotonicCut's own contract requires.
+        internal ExecutionFactsOffer ScheduledOffer()
+        {
+            ExecutionFactsOffer offer = ExecutionFactsBox.Create(_scheduled, MaximumRowBytes);
+            _courses.Add(offer.Control);
+            return offer;
+        }
+
+        internal MonotonicCut ScheduledCut(TimeSpan bound)
+        {
+            return new MonotonicCut(_scheduled.GetTimestamp(), bound);
+        }
+
+        //◆ Spend that reading. Windows completes an unacknowledged oplock break on its own after its acknowledgement
+        //◆  timeout, so a real hold cannot be asked to consume a minutes-long budget: the kernel hold establishes that
+        //◆  the return is late, and this call supplies the elapsed quantity. The two are never substituted.
+        internal void Advance(TimeSpan elapsed) { _scheduled.Advance(elapsed); }
+
+        //◆ Take a real Windows oplock on one existing record file, so the next open of that exact file is held inside
+        //◆  the kernel until the hold is released. The facility grants it only while no other handle holds that file,
+        //◆  so the course that created it must have closed first. Nothing here writes a record byte or imitates Mega.
+        //◇ Every open of a file with an unacknowledged break pends, this process's own included: between this call and
+        //◇ ReleaseNativeHold a case reaches that file only through the one subject operation it means to hold.
+        internal void HoldNativeOpen(string path)
+        {
+            if (_nativeHold != null)
+                throw new InvalidOperationException("this arrangement already holds " + _nativeHeldPath);
+            _nativeHeldPath = path;
+            _nativeHold = FileOpenOplock.Open(path);
+        }
+
+        //◆ The break notification is the positive sign that a real open reached that file and Windows is holding it.
+        //◆  It establishes that some open is held, never whose: any opener, a scanner's read included, breaks this
+        //◆  oplock. A case therefore attributes the hold to its own subject through that operation's own unreturned
+        //◆  call and the stream slot it still occupies, not through this answer alone.
+        internal void WaitNativeBreak()
+        {
+            if (_nativeHold == null) throw new InvalidOperationException("no native hold was taken");
+            if (!_nativeHold.WaitBreak(NativeBreakBound))
+                throw new InvalidOperationException("no real open reached the held file within " + NativeBreakBound
+                    + ": " + _nativeHeldPath);
+        }
+
+        //◆ True while the started activity has not returned within its own quiet window, so a case can state that the
+        //◆  operation it holds is actually still outstanding rather than already finished.
+        internal bool StillOutstanding(Task activity) { return !activity.Wait(NativeQuiet); }
+
+        //◆ Closing the oplock handle completes the break and lets the held open proceed. Idempotent, because Dispose
+        //◆  releases on every path as well.
+        internal void ReleaseNativeHold()
+        {
+            if (_nativeHold == null) return;
+            _nativeHold.Close();
+            _nativeHold = null;
+        }
+
+        //◆ One bounded activity, so a case can call a public Box operation that will be held in the kernel while it
+        //◆  keeps asserting on its own thread. Exactly one at a time; the work records its answers in the case's own
+        //◆  locals, and the join below is what publishes them.
+        internal Task Begin(Action work)
+        {
+            if (_activity != null && !_activity.IsCompleted)
+                throw new InvalidOperationException("this arrangement already runs one activity");
+            _activity = Task.Factory.StartNew(work, TaskCreationOptions.LongRunning);
+            return _activity;
+        }
+
+        //◆ Join that activity, so its answers are the case's to assert and its failure is the case's failure: Wait
+        //◆  itself raises a faulted activity's own error. An exhausted bound is a setup failure naming the held path,
+        //◆  never a silent pass.
+        internal void Join(Task activity)
+        {
+            if (!activity.Wait(ActivityJoinBound))
+                throw new InvalidOperationException("the owned activity did not return within " + ActivityJoinBound
+                    + " while holding " + (_nativeHeldPath == null ? "nothing" : _nativeHeldPath));
         }
 
         internal ICommandFactReader Retain(ICommandFactReader reader)
@@ -436,6 +528,23 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         {
             MonotonicCut cut = Cut();
             var failures = new List<string>();
+            //◆ The native hold goes first on every path, a failed case included: an activity this case started may be
+            //◆  waiting for it inside the kernel, and nothing can be joined, closed or removed while it is held.
+            try { ReleaseNativeHold(); }
+            catch (IOException failure) { failures.Add("native hold release failed: " + failure.Message); }
+            catch (UnauthorizedAccessException failure)
+            { failures.Add("native hold release failed: " + failure.Message); }
+            if (_activity != null)
+            {
+                try
+                {
+                    if (!_activity.Wait(ActivityJoinBound))
+                        failures.Add("the owned activity did not return after its native hold was released: "
+                            + (_nativeHeldPath == null ? "nothing held" : _nativeHeldPath));
+                }
+                catch (AggregateException failure)
+                { failures.Add("the owned activity failed: " + failure.Message); }
+            }
             if (_holderLauncher != null)
             {
                 try { ReleaseHolder(); }
@@ -489,5 +598,20 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         }
 
         private static string Token() { return Guid.NewGuid().ToString("N"); }
+
+        //◆ A manual monotonic reading in ticks, read by the record from the activity's thread and advanced from the
+        //◆  case's own, so both are interlocked. It reads no real clock and arms no timer.
+        //◇ This box's own close reads no cut, so composing a course on this reading leaves owner-driven cleanup
+        //◇ unaffected by a scheduled elapse.
+        private sealed class ScheduledTime : TimeProvider
+        {
+            private long _ticks;
+
+            public override long GetTimestamp() { return Interlocked.Read(ref _ticks); }
+
+            public override long TimestampFrequency { get { return TimeSpan.TicksPerSecond; } }
+
+            internal void Advance(TimeSpan elapsed) { Interlocked.Add(ref _ticks, elapsed.Ticks); }
+        }
     }
 }

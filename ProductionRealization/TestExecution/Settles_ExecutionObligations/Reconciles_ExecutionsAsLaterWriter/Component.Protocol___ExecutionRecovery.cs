@@ -97,6 +97,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆   Busy means another activation of this same execution already holds its course.
         //◆   Refused, Unavailable, Expired and Cancelled from the course's own Open are reported as themselves.
         //◆   Expired or Cancelled before the course was taken means nothing was taken and nothing opened.
+        //◆   Unavailable carrying a NAMED owed set is that obligation still owed and NOT advanceable by any
+        //◆    later pass of this worker: it waits on an input only a producer records (ROOT-HOST392/393).
         //◆ NativeCustodyOwed is true from the moment this execution's course is retained until a Close has
         //◆  actually observed both streams closed, so a failed Open still leaves its custody disclosed.
         //◆ Settled means this execution's facts are reconciled, finalized and published. Pending names the one
@@ -569,7 +571,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             //◆ An accepted terminal already stands: it is preserved and this pass proposes nothing over it. The
             //◆  arms above it still run, because a latched terminal does not finalize or publish by itself.
             if (acceptedTerminal != null)
-                return Settle(binding, control, work, opened, sources, evidence, folded, stamp, cut,
+                return Settling(binding, control, work, opened, sources, evidence, folded, stamp, cut,
                     cancellation);
             OutcomeCommand frontier = FinalAdmitted(references, latest, admitted, distinct);
             //◆ Election asks the ONE shared outcome authority about each ORIGINAL recorded cause this walk
@@ -654,11 +656,341 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                         "this execution's recovered lifecycle was not accepted by its own record: "
                             + appended.Status + "/" + appended.Fault);
             }
+            //◆ Durably blocked, not a transient read: this walk reached its ACCEPTED END, so the prefix is
+            //◆  complete, and only this exclusive later writer may append to it while a live producer is held
+            //◆  off as Busy. No command is ever appended here, so that named admission cannot arrive.
             else if (unestablished != null)
             {
-                return Answer(ReconcileStatus.Unavailable, true, unestablished);
+                return Blocked(ReconcilePending.FinalizationOwed, unestablished);
             }
-            return Settle(binding, control, work, opened, sources, evidence, folded, stamp, cut, cancellation);
+            return Settling(binding, control, work, opened, sources, evidence, folded, stamp, cut, cancellation);
+        }
+
+        //◆ Operational participant evidence is recorded AFTER this execution's own cause and terminal work and
+        //◆  before anything native, so a metadata write can never delay or alter the original outcome.
+        private ReconcileAnswer Settling(ExecutionBinding binding, IRecordControl control, IRecordWork work,
+            RecordOpenAnswer opened, SourceRead sources, FoldedEvidence evidence, FoldedCommands folded,
+            ObservationTime stamp, MonotonicCut cut, CancellationToken cancellation)
+        {
+            string disclosed;
+            ReconcileAnswer unobserved = Participants(binding, work, opened, sources, folded, stamp,
+                out disclosed, cut, cancellation);
+            if (unobserved != null) return unobserved;
+            return Settle(binding, control, work, opened, sources, evidence, folded, stamp, disclosed, cut,
+                cancellation);
+        }
+
+        //◆ Record what this execution's own prefix already knows about its process participants, as actually
+        //◆  observed now: its accepted activation's host and every host or shared-worker participant an
+        //◆  already-folded lifecycle fact names. Nothing is matched by image, adopted, or reconstructed from a
+        //◆  closed writer or a bare pid, and no encoder identity exists to observe: the encoder is in-process.
+        //◆ One bounded reading for all subjects, no loop or monitor. Only a positive standing is recorded:
+        //◆  Exited is ProcessExitObserved and keeps the exit occurrence only where the reading established one;
+        //◆  NotPresent is ProcessNotPresent with no occurrence, because nonpresence is not an exit, a death or
+        //◆  a cause; Alive records nothing and Unknown stays Unknown.
+        //◆ Kind Participant, NOT BoundaryObservation: the shared classification reads a boundary observation of
+        //◆  a host exit or nonpresence as an original source loss and would expect failure footage for it. This
+        //◆  fact elects no terminal, names no command and changes no recorded cause.
+        //◆ Identity is deterministic from this execution and the subject's own already-recorded name, so any
+        //◆  later recovery process rebuilds the same bytes; a subject whose observation this prefix already
+        //◆  holds is not observed again, and its first finding time is never restamped.
+        //◆ A closed recording still admits these inert observations by the record's own fourth exception; a
+        //◆  FINALIZED source is immutable, so nothing is submitted there and the gap is disclosed instead.
+        //◇ Bounded by the folded lifecycle rows, which cannot exceed this prefix's Commands row count. No
+        //◇ history pass, index, catalog or second record read.
+        private ReconcileAnswer Participants(ExecutionBinding binding, IRecordWork work, RecordOpenAnswer opened,
+            SourceRead sources, FoldedCommands folded, ObservationTime stamp, out string disclosed,
+            MonotonicCut cut, CancellationToken cancellation)
+        {
+            disclosed = null;
+            //◆ This worker's own identity is recorded BEFORE any observation of a predecessor and before this
+            //◆  pass reaches media, so an attempt observed later has a durable producer in the record itself.
+            ProcessRef self = Worker(binding);
+            ParticipantIdentity own = Identified(self);
+            ReconcileAnswer unrecorded = Produced(binding, work, sources, folded, self, own, stamp,
+                out disclosed, cut, cancellation);
+            if (unrecorded != null) return unrecorded;
+            int rows = folded.Lifecycle.IsDefault ? 0 : folded.Lifecycle.Length;
+            //◆ Every identity this prefix makes known, pending or already observed, so one identity is asked
+            //◆  about once however many rows name it and no observation is ever made of an observation.
+            var seen = new ParticipantIdentity[rows + 2];
+            var subjects = new ParticipantIdentity[rows + 2];
+            var keys = new string[rows + 2];
+            var boundaries = new BoundaryKind[rows + 2];
+            int known = 0;
+            int held = 0;
+            //◆ This worker is the one running: its own liveness is not a prior loss to observe, and asking
+            //◆  about it could only answer Alive.
+            if (Named(own))
+            {
+                seen[known] = own;
+                known++;
+            }
+            if (Named(opened.Activation.Host) && !SameSubject(seen, known, opened.Activation.Host))
+            {
+                seen[known] = opened.Activation.Host;
+                known++;
+                if (LifecycleOf(folded, Identity("host-observed", binding)) == null)
+                {
+                    subjects[held] = opened.Activation.Host;
+                    keys[held] = Identity("host-observed", binding);
+                    boundaries[held] = BoundaryKind.RuntimeHost;
+                    held++;
+                }
+            }
+            for (int i = 0; i < rows; i++)
+            {
+                LifecycleFact source = folded.Lifecycle[i];
+                if (!Bearing(source)) continue;
+                if (SameSubject(seen, known, source.Participant)) continue;
+                seen[known] = source.Participant;
+                known++;
+                string key = Identity("participant-observed", binding) + "-" + source.Identity;
+                if (LifecycleOf(folded, key) != null) continue;
+                subjects[held] = source.Participant;
+                keys[held] = key;
+                boundaries[held] = source.Boundary;
+                held++;
+            }
+            if (known == 0)
+            {
+                disclosed = Merged(disclosed, "no process participant of this execution is established in its"
+                    + " own accepted prefix, so none was observed and none is named");
+                return null;
+            }
+            //◆ Every known subject's observation already stands durably, so nothing is observed or owed.
+            if (held == 0) return null;
+            if (sources.Finalized != null)
+            {
+                disclosed = Merged(disclosed, "this execution's own record is already finalized, so no"
+                    + " participant observation was appended to it");
+                return null;
+            }
+            if (_observation == null)
+            {
+                disclosed = Merged(disclosed, "this execution's recovery was supplied no host observation"
+                    + " surface, so its known process participants were not observed");
+                return null;
+            }
+            CutEnd before = End(cut, cancellation);
+            if (before != CutEnd.None)
+                return Answer(before == CutEnd.Expired ? ReconcileStatus.Expired : ReconcileStatus.Cancelled, true,
+                    "this execution's known process participants were not observed: the cut ended first");
+            var asked = new ProcessRef[held];
+            for (int i = 0; i < held; i++)
+                asked[i] = new ProcessRef(subjects[i].Pid, subjects[i].StartTime,
+                    new OwnedScope(binding.ExecutionId, OwnedScopeKind.Execution));
+            ObserveProcessesResult observed = _observation.ObserveProcesses(
+                new ObserveProcessesRequest(ImmutableArray.Create(asked), cut), cancellation);
+            if (observed == null)
+            {
+                disclosed = Merged(disclosed, "this execution's host observation surface gave no answer for its"
+                    + " known process participants");
+                return null;
+            }
+            if (observed.Status == ReadingStatus.Expired || observed.Status == ReadingStatus.Cancelled)
+                return Answer(observed.Status == ReadingStatus.Expired
+                    ? ReconcileStatus.Expired : ReconcileStatus.Cancelled, true,
+                    "this execution's known process participants were not observed: the cut ended first");
+            //◆ One row per requested identity in request order is this reading's own promise; a set of another
+            //◆  length cannot be paired with its subjects, so nothing is recorded rather than one standing
+            //◆  being attributed to the wrong process.
+            if (observed.Status != ReadingStatus.Found || observed.Standings.IsDefault
+                || observed.Standings.Length != held)
+            {
+                disclosed = Merged(disclosed, "this execution's known process participants were not established:"
+                    + " its host observation answered " + observed.Status);
+                return null;
+            }
+            for (int i = 0; i < held; i++)
+            {
+                ProcessStanding standing = observed.Standings[i];
+                if (standing == null || !SameProcess(standing.Process, subjects[i]))
+                {
+                    disclosed = Merged(disclosed, "a host observation of this execution named another process"
+                        + " identity than the known one it was asked for, so nothing was recorded from it");
+                    continue;
+                }
+                BoundaryObservationKind kind = ObservedStanding(standing.State);
+                if (kind == BoundaryObservationKind.None)
+                {
+                    disclosed = Merged(disclosed, "this execution's known process participant was observed "
+                        + standing.State + ", which is neither an exit nor a nonpresence, so no observation of"
+                        + " it was recorded");
+                    continue;
+                }
+                CutEnd ending = End(cut, cancellation);
+                if (ending != CutEnd.None)
+                    return Answer(ending == CutEnd.Expired ? ReconcileStatus.Expired : ReconcileStatus.Cancelled,
+                        true, "this execution's observed participants were only partly appended: the cut ended"
+                            + " first");
+                ReconcileAnswer rejected = Append(
+                    work.RecordRecoveredLifecycle(Participant(keys[i], boundaries[i], kind, subjects[i],
+                        Occurrence(standing, kind),
+                        standing.Observed != null ? standing.Observed : stamp), null, cut, cancellation),
+                    "this execution's observed process participant");
+                if (rejected != null) return rejected;
+            }
+            return null;
+        }
+
+        //◆ Record this worker's own identity once per execution, under one key independent of any job or
+        //◆  attempt, so several jobs and later passes of the SAME worker converge on that one row.
+        //◆ An already accepted row is reused exactly: its own first payload and time stand, never restamped.
+        //◆ An unestablished self records nothing and is disclosed; no zero pid or epoch birth is invented and
+        //◆  no retry of its own is started.
+        private ReconcileAnswer Produced(ExecutionBinding binding, IRecordWork work, SourceRead sources,
+            FoldedCommands folded, ProcessRef self, ParticipantIdentity own, ObservationTime stamp,
+            out string disclosed, MonotonicCut cut, CancellationToken cancellation)
+        {
+            disclosed = null;
+            if (!Named(own))
+            {
+                disclosed = "this worker's own process identity is not established, so no producer identity of"
+                    + " this execution is recorded by it";
+                return null;
+            }
+            string identity = MediaIdentity.WorkerIdentity(binding, self);
+            if (identity == null)
+            {
+                disclosed = "this execution's own worker identity key could not be derived, so none is recorded";
+                return null;
+            }
+            if (LifecycleOf(folded, identity) != null) return null;
+            if (sources.Finalized != null)
+            {
+                disclosed = "this execution's own record is already finalized, so this worker's own identity was"
+                    + " not recorded into it";
+                return null;
+            }
+            CutEnd ending = End(cut, cancellation);
+            if (ending != CutEnd.None)
+                return Answer(ending == CutEnd.Expired ? ReconcileStatus.Expired : ReconcileStatus.Cancelled,
+                    true, "this worker's own process identity was not recorded: the cut ended first");
+            return Append(work.RecordRecoveredLifecycle(Participant(identity, BoundaryKind.SharedVideoWorker,
+                    BoundaryObservationKind.ProcessIdentityObserved, own, null, stamp), null, cut, cancellation),
+                "this worker's own observed process identity");
+        }
+
+        //◆ One inert participant fact: that exact pid and birth in its boundary's own role, the finding time
+        //◆  given, and an occurrence only where one was established. No command, effect, delivery, closure or
+        //◆  session, so it elects nothing and the record's own inert shape admits it after a closure.
+        //◆ An exit code has no field here, so it is not recorded rather than written into a role or a reason.
+        private static LifecycleFact Participant(string identity, BoundaryKind boundary,
+            BoundaryObservationKind kind, ParticipantIdentity subject, ObservationTime source,
+            ObservationTime observed)
+        {
+            string role = SubjectOf(boundary);
+            return new LifecycleFact(identity, LifecycleFactKind.Participant, boundary, kind, ObservedEffect.None,
+                TerminalDeliveryStanding.None, role,
+                new ParticipantIdentity(subject.Pid, subject.StartTime, role), null, observed, source, null,
+                OwnClosureScope.None, null, null, 1L);
+        }
+
+        //◆ This worker's own observed identity as a participant of its own boundary, or null where the process
+        //◆  reader established none.
+        private static ParticipantIdentity Identified(ProcessRef self)
+        {
+            return self == null ? null : new ParticipantIdentity(self.Pid, self.StartTime,
+                SubjectOf(BoundaryKind.SharedVideoWorker));
+        }
+
+        //◆ A folded fact that NAMES a known process identity to observe: any producer's own identity record,
+        //◆  including an identity row this component itself wrote. An exit or absence row is an answer about an
+        //◆  identity, not a subject, so observing it would observe an observation.
+        private static bool Bearing(LifecycleFact source)
+        {
+            if (source == null || string.IsNullOrEmpty(source.Identity) || !Named(source.Participant))
+                return false;
+            if (source.Boundary != BoundaryKind.RuntimeHost
+                && source.Boundary != BoundaryKind.SharedVideoWorker) return false;
+            return source.Kind != LifecycleFactKind.Participant
+                || source.Observation == BoundaryObservationKind.ProcessIdentityObserved;
+        }
+
+        //◆ An observed exit keeps the occurrence the reading actually established, which the host reader states
+        //◆  as an Observed UTC interval carrying NO source tick (ClockCoordinates.Exit derives none from UTC);
+        //◆  an Unavailable source is no established occurrence and drops, as does every other kind, so a
+        //◆  nonpresence still carries none and no finding is reinterpreted as the moment a process ended.
+        private static ObservationTime Occurrence(ProcessStanding standing, BoundaryObservationKind kind)
+        {
+            if (kind != BoundaryObservationKind.ProcessExitObserved || standing.SourceTime == null) return null;
+            return standing.SourceTime.SourceKnown
+                || standing.SourceTime.UtcDisposition == Disposition.Observed ? standing.SourceTime : null;
+        }
+
+        //◆ Alive and Unknown establish neither an exit nor a nonpresence, so nothing is recorded for them.
+        private static BoundaryObservationKind ObservedStanding(ProcessState state)
+        {
+            if (state == ProcessState.Exited) return BoundaryObservationKind.ProcessExitObserved;
+            if (state == ProcessState.NotPresent) return BoundaryObservationKind.ProcessNotPresent;
+            return BoundaryObservationKind.None;
+        }
+
+        //◆ The same role text the live owner's own lifecycle facts name, so one participant's role reads the
+        //◆  same whoever recorded it. Only the two boundaries this component observes reach here.
+        private static string SubjectOf(BoundaryKind boundary)
+        {
+            return boundary == BoundaryKind.SharedVideoWorker ? "shared-video-worker" : "runtime-host";
+        }
+
+        //◆ A pid of zero or an epoch birth is the unestablished identity this family writes where none was
+        //◆  observed, never a process to name or to observe. The record refuses either as a participant.
+        private static bool Named(ParticipantIdentity participant)
+        {
+            return participant != null && participant.Pid > 0 && participant.StartTime.UtcTicks > 0;
+        }
+
+        //◆ Birth as well as pid, so a recycled pid is a different process.
+        private static bool SameParticipant(ParticipantIdentity held, ParticipantIdentity asked)
+        {
+            return held.Pid == asked.Pid && held.StartTime.UtcTicks == asked.StartTime.UtcTicks;
+        }
+
+        //◆ Birth as well as pid, so a reading about a recycled pid is never paired with the subject asked for.
+        private static bool SameProcess(ProcessRef observed, ParticipantIdentity asked)
+        {
+            return observed != null && observed.Pid == asked.Pid
+                && observed.StartTime.UtcTicks == asked.StartTime.UtcTicks;
+        }
+
+        //◆ Whether that exact identity is already among the subjects this pass selected.
+        private static bool SameSubject(ParticipantIdentity[] subjects, int count, ParticipantIdentity asked)
+        {
+            for (int i = 0; i < count; i++)
+                if (subjects[i] != null && SameParticipant(subjects[i], asked)) return true;
+            return false;
+        }
+
+        //◆ The accepted fact under that exact identity is the authority for a worker with no memory of
+        //◆  authoring it, so its own first observation is reused instead of a newer instant.
+        //◇ A linear scan of the rows this pass already folded; it reads nothing from the record.
+        private static LifecycleFact LifecycleOf(FoldedCommands folded, string identity)
+        {
+            int rows = folded.Lifecycle.IsDefault ? 0 : folded.Lifecycle.Length;
+            for (int i = 0; i < rows; i++)
+            {
+                if (folded.Lifecycle[i] == null) continue;
+                if (string.Equals(folded.Lifecycle[i].Identity, identity, StringComparison.Ordinal))
+                    return folded.Lifecycle[i];
+            }
+            return null;
+        }
+
+        //◆ The same answer with its participant notes appended to the reason. Status, owed set and custody
+        //◆  standing are carried over exactly, so a note can never change what this pass claims.
+        private static ReconcileAnswer Noted(ReconcileAnswer answer, string disclosed)
+        {
+            if (answer == null || disclosed == null) return answer;
+            return new ReconcileAnswer(answer.Status, answer.Pending, answer.NativeCustodyOwed,
+                answer.Reason + "; participant notes: " + disclosed);
+        }
+
+        //◆ Two owed reasons as one, so a disclosure never silently replaces or hides another arm's own reason.
+        private static string Merged(string owed, string disclosed)
+        {
+            if (owed == null) return disclosed;
+            return disclosed == null ? owed : owed + "; " + disclosed;
         }
 
         //◆ The one facts value this pass states about its own accepted prefix: the selected command's own
@@ -726,11 +1058,15 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆ Outcomes: Settled means the facts are reconciled, finalized and published. Pending with
         //◆  NativeCustodyOwed names the exact arm still owed, including an absent collaborator. A record's own
         //◆  refusal, expiry or cancellation is reported as itself.
+        //◆ An arm whose only missing input is a cause no pass of this worker can record answers Unavailable
+        //◆  under that SAME named owed set: it stays owed in the record, and nothing is elected or deferred.
         //◆ The configured publication's own failure never changes the verified local standing: the two scopes
         //◆  are separate recorded facts, and a foreign target is never overwritten or repaired.
+        //◆ `disclosed` is what the participant identity evidence could not establish. It travels in this
+        //◆  answer's reason only: it elects nothing, blocks nothing and retries nothing.
         private ReconcileAnswer Settle(ExecutionBinding binding, IRecordControl control, IRecordWork work,
             RecordOpenAnswer opened, SourceRead sources, FoldedEvidence evidence, FoldedCommands folded,
-            ObservationTime stamp, MonotonicCut cut, CancellationToken cancellation)
+            ObservationTime stamp, string disclosed, MonotonicCut cut, CancellationToken cancellation)
         {
             ActivationSnapshot activation = opened.Activation;
             ImmutableArray<VideoJob> jobs = AllJobs(evidence);
@@ -830,21 +1166,24 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             }
             if (grew)
                 return Pending(ReconcilePending.FinalizationOwed,
-                    "this pass appended new evidence for this execution, so the stable prefix its"
-                    + " finalization binds is the one a later pass reads");
+                    Merged("this pass appended new evidence for this execution, so the stable prefix its"
+                        + " finalization binds is the one a later pass reads", disclosed));
+            //◆ An unestablished identity rides this pass's PENDING reasons only. It is not an arm Settled would
+            //◆  then have to call owed, because nothing is waiting on it and no retry of it is proposed.
+            string pending = Merged(owed, disclosed);
             if (_completeness == null)
                 return Pending(ReconcilePending.FinalizationOwed,
-                    "this execution's recovery was supplied no completeness assessor, so no"
-                    + " finalization is proposed on an unassessed prefix");
+                    Merged("this execution's recovery was supplied no completeness assessor, so no"
+                        + " finalization is proposed on an unassessed prefix", disclosed));
             if (activation.Policy == null)
                 return Pending(ReconcilePending.FinalizationOwed,
-                    "this execution's accepted activation froze no evidence policy, so its own"
-                    + " completeness cannot be assessed against one");
+                    Merged("this execution's accepted activation froze no evidence policy, so its own"
+                        + " completeness cannot be assessed against one", disclosed));
             CompletenessAssessment assessed = _completeness.Assess(Facts(activation, evidence, folded, jobs));
             if (assessed == null || assessed.Established != true)
                 return Pending(ReconcilePending.FinalizationOwed,
                     "this execution's evidence completeness is not established, so nothing is"
-                    + " finalized on it" + (owed == null ? "" : "; " + owed));
+                    + " finalized on it" + (pending == null ? "" : "; " + pending));
             //◆ Finalization is IRREVERSIBLE: an accepted finalized fact seals this execution's Evidence extent,
             //◆  and the record then refuses every later Evidence row of every family. So a prefix is never
             //◆  sealed over accepted work that has not reached a terminal fact — a job with no terminal
@@ -859,12 +1198,15 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             string materializing;
             if (sources.Finalized == null && Unfinished(binding, evidence, jobs, out materializing))
                 return Pending(ReconcilePending.JobsPending,
-                    materializing + (owed == null ? "" : "; " + owed));
+                    materializing + (pending == null ? "" : "; " + pending));
+            //◆ No cause of its own was ever recorded and none was elected, so there is no boundary to finalize
+            //◆  on and no later pass can make one: the missing input is a producer's fact, not owed work here.
             TerminalBasis basis = folded.AcceptedTerminal != null ? folded.AcceptedTerminal.Basis : null;
             if (basis == null)
-                return Pending(ReconcilePending.FinalizationOwed,
-                    "no terminal stands for this execution yet, so there is no boundary to"
-                    + " finalize on");
+                return Blocked(ReconcilePending.FinalizationOwed,
+                    Merged("no terminal stands for this execution yet, so there is no boundary to"
+                        + " finalize on, and no pass of this worker can elect one without a newly recorded"
+                        + " cause", disclosed));
             //◆ A finalization this record already accepted names its own stable Commands boundary in the source
             //◆  read itself, so a converging retry publishes against that exact boundary and finalizes nothing
             //◆  again. Otherwise the boundary is this finalization's own post-append answer. Neither is a second
@@ -887,10 +1229,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             }
             if (finalCommands == null)
                 return Pending(ReconcilePending.PublicationOwed,
-                    "this execution's record established no final commands boundary for its own"
-                    + " finalization, so nothing is published against one");
-            return Published(binding, work, activation, sources, folded, evidence, finalCommands, stamp, owed,
-                cut, cancellation);
+                    Merged("this execution's record established no final commands boundary for its own"
+                        + " finalization, so nothing is published against one", disclosed));
+            //◆ Participant notes ride the published answer's reason only. They are NOT an owed arm: an Alive or
+            //◆  unreadable participant must never make a finalized, published execution read as unfinished.
+            return Noted(Published(binding, work, activation, sources, folded, evidence, finalCommands, stamp,
+                owed, cut, cancellation), disclosed);
         }
 
         //◆ Stream every retained qualified payload the accepted Evidence prefix NAMES into this execution's
@@ -1314,6 +1658,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆  capture and admission terms. A deferral appends nothing at all: it is named in the answer, because
         //◆  the record keys every nonterminal observation by its own payload and would otherwise take a new row
         //◆  from every pass forever.
+        //◆ This worker's producer identity is already durable before this arm runs: the pass records it once,
+        //◆  independent of any job or attempt, so no attempt key or progress row carries it here.
         private ReconcileAnswer Encoded(ExecutionBinding binding, IRecordControl control, IRecordWork work,
             ActivationSnapshot activation, FoldedEvidence evidence, VideoJob job, ObservationTime stamp,
             out bool appended, out string owed, MonotonicCut cut, CancellationToken cancellation)
@@ -1945,6 +2291,17 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         private static ReconcileAnswer Pending(ReconcilePending owed, string reason)
         {
             return new ReconcileAnswer(ReconcileStatus.Pending,
+                ImmutableArray.Create(owed, ReconcilePending.NativeCustodyOwed), true, reason);
+        }
+
+        //◆ That SAME owed obligation, reported as work no later pass of this worker can advance: what it waits
+        //◆  on is an input only a producer records. The owed set and the retained custody are stated exactly as
+        //◆  a pending answer states them, so the public record stays Owed and nothing is invented for it.
+        //◇ The caller classifies on the named owed set beside this status, never on the reason text: a status
+        //◇ alone cannot say whether an unavailable answer is a transient one or a durably blocked obligation.
+        private static ReconcileAnswer Blocked(ReconcilePending owed, string reason)
+        {
+            return new ReconcileAnswer(ReconcileStatus.Unavailable,
                 ImmutableArray.Create(owed, ReconcilePending.NativeCustodyOwed), true, reason);
         }
 

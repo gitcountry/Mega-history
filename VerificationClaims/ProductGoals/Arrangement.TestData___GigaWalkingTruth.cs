@@ -10,10 +10,17 @@ namespace Mega.Tests.ProductGoals
         internal const string Wiki = @"fitnesse-vs1\FitNesseRoot\GigaVs1Suite\WalkingGreen.wiki";
         internal const string WikiSha256 = "7615de884b648d9c1bfa6d724b3b93da93475054661add48945baf9cb5f45cad";
 
-        //◆ The frozen Walking release coordinate the pinned manifest, dependency list and every sealed
-        //◆  record carry as gigaRepositoryCoordinate. It identifies which GIGA build produced a record; it names
-        //◆  nothing about Mega and is never compared with a Mega identity.
+        //◆ The independently transcribed walking-soft pinned wiki and its own exact SHA-256, read and
+        //◆  verified by hand against D:/GW/gp-9213177 before this truth was authored, the same guard Wiki/
+        //◆  WikiSha256 already give the green path.
+        internal const string SoftWiki = @"fitnesse-vs1\FitNesseRoot\GigaVs1Suite\WalkingSoft.wiki";
+        internal const string SoftWikiSha256 = "def620d8d7102b5749ef14a65a8255f30e6ae967fa338324a984e5097ab6aed3";
+        internal const string SoftRuntimeProfile = "soft";
+
+        //◆ GIGA's oracle release marker identifies sealed business records; launcher-only commits do not move it.
         internal const string RuntimeCoordinate = "74afd976bc2f299d6394742f1335360ef1566902";
+        //◆ The checkout pin separately binds the accepted launcher and its runtime sources.
+        internal const string CheckoutCoordinate = "9213177f4e096bd604d2dab1864c7af5d51f0516";
         internal const string ScenarioId = "vs1-walking";
         internal const string ScenarioVersion = "1";
         internal const string RuntimeProfile = "green";
@@ -39,6 +46,9 @@ namespace Mega.Tests.ProductGoals
         internal const string SaveAttempts = "1";
         internal const string SaveEffects = "1";
         internal const string DecoySaves = "0";
+        //◆ WalkingSoft.wiki's own literal expected toast: the real confirmation (Toast, above) never
+        //◆  arrives for this profile, so this mismatch text is what the wiki itself accepts.
+        internal const string SoftToast = "Draft stored; confirmation unavailable";
 
         //◆ The sealed record's own factual final state for this path, as the oracle envelope's
         //◆  finalGigaStateFields name them and as JSON.stringify(record, null, 2) prints them: a string value is

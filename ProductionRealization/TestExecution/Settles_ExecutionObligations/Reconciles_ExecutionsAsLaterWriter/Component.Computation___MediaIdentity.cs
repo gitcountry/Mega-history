@@ -1,6 +1,6 @@
-//◆ Derive one media attempt's stable identities and the digest of the exact producer inputs it was built from.
+//◆ Derive recovery's stable names: one worker process, one media attempt, its artifacts and their inputs.
 //◆ Best-known arts: deterministic domain-separated identity; functional core; content-addressed convergence.
-//◇ Minimal sufficiency: four pure derivations over values the caller already holds; no catalog, store or registry.
+//◇ Minimal sufficiency: bounded pure derivations over values the caller already holds; no catalog or registry.
 using System.Collections.Immutable;
 using System.Globalization;
 using Mega.SharedPrimitives.Binds_ContentBytes;
@@ -11,9 +11,10 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsAsLaterWriter
 {
-    //◆ Why this exists here: recovery must name an attempt, an artifact and the inputs an artifact was built
-    //◆  from, and each name must be a pure function of facts it already holds so an exact retry reproduces it
-    //◆  and the record converges instead of conflicting. No existing owner derives any of them: ExecutionIdentity
+    //◆ Why this exists here: recovery must name the worker process it is, an attempt, an artifact and the
+    //◆  inputs an artifact was built from, and each name must be a pure function of facts it already holds so
+    //◆  an exact retry reproduces it and the record converges instead of conflicting. No existing owner
+    //◆  derives any of them: ExecutionIdentity
     //◆  binds an invocation only, and the record's own identity grammar keys rows it is given rather than
     //◆  authoring their ids. Integral text also has no place in the calling Protocol.
     //◆ Every value is domain-separated by its own leading tag, so one derivation's digest can never be read as
@@ -37,6 +38,24 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 binding.ExecutionId,
                 binding.ActivationId,
                 job.JobId,
+                worker.Pid.ToString(CultureInfo.InvariantCulture),
+                worker.StartTime.UtcTicks.ToString(CultureInfo.InvariantCulture)
+            }));
+        }
+
+        //◆ ONE worker process within one activation, by its exact pid and birth and no job or attempt: the same
+        //◆  worker derives this one key for every job it handles, and no other worker can reproduce it.
+        //◆ Null when an input it is made of is missing: an unestablished worker identity names nothing.
+        internal static string WorkerIdentity(ExecutionBinding binding, ProcessRef worker)
+        {
+            if (binding == null || worker == null) return null;
+            if (string.IsNullOrEmpty(binding.ExecutionId) || string.IsNullOrEmpty(binding.ActivationId))
+                return null;
+            return "worker-" + ValueDigest.Of(ImmutableArray.Create(new[]
+            {
+                "mega-media-worker-identity-v1",
+                binding.ExecutionId,
+                binding.ActivationId,
                 worker.Pid.ToString(CultureInfo.InvariantCulture),
                 worker.StartTime.UtcTicks.ToString(CultureInfo.InvariantCulture)
             }));

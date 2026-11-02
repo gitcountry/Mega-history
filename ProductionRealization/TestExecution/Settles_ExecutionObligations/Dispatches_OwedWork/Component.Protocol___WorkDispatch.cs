@@ -74,18 +74,21 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
             int visited = 0;
             int settled = 0;
             int pending = 0;
+            //◆ Reached executions whose own obligation is owed and NOT advanceable by this worker. It is no
+            //◆  count of work: it only decides this pass's own standing and is never carried between passes.
+            int blocked = 0;
             bool partial = false;
             bool complete = false;
             CutEnd ended = CutEnd.None;
             string target = Target(request);
             if (target != null)
-                Reconciled(target, cut, cancellation, ref visited, ref settled, ref pending, ref partial,
-                    ref custody, ref ended);
+                Reconciled(target, cut, cancellation, ref visited, ref settled, ref pending, ref blocked,
+                    ref partial, ref custody, ref ended);
             if (ended == CutEnd.None)
-                Swept(target, cut, cancellation, ref visited, ref settled, ref pending, ref partial,
+                Swept(target, cut, cancellation, ref visited, ref settled, ref pending, ref blocked, ref partial,
                     ref custody, ref ended, ref complete);
-            return new DispatchSummary(Reached(ended, pending), visited, settled, pending, complete, partial,
-                custody);
+            return new DispatchSummary(Reached(ended, pending, blocked), visited, settled, pending,
+                complete, partial, custody);
         }
 
         //◆ One bounded forward page of the configured root, attempted in its own order and skipping the target
@@ -93,8 +96,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
         //◆ The cursor advances only when every name of the page was actually attempted: a pass stopped by its
         //◆  own cut leaves it where it was, so the next invocation reaches the names this one could not.
         private void Swept(string target, MonotonicCut cut, CancellationToken cancellation, ref int visited,
-            ref int settled, ref int pending, ref bool partial, ref bool custody, ref CutEnd ended,
-            ref bool complete)
+            ref int settled, ref int pending, ref int blocked, ref bool partial, ref bool custody,
+            ref CutEnd ended, ref bool complete)
         {
             ExecutionFolderPage page = _folders.Read(_root, _continuation, _pageItems, cut, cancellation);
             if (page == null) { partial = true; return; }
@@ -106,8 +109,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
                 {
                     if (target != null && string.Equals(names[i], target, StringComparison.OrdinalIgnoreCase))
                         continue;
-                    Reconciled(names[i], cut, cancellation, ref visited, ref settled, ref pending, ref partial,
-                        ref custody, ref ended);
+                    Reconciled(names[i], cut, cancellation, ref visited, ref settled, ref pending, ref blocked,
+                        ref partial, ref custody, ref ended);
                 }
             }
             if (ended != CutEnd.None) return;
@@ -119,8 +122,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
         //◆  established. A folder with no readable activation is an observation, never work: only NoActivation
         //◆  and Absent are healthy absences, and any other read standing is disclosed as a partial pass.
         private void Reconciled(string observed, MonotonicCut cut, CancellationToken cancellation,
-            ref int visited, ref int settled, ref int pending, ref bool partial, ref bool custody,
-            ref CutEnd ended)
+            ref int visited, ref int settled, ref int pending, ref int blocked, ref bool partial,
+            ref bool custody, ref CutEnd ended)
         {
             RecordReadStatus status;
             ReconcileAnswer answer = Attempted(observed, cut, cancellation, out status);
@@ -138,6 +141,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
             { pending++; return; }
             if (answer.Status == ReconcileStatus.Expired) { ended = CutEnd.Expired; return; }
             if (answer.Status == ReconcileStatus.Cancelled) { ended = CutEnd.Withdrawn; return; }
+            //◆ An unavailable answer that still NAMES its own owed obligation is a reconcile this pass can
+            //◆  trust: the obligation is durably owed and no later pass advances it, so it is neither runnable
+            //◆  work nor an untrusted read. The named owed set is the signal; no reason text is read.
+            if (answer.Status == ReconcileStatus.Unavailable && !answer.Pending.IsDefaultOrEmpty)
+            { blocked++; return; }
             partial = true;
         }
 
@@ -202,10 +210,16 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
             return new DispatchSummary(standing, 0, 0, 0, false, false, false);
         }
 
-        private static DispatchStanding Reached(CutEnd ended, int pending)
+        //◆ Still-runnable work comes first and keeps this worker sweeping, however much blocked work the same
+        //◆  pass also reached. Unavailable then says this pass reached only work no later pass advances, which
+        //◆  a reached count distinguishes from the requests this dispatcher could not act on at all.
+        //◇ Whether that answers for the WHOLE root is the caller's own census question: this pass states only
+        //◇ what it reached, and TraversalComplete and Partial travel beside it unchanged.
+        private static DispatchStanding Reached(CutEnd ended, int pending, int blocked)
         {
             if (ended != CutEnd.None) return Standing(ended);
-            return pending > 0 ? DispatchStanding.Pending : DispatchStanding.Idle;
+            if (pending > 0) return DispatchStanding.Pending;
+            return blocked > 0 ? DispatchStanding.Unavailable : DispatchStanding.Idle;
         }
 
         private static DispatchStanding Standing(CutEnd end)

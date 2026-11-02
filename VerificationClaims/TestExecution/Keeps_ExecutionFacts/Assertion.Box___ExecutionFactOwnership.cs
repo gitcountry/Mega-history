@@ -6,6 +6,8 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
 using System.Threading;
+using System.Threading.Tasks;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
@@ -173,14 +175,224 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         }
 
         //◆ Establish the held Evidence boundary positively; Commands must still make healthy progress.
+        //◆ A real Windows oplock holds this execution's own Evidence open inside the kernel, so the Evidence slot is
+        //◆  occupied by an actual unreturned native submission: Open answers from Commands alone, two Commands facts
+        //◆  are acknowledged durably meanwhile, a second Evidence fact is refused Busy, and the released open lands
+        //◆  its own fact. No substitute port, scripted pause or clock reading takes part.
         [Fact]
         public void Open_KeepsCommandsAndEvidenceIndependentWhenEvidenceIoIsHeld()
-        { throw new System.NotImplementedException(); }
+        {
+            using (var arrangement = new BoxArrangement("evidence-held"))
+            {
+                //◆ One earlier course creates both of this execution's sources and closes them: a real oplock is
+                //◆  granted only on an existing file no other handle holds.
+                ExecutionFactsOffer author = arrangement.Offer();
+                Assert.Equal(RecordOpenStatus.Opened, author.Control.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Committed, author.Commands.Activate(
+                    arrangement.Snapshot(meaningDigest: "meaning-evidence-held"), arrangement.Cut(),
+                    CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Committed, author.Capture.RecordSample(
+                    MinimalSample("tick-authored", arrangement.Observed(71100000L)), arrangement.Cut(),
+                    CancellationToken.None).Status);
+                SourceRead authored = author.Read.ReadSources(arrangement.Root, arrangement.Binding,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, authored.Status);
+                Assert.NotNull(authored.Evidence);
+                RecordCloseAnswer authorClosed = author.Control.Close(arrangement.Cut(), CancellationToken.None);
+                Assert.True(authorClosed.CommandsClosed && authorClosed.EvidenceClosed);
+
+                //◆ The exact source is derived from the Box's own published Evidence prefix end under this case's
+                //◆  owned root, never from a file name, and before the hold: any later open of it would pend too.
+                long evidenceBytes = authored.Evidence.End;
+                arrangement.HoldNativeOpen(SoleFileOfLength(arrangement.RootPath, evidenceBytes));
+
+                //◆ Open replays Commands and leaves lazy Evidence unacquired; the held operation below,
+                //◆  rather than this null prefix, witnesses the pending Evidence open.
+                ExecutionFactsOffer held = arrangement.Offer();
+                RecordOpenAnswer opened = held.Control.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordOpenStatus.Opened, opened.Status);
+                Assert.Equal("meaning-evidence-held", opened.Activation.MeaningDigest);
+                Assert.Null(opened.Evidence);
+
+                //◆ This course's first Evidence operation has to acquire the stream, so its own native open is the
+                //◆  one Windows holds; it runs on the arrangement's one bounded activity.
+                FactWriteAnswer heldSample = null;
+                Task holding = arrangement.Begin(() => heldSample = held.Capture.RecordSample(
+                    MinimalSample("tick-held", arrangement.Observed(71100001L)), arrangement.Cut(),
+                    CancellationToken.None));
+                arrangement.WaitNativeBreak();
+                Assert.True(arrangement.StillOutstanding(holding), "the held Evidence operation already returned");
+
+                //◆ The semantic rendezvous: that unreturned operation still occupies the Evidence slot, so a second
+                //◆  Evidence fact is refused Busy. This, not the break notification alone, attributes the kernel's
+                //◆  hold to this course's own I/O.
+                FactWriteAnswer second = held.Capture.RecordSample(
+                    MinimalSample("tick-second", arrangement.Observed(71100002L)), arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Refused, second.Status);
+                Assert.Equal(RecordFault.Busy, second.Fault);
+
+                //◆ Commands progresses on its own slot and its own handle meanwhile: both appends are acknowledged as
+                //◆  durably flushed while that Evidence open is still inside the kernel.
+                CommandWriteAnswer firstAdmission = held.Commands.Admit(arrangement.Admission("adm-held-1", 1L),
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, firstAdmission.Write.Status);
+                CommandWriteAnswer nextAdmission = held.Commands.Admit(arrangement.Admission("adm-held-2", 2L),
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, nextAdmission.Write.Status);
+                Assert.True(nextAdmission.Write.Prefix.End > firstAdmission.Write.Prefix.End);
+                Assert.False(holding.IsCompleted, "the held Evidence operation returned before the hold was released");
+
+                //◆ Released, the held open completes and its own fact lands: the hold delayed this operation and
+                //◆  failed nothing.
+                arrangement.ReleaseNativeHold();
+                arrangement.Join(holding);
+                Assert.Equal(FactWriteStatus.Committed, heldSample.Status);
+                Assert.Equal(RecordStream.Evidence, heldSample.Prefix.Stream);
+                Assert.True(heldSample.Prefix.End > evidenceBytes);
+
+                //◆ Both streams read back their exact accepted facts: the refused second sample never landed, and the
+                //◆  two Commands admissions stand beside the replayed activation.
+                SourceRead after = held.Read.ReadSources(arrangement.Root, arrangement.Binding, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, after.Status);
+                Assert.Equal(heldSample.Prefix.End, after.Evidence.End);
+                IEvidenceFactReader evidenceReader;
+                Assert.Equal(RecordReadStatus.Read, held.Read.OpenEvidence(arrangement.Root, after.Evidence,
+                    out evidenceReader, arrangement.Cut(), CancellationToken.None));
+                arrangement.Retain(evidenceReader);
+                EvidencePage samples = evidenceReader.ReadNext(20, arrangement.MaximumRowBytes * 4,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, samples.Status);
+                Assert.Equal(2, samples.Facts.Length);
+                Assert.Equal(EvidenceFactKind.ResourceSample, samples.Facts[0].Kind);
+                Assert.Equal("tick-authored", samples.Facts[0].ResourceSample.TickId);
+                Assert.Equal("tick-held", samples.Facts[1].ResourceSample.TickId);
+                Assert.Equal(ReaderCloseStatus.Retired,
+                    evidenceReader.Close(arrangement.Cut(), CancellationToken.None).Status);
+
+                ImmutableArray<RecordedCommand> facts = ReadBack(arrangement, held, arrangement.Binding);
+                Assert.Equal(3, facts.Length);
+                Assert.Equal(CommandFactKind.Activation, facts[0].Kind);
+                Assert.Equal("adm-held-1", facts[1].Command.Admission.Reference.AdmissionId);
+                Assert.Equal("adm-held-2", facts[2].Command.Admission.Reference.AdmissionId);
+
+                RecordCloseAnswer retired = held.Control.Close(arrangement.Cut(), CancellationToken.None);
+                Assert.True(retired.CommandsClosed && retired.EvidenceClosed);
+            }
+        }
 
         //◆ A stop request is not Join; revalidate exact process/handle identity before cleanup.
+        //◆ Two real kernel-held opens of this execution's own sources: a Close meeting an unreturned Commands open
+        //◆  reports neither stream closed, and a Close meeting an unreturned Evidence operation leaves the Commands
+        //◆  exclusion a competing writer can still witness. The negative control is the same call on a quiescent
+        //◆  course, which answers both streams closed.
         [Fact]
         public void Close_RemainsOwedUntilNativeCustodyAndEvidenceEndBeforeCommands()
-        { throw new System.NotImplementedException(); }
+        {
+            using (var arrangement = new BoxArrangement("close-owed"))
+            {
+                ExecutionFactsOffer author = arrangement.Offer();
+                Assert.Equal(RecordOpenStatus.Opened, author.Control.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Committed, author.Commands.Activate(
+                    arrangement.Snapshot(meaningDigest: "meaning-close-owed"), arrangement.Cut(),
+                    CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Committed, author.Capture.RecordSample(
+                    MinimalSample("tick-close-owed", arrangement.Observed(72200000L)), arrangement.Cut(),
+                    CancellationToken.None).Status);
+                SourceRead authored = author.Read.ReadSources(arrangement.Root, arrangement.Binding,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, authored.Status);
+                Assert.NotNull(authored.Evidence);
+                RecordCloseAnswer authorClosed = author.Control.Close(arrangement.Cut(), CancellationToken.None);
+                Assert.True(authorClosed.CommandsClosed && authorClosed.EvidenceClosed);
+                string commandsPath = SoleFileOfLength(arrangement.RootPath, authored.Commands.End);
+                string evidencePath = SoleFileOfLength(arrangement.RootPath, authored.Evidence.End);
+
+                //◆ The negative control: with nothing held, this very call answers both streams closed, so the Owed
+                //◆  answers below are the unreturned native work's doing and not something Close always says.
+                RecordCloseAnswer quiescent = arrangement.Offer().Control.Close(arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.True(quiescent.CommandsClosed && quiescent.EvidenceClosed);
+                Assert.Equal(RecordFault.None, quiescent.Fault);
+
+                //◆ A returned offer exists before Open, so the acquiring open itself can be the held native work: its
+                //◆  own CreateFile is inside the kernel when Close arrives.
+                arrangement.HoldNativeOpen(commandsPath);
+                ExecutionFactsOffer subject = arrangement.Offer();
+                RecordOpenAnswer acquired = null;
+                Task opening = arrangement.Begin(() => acquired = subject.Control.Open(arrangement.Binding,
+                    RecordOpenPurpose.Live, arrangement.Cut(), CancellationToken.None));
+                arrangement.WaitNativeBreak();
+                Assert.True(arrangement.StillOutstanding(opening), "the held Commands open already returned");
+
+                RecordCloseAnswer duringOpen = subject.Control.Close(arrangement.Cut(), CancellationToken.None);
+                Assert.False(duringOpen.CommandsClosed);
+                Assert.False(duringOpen.EvidenceClosed);
+                Assert.Equal(RecordFault.Busy, duringOpen.Fault);
+                Assert.False(opening.IsCompleted, "the held Commands open returned before the hold was released");
+
+                //◆ That stop request disarmed nothing: the open it met still answers Opened and the course it
+                //◆  established keeps recording.
+                arrangement.ReleaseNativeHold();
+                arrangement.Join(opening);
+                Assert.Equal(RecordOpenStatus.Opened, acquired.Status);
+                Assert.Equal("meaning-close-owed", acquired.Activation.MeaningDigest);
+                Assert.Equal(FactWriteStatus.Committed, subject.Commands.Admit(
+                    arrangement.Admission("adm-close-owed", 1L), arrangement.Cut(),
+                    CancellationToken.None).Write.Status);
+
+                //◆ Now the same course's Evidence operation is held, under its own slot, with Commands exclusion
+                //◆  already acquired.
+                arrangement.HoldNativeOpen(evidencePath);
+                FactWriteAnswer heldSample = null;
+                Task holding = arrangement.Begin(() => heldSample = subject.Capture.RecordSample(
+                    MinimalSample("tick-held-close", arrangement.Observed(72200001L)), arrangement.Cut(),
+                    CancellationToken.None));
+                arrangement.WaitNativeBreak();
+                Assert.True(arrangement.StillOutstanding(holding), "the held Evidence operation already returned");
+
+                RecordCloseAnswer duringEvidence = subject.Control.Close(arrangement.Cut(), CancellationToken.None);
+                Assert.False(duringEvidence.CommandsClosed);
+                Assert.False(duringEvidence.EvidenceClosed);
+                Assert.Equal(RecordFault.Busy, duringEvidence.Fault);
+
+                //◆ Evidence ends before Commands exclusion is released, so a real competing writer still cannot open
+                //◆  this execution while that Evidence custody is unsettled.
+                RecordOpenAnswer blocked = arrangement.Offer().Control.Open(arrangement.Binding,
+                    RecordOpenPurpose.Live, arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordOpenStatus.Busy, blocked.Status);
+                Assert.Equal(RecordFault.Busy, blocked.Fault);
+                Assert.Null(blocked.Commands);
+                Assert.False(holding.IsCompleted, "the held Evidence operation returned before the hold was released");
+
+                arrangement.ReleaseNativeHold();
+                arrangement.Join(holding);
+                Assert.Equal(FactWriteStatus.Committed, heldSample.Status);
+
+                RecordCloseAnswer retired = subject.Control.Close(arrangement.Cut(), CancellationToken.None);
+                Assert.True(retired.CommandsClosed && retired.EvidenceClosed);
+                Assert.Equal(RecordFault.None, retired.Fault);
+
+                //◆ Only an actually ended custody releases the exclusion: the same competing open now succeeds and
+                //◆  recovers every fact both phases accepted.
+                ExecutionFactsOffer successor = arrangement.Offer();
+                RecordOpenAnswer reopened = successor.Control.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordOpenStatus.Opened, reopened.Status);
+                Assert.Equal("meaning-close-owed", reopened.Activation.MeaningDigest);
+                ImmutableArray<RecordedCommand> facts = ReadBack(arrangement, successor, arrangement.Binding);
+                Assert.Equal(2, facts.Length);
+                Assert.Equal(CommandFactKind.Activation, facts[0].Kind);
+                Assert.Equal("adm-close-owed", facts[1].Command.Admission.Reference.AdmissionId);
+                RecordCloseAnswer successorClosed = successor.Control.Close(arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.True(successorClosed.CommandsClosed && successorClosed.EvidenceClosed);
+            }
+        }
 
         //◆ Establish actual writer release; accepted activation cannot reopen.
         //◆ Worker/Product separately proves browser non-replay.
@@ -398,9 +610,109 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
 
         //◆ Hold real I/O and check the original cut after return.
         //◆ A same-tenure uncertain retry must reflush before Existing.
+        //◆ The held I/O is this course's own Evidence acquisition, stopped inside the kernel by a real oplock break;
+        //◆  the elapsed quantity is spent on an injected reading while it is held, because Windows completes an
+        //◆  unacknowledged break on its own and cannot be asked to block for a whole budget. The block is real and
+        //◆  positively observed, the lapse is scheduled, and the two are asserted as the separate facts they are.
         [Fact]
         public void Write_ReportsElapsedOrUncertainAfterLateNativeReturnWithoutFalseCommit()
-        { throw new System.NotImplementedException(); }
+        {
+            using (var arrangement = new BoxArrangement("late-native-return"))
+            {
+                ExecutionFactsOffer author = arrangement.ScheduledOffer();
+                Assert.Equal(RecordOpenStatus.Opened, author.Control.Open(arrangement.Binding,
+                    RecordOpenPurpose.Live, arrangement.ScheduledCut(TimeSpan.FromMinutes(2)),
+                    CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Committed, author.Commands.Activate(
+                    arrangement.Snapshot(meaningDigest: "meaning-late-return"),
+                    arrangement.ScheduledCut(TimeSpan.FromMinutes(2)), CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Committed, author.Capture.RecordSample(
+                    MinimalSample("tick-before-late", arrangement.Observed(73300000L)),
+                    arrangement.ScheduledCut(TimeSpan.FromMinutes(2)), CancellationToken.None).Status);
+                SourceRead authored = author.Read.ReadSources(arrangement.Root, arrangement.Binding,
+                    arrangement.ScheduledCut(TimeSpan.FromMinutes(2)), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, authored.Status);
+                Assert.NotNull(authored.Evidence);
+                RecordCloseAnswer authorClosed = author.Control.Close(
+                    arrangement.ScheduledCut(TimeSpan.FromMinutes(2)), CancellationToken.None);
+                Assert.True(authorClosed.CommandsClosed && authorClosed.EvidenceClosed);
+
+                //◆ The fixed prefix this case reads back afterwards: the exact byte length of the accepted Evidence
+                //◆  source before anything was held.
+                long fixedEvidenceEnd = authored.Evidence.End;
+                string evidencePath = SoleFileOfLength(arrangement.RootPath, fixedEvidenceEnd);
+
+                ExecutionFactsOffer subject = arrangement.ScheduledOffer();
+                MonotonicCut original = arrangement.ScheduledCut(TimeSpan.FromMinutes(2));
+                Assert.Equal(RecordOpenStatus.Opened, subject.Control.Open(arrangement.Binding,
+                    RecordOpenPurpose.Live, original, CancellationToken.None).Status);
+
+                arrangement.HoldNativeOpen(evidencePath);
+                FactWriteAnswer late = null;
+                Task holding = arrangement.Begin(() => late = subject.Capture.RecordSample(
+                    MinimalSample("tick-late", arrangement.Observed(73300001L)), original, CancellationToken.None));
+                arrangement.WaitNativeBreak();
+                Assert.True(arrangement.StillOutstanding(holding), "the held Evidence acquisition already returned");
+
+                //◆ The semantic rendezvous: the Evidence slot is still occupied by that unreturned submission.
+                FactWriteAnswer meanwhile = subject.Capture.RecordSample(
+                    MinimalSample("tick-meanwhile", arrangement.Observed(73300002L)),
+                    arrangement.ScheduledCut(TimeSpan.FromMinutes(2)), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Refused, meanwhile.Status);
+                Assert.Equal(RecordFault.Busy, meanwhile.Fault);
+
+                //◆ The whole budget of the original cut is spent while that open is genuinely still in the kernel, so
+                //◆  the native submission returns to a cut that has already ended.
+                arrangement.Advance(TimeSpan.FromMinutes(3));
+                Assert.False(holding.IsCompleted, "the held Evidence acquisition returned before the release");
+                arrangement.ReleaseNativeHold();
+                arrangement.Join(holding);
+
+                //◆ The original cut is read after that late return: one elapsed-first answer, no accepted prefix, and
+                //◆  no acknowledgement of anything. A returned request is not a success.
+                Assert.Equal(FactWriteStatus.Expired, late.Status);
+                Assert.Equal(RecordFault.None, late.Fault);
+                Assert.Null(late.Prefix);
+
+                //◆ No false commit, in bytes: the Evidence source is exactly the fixed prefix it was before the hold,
+                //◆  so neither the late acquisition nor the refused submission wrote a head frame or a row.
+                Assert.Equal(fixedEvidenceEnd, new FileInfo(evidencePath).Length);
+
+                //◆ That one operation's failure is its own: under a fresh cut the same tenure still establishes
+                //◆  Evidence and commits, and the Commands course never stopped being usable.
+                FactWriteAnswer committed = subject.Capture.RecordSample(
+                    MinimalSample("tick-after-late", arrangement.Observed(73300003L)),
+                    arrangement.ScheduledCut(TimeSpan.FromMinutes(2)), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, committed.Status);
+                Assert.True(committed.Prefix.End > fixedEvidenceEnd);
+                Assert.Equal(FactWriteStatus.Committed, subject.Commands.Admit(
+                    arrangement.Admission("adm-after-late", 1L),
+                    arrangement.ScheduledCut(TimeSpan.FromMinutes(2)), CancellationToken.None).Write.Status);
+
+                //◆ The read back prefix carries exactly the two accepted samples: the elapsed one and the refused one
+                //◆  are absent, in order, with their own identities.
+                SourceRead after = subject.Read.ReadSources(arrangement.Root, arrangement.Binding,
+                    arrangement.ScheduledCut(TimeSpan.FromMinutes(2)), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, after.Status);
+                Assert.Equal(committed.Prefix.End, after.Evidence.End);
+                IEvidenceFactReader reader;
+                Assert.Equal(RecordReadStatus.Read, subject.Read.OpenEvidence(arrangement.Root, after.Evidence,
+                    out reader, arrangement.ScheduledCut(TimeSpan.FromMinutes(2)), CancellationToken.None));
+                arrangement.Retain(reader);
+                EvidencePage samples = reader.ReadNext(20, arrangement.MaximumRowBytes * 4,
+                    arrangement.ScheduledCut(TimeSpan.FromMinutes(2)), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, samples.Status);
+                Assert.Equal(2, samples.Facts.Length);
+                Assert.Equal("tick-before-late", samples.Facts[0].ResourceSample.TickId);
+                Assert.Equal("tick-after-late", samples.Facts[1].ResourceSample.TickId);
+                Assert.Equal(ReaderCloseStatus.Retired, reader.Close(
+                    arrangement.ScheduledCut(TimeSpan.FromMinutes(2)), CancellationToken.None).Status);
+
+                RecordCloseAnswer retired = subject.Control.Close(
+                    arrangement.ScheduledCut(TimeSpan.FromMinutes(2)), CancellationToken.None);
+                Assert.True(retired.CommandsClosed && retired.EvidenceClosed);
+            }
+        }
 
         //◆ Conflicting birth/session identity is never merged by PID, image name or ordinal coincidence.
         [Fact]
@@ -498,6 +810,21 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 RecordCloseAnswer closed = offer.Control.Close(arrangement.Cut(), CancellationToken.None);
                 Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
             }
+        }
+
+        //◆ One minimal real resource-series fact, enough for the native cases above to establish and append to the
+        //◆  Evidence stream through the public Capture port; the measured quantities are not this file's own claim.
+        private static ResourceSample MinimalSample(string tickId, ObservationTime observed)
+        {
+            return new ResourceSample(tickId,
+                new Measured<double>(Disposition.Observed, 10.5),
+                new Measured<TimeSpan>(Disposition.Observed, TimeSpan.FromSeconds(1)),
+                new Measured<TimeSpan>(Disposition.Observed, TimeSpan.FromSeconds(2)),
+                new Measured<long>(Disposition.Observed, 1000L),
+                new Measured<long>(Disposition.Observed, 2000L),
+                new Measured<long>(Disposition.Observed, 3000L),
+                ImmutableArray<ProcessResources>.Empty,
+                observed);
         }
 
         //◆ A boundary process observation naming its own objective Pid/StartTime/Role, with no command

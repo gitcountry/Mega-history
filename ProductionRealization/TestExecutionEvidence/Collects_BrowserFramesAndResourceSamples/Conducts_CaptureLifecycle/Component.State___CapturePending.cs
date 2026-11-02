@@ -16,8 +16,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
 {
     internal sealed class CapturePending
     {
-        //◆ Every read and write of the representation below happens inside this one monitor. Nothing inside it
-        //◆  calls a surface, reads a clock or submits record or native work, so a held append never blocks the
+        //◆ Every read/write of the representation below happens inside this one monitor; nothing inside it
+        //◆  calls a surface, reads a clock or submits record/native work, so a held append never blocks the
         //◆  next command's own capture decision.
         private readonly object _gate = new object();
         //◆ This capture's accepted window membership, in append order: the closure's WindowIds and the union's

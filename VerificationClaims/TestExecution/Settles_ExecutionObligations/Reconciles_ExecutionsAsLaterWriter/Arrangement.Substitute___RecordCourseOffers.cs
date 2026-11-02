@@ -34,6 +34,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         private bool _recordingAlreadyClosed;
         private TerminalBasis _acceptedTerminal;
         private FactWriteAnswer[] _progressAnswers;
+        private ParticipantIdentity _activationHost;
         private bool _constructNothing;
 
         internal IList<ScriptedCourse> Created { get { return _created; } }
@@ -56,6 +57,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         internal void ScriptProgressAnswers(params FactWriteAnswer[] answers) { _progressAnswers = answers; }
 
+        //◆ The host identity this execution's accepted activation recorded, scripted here because the course
+        //◆  that replays the activation is the one the subject itself constructs.
+        internal void ScriptActivationHost(ParticipantIdentity host) { _activationHost = host; }
+
         //◆ The broken-collaborator arrangement: construction hands back no course at all.
         internal void ScriptNoCourse() { _constructNothing = true; }
 
@@ -77,6 +82,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             if (_recordingAlreadyClosed) course.ScriptRecordingAlreadyClosed();
             if (_acceptedTerminal != null) course.ScriptAcceptedTerminal(_acceptedTerminal);
             if (_progressAnswers != null) course.ScriptProgressAnswers(_progressAnswers);
+            if (_activationHost != null) course.ScriptActivationHost(_activationHost);
             _created.Add(course);
             control = course;
             commands = course;
@@ -461,6 +467,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         //◆  the one this execution's prefix already latched, or the one a recovered lifecycle this course
         //◆  accepted actually proposed. A finalization must name exactly it.
         private TerminalBasis _acceptedTerminal;
+        private ParticipantIdentity _activationHost;
         private readonly List<FactWriteAnswer> _progressAnswers = new List<FactWriteAnswer>();
         private readonly List<FinalizedFact> _finalized = new List<FinalizedFact>();
         private readonly List<PublicationFact> _publications = new List<PublicationFact>();
@@ -580,6 +587,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             return new RecordCloseAnswer(false, true, fault);
         }
 
+        //◆ The exact host identity this execution's own accepted activation recorded, which the live owner
+        //◆  writes at activation. Unscripted it stays absent, which is the honest unestablished host.
+        internal void ScriptActivationHost(ParticipantIdentity host) { _activationHost = host; }
+
         //◆ An Opened script with no activation of its own is completed from the binding it was actually asked
         //◆  about, so every opened answer carries the activation and commands prefix a real open would.
         public RecordOpenAnswer Open(ExecutionBinding binding, RecordOpenPurpose purpose, MonotonicCut cut,
@@ -590,8 +601,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             OpenedPurpose = purpose;
             if (_open != null && _open.Status == RecordOpenStatus.Opened && _open.Activation == null
                 && binding != null)
-                return new RecordOpenAnswer(RecordOpenStatus.Opened, RecordFault.None, ActivationFor(binding),
-                    PrefixFor(binding, RecordStream.Commands), null);
+                return new RecordOpenAnswer(RecordOpenStatus.Opened, RecordFault.None,
+                    ActivationFor(binding, _activationHost), PrefixFor(binding, RecordStream.Commands), null);
             return _open;
         }
 
@@ -601,6 +612,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         //◇ recovery passed on, never what a real settings file resolves to.
         internal static ActivationSnapshot ActivationFor(ExecutionBinding binding)
         {
+            return ActivationFor(binding, null);
+        }
+
+        internal static ActivationSnapshot ActivationFor(ExecutionBinding binding, ParticipantIdentity host)
+        {
             var capture = new CaptureTerms(TimeSpan.FromMilliseconds(500), 320, 240, 70, 1048576,
                 TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), 64, 8, 512, 8388608, 0,
                 TimeSpan.FromSeconds(1), 16);
@@ -609,7 +625,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                     new VideoSpecification(320, 240, 5, 400000, 16777216),
                     new AdmissionTerms(60, 85, "exec-01", TimeSpan.FromSeconds(30))),
                 InvalidSettingsReason.None);
-            return new ActivationSnapshot(binding, "invocation-01", null, null, policy, null, null, null, null, 1,
+            return new ActivationSnapshot(binding, "invocation-01", null, null, policy, null, host, null, null, 1,
                 "meaning-digest");
         }
 
@@ -1082,6 +1098,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         internal void ScriptNoSelf() { _self = null; }
 
+        //◆ A different process reading this scope, which is what a FRESH worker over the same record is.
+        internal void ScriptSelf(int pid, DateTimeOffset startTime)
+        {
+            _self = new ProcessRef(pid, startTime, new OwnedScope("exec-01", OwnedScopeKind.Execution));
+        }
+
         public OwnedMembers ReadMembers(OwnedScope scope)
         {
             _scopes.Add(scope == null ? null : scope.ScopeId);
@@ -1089,10 +1111,15 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
     }
 
-    //◆ The one clock reading a new worker observation is stamped from, in this worker's own configured domain.
+    //◆ The one clock reading a new worker observation is stamped from, in this worker's own configured domain,
+    //◆  and the host's own reading of exact process identities recovery asks it about.
     //◆  A case can script no reading at all, which stays an honest absence rather than a manufactured zero.
     internal sealed class ScriptedHostObservation : IHostObservation
     {
+        private readonly List<ObserveProcessesRequest> _observed = new List<ObserveProcessesRequest>();
+        private readonly List<ProcessStanding> _standings = new List<ProcessStanding>();
+        private ReadingStatus _status = ReadingStatus.Found;
+        private ProcessStanding _misnamed;
         private ClockReading _reading = new ClockReading(123456789L,
             new ObservationTime("mega-clock-recovery-test", false, 0, 7000000L, Disposition.Observed,
                 new DateTimeOffset(2026, 11, 1, 12, 0, 0, TimeSpan.Zero),
@@ -1122,10 +1149,56 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                     moved.Shape, moved.Precision));
         }
 
+        //◆ The exact identities recovery actually asked about, in the order it asked, so a case can claim that
+        //◆  one bounded reading covered its known participants and that no second reading was taken.
+        internal IList<ObserveProcessesRequest> Observed { get { return _observed; } }
+
+        //◆ One standing per requested identity, keyed by that identity, as the real reader promises: exactly
+        //◆  one row per requested process, in request order, each naming that exact pid and birth. An identity
+        //◆  no case scripted answers Unknown, which is the honest unreadable standing.
+        internal void ScriptStanding(int pid, DateTimeOffset startTime, ProcessState state,
+            ObservationTime sourceTime, ObservationTime observed)
+        {
+            _standings.Add(new ProcessStanding(new ProcessRef(pid, startTime, null), state,
+                new Measured<int>(Disposition.Unavailable, 0), sourceTime, observed));
+        }
+
+        //◆ A reading that answers something other than Found, which carries no standings at all.
+        internal void ScriptReading(ReadingStatus status) { _status = status; }
+
+        //◆ A reading that answers a row for ANOTHER identity than the one asked about: the shape that must
+        //◆  never be paired with a subject and recorded as its standing.
+        internal void ScriptMisnamedStanding(int pid, DateTimeOffset startTime, ProcessState state)
+        {
+            _misnamed = new ProcessStanding(new ProcessRef(pid, startTime, null), state,
+                new Measured<int>(Disposition.Unavailable, 0), null, null);
+        }
+
         public ObserveProcessesResult ObserveProcesses(ObserveProcessesRequest request,
             CancellationToken cancellation)
         {
-            throw new InvalidOperationException("this increment's recovery observes no foreign process");
+            _observed.Add(request);
+            if (_status != ReadingStatus.Found)
+                return new ObserveProcessesResult(_status, ImmutableArray<ProcessStanding>.Empty);
+            var rows = new ProcessStanding[request.Processes.Length];
+            for (int i = 0; i < rows.Length; i++)
+                rows[i] = _misnamed != null ? _misnamed : Standing(request.Processes[i]);
+            return new ObserveProcessesResult(ReadingStatus.Found, ImmutableArray.Create(rows));
+        }
+
+        //◆ The scripted standing of that exact identity, matched by pid AND birth, or an Unknown one naming the
+        //◆  identity actually asked about.
+        private ProcessStanding Standing(ProcessRef asked)
+        {
+            for (int i = 0; i < _standings.Count; i++)
+            {
+                ProcessRef held = _standings[i].Process;
+                if (held.Pid != asked.Pid || held.StartTime.UtcTicks != asked.StartTime.UtcTicks) continue;
+                return new ProcessStanding(asked, _standings[i].State, _standings[i].ExitCode,
+                    _standings[i].SourceTime, _standings[i].Observed);
+            }
+            return new ProcessStanding(asked, ProcessState.Unknown,
+                new Measured<int>(Disposition.Unavailable, 0), null, null);
         }
 
         public MachineSampleResult SampleMachine(MachineSampleRequest request, CancellationToken cancellation)

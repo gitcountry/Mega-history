@@ -15,6 +15,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
 {
     public interface ICaptureControl
     {
+        //◆ Start once for this execution: resource sampling always; frames only for frozen video/still obligations.
+        //◆ Started means all requested sources run; Degraded means requested startup or frozen terms are unestablished.
+        //◆ Refused means missing execution or repeat start; Expired/Cancelled means call admission ended.
+        //◆ executionCut is the sources' lifetime; cut is this request's admission budget.
         CaptureAnswer StartCapture(ActivationSnapshot activation, MonotonicCut executionCut, MonotonicCut cut,
             CancellationToken cancellation);
         CaptureAnswer RecordCommandBoundary(CommandReference command, BoundaryPhase phase, TriggerClass? triggerClass,

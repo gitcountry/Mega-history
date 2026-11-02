@@ -9,10 +9,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
     internal sealed class LifecycleProgress : ILifecycleProgress
     {
-        //◆ The owned pace between two autonomous passes. It bounds how often this one activity retries an owed
-        //◆ foreground join and how often it pulls the browser's retained diagnostics; it is neither a product
-        //◆ deadline nor a budget for any collaborator's own work, and it is deliberately the single existing
-        //◆ cadence rather than a second configured frequency for the live pull.
+        //◆ Pace between autonomous passes; governs both the owed foreground-join retry and the diagnostics pull.
+        //◇ Not a product deadline or a collaborator's own budget: deliberately one cadence, never a second
+        //◇ configured frequency for the live pull.
         private static readonly TimeSpan AdvancePace = TimeSpan.FromMilliseconds(250);
         private readonly TimeProvider _time;
         private readonly object _custody = new object();

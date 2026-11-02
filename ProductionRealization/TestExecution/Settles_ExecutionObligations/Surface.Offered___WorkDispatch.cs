@@ -51,7 +51,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         //◆   execution is still owed, or this worker holds the queued Waiter place and swept nothing; queued
         //◆   Pending is not idle. Coalesced means another worker holds Run and a third holds Waiter, so this
         //◆   worker holds neither, swept nothing and may exit. Unavailable names a request this dispatcher cannot
-        //◆   act on, or an exclusion it could not take. Expired and Cancelled report the request's own cut.
+        //◆   act on, an exclusion it could not take, or reached owed work with no runnable attempt. Visited is
+        //◆   zero when no execution was reached; TraversalComplete and Partial bound any blocked-work census.
+        //◆   Expired and Cancelled report the request's own cut.
         //◆ Precondition on the caller: Idle alone is not a whole-root idle. Only Idle with TraversalComplete and
         //◆  no Pending establishes that this root had nothing owed; the caller owns idle timing and its exit
         //◆  decision, and a queued or Coalesced answer never authorizes treating the root as drained.

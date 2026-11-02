@@ -17,6 +17,13 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         FactWriteAnswer RecordGap(GapFact gap, MonotonicCut cut, CancellationToken cancellation);
         //◆ Only the verified end of live ownership permits recovered closure or outcome proposal, never an ordinary
         //◆ exit guess.
+        //◆ One inert Participant observation -- a host or shared-worker process identity, exit or absence finding
+        //◆ carrying no terminal, command, effect, delivery, own closure or session -- is also accepted after the
+        //◆ recording closed and before it is finalized. An absence finding carries no observation source at all.
+        //◆ Every other fact, and every fact after finalization, stays refused Closed there, as does any fact
+        //◆ through the live RecordLifecycle entry.
+        //◆ Precondition: a retry re-submits the first accepted observation's own payload and time. A re-observed
+        //◆ time is a changed meaning under an established identity, which conflicts rather than converging.
         FactWriteAnswer RecordRecoveredLifecycle(LifecycleFact fact, TerminalProposal terminal,
             MonotonicCut cut, CancellationToken cancellation);
         FactWriteAnswer CloseRecoveredRecording(RecordingClosure closure, MonotonicCut cut,

@@ -309,6 +309,15 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         public FactWriteAnswer RecordLifecycle(LifecycleFact fact, TerminalProposal terminal,
             MonotonicCut cut, CancellationToken cancellation)
         {
+            return RecordLifecycle(fact, terminal, false, cut, cancellation);
+        }
+
+        //◆ The live and the recovery entry share this one body. Only the recovery entry may pass an operational
+        //◆  observation, and only the closed-recording gate reads it: every other law here judges both entries
+        //◆  identically, so a live caller cannot reach the post-closure exception whatever fact it supplies.
+        private FactWriteAnswer RecordLifecycle(LifecycleFact fact, TerminalProposal terminal, bool operational,
+            MonotonicCut cut, CancellationToken cancellation)
+        {
             if (fact == null || string.IsNullOrEmpty(fact.Identity))
                 return Answer(FactWriteStatus.Refused, RecordFault.Invalid);
             if (terminal != null && terminal.Basis == null)
@@ -332,7 +341,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 }
                 TerminalSnapshot proposed = Proposed(terminal, fact.Revision);
                 return WriteRow(CommandFactKind.Lifecycle, fact.Identity,
-                    RecordFactPayloads.BuildLifecycle(fact, proposed), proposed, cut, cancellation);
+                    RecordFactPayloads.BuildLifecycle(fact, proposed), proposed, operational, cut, cancellation);
             }
             finally { _state.EndOperation(RecordStream.Commands); }
         }
@@ -719,11 +728,45 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆  the lifecycle fact it is, so an exact retry answers Existing from the original bytes, a changed meaning
         //◆  under that identity conflicts, and the first latched terminal stays latched however a later proposal
         //◆  arrives. The proposal is preserved as this fact's own, never as a replacement of an accepted one.
+        //◆ An inert Participant observation of this recovery course is also appendable after the recording closed
+        //◆  and before it is finalized, because it names who was present and elects, ends and commands nothing. Its
+        //◆  whole shape is validated here, not its kind tag alone, so no closure, effect, command or terminal claim
+        //◆  rides a nominally safe fact through the closed gate; any other fact stays refused there as it is today.
         public FactWriteAnswer RecordRecoveredLifecycle(LifecycleFact fact, TerminalProposal terminal,
             MonotonicCut cut, CancellationToken cancellation)
         {
             FactWriteAnswer recovering = Recovering();
-            return recovering ?? RecordLifecycle(fact, terminal, cut, cancellation);
+            return recovering ?? RecordLifecycle(fact, terminal, InertParticipantObservation(fact, terminal), cut,
+                cancellation);
+        }
+
+        //◆ The whole shape an operational Participant observation must hold: the runtime host or the shared video
+        //◆  worker it actually identified, that process's own positive identity and real birth, and no second claim
+        //◆  of any kind -- no proposed terminal, command attribution, effect, terminal delivery, own closure or
+        //◆  session. An absence has no occurrence source: a not-present finding carries none at all, because an
+        //◆  unknown tick still leaves a UTC bracket that would claim when the process went. Any other value leaves
+        //◆  an ordinary lifecycle fact, which a closed recording refuses.
+        //◇ Read as the fourth exception's precondition, stated in code rather than promised in a comment: with only
+        //◇ the Kind tag checked, a caller could smuggle a closure or effect claim past the closure gate.
+        private static bool InertParticipantObservation(LifecycleFact fact, TerminalProposal terminal)
+        {
+            if (fact == null || terminal != null || fact.Kind != LifecycleFactKind.Participant) return false;
+            if (fact.Boundary != BoundaryKind.RuntimeHost && fact.Boundary != BoundaryKind.SharedVideoWorker)
+                return false;
+            if (fact.Observation != BoundaryObservationKind.ProcessIdentityObserved
+                && fact.Observation != BoundaryObservationKind.ProcessExitObserved
+                && fact.Observation != BoundaryObservationKind.ProcessNotPresent)
+                return false;
+            if (fact.Participant == null || fact.Participant.Pid <= 0
+                || fact.Participant.StartTime == default(DateTimeOffset))
+                return false;
+            if (fact.Command != null || fact.Effect != ObservedEffect.None
+                || fact.Delivery != TerminalDeliveryStanding.None)
+                return false;
+            if (fact.OwnClosureBegan != null || fact.ClosureScope != OwnClosureScope.None
+                || fact.ClosureTarget != null || fact.Session != null)
+                return false;
+            return fact.Observation != BoundaryObservationKind.ProcessNotPresent || fact.Source == null;
         }
 
         //◆ Seal a capture whose own producer never closed it. Every window, still and gap identity supplied must be
@@ -1691,6 +1734,14 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         private FactWriteAnswer WriteRow(CommandFactKind kind, string identity, ImmutableArray<byte> payload,
             TerminalSnapshot terminal, MonotonicCut cut, CancellationToken cancellation)
         {
+            return WriteRow(kind, identity, payload, terminal, false, cut, cancellation);
+        }
+
+        //◆ operational is true only for a fact the recovery entry itself validated as an inert Participant
+        //◆  observation; every other submission reaches this through the overload above and cannot set it.
+        private FactWriteAnswer WriteRow(CommandFactKind kind, string identity, ImmutableArray<byte> payload,
+            TerminalSnapshot terminal, bool operational, MonotonicCut cut, CancellationToken cancellation)
+        {
             string digest = RecordFraming.PayloadDigest(payload);
             RecordRow accepted = AcceptedRow(kind, identity);
             //◇ Ready already settled any unproved flush of this tenure, so Existing here rests on a proved prefix.
@@ -1703,8 +1754,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             //◆  admission reopens. The handoff, the finalization and the publication reports are not live recording
             //◆  facts: they are the ending and the operational tail a closed recording exists to produce, and each
             //◆  is written after it, so all three stay appendable.
+            //◆ The fourth and narrowest exception is an operational Participant observation, whose inert shape the
+            //◆  recovery entry validated: it records who was present without recording live work. It stops at the
+            //◆  finalized boundary like every other new row, so no append follows the stable end of this record.
             if (_state.RecordingClosed && kind != CommandFactKind.Handoff
-                && kind != CommandFactKind.Finalized && kind != CommandFactKind.Publication)
+                && kind != CommandFactKind.Finalized && kind != CommandFactKind.Publication
+                && (!operational || _state.Finalized))
                 return Answer(FactWriteStatus.Refused, RecordFault.Closed);
             RecordRow row;
             FactWriteAnswer appended = AppendRow(RecordStream.Commands, _commandsFile, payload, digest, terminal, cut,

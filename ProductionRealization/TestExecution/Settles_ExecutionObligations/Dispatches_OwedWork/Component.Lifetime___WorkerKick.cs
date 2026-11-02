@@ -24,8 +24,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
     //◆  acquisition owner, which the process root retires separately.
     internal sealed class WorkerKick : IWorkKick, IKickRetirement
     {
-        //◆ The only role this owner can establish for the process its launch call created: the shared worker it
-        //◆  asked for, never a host, runner or encoder identity it did not observe.
+        //◆ This owner's only establishable role: the shared worker it launched, never a host, runner or encoder
+        //◆  identity it did not observe.
         private const string SharedWorkerRole = "shared-worker";
         private readonly IIndependentLaunch _launch;
         private readonly TimeSpan _launchBudget;

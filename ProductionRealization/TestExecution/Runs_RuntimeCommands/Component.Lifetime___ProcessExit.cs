@@ -24,8 +24,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal sealed class ProcessExit : IProcessExit
     {
-        //◆ A fixed pacing interval between retirement polls; not a configured product setting, only this
-        //◆ Lifetime's own avoid-a-tight-spin choice.
+        //◆ Fixed retirement-poll pace; not a configured setting, only this Lifetime's own anti-spin choice.
         private const int PaceMilliseconds = 20;
 
         private readonly IScriptServer _server;
@@ -35,10 +34,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private readonly IVideoRetirement _video;
         private readonly IQualificationRetirement _qualification;
         private readonly IKickRetirement _kick;
-        //◆ One named field, not a registry: the dispatcher keeps its own Run and Waiter exclusion handles between
-        //◆  its paced passes, and this is the only call that gives them back (IWorkDispatchRetirement). A root
-        //◆  that reaches the dispatcher and never reaches this leaves that place held for its whole process
-        //◆  lifetime, and every other worker stays queued or Coalesced behind it.
+        //◆ Not a registry, one named field: the dispatcher's own Run/Waiter exclusion handles, given back only
+        //◆  through this call. A root that reaches the dispatcher but never this leaves that place held for
+        //◆  its whole process lifetime, queuing or Coalescing every other worker behind it.
         private readonly IWorkDispatchRetirement _dispatchRetirement;
         private readonly IRecovery _recovery;
         private readonly IOwnedProcessesRetirement _processes;

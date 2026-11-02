@@ -1,6 +1,6 @@
-//◆ Retains independent GIGA script truth while current shipping observation remains owed.
+//◆ Drives GIGA's real external-runner walking scenarios and retains the independent pinned-wiki oracle.
 //◆ Best-known arts: independent business oracle; external-runner isolation.
-//◇ Minimal sufficiency: The driver carries observations, never expected business verdicts.
+//◇ Minimal sufficiency: the driver carries observations, never expected business verdicts.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -13,16 +13,22 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.ProductGoals
 {
-    //◆ The driver never reads GIGA oracle truth or judges expected business results; its shipping observer is owed.
-    //◆ Use explicit complete child environment; every process stays inside nested owned Jobs.
-    //◆ Keep diagnostic roots; GIGA200s/1MiB outer limit below the420s inner bound makes incomplete transcript
-    //◆ inconclusive.
+    //◆ The driver never reads GIGA oracle truth or judges expected business results; the outer Fact owns
+    //◆  every business verdict. Every process stays inside nested owned Jobs with an explicit complete
+    //◆  child environment; diagnostic roots are kept so an incomplete transcript stays inconclusive.
     internal static class GigaWalkingCourse
     {
         internal const string Schema = "mega-giga-walking-course/v1";
         internal const string Transcript = "giga-walking-course.txt";
+        //◆ The raw per-step Slim report, retained in caseRoot like every other named file here; its own
+        //◆  "observe-clock" lines are read directly by DriverClockObservation, the established real-elapsed-time
+        //◆  proof, never duplicated into the CourseRecord transcript above.
+        internal const string RawReport = "slim-report.txt";
         internal const string LocateRead = "giga-course-locate.txt";
         internal const string RowsRead = "giga-course-rows.txt";
+        //◆ CaptureLifecycle starts the resource series unconditionally on every run; this is its own
+        //◆  separate public read, never folded into rows' own JSONL.
+        internal const string SeriesRead = "giga-course-series.txt";
         internal const string OverviewRead = "giga-course-overview.txt";
         internal const string FinalWaitRead = "giga-course-final.txt";
         internal const string PublicationParentFile = "publication-parent.txt";
@@ -42,6 +48,16 @@ namespace Mega.Tests.ProductGoals
         //◇  SlimRun convention used elsewhere in this folder does not fit under it, so this course uses its own
         //◇  materially smaller budgets, leaving headroom for the shipping review reads and final wait below.
         private const int SlimRunBoundMs = 90000;
+        //◆ The walking-soft course's own confirmation WaitCondition alone needs a real 60000ms on top of the
+        //◆  ordinary rows, so this named course alone uses a materially larger Slim bound than green's; the
+        //◆  shared 200000ms GIGA external bound and 300000ms outer launcher bound
+        //◆  (Assertion.Product___GigaWalkingCourse.cs's own LauncherBoundMs) are unchanged by this.
+        private const int SoftSlimRunBoundMs = 120000;
+        //◆ The real operation budget behind the soft course's one business-failing WaitCondition: a real
+        //◆  polled 60000ms, never a sleep or padded step. Its own WaitExpired/ContinuationPermitted conclusion
+        //◆  is what opens the one required ContinuedFailure video window (LeadIn 10s + this), so this value is
+        //◆  also the window's own active-part size.
+        private const int SoftConfirmationOperationTimeoutMs = 60000;
         private const int ReviewBoundMs = 10000;
         private const int RowsPageBoundMs = 10000;
         private const int RowsPageLimit = 5;
@@ -61,16 +77,24 @@ namespace Mega.Tests.ProductGoals
         //◆  recorded, line by line and flushed, so a course ended from outside keeps what it had already established.
         internal static int Run(string applicationUri, string runIdentity)
         {
-            string refusal = Refusal(applicationUri, runIdentity);
+            string profile;
+            string refusal = Refusal(applicationUri, runIdentity, out profile);
             if (refusal != null)
             {
                 Console.Error.WriteLine("giga walking course refused: " + refusal);
                 return NotEstablished;
             }
             string caseRoot = Path.Combine(Path.GetTempPath().TrimEnd('\\'), "mega-giga-" + runIdentity);
+            //◆ A pre-existing case root is refused, never recursively discarded: a fresh runIdentity owns no
+            //◆  history to destroy, and an actual collision is this course's own refusal to investigate rather
+            //◆  than a silent overwrite.
+            if (Directory.Exists(caseRoot))
+            {
+                Console.Error.WriteLine("giga walking course refused: a case root already exists and is never discarded: " + caseRoot);
+                return NotEstablished;
+            }
             try
             {
-                if (Directory.Exists(caseRoot)) Directory.Delete(caseRoot, true);
                 Directory.CreateDirectory(Path.Combine(caseRoot, "data", ".frames"));
                 Directory.CreateDirectory(Path.Combine(caseRoot, "settings"));
                 Directory.CreateDirectory(Path.Combine(caseRoot, "temp"));
@@ -86,8 +110,11 @@ namespace Mega.Tests.ProductGoals
                 {
                     string runnerImage = Path.Combine(VerifiedRunnerFolder(), "Runner.exe");
                     string fixtureAssembly = VerifiedFixtureAssembly();
-                    string settingsFile = Path.Combine(caseRoot, "settings", "evidence-settings.txt");
-                    File.WriteAllText(settingsFile, string.Join("\n", StockRunnerCase.EvidenceSettings) + "\n", new UTF8Encoding(false));
+                    //◆ The green healthy control keeps StockRunnerCase's own unmodified default (no
+                    //◆  FailureVideo/VerificationStills obligation: no frame buffer begins, labelled here rather
+                    //◆  than left implicit); only the soft course's own copy gains the Required/ContinuedFailure
+                    //◆  obligation line, exactly EvidenceCostComparison's own RequiredFailureVideoSettings pattern.
+                    string settingsFile = EvidenceSettingsFor(profile, caseRoot);
                     //◆ A short process-owned parent (RULING65: the receiving physical ReadRoot is this
                     //◇  destination's own PARENT, never a doubled execution id), allocated directly under TEMP so the
                     //◇  producer's own full-length execution/activation namespace still fits the platform path floor;
@@ -95,17 +122,20 @@ namespace Mega.Tests.ProductGoals
                     //◇  the outer assertion owns its cleanup.
                     string publicationParent = AllocatePublicationParent();
                     File.WriteAllText(Path.Combine(caseRoot, PublicationParentFile), publicationParent, new UTF8Encoding(false));
-                    Dictionary<string, string> environment = CompleteEnvironment(caseRoot, settingsFile, publicationParent);
+                    Dictionary<string, string> environment = CompleteEnvironment(caseRoot, settingsFile, publicationParent, profile);
 
-                    CourseScript script = Script(applicationUri, runIdentity);
+                    CourseScript script = profile == GigaWalkingTruth.SoftRuntimeProfile
+                        ? SoftScript(applicationUri, runIdentity)
+                        : Script(applicationUri, runIdentity);
+                    int slimRunBoundMs = profile == GigaWalkingTruth.SoftRuntimeProfile ? SoftSlimRunBoundMs : SlimRunBoundMs;
                     string stepsPath = Path.Combine(caseRoot, "slim-steps.txt");
-                    string reportPath = Path.Combine(caseRoot, "slim-report.txt");
+                    string reportPath = Path.Combine(caseRoot, RawReport);
                     File.WriteAllLines(stepsPath, script.Steps);
                     string slimOut = Path.Combine(caseRoot, "slim.out");
                     string slimErr = Path.Combine(caseRoot, "slim.err");
                     string slimLine = Quoted(FixtureEntryCase.ExecutablePath) + " slim " + Quoted(runnerImage) + " " +
                         Quoted(fixtureAssembly) + " " + Quoted(stepsPath) + " " + Quoted(reportPath);
-                    JobLaunchResult launch = JobLaunch.RunWithEnvironment(slimLine, caseRoot, environment, slimOut, slimErr, SlimRunBoundMs);
+                    JobLaunchResult launch = JobLaunch.RunWithEnvironment(slimLine, caseRoot, environment, slimOut, slimErr, slimRunBoundMs);
                     string[] reported = File.Exists(reportPath)
                         ? Shared(reportPath).Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries)
                         : new string[0];
@@ -199,11 +229,20 @@ namespace Mega.Tests.ProductGoals
             throw new IOException("could not allocate a fresh short publication parent after name collisions");
         }
 
+        //◆ The soft course's own Neutral wait authors a 60000ms operation cut; MEGA_FIXTURE_ROW_TIMEOUT_MS
+        //◆  (the fixture's own ScriptRowRequest.Budget around that whole row) and MEGA_EXCHANGE_TIMEOUT_MS must
+        //◆  both clear it with real headroom, or the transport can race the operation's own conclusion instead
+        //◆  of returning a clean Neutral row reply. Green never authors a row anywhere near that long, so its
+        //◆  own existing values are untouched.
+        private const string SoftFixtureRowTimeoutMs = "90000";
+        private const string SoftExchangeTimeoutMs = "90000";
+
         //◆ The complete Live-mode environment this course's own private host and browser receive: no name
         //◆  of the test host's environment reaches it, matching GIGA's own fixed, caller-selected child profile.
-        //◆  Internal: the outer Fact reuses this exact construction for its own additional review/final-wait reads.
-        internal static Dictionary<string, string> CompleteEnvironment(string caseRoot, string settingsFile, string publicationParent)
+        internal static Dictionary<string, string> CompleteEnvironment(string caseRoot, string settingsFile,
+            string publicationParent, string profile)
         {
+            bool soft = profile == GigaWalkingTruth.SoftRuntimeProfile;
             string temp = Path.Combine(caseRoot, "temp");
             return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
@@ -217,7 +256,7 @@ namespace Mega.Tests.ProductGoals
                 { "MEGA_FIXTURE_START_TIMEOUT_MS", "60000" },
                 { "MEGA_FIXTURE_ACTIVATE_TIMEOUT_MS", "60000" },
                 { "MEGA_FIXTURE_RELEASE_TIMEOUT_MS", "60000" },
-                { "MEGA_FIXTURE_ROW_TIMEOUT_MS", "60000" },
+                { "MEGA_FIXTURE_ROW_TIMEOUT_MS", soft ? SoftFixtureRowTimeoutMs : "60000" },
                 { "MEGA_FIXTURE_RETIRE_TIMEOUT_MS", "60000" },
                 { "MEGA_DATA_ROOT", Path.Combine(caseRoot, "data") },
                 { "MEGA_PUBLICATION_ROOT", publicationParent },
@@ -225,7 +264,7 @@ namespace Mega.Tests.ProductGoals
                 { "MEGA_BROWSER_VIEWPORT_WIDTH", "1280" },
                 { "MEGA_BROWSER_VIEWPORT_HEIGHT", "800" },
                 { "MEGA_EVIDENCE_SETTINGS", settingsFile },
-                { "MEGA_EXCHANGE_TIMEOUT_MS", "30000" },
+                { "MEGA_EXCHANGE_TIMEOUT_MS", soft ? SoftExchangeTimeoutMs : "30000" },
                 { "MEGA_WORKER_LAUNCH_TIMEOUT_MS", "30000" },
                 { "MEGA_RECONCILIATION_TIMEOUT_MS", "30000" },
                 { "MEGA_RETIRE_ATTEMPT_TIMEOUT_MS", "10000" },
@@ -235,9 +274,11 @@ namespace Mega.Tests.ProductGoals
                 { "MEGA_DISPATCH_WINDOW_ITEMS", "64" },
                 { "MEGA_REVIEW_MAX_CONCURRENT_READS", "4" },
                 { "MEGA_REVIEW_PAGE_ITEMS", "100" },
-                { "MEGA_REVIEW_PAGE_BYTES", "1048576" },
+                //◆ Sweep's own cumulative materialization needs more than 1MiB to clear Capacity on the
+                //◆  soft course's larger source; green's unmodified default is untouched.
+                { "MEGA_REVIEW_PAGE_BYTES", soft ? "4194304" : "1048576" },
                 { "MEGA_REVIEW_SOURCE_PAGE_FACTS", "2048" },
-                { "MEGA_REVIEW_SOURCE_PAGE_BYTES", "65536" },
+                { "MEGA_REVIEW_SOURCE_PAGE_BYTES", soft ? "1048576" : "65536" },
                 { "MEGA_REVIEW_OUTPUT_BUFFER_BYTES", "8192" },
                 { "MEGA_REVIEW_MAX_OUTPUT_BYTES", "16777216" },
             };
@@ -312,6 +353,40 @@ namespace Mega.Tests.ProductGoals
             }
             File.WriteAllText(Path.Combine(caseRoot, RowsRead), rowsPages.ToString(), new UTF8Encoding(false));
 
+            //◆ The public resource series, retained the same bounded paged way as rows above (its own
+            //◆  --after continuation, the same page/byte bounds): CaptureLifecycle starts this series on
+            //◆  every run unconditionally, so this course reads it beside rows/overview rather than ever
+            //◆  claiming it uncollected.
+            var seriesPages = new StringBuilder();
+            after = null;
+            status = "Partial";
+            for (int page = 1; page <= RowsPageLimit && status == "Partial"; page++)
+            {
+                string seriesOut = Path.Combine(caseRoot, "review-series-" + page + ".out");
+                string seriesErr = Path.Combine(caseRoot, "review-series-" + page + ".err");
+                string seriesLine = Quoted(ShippingRuntimeCommand.ExecutablePath) + " --mega-review series --execution " +
+                    Quoted(executionId) + " --activation " + Quoted(activationId) +
+                    " --format json --max-items 200 --max-bytes 1048576" +
+                    (after == null ? "" : " --after " + Quoted(after));
+                JobLaunchResult seriesLaunch = JobLaunch.RunWithEnvironment(seriesLine, caseRoot, environment, seriesOut, seriesErr, RowsPageBoundMs);
+                string seriesPageOutput = File.Exists(seriesOut) ? Shared(seriesOut) : "";
+                seriesPages.Append(seriesPageOutput.TrimEnd('\r', '\n')).Append('\n');
+                record.Add("series-page-" + Number(page) + " " + Said(seriesLaunch.NormalCompletion) + " " + Number(seriesLaunch.ExitCode));
+                if (!seriesLaunch.NormalCompletion || seriesLaunch.ExitCode != 0 || seriesPageOutput.Length == 0) break;
+                try
+                {
+                    using (JsonDocument document = JsonDocument.Parse(seriesPageOutput))
+                    {
+                        JsonElement answer = document.RootElement.GetProperty("answer");
+                        status = answer.GetProperty("status").GetString();
+                        JsonElement afterElement = answer.GetProperty("after");
+                        after = afterElement.ValueKind == JsonValueKind.Null ? null : afterElement.GetString();
+                    }
+                }
+                catch (JsonException) { break; }
+            }
+            File.WriteAllText(Path.Combine(caseRoot, SeriesRead), seriesPages.ToString(), new UTF8Encoding(false));
+
             string overviewOut = Path.Combine(caseRoot, "review-overview.out");
             string overviewErr = Path.Combine(caseRoot, "review-overview.err");
             string overviewLine = Quoted(ShippingRuntimeCommand.ExecutablePath) + " --mega-review overview --execution " +
@@ -373,27 +448,62 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Precondition: GIGA's two arguments are this course's own application. The run identity is
-        //◆  GIGA's own pattern, and the URI is exactly the walking-green application URI its launcher builds for this
-        //◆  identity, so a changed profile mapping or delay refuses here instead of driving a path this truth was not
-        //◆  transcribed from. null when both are accepted.
-        private static string Refusal(string applicationUri, string runIdentity)
+        //◆  GIGA's own pattern, and the URI is exactly the walking-green OR walking-soft application URI its
+        //◆  launcher builds for this identity (both map to readyDelayMs=0; walking-delay's own nonzero delay is
+        //◆  deliberately not admitted here), so a changed profile mapping or delay refuses here instead of driving
+        //◆  a path this truth was not transcribed from. null when accepted; the matched profile is returned.
+        private static string Refusal(string applicationUri, string runIdentity, out string profile)
         {
+            profile = null;
             if (runIdentity == null || !RunIdentity.IsMatch(runIdentity)) return "the run identity is not GIGA's own [A-Za-z0-9_-]{1,40}";
             if (string.IsNullOrEmpty(applicationUri)) return "the application URI is required";
             Uri application;
             if (!Uri.TryCreate(applicationUri, UriKind.Absolute, out application)) return "the application URI is not absolute: " + applicationUri;
             if (application.Scheme != Uri.UriSchemeHttp || application.Host != "127.0.0.1") return "the application URI is not a local GIGA address: " + applicationUri;
             if (application.AbsolutePath != "/vs1/walking") return "the application URI is not the walking surface: " + applicationUri;
-            return application.Query == ApplicationQuery(runIdentity)
-                ? null
-                : "the application URI is not this transcription's walking-green query: " + applicationUri;
+            if (application.Query == ApplicationQuery(GigaWalkingTruth.RuntimeProfile, runIdentity))
+            {
+                profile = GigaWalkingTruth.RuntimeProfile;
+                return null;
+            }
+            if (application.Query == ApplicationQuery(GigaWalkingTruth.SoftRuntimeProfile, runIdentity))
+            {
+                profile = GigaWalkingTruth.SoftRuntimeProfile;
+                return null;
+            }
+            return "the application URI is not this transcription's walking-green or walking-soft query: " + applicationUri;
         }
 
-        //◆ The query GIGA's launcher builds for walking-green and this proving run: its mapped runtime
-        //◆  profile, the run identity it was given and that mapping's own zero ready delay, in that order.
+        //◆ The query GIGA's launcher builds for a named profile and this proving run: that profile, the run
+        //◆  identity it was given and that mapping's own zero ready delay, in that order.
+        internal static string ApplicationQuery(string profile, string runIdentity)
+        {
+            return "?profile=" + profile + "&runIdentity=" + runIdentity + "&readyDelayMs=0";
+        }
+
+        //◆ The walking-green query, kept as the pre-existing one-argument overload every green caller used.
         internal static string ApplicationQuery(string runIdentity)
         {
-            return "?profile=" + GigaWalkingTruth.RuntimeProfile + "&runIdentity=" + runIdentity + "&readyDelayMs=0";
+            return ApplicationQuery(GigaWalkingTruth.RuntimeProfile, runIdentity);
+        }
+
+        //◆ The walking-soft query, this course's own counterpart for the soft Product Fact.
+        internal static string SoftApplicationQuery(string runIdentity)
+        {
+            return ApplicationQuery(GigaWalkingTruth.SoftRuntimeProfile, runIdentity);
+        }
+
+        //◆ The green healthy control's unmodified StockRunnerCase default (no FailureVideo obligation, so no
+        //◆  frame buffer ever begins), or the soft course's own copy with exactly one inserted obligation line —
+        //◆  EvidenceCostComparison's own RequiredFailureVideoSettings pattern, reused rather than duplicated.
+        private static string EvidenceSettingsFor(string profile, string caseRoot)
+        {
+            var lines = new List<string>(StockRunnerCase.EvidenceSettings);
+            if (profile == GigaWalkingTruth.SoftRuntimeProfile)
+                lines.Insert(lines.Count - 1, "obligation=FailureVideo,Required,ContinuedFailure");
+            string path = Path.Combine(caseRoot, "settings", "evidence-settings.txt");
+            File.WriteAllText(path, string.Join("\n", lines) + "\n", new UTF8Encoding(false));
+            return path;
         }
 
         //◆ Transcribe pinned wiki order/expected values:28business rows plus11arrangement rows, total39.
@@ -447,6 +557,76 @@ namespace Mega.Tests.ProductGoals
             build.Row("WaitCondition", Css("session-state"), "Verification", "text_equals/v1", GigaWalkingTruth.SessionState);
             build.Row("VerifyProperty", Css("session-state"), "text", GigaWalkingTruth.SessionState);
             build.Row("VerifyProperty", Css("completion-state"), "text", GigaWalkingTruth.Completion);
+            build.Row("EndSession", "");
+            build.Call("EndExecution");
+            build.Call("Dispose");
+            return new CourseScript(build.Rows, build.Steps, build.Calls, References(runIdentity));
+        }
+
+        //◆ Transcribe pinned WalkingSoft.wiki order/expected values literally, plus one real business
+        //◆  requirement WalkingSoft.wiki itself never states: a genuine Quick Entry confirmation. The soft
+        //◆  profile's own save handler (public/vs1-walking.js) sets the toast to GigaWalkingTruth.SoftToast the
+        //◆  instant the save commits and never revises it, so the real confirmation never arrives.
+        //◆ A Neutral readiness wait on the save-effect-count signal first establishes the save actually
+        //◆  committed, so the one business-failing row below can never be mistaken for a timing or locator
+        //◆  artifact. That one row -- WaitCondition save-toast Verification text_equals Toast, under a real
+        //◆  60000ms operation cut -- is both the first and only failure: its own WaitExpired/ContinuationPermitted
+        //◆  conclusion is what opens the one required ContinuedFailure video window (LeadIn 10s + this row's own
+        //◆  60000ms), never a sleep or padded step. observe-clock marks bound it so the outer Fact can assert
+        //◆  the real elapsed driver time independently of anything the video pipeline itself reports.
+        internal static CourseScript SoftScript(string applicationUri, string runIdentity)
+        {
+            var build = new Builder();
+            build.Make();
+            build.Call("BeginExecution", "giga-attempt-" + runIdentity, "", "giga-invocation-" + runIdentity,
+                "giga-runner-" + runIdentity, "giga-script-" + runIdentity, "", "", "");
+            build.Row("SetOperationTimeout", "", Number(SessionBoundMs));
+            build.Row("EstablishSession", applicationUri);
+            build.Observe();
+            build.Row("ConfigureViewport", "", GigaWalkingTruth.Viewport);
+            build.Row("SetOperationTimeout", "", Number(RowBoundMs));
+            build.Idle(AcknowledgementIdleMs);
+            build.Row("EnterText", Css("login-username"), GigaWalkingTruth.User);
+            build.Row("EnterText", Css("login-password"), GigaWalkingTruth.Password);
+            build.Row("ActivateTarget", Css("login-submit"));
+            build.Row("WaitCondition", Css("open-payroll"), "Verification", "visible/v1");
+            build.Row("ActivateTarget", Css("open-payroll"));
+            build.Row("WaitCondition", LoadPayRun, "Verification", "visible/v1");
+            build.Row("ActivateTarget", LoadPayRun);
+            //◆ Not a literal WalkingSoft.wiki check (soft never asserts loaded-pay-run-id's text): pure
+            //◆  readiness synchronization on the same real async boundary GreenScript's own Verification wait
+            //◆  already names, authored Neutral here since soft makes no business claim on it.
+            build.Row("WaitCondition", Css("loaded-pay-run-id"), "Neutral", "text_equals/v1", GigaWalkingTruth.PayRun);
+            build.Row("ActivateTarget", Css("open-quick-entry"));
+            //◆ Not a literal WalkingSoft.wiki check: pure readiness synchronization (no asserted business
+            //◆  value), so it is authored Neutral rather than Verification.
+            build.Row("WaitCondition", Css("quick-entry-form"), "Neutral", "visible/v1");
+            build.Row("ActivateTarget", InQuickEntry(Css("choose-employee") + "[data-employee-id='" + GigaWalkingTruth.Employee + "']"));
+            build.Row("WaitCondition", Css("selected-employee"), "Neutral", "text_equals/v1", GigaWalkingTruth.Employee);
+            build.Row("ActivateTarget", InQuickEntry(Css("choose-code") + "[data-code-id='" + GigaWalkingTruth.Code + "']"));
+            build.Row("WaitCondition", Css("selected-code"), "Neutral", "text_equals/v1", GigaWalkingTruth.Code);
+            build.Row("EnterText", InQuickEntry(Css("hours-input")), GigaWalkingTruth.Hours);
+            build.Idle(DraftIdleMs);
+            build.Row("ActivateTarget", InQuickEntry(Css("quick-entry-save")));
+            //◆ Readiness only, on the real save-commit signal: establishes the save actually took effect
+            //◆  before any confirmation claim is made.
+            build.Row("WaitCondition", Css("save-effect-count"), "Neutral", "text_equals/v1", GigaWalkingTruth.SaveEffects);
+            build.Row("VerifyProperty", Css("grid-row-count"), "text", GigaWalkingTruth.GridRows);
+            build.Row("VerifyProperty", Css("save-effect-count"), "text", GigaWalkingTruth.SaveEffects);
+            build.ObserveClock("soft-confirmation-wait-start");
+            build.Row("SetOperationTimeout", "", Number(SoftConfirmationOperationTimeoutMs));
+            //◆ The one real business failure: the save actually committed (just established above), but the
+            //◆  real confirmation literal never arrives for this profile.
+            build.Row("WaitCondition", Css("save-toast"), "Verification", "text_equals/v1", GigaWalkingTruth.Toast);
+            build.ObserveClock("soft-confirmation-wait-elapsed");
+            build.Row("ResetOperationTimeout", "");
+            //◆ WalkingSoft.wiki's own literal remaining checks: the actual mismatch toast it accepts, and the
+            //◆  business facts a real failed confirmation does not erase.
+            build.Row("VerifyProperty", Css("save-toast"), "text", GigaWalkingTruth.SoftToast);
+            build.Row("VerifyProperty", Css("grid-run-identity"), "text", runIdentity);
+            build.Row("ActivateTarget", Css("logout"));
+            build.Row("WaitCondition", Css("session-state"), "Verification", "text_equals/v1", GigaWalkingTruth.SessionState);
+            build.Row("VerifyProperty", Css("session-state"), "text", GigaWalkingTruth.SessionState);
             build.Row("EndSession", "");
             build.Call("EndExecution");
             build.Call("Dispose");
@@ -532,6 +712,13 @@ namespace Mega.Tests.ProductGoals
             internal void Observe()
             {
                 Steps.Add(StockRunnerCase.Step("observe"));
+            }
+
+            //◆ A real driver-clock mark, read back by DriverClockObservation; never counted as a Call, like
+            //◆  Observe() above.
+            internal void ObserveClock(string label)
+            {
+                Steps.Add(StockRunnerCase.Step("observe-clock", label));
             }
 
             internal void Idle(int milliseconds)

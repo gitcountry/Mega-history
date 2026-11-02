@@ -9,9 +9,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
     internal sealed class RecordCourseState
     {
         //◆ One slot per stream: Commands and Evidence progress independently, so a held Evidence operation never
-        //◆  blocks a Commands append. Each slot admits one operation of its own stream at a time, which is also the
-        //◆  exclusion that keeps each stream's own prefix, standings and row map single-writer. There is no monitor,
-        //◆  and no stream waits on the other's file work.
+        //◆  blocks a Commands append. Each slot admits one operation at a time — the exclusion keeping each
+        //◆  stream's own prefix, standings and row map single-writer, with no monitor and no cross-stream wait.
         private int _commandsOperation;
         private int _evidenceOperation;
         private RecordPrefix _commandsPrefix;
@@ -42,12 +41,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆  unassigned diagnostics, the handoff and the recording closure. One key space, formed by the caller from
         //◆  the fact kind and identity, so no field lives in two registries.
         private readonly Dictionary<string, RecordRow> _identified = new Dictionary<string, RecordRow>();
-        //◆ The rows of the Evidence families keyed by their own identity: the resource sample and the gap. This is
-        //◆  the Evidence stream's own bookkeeping, not a second registry for the same fields, and it exists because
-        //◆  the two streams' writers run under different slots: every Commands family mutates _commands,
-        //◆  _identified, _activationRow and _terminal only under the Commands slot, and every Evidence family
-        //◆  mutates this map only under the Evidence slot. Separate state is what makes the two writers exclusive
-        //◆  here, with no dictionary mutated from both slots and no lock on the ordinary append path.
+        //◆ Evidence-family rows keyed by identity (resource sample, gap): the Evidence stream's own bookkeeping,
+        //◆  kept separate from _commands/_identified/_activationRow/_terminal because the two streams' writers
+        //◆  run under different slots. No dictionary is mutated from both slots, so the writers stay exclusive
+        //◆  with no lock on the ordinary append path.
         private readonly Dictionary<string, RecordRow> _evidenceRows = new Dictionary<string, RecordRow>();
         //◆ The exact handles this course asked to close and whose custody it has not yet observed end, held opaquely
         //◆  and never called from here. A close request is not an ended custody.
@@ -56,11 +53,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆  is native work and stays outside it, and the cleanup admission below never blocks on it.
         private readonly object _gate = new object();
         private readonly List<IRecordFile> _owed = new List<IRecordFile>();
-        //◆ Nonzero while one cleanup of this course's owed handles is actually running. A second caller meeting it is
-        //◆  told the duty is still owed rather than being allowed to report cleanup complete, or to acquire new
-        //◆  native custody, while a handle whose end nobody has observed is still being closed. This admission is
-        //◆  compare-and-set, never the gate, so a caller that meets a running cleanup is answered at once instead of
-        //◆  waiting behind native work.
+        //◆ Nonzero while one cleanup of this course's owed handles is actually running. A second caller meeting
+        //◆  it is told the duty is still owed, never that cleanup is complete or that new native custody may be
+        //◆  acquired. Compare-and-set, never a gate: a caller that meets a running cleanup is answered at once
+        //◆  instead of waiting behind native work.
         private int _cleaning;
 
         internal bool TryBegin(RecordStream stream)
