@@ -112,7 +112,7 @@ namespace Mega.Tests.ProductGoals
                 string[] execution = transcript.Execution;
                 Assert.NotNull(execution);
                 AssertRowsCompleteness(caseRoot, expected);
-                AssertOverviewPublication(caseRoot, execution[0], execution[1]);
+                AssertOverviewPublication(caseRoot, execution[0], execution[1], "Succeeded");
                 AssertFinalWait(transcript);
             }
             finally
@@ -204,7 +204,7 @@ namespace Mega.Tests.ProductGoals
 
                 string[] execution = transcript.Execution;
                 Assert.NotNull(execution);
-                AssertOverviewPublication(caseRoot, execution[0], execution[1]);
+                AssertOverviewPublication(caseRoot, execution[0], execution[1], "Failed");
                 AssertFinalWait(transcript);
                 AssertSoftVideoAndCleanup(caseRoot, execution[0]);
                 AssertPublishedSeries(caseRoot, execution[0], execution[1]);
@@ -594,7 +594,7 @@ namespace Mega.Tests.ProductGoals
         //◆ Mega's own sealed artifact publication, distinct from GIGA's business-side oracle: a local
         //◆ publication must show Verified standing with its original binding, and a configured one too whenever
         //◆ the overview actually names one.
-        private static void AssertOverviewPublication(string caseRoot, string executionId, string activationId)
+        private static void AssertOverviewPublication(string caseRoot, string executionId, string activationId, string expectedTerminalOutcome)
         {
             string overviewPath = Path.Combine(caseRoot, GigaWalkingCourse.OverviewRead);
             Assert.True(File.Exists(overviewPath), "the shipping overview review read was never retained");
@@ -606,6 +606,10 @@ namespace Mega.Tests.ProductGoals
                 string status = answer.GetProperty("status").GetString();
                 Assert.True(status == "Found" || status == "Partial", "overview status: " + status);
                 JsonElement overview = answer.GetProperty("overview");
+                JsonElement binding = overview.GetProperty("activation").GetProperty("binding");
+                Assert.Equal(executionId, binding.GetProperty("executionId").GetString());
+                Assert.Equal(activationId, binding.GetProperty("activationId").GetString());
+                Assert.Equal(expectedTerminalOutcome, overview.GetProperty("terminal").GetProperty("outcome").GetString());
 
                 JsonElement local = overview.GetProperty("localPublication");
                 Assert.NotEqual(JsonValueKind.Null, local.ValueKind);
