@@ -235,7 +235,7 @@ namespace Mega.Tests.ProductGoals
             string report = Path.Combine(_root, "slim-report-" + run + ".txt");
             File.WriteAllLines(stepsPath, steps);
             if (reportReady != null) reportReady(report);
-            string line = Quoted(FixtureEntryCase.ExecutablePath) + " slim " + Quoted(Path.Combine(Deployment, "Runner.exe")) + " " + Quoted(Path.Combine(Deployment, FixtureAssembly)) + " " + Quoted(stepsPath) + " " + Quoted(report);
+            string line = Quoted(FixtureEntryChild.ExecutablePath) + " slim " + Quoted(Path.Combine(Deployment, "Runner.exe")) + " " + Quoted(Path.Combine(Deployment, FixtureAssembly)) + " " + Quoted(stepsPath) + " " + Quoted(report);
             JobLaunchResult launch = JobLaunch.RunWithEnvironment(line, _root, environment, Path.Combine(_root, "slim-" + run + ".out"), Path.Combine(_root, "slim-" + run + ".err"), SlimRunBoundMs);
             string[] reported = Shared(report).Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries);
             string error = Shared(Path.Combine(_root, "slim-" + run + ".err"));

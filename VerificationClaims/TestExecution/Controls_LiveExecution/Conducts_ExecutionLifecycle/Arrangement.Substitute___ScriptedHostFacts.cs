@@ -26,6 +26,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal List<ScriptStopRequest> StopRequests { get; } = new List<ScriptStopRequest>();
         internal int ClockReads { get; private set; }
         internal int KickCalls { get; private set; }
+        //◆ The exact request of the last kick, retained so a case can read what was actually handed over
+        //◆ rather than only that a kick happened.
+        internal KickRequest Kicked { get; private set; }
         internal int PolicyReads { get; private set; }
         //◆ An unreadable clock answers null, which is the arranged "no established reading" case and never a
         //◆ substituted or remembered time.
@@ -71,6 +74,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         public KickAnswer Kick(KickRequest request)
         {
             KickCalls++;
+            Kicked = request;
             return new KickAnswer(KickStanding);
         }
 

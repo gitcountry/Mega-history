@@ -117,11 +117,21 @@ Local request Cut and cancellation objects are not serialized as persisted facts
 
 ## Selection, source and knownness
 
-`ReviewSource` is `{commands,evidence,final}`. Final chooses the exact Commands
-prefix through the accepted Finalized row and that row's fixed Evidence prefix.
-Later publication/operational appends do not change this identity. A live view
-chooses one actual observed pair and labels itself nonfinal. Readers validate
-only through those selected prefixes; growth afterward does not invalidate them.
+`ReviewSource` is `{commands,evidence,final,operationalCommands}`. Final chooses the
+exact Commands prefix through the accepted Finalized row and that row's fixed
+Evidence prefix. Later publication/operational appends do not change this identity.
+A live view chooses one actual observed pair and labels itself nonfinal. Readers
+validate only through those selected prefixes; growth afterward does not invalidate
+them. `operationalCommands` is that same record's own current Commands prefix,
+carried beside the stable pair and never replacing it: it is the bound the
+operational tail facts of this answer were actually folded from, so a reader of
+`localPublication`/`configuredPublication` is never left to assume they came from
+the shorter stable prefix. It is wider than `commands` exactly when a finalized
+record already carries that tail, and null when the selection states no separate
+operational bound, which a nonfinal view never does. Null is retained like every
+other member, not suppressed by comparing the two prefixes. Only the stable
+`commands`/`evidence` pair binds a returned row, a continuation or a source check;
+`operationalCommands` binds none of them and never widens row pagination.
 
 `ReviewFilter` is `{fromSequence,toSequence,roles,gapsOnly,representedFrom,
 representedTo,availability,windowIds,triggerIds,sessionIds}`.

@@ -1,17 +1,182 @@
-//◆ Declares owed real stock-runner browser work, foreground release and qualified output.
+//◆ Verifies stock-runner browser work, foreground release, exact host exit and public readiness.
 //◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
 //◇ Minimal sufficiency: One stock runner and local page avoid a custom runner implementation.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.Json;
 using Xunit;
 
 namespace Mega.Tests.ProductGoals
 {
     public sealed class StockRunnerBrowserSessionProductTest
     {
-        //◆ Actual stock FitSharp/channel/Host/owned Chrome produces literal business results, foreground release and
-        //◆ qualified output.
+        private const string CoursePage = "StockRunnerBrowserSession";
+        private const string CourseGroup = "Session";
+        private const string Void = "/__VOID__/";
+        //◆ A successful EstablishSession/VerifyProperty/EndSession carries no detail text (Message is null
+        //◆  on an established, non-degraded, non-Unobservable outcome), so its status-plus-message wire answer is
+        //◆  exactly "Passed: ".
+        private const string PassedRow = "Passed: ";
+
+        //◆ Normal release must end the same observed host and publish the located execution's own review.
         [Fact]
         public void StockRunnerScript_DrivesAnOwnedChromeSessionToASucceededEnd_ThenReleasesAndPublishes()
-        { throw new System.NotImplementedException(); }
+        {
+            var runnerCase = new StockRunnerCase();
+            SlimRun run = runnerCase.Run(
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecution", "sb-attempt-1", "", "sb-invocation-1",
+                    "sb-runner-1", "sb-script-1", "", "", ""),
+                //◆ Pinned while the course is still active: a short bound so "running" is the actual
+                //◆  observed standing, not an accidental race against the host's own shutdown.
+                StockRunnerCase.Step("await-host-exit", runnerCase.RuntimeImage, "200"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
+                    "EstablishSession", runnerCase.Page),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "2", CourseGroup,
+                    "VerifyProperty", "#greeting\ttext\tHello Mega"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "3", CourseGroup,
+                    "VerifyProperty", "#field\tvalue\t"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "4", CourseGroup, "EndSession", ""),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"),
+                //◆ Bounded wait for the same host's own real OS exit after release; this is the explicit
+                //◆  successful-path observation this case closes.
+                StockRunnerCase.Step("await-host-exit", runnerCase.RuntimeImage, "20000"));
 
+            Assert.True(run.Launch.NormalCompletion, run.Describe());
+            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
+            Assert.Equal(8, run.Answers.Length);
+            Assert.Equal("0", run.RunnerExit);
+            Assert.True(run.Drained, run.Describe());
+
+            //◆ Each authored row (EstablishSession, two independent property checks over this case's own
+            //◆  fixed local page, EndSession) actually passed; a failed or refused row would have latched the
+            //◆  fixture and never reached EndExecution.
+            Assert.Equal(PassedRow, run.Answers[2]);
+            Assert.Equal(PassedRow, run.Answers[3]);
+            Assert.Equal(PassedRow, run.Answers[4]);
+            Assert.Equal(PassedRow, run.Answers[5]);
+            Assert.Equal("Released: Succeeded", run.Answers[6]);
+            Assert.Equal(Void, run.Answers[7]);
+
+            List<HostExit> hostExits = ReadHostExits(run);
+            Assert.Equal(2, hostExits.Count);
+            Assert.Equal("running", hostExits[0].Standing);
+            Assert.NotNull(hostExits[0].Pid);
+            Assert.NotNull(hostExits[0].Created);
+            //◆ The same pinned identity (pid and creation time), observed exited with code 0 after the
+            //◆  normal release — never a different host and never inferred from the runner's own clean exit.
+            Assert.Equal("exited", hostExits[1].Standing);
+            Assert.Equal("0", hostExits[1].ExitCode);
+            Assert.Equal(hostExits[0].Pid, hostExits[1].Pid);
+            Assert.Equal(hostExits[0].Created, hostExits[1].Created);
+
+            Dictionary<string, string> environment = ReviewEnvironment(runnerCase);
+            CommandRun locate = runnerCase.Command(environment, "--mega-review", "locate", "--run", "sb-runner-1",
+                "--test", "sb-script-1", "--attempt", "sb-attempt-1", "--format", "json");
+            Assert.True(locate.Launch.NormalCompletion && locate.Launch.SingleProcess, locate.Describe());
+            Assert.Equal(0, locate.Launch.ExitCode);
+            string executionId = null, activationId = null;
+            using (JsonDocument document = JsonDocument.Parse(locate.Output))
+            {
+                JsonElement items = document.RootElement.GetProperty("answer").GetProperty("items");
+                Assert.Equal(1, items.GetArrayLength());
+                foreach (JsonElement item in items.EnumerateArray())
+                {
+                    JsonElement binding = item.GetProperty("binding");
+                    executionId = binding.GetProperty("executionId").GetString();
+                    activationId = binding.GetProperty("activationId").GetString();
+                }
+            }
+            Assert.False(string.IsNullOrEmpty(executionId));
+            Assert.False(string.IsNullOrEmpty(activationId));
+
+            //◆ The real public final-wait, proving accepted source and verified local final review
+            //◆  (COMMAND-LINE.md exit 0) over this exact binding, not a GIGA-style external claim.
+            string report = runnerCase.NewFile("final-wait-report.txt");
+            CommandRun finalWait = runnerCase.Command(environment, "--mega-final-wait", "--report-file", report,
+                "--execution", executionId, "--activation", activationId,
+                "--timeout-seconds", "20", "--poll-ms", "500");
+            Assert.True(finalWait.Launch.NormalCompletion && finalWait.Launch.SingleProcess, finalWait.Describe());
+            Assert.Equal(0, finalWait.Launch.ExitCode);
+            Assert.True(File.Exists(report), "the final-wait report was never written");
+
+            //◆ No FailureVideo/VerificationStills obligation is declared for this case's settings, so a
+            //◇  completed publication never claims an MP4 here; readiness alone names the selected profile's actual
+            //◇  expected output as ready, and Verified binds this exact execution/activation, not merely a path.
+            CommandRun overview = runnerCase.Command(environment, "--mega-review", "overview", "--execution",
+                executionId, "--activation", activationId, "--format", "json");
+            Assert.True(overview.Launch.NormalCompletion && overview.Launch.SingleProcess, overview.Describe());
+            Assert.Equal(0, overview.Launch.ExitCode);
+            using (JsonDocument document = JsonDocument.Parse(overview.Output))
+            {
+                JsonElement answer = document.RootElement.GetProperty("answer");
+                Assert.Equal("Found", answer.GetProperty("status").GetString());
+                Assert.Equal("Published", answer.GetProperty("readiness").GetString());
+                JsonElement overviewBody = answer.GetProperty("overview");
+                JsonElement local = overviewBody.GetProperty("localPublication");
+                Assert.NotEqual(JsonValueKind.Null, local.ValueKind);
+                Assert.Equal("Verified", local.GetProperty("standing").GetString());
+                JsonElement localBinding = local.GetProperty("commands").GetProperty("binding");
+                Assert.Equal(executionId, localBinding.GetProperty("executionId").GetString());
+                Assert.Equal(activationId, localBinding.GetProperty("activationId").GetString());
+
+                JsonElement configured;
+                if (overviewBody.TryGetProperty("configuredPublication", out configured) && configured.ValueKind != JsonValueKind.Null)
+                    Assert.Equal("Verified", configured.GetProperty("standing").GetString());
+            }
+
+            CommandRun rows = runnerCase.Command(environment, "--mega-review", "rows", "--execution", executionId,
+                "--activation", activationId, "--format", "json", "--max-items", "50", "--max-bytes", "1048576");
+            Assert.True(rows.Launch.NormalCompletion && rows.Launch.SingleProcess, rows.Describe());
+            Assert.Equal(0, rows.Launch.ExitCode);
+            using (JsonDocument document = JsonDocument.Parse(rows.Output))
+                Assert.Equal("Found", document.RootElement.GetProperty("answer").GetProperty("status").GetString());
+        }
+
+        //◆ StockRunnerCase.CompleteEnvironment() does not carry the seven Review-mode page/fold budgets
+        //◆  (COMMAND-LINE.md); copied verbatim from Arrangement.Setup___ShippingRuntimeCommand.cs's own values.
+        private static Dictionary<string, string> ReviewEnvironment(StockRunnerCase runnerCase)
+        {
+            Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
+            environment["MEGA_REVIEW_MAX_CONCURRENT_READS"] = "4";
+            environment["MEGA_REVIEW_PAGE_ITEMS"] = "100";
+            environment["MEGA_REVIEW_PAGE_BYTES"] = "1048576";
+            environment["MEGA_REVIEW_SOURCE_PAGE_FACTS"] = "2048";
+            environment["MEGA_REVIEW_SOURCE_PAGE_BYTES"] = "65536";
+            environment["MEGA_REVIEW_OUTPUT_BUFFER_BYTES"] = "8192";
+            environment["MEGA_REVIEW_MAX_OUTPUT_BYTES"] = "16777216";
+            return environment;
+        }
+
+        //◆ One parsed "host-exit <pid> <created> <waited> <standing> <exitCode> <reason>" SlimSteps report
+        //◆  line; SlimRun's own constructor does not parse this kind. A "~" field decodes to null like any other.
+        private sealed class HostExit
+        {
+            internal string Pid;
+            internal string Created;
+            internal string Standing;
+            internal string ExitCode;
+        }
+
+        private static List<HostExit> ReadHostExits(SlimRun run)
+        {
+            var found = new List<HostExit>();
+            foreach (string line in run.Report)
+            {
+                if (!line.StartsWith("host-exit ", StringComparison.Ordinal)) continue;
+                string[] parts = line.Split(' ');
+                Assert.Equal(7, parts.Length);
+                found.Add(new HostExit
+                {
+                    Pid = ChildText.Decode(parts[1]),
+                    Created = ChildText.Decode(parts[2]),
+                    Standing = ChildText.Decode(parts[4]),
+                    ExitCode = ChildText.Decode(parts[5]),
+                });
+            }
+            return found;
+        }
     }
 }

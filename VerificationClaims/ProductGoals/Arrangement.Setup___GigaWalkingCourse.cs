@@ -5,8 +5,11 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
+using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.ProductGoals
 {
@@ -21,6 +24,8 @@ namespace Mega.Tests.ProductGoals
         internal const string LocateRead = "giga-course-locate.txt";
         internal const string RowsRead = "giga-course-rows.txt";
         internal const string OverviewRead = "giga-course-overview.txt";
+        internal const string FinalWaitRead = "giga-course-final.txt";
+        internal const string PublicationParentFile = "publication-parent.txt";
         internal const string Page = "GigaWalkingGreen";
         internal const string Group = "Walking";
 
@@ -32,6 +37,16 @@ namespace Mega.Tests.ProductGoals
 
         private const int SessionBoundMs = 45000;
         private const int RowBoundMs = 8000;
+
+        //◆ GIGA's external-runner contract bounds this whole process at 200000ms; the established 420000ms
+        //◇  SlimRun convention used elsewhere in this folder does not fit under it, so this course uses its own
+        //◇  materially smaller budgets, leaving headroom for the shipping review reads and final wait below.
+        private const int SlimRunBoundMs = 90000;
+        private const int ReviewBoundMs = 10000;
+        private const int RowsPageBoundMs = 10000;
+        private const int RowsPageLimit = 5;
+        private const int FinalWaitTimeoutSeconds = 20;
+        private const int FinalWaitBoundMs = 25000;
 
         //◆ Acknowledgement/debounce readiness is visible only as a disabled attribute outside Mega vocabulary.
         //◆ These fixed idles are timing assumptions, never supported wait-until-interactive or independent evidence.
@@ -45,7 +60,302 @@ namespace Mega.Tests.ProductGoals
         //◆  application URI and the proving run identity. Preconditions are validated here; every observation is
         //◆  recorded, line by line and flushed, so a course ended from outside keeps what it had already established.
         internal static int Run(string applicationUri, string runIdentity)
-        { throw new System.NotImplementedException(); }
+        {
+            string refusal = Refusal(applicationUri, runIdentity);
+            if (refusal != null)
+            {
+                Console.Error.WriteLine("giga walking course refused: " + refusal);
+                return NotEstablished;
+            }
+            string caseRoot = Path.Combine(Path.GetTempPath().TrimEnd('\\'), "mega-giga-" + runIdentity);
+            try
+            {
+                if (Directory.Exists(caseRoot)) Directory.Delete(caseRoot, true);
+                Directory.CreateDirectory(Path.Combine(caseRoot, "data", ".frames"));
+                Directory.CreateDirectory(Path.Combine(caseRoot, "settings"));
+                Directory.CreateDirectory(Path.Combine(caseRoot, "temp"));
+            }
+            catch (Exception failure)
+            {
+                Console.Error.WriteLine("giga walking course could not stage its own case root " + caseRoot + ": " + failure);
+                return NotEstablished;
+            }
+            using (var record = new CourseRecord(Path.Combine(caseRoot, Transcript)))
+            {
+                try
+                {
+                    string runnerImage = Path.Combine(VerifiedRunnerFolder(), "Runner.exe");
+                    string fixtureAssembly = VerifiedFixtureAssembly();
+                    string settingsFile = Path.Combine(caseRoot, "settings", "evidence-settings.txt");
+                    File.WriteAllText(settingsFile, string.Join("\n", StockRunnerCase.EvidenceSettings) + "\n", new UTF8Encoding(false));
+                    //◆ A short process-owned parent (RULING65: the receiving physical ReadRoot is this
+                    //◇  destination's own PARENT, never a doubled execution id), allocated directly under TEMP so the
+                    //◇  producer's own full-length execution/activation namespace still fits the platform path floor;
+                    //◇  caseRoot's own longer name would not. Retained as diagnostic evidence beside the transcript;
+                    //◇  the outer assertion owns its cleanup.
+                    string publicationParent = AllocatePublicationParent();
+                    File.WriteAllText(Path.Combine(caseRoot, PublicationParentFile), publicationParent, new UTF8Encoding(false));
+                    Dictionary<string, string> environment = CompleteEnvironment(caseRoot, settingsFile, publicationParent);
+
+                    CourseScript script = Script(applicationUri, runIdentity);
+                    string stepsPath = Path.Combine(caseRoot, "slim-steps.txt");
+                    string reportPath = Path.Combine(caseRoot, "slim-report.txt");
+                    File.WriteAllLines(stepsPath, script.Steps);
+                    string slimOut = Path.Combine(caseRoot, "slim.out");
+                    string slimErr = Path.Combine(caseRoot, "slim.err");
+                    string slimLine = Quoted(FixtureEntryCase.ExecutablePath) + " slim " + Quoted(runnerImage) + " " +
+                        Quoted(fixtureAssembly) + " " + Quoted(stepsPath) + " " + Quoted(reportPath);
+                    JobLaunchResult launch = JobLaunch.RunWithEnvironment(slimLine, caseRoot, environment, slimOut, slimErr, SlimRunBoundMs);
+                    string[] reported = File.Exists(reportPath)
+                        ? Shared(reportPath).Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries)
+                        : new string[0];
+                    var run = new SlimRun(launch, reported, Shared(slimErr), caseRoot);
+
+                    record.Add("launch-complete " + Said(run.Launch.NormalCompletion));
+                    record.Add("runner-exit " + (run.RunnerExit ?? "none"));
+                    record.Add("drained " + Said(run.Drained));
+                    for (int i = 0; i < run.Answers.Length; i++)
+                        record.Add("answer " + Number(i) + " " + ChildText.Encode(run.Answers[i]));
+                    foreach (SlimObservation observation in run.Observations)
+                        foreach (SlimMember member in observation.Members)
+                            record.Add("observed-member " + Number(member.Pid) + " " + Number(member.CreatedTicks) + " " + ChildText.Encode(member.Image));
+
+                    bool envelopeComplete = run.Launch.NormalCompletion && run.Answers.Length == script.Calls;
+                    if (!envelopeComplete)
+                    {
+                        record.Add("end faulted " + ChildText.Encode("the Slim envelope did not complete: " + run.Describe()));
+                        return NotEstablished;
+                    }
+                    record.Add("end complete");
+
+                    string executionId, activationId;
+                    LocateExecution(caseRoot, runIdentity, environment, record, out executionId, out activationId);
+                    if (executionId == null || activationId == null)
+                    {
+                        record.Add("execution none");
+                        return FixtureEntryChild.Completed;
+                    }
+                    record.Add("execution " + ChildText.Encode(executionId) + " " + ChildText.Encode(activationId));
+                    ReadShippingReview(caseRoot, environment, executionId, activationId, record);
+                    return FixtureEntryChild.Completed;
+                }
+                catch (Exception failure)
+                {
+                    try { record.Add("end faulted " + ChildText.Encode(failure.ToString())); }
+                    catch (IOException) { }
+                    return NotEstablished;
+                }
+            }
+        }
+
+        //◆ Reverifies every pinned stock-runner file by SHA-256 in place; this course never copies or
+        //◆  deploys a separate runner folder, since GIGA's own external-runner contract supplies this process no
+        //◆  working-directory or deployment-root choice of its own.
+        private static string VerifiedRunnerFolder()
+        {
+            string folder = PinnedStockRunner.Folder;
+            foreach (KeyValuePair<string, string> pinned in PinnedStockRunner.Files)
+            {
+                string path = Path.Combine(folder, pinned.Key);
+                string actual = Sha256Of(path);
+                if (actual != pinned.Value) throw new InvalidOperationException("the pinned stock runner file " + path + " has SHA-256 " + actual);
+            }
+            return folder;
+        }
+
+        //◆ The fixture assembly beside this test assembly's own Entry closure output, verified present.
+        private static string VerifiedFixtureAssembly()
+        {
+            string entry = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "Exposes_FitSharpFixture.Entry"));
+            string fixtureAssembly = Path.Combine(entry, StockRunnerCase.FixtureAssembly);
+            if (!File.Exists(fixtureAssembly)) throw new InvalidOperationException("the Entry build output has no " + StockRunnerCase.FixtureAssembly + ": " + entry);
+            return fixtureAssembly;
+        }
+
+        private static string Sha256Of(string path)
+        {
+            using (SHA256 hash = SHA256.Create())
+            using (FileStream stream = File.OpenRead(path))
+            {
+                byte[] digest = hash.ComputeHash(stream);
+                var text = new StringBuilder(digest.Length * 2);
+                foreach (byte b in digest) text.Append(b.ToString("x2", CultureInfo.InvariantCulture));
+                return text.ToString();
+            }
+        }
+
+        //◆ One short unique directory straight under TEMP, refused on an observed name collision rather
+        //◆  than adopted; no registry, no global short-path store. The caller retains and records its path.
+        private static string AllocatePublicationParent()
+        {
+            string parent = Path.GetTempPath().TrimEnd('\\');
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                string path = Path.Combine(parent, Guid.NewGuid().ToString("N").Substring(0, 8));
+                if (Directory.Exists(path) || File.Exists(path)) continue;
+                Directory.CreateDirectory(path);
+                return path;
+            }
+            throw new IOException("could not allocate a fresh short publication parent after name collisions");
+        }
+
+        //◆ The complete Live-mode environment this course's own private host and browser receive: no name
+        //◆  of the test host's environment reaches it, matching GIGA's own fixed, caller-selected child profile.
+        //◆  Internal: the outer Fact reuses this exact construction for its own additional review/final-wait reads.
+        internal static Dictionary<string, string> CompleteEnvironment(string caseRoot, string settingsFile, string publicationParent)
+        {
+            string temp = Path.Combine(caseRoot, "temp");
+            return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                { "SystemRoot", Environment.GetEnvironmentVariable("SystemRoot") },
+                { "windir", Environment.GetEnvironmentVariable("windir") },
+                { "SystemDrive", Environment.GetEnvironmentVariable("SystemDrive") },
+                { "TEMP", temp },
+                { "TMP", temp },
+                { "MEGA_RUNTIME_EXECUTABLE", ShippingRuntimeCommand.ExecutablePath },
+                { "MEGA_CHANNEL_MAX_FRAME_BYTES", "65536" },
+                { "MEGA_FIXTURE_START_TIMEOUT_MS", "60000" },
+                { "MEGA_FIXTURE_ACTIVATE_TIMEOUT_MS", "60000" },
+                { "MEGA_FIXTURE_RELEASE_TIMEOUT_MS", "60000" },
+                { "MEGA_FIXTURE_ROW_TIMEOUT_MS", "60000" },
+                { "MEGA_FIXTURE_RETIRE_TIMEOUT_MS", "60000" },
+                { "MEGA_DATA_ROOT", Path.Combine(caseRoot, "data") },
+                { "MEGA_PUBLICATION_ROOT", publicationParent },
+                { "MEGA_BROWSER_EXECUTABLE", PinnedBrowserImage.Image },
+                { "MEGA_BROWSER_VIEWPORT_WIDTH", "1280" },
+                { "MEGA_BROWSER_VIEWPORT_HEIGHT", "800" },
+                { "MEGA_EVIDENCE_SETTINGS", settingsFile },
+                { "MEGA_EXCHANGE_TIMEOUT_MS", "30000" },
+                { "MEGA_WORKER_LAUNCH_TIMEOUT_MS", "30000" },
+                { "MEGA_RECONCILIATION_TIMEOUT_MS", "30000" },
+                { "MEGA_RETIRE_ATTEMPT_TIMEOUT_MS", "10000" },
+                { "MEGA_OPERATOR_READ_TIMEOUT_MS", "15000" },
+                { "MEGA_REPORT_WRITE_TIMEOUT_MS", "15000" },
+                { "MEGA_RECORD_MAX_ROW_BYTES", "1048576" },
+                { "MEGA_DISPATCH_WINDOW_ITEMS", "64" },
+                { "MEGA_REVIEW_MAX_CONCURRENT_READS", "4" },
+                { "MEGA_REVIEW_PAGE_ITEMS", "100" },
+                { "MEGA_REVIEW_PAGE_BYTES", "1048576" },
+                { "MEGA_REVIEW_SOURCE_PAGE_FACTS", "2048" },
+                { "MEGA_REVIEW_SOURCE_PAGE_BYTES", "65536" },
+                { "MEGA_REVIEW_OUTPUT_BUFFER_BYTES", "8192" },
+                { "MEGA_REVIEW_MAX_OUTPUT_BYTES", "16777216" },
+            };
+        }
+
+        //◆ Locates the one execution BeginExecution created by its own run/test/attempt references,
+        //◆  never an assumed first same-name occurrence; LocateRead always receives the raw answer.
+        private static void LocateExecution(string caseRoot, string runIdentity, Dictionary<string, string> environment,
+            CourseRecord record, out string executionId, out string activationId)
+        {
+            executionId = null;
+            activationId = null;
+            string locateOut = Path.Combine(caseRoot, "review-locate.out");
+            string locateErr = Path.Combine(caseRoot, "review-locate.err");
+            string locateLine = Quoted(ShippingRuntimeCommand.ExecutablePath) + " --mega-review locate --run " +
+                Quoted("giga-runner-" + runIdentity) + " --test " + Quoted("giga-script-" + runIdentity) +
+                " --attempt " + Quoted("giga-attempt-" + runIdentity) + " --format json";
+            JobLaunchResult locateLaunch = JobLaunch.RunWithEnvironment(locateLine, caseRoot, environment, locateOut, locateErr, ReviewBoundMs);
+            string locateOutput = File.Exists(locateOut) ? Shared(locateOut) : "";
+            File.WriteAllText(Path.Combine(caseRoot, LocateRead), locateOutput, new UTF8Encoding(false));
+            if (!locateLaunch.NormalCompletion || locateLaunch.ExitCode != 0 || locateOutput.Length == 0) return;
+            try
+            {
+                using (JsonDocument document = JsonDocument.Parse(locateOutput))
+                {
+                    JsonElement items = document.RootElement.GetProperty("answer").GetProperty("items");
+                    if (items.ValueKind != JsonValueKind.Array || items.GetArrayLength() != 1) return;
+                    foreach (JsonElement item in items.EnumerateArray())
+                    {
+                        JsonElement binding = item.GetProperty("binding");
+                        executionId = binding.GetProperty("executionId").GetString();
+                        activationId = binding.GetProperty("activationId").GetString();
+                    }
+                }
+            }
+            catch (JsonException) { executionId = null; activationId = null; }
+        }
+
+        //◆ Retains the exact rows/overview/final-wait shipping reads beside the transcript; this course
+        //◆  reads them only to prove the public review path, never to judge the business verdict itself. Rows
+        //◆  follows its own bounded --after continuation (FORMAT-JSON-V2: pages may concatenate as JSONL) so a
+        //◆  truncated single page is never silently presented as the complete set.
+        private static void ReadShippingReview(string caseRoot, Dictionary<string, string> environment, string executionId, string activationId, CourseRecord record)
+        {
+            var rowsPages = new StringBuilder();
+            string after = null;
+            string status = "Partial";
+            for (int page = 1; page <= RowsPageLimit && status == "Partial"; page++)
+            {
+                string rowsOut = Path.Combine(caseRoot, "review-rows-" + page + ".out");
+                string rowsErr = Path.Combine(caseRoot, "review-rows-" + page + ".err");
+                string rowsLine = Quoted(ShippingRuntimeCommand.ExecutablePath) + " --mega-review rows --execution " +
+                    Quoted(executionId) + " --activation " + Quoted(activationId) +
+                    " --format json --max-items 200 --max-bytes 1048576" +
+                    (after == null ? "" : " --after " + Quoted(after));
+                JobLaunchResult rowsLaunch = JobLaunch.RunWithEnvironment(rowsLine, caseRoot, environment, rowsOut, rowsErr, RowsPageBoundMs);
+                string pageOutput = File.Exists(rowsOut) ? Shared(rowsOut) : "";
+                rowsPages.Append(pageOutput.TrimEnd('\r', '\n')).Append('\n');
+                record.Add("rows-page-" + Number(page) + " " + Said(rowsLaunch.NormalCompletion) + " " + Number(rowsLaunch.ExitCode));
+                if (!rowsLaunch.NormalCompletion || rowsLaunch.ExitCode != 0 || pageOutput.Length == 0) break;
+                try
+                {
+                    using (JsonDocument document = JsonDocument.Parse(pageOutput))
+                    {
+                        JsonElement answer = document.RootElement.GetProperty("answer");
+                        status = answer.GetProperty("status").GetString();
+                        JsonElement afterElement = answer.GetProperty("after");
+                        after = afterElement.ValueKind == JsonValueKind.Null ? null : afterElement.GetString();
+                    }
+                }
+                catch (JsonException) { break; }
+            }
+            File.WriteAllText(Path.Combine(caseRoot, RowsRead), rowsPages.ToString(), new UTF8Encoding(false));
+
+            string overviewOut = Path.Combine(caseRoot, "review-overview.out");
+            string overviewErr = Path.Combine(caseRoot, "review-overview.err");
+            string overviewLine = Quoted(ShippingRuntimeCommand.ExecutablePath) + " --mega-review overview --execution " +
+                Quoted(executionId) + " --activation " + Quoted(activationId) + " --format json";
+            JobLaunch.RunWithEnvironment(overviewLine, caseRoot, environment, overviewOut, overviewErr, ReviewBoundMs);
+            File.WriteAllText(Path.Combine(caseRoot, OverviewRead), File.Exists(overviewOut) ? Shared(overviewOut) : "", new UTF8Encoding(false));
+
+            string finalOut = Path.Combine(caseRoot, "review-final.out");
+            string finalErr = Path.Combine(caseRoot, "review-final.err");
+            string finalReport = Path.Combine(caseRoot, "review-final-report.json");
+            string finalLine = Quoted(ShippingRuntimeCommand.ExecutablePath) + " --mega-final-wait --report-file " +
+                Quoted(finalReport) + " --execution " + Quoted(executionId) + " " + Quoted(activationId) +
+                " --timeout-seconds " + Number(FinalWaitTimeoutSeconds) + " --poll-ms 500";
+            JobLaunchResult finalLaunch = JobLaunch.RunWithEnvironment(finalLine, caseRoot, environment, finalOut, finalErr, FinalWaitBoundMs);
+            File.WriteAllText(Path.Combine(caseRoot, FinalWaitRead), File.Exists(finalReport) ? Shared(finalReport) : "", new UTF8Encoding(false));
+            record.Add("final-wait-complete " + Said(finalLaunch.NormalCompletion));
+            record.Add("final-wait-exit " + (finalLaunch.NormalCompletion ? Number(finalLaunch.ExitCode) : "none"));
+        }
+
+        //◆ The standard Windows argument quoting that CommandLineToArgvW and the CLR invert exactly.
+        private static string Quoted(string argument)
+        {
+            if (argument.Length > 0 && argument.IndexOfAny(new[] { ' ', '\t', '"' }) < 0) return argument;
+            var text = new StringBuilder("\"");
+            int slashes = 0;
+            foreach (char c in argument)
+            {
+                if (c == '\\') { slashes++; continue; }
+                text.Append('\\', c == '"' ? slashes * 2 + 1 : slashes);
+                slashes = 0;
+                text.Append(c);
+            }
+            return text.Append('\\', slashes * 2).Append('"').ToString();
+        }
+
+        //◆ A child's output file read while a contained descendant may still hold an inherited handle to
+        //◆  it; empty when absent.
+        private static string Shared(string path)
+        {
+            if (!File.Exists(path)) return "";
+            using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var reader = new StreamReader(stream))
+                return reader.ReadToEnd();
+        }
 
         //◆ One recording command actually ran to its own normal completion; a command the course never
         //◆  reached is not completed, so an unreached read never counts as a recorded observation.
@@ -304,6 +614,7 @@ namespace Mega.Tests.ProductGoals
             transcript.LocateText = Beside(caseRoot, GigaWalkingCourse.LocateRead);
             transcript.RowsText = Beside(caseRoot, GigaWalkingCourse.RowsRead);
             transcript.OverviewText = Beside(caseRoot, GigaWalkingCourse.OverviewRead);
+            transcript.FinalWaitText = Beside(caseRoot, GigaWalkingCourse.FinalWaitRead);
             return transcript;
         }
 
@@ -311,6 +622,7 @@ namespace Mega.Tests.ProductGoals
         internal string LocateText { get; private set; }
         internal string RowsText { get; private set; }
         internal string OverviewText { get; private set; }
+        internal string FinalWaitText { get; private set; }
         internal List<string> Answers { get { return _answers; } }
         internal List<string> MemberImages { get { return _memberImages; } }
 

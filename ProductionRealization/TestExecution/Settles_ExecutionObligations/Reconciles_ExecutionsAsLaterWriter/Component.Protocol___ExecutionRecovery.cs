@@ -1,6 +1,6 @@
 //◆ Recover the actual accepted course, resume media, reclaim safely and finalize its exact source pair.
 //◆ Best-known arts: idempotent recovery; functional outcome/completeness; explicit native ownership.
-//◇ Minimal sufficiency: no browser replay, duplicate union, repeated per-key scans or persistent scheduler state.
+//◇ Minimal sufficiency: no browser replay, duplicate union, second record read per pass or scheduler state.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -25,14 +25,30 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         private readonly IRecordRead _read;
         private readonly IExecutionOutcomeRules _outcomes;
         private readonly IWindowUnion _union;
+        private readonly IEvidenceCompleteness _completeness;
+        private readonly ITemporaryFrameCleanup _cleanup;
+        private readonly IVideoProcessing _video;
+        private readonly IVideoRetirement _videoRetirement;
+        private readonly IRepresentationQualification _qualifier;
+        private readonly IQualificationRetirement _qualificationRetirement;
+        private readonly IOwnedProcessRead _processRead;
+        private readonly IHostObservation _observation;
+        private readonly IWorkFiles _files;
+        private readonly string _destination;
         private readonly RecoveryCustody _custody;
         private readonly TimeProvider _time;
 
-        //◆ Precondition: the seven collaborators this component's implemented operations actually reach are
-        //◆  required here, because no truthful answer exists without them.
-        //◆ Owed: the cleanup, media, qualification, completeness, process, observation and file surfaces, the
-        //◆  publication destination and every operation that reaches them.
-        //◇ Those parameters are deliberately not retained yet. A field nothing reads would claim a collaborator
+        //◆ Precondition: the seven collaborators every operation reaches are required here, because no truthful
+        //◆  answer exists without them.
+        //◆ The completeness assessor, the media and qualification surfaces, the frame cleanup, the process and
+        //◆  host readers, the file surface and the configured destination are retained but NOT required: an
+        //◆  owner that supplied none of them still recovers its facts truthfully and discloses exactly which
+        //◆  arm it could not reach, rather than refusing construction or claiming an arm it cannot perform.
+        //◆ The frame cleanup is reached from retirement only, where a prior native retirement of both dependent
+        //◆  owners is actually established, and its promised membership is built and dropped inside that one
+        //◆  call. No membership is kept for a later pass or retirement.
+        //◆ Owed: the process control surface. Nothing here launches, adopts or stops a process.
+        //◇ That one parameter is deliberately not retained. A field nothing reads would claim a collaborator
         //◇ this component does not use, so each increment adds the one its own body actually calls.
         internal ExecutionRecovery(StorageRoot root,
             IRecordCourseFactory courses,
@@ -59,6 +75,16 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             _read = read;
             _outcomes = outcomes;
             _union = union;
+            _completeness = completeness;
+            _cleanup = cleanup;
+            _video = video;
+            _videoRetirement = videoRetirement;
+            _qualifier = qualifier;
+            _qualificationRetirement = qualificationRetirement;
+            _processRead = processRead;
+            _observation = observation;
+            _files = files;
+            _destination = publicationDestination;
             _custody = custody;
             _time = time;
         }
@@ -73,8 +99,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆   Expired or Cancelled before the course was taken means nothing was taken and nothing opened.
         //◆ NativeCustodyOwed is true from the moment this execution's course is retained until a Close has
         //◆  actually observed both streams closed, so a failed Open still leaves its custody disclosed.
-        //◆ Owed: classifying an opened course's accepted facts. That branch throws rather than answering, so no
-        //◆  caller can read an unfinished classification as a settled or pending recovery.
+        //◆ Settled means this execution's facts are reconciled, finalized and published. Pending names the one
+        //◆  obligation still owed, so no caller reads an unfinished arm as a settled recovery.
+        //◇ Cost: each arm rescans the rows this pass itself folded, by linear lookup over arrays bounded by the
+        //◇ prefix's own declared row count. Reclamation is jobs by windows by frames against the stills and
+        //◇ absences. Those are per-row rescans of in-memory folds, not record reads, and the actual cost is
+        //◇ measured against a real record rather than claimed here.
         public ReconcileAnswer ReconcileExecution(ReconcileRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Binding == null || request.Binding.Root == null
@@ -182,17 +212,31 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             //◆ Lazy absence: the pair is established and holds no Evidence yet, so there is nothing to fold and
             //◆  no job to form. It is not an empty healthy capture.
             if (sources.Evidence == null)
-                return RemainingRecovery(binding, control, work, opened, sources,
-                    default(ImmutableArray<VideoJob>), cut, cancellation);
+                return RemainingRecovery(binding, control, work, opened, sources, Unestablished(), cut,
+                    cancellation);
             long rows = sources.Evidence.LastSequence + 1;
             if (rows < 1 || rows > int.MaxValue)
                 return Answer(ReconcileStatus.Unavailable, true,
                     "this execution's accepted evidence prefix declares more rows than one fold can hold");
             int capacity = (int)rows;
             var windows = new WindowFact[capacity];
-            var durable = new string[capacity];
+            var durable = new VideoJob[capacity];
+            var progress = new JobProgress[capacity];
+            var artifacts = new QualifiedArtifact[capacity];
+            var stills = new StillFact[capacity];
+            var gaps = new GapFact[capacity];
+            var absences = new InputAbsence[capacity];
+            var diagnosed = new UnassignedDiagnosticCoverage[capacity];
+            var identities = new string[capacity];
+            int diagnosedHeld = 0;
             int held = 0;
             int durableHeld = 0;
+            int progressHeld = 0;
+            int artifactsHeld = 0;
+            int stillsHeld = 0;
+            int gapsHeld = 0;
+            int absencesHeld = 0;
+            long samples = 0;
             CaptureClosure closed = null;
             IEvidenceFactReader cursor;
             RecordReadStatus opening = _read.OpenEvidence(_root, sources.Evidence, out cursor, cut, cancellation);
@@ -235,8 +279,79 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                         }
                         else if (row.Kind == EvidenceFactKind.Job && row.Job != null && durableHeld < capacity)
                         {
-                            durable[durableHeld] = row.Job.JobId;
+                            durable[durableHeld] = row.Job;
                             durableHeld++;
+                        }
+                        //◆ The later progress row of one job replaces the earlier one in place, so a job's own
+                        //◆  standing is its latest accepted one and no attempt is counted twice.
+                        else if (row.Kind == EvidenceFactKind.JobProgress && row.JobProgress != null)
+                        {
+                            int at = IndexOfJob(progress, progressHeld, row.JobProgress.JobId);
+                            if (at >= 0) progress[at] = row.JobProgress;
+                            else if (progressHeld < capacity)
+                            {
+                                progress[progressHeld] = row.JobProgress;
+                                progressHeld++;
+                            }
+                        }
+                        else if (row.Kind == EvidenceFactKind.QualifiedArtifact && row.Artifact != null
+                            && artifactsHeld < capacity)
+                        {
+                            artifacts[artifactsHeld] = row.Artifact;
+                            artifactsHeld++;
+                        }
+                        else if (row.Kind == EvidenceFactKind.Still && row.Still != null && stillsHeld < capacity)
+                        {
+                            stills[stillsHeld] = row.Still;
+                            stillsHeld++;
+                        }
+                        else if (row.Kind == EvidenceFactKind.Gap && row.Gap != null && gapsHeld < capacity)
+                        {
+                            gaps[gapsHeld] = row.Gap;
+                            gapsHeld++;
+                        }
+                        else if (row.Kind == EvidenceFactKind.InputAbsence && row.InputAbsence != null
+                            && absencesHeld < capacity)
+                        {
+                            absences[absencesHeld] = row.InputAbsence;
+                            absencesHeld++;
+                        }
+                        //◆ The resource series is counted, not kept: completeness asks how many samples this
+                        //◆  prefix holds, and holding every sample would materialize the whole series.
+                        else if (row.Kind == EvidenceFactKind.ResourceSample && row.ResourceSample != null)
+                        {
+                            samples++;
+                        }
+                        //◆ One coverage per diagnostics identity, the LATEST row for it replacing the earlier one
+                        //◆  in place, exactly as this family's own reader keys it, so nothing is added across
+                        //◆  rows.
+                        //◆ The coverage carries this observer's own reading verbatim: its session, observation
+                        //◆  and collection standing, the count of diagnostics this row actually held, its own
+                        //◆  Dropped and DroppedBytes totals, whether those totals are exact, its acting callback
+                        //◆  gauge, and the Evidence sequence this row occupies.
+                        //◆ Every value comes from the row this walk already read. None is defaulted: an
+                        //◆  inexact total stays inexact by its own flag rather than being rounded to a false
+                        //◆  zero, and a count this row did not establish stays null rather than becoming one.
+                        else if (row.Kind == EvidenceFactKind.SessionDiagnostics && row.SessionDiagnostics != null
+                            && !string.IsNullOrEmpty(row.SessionDiagnostics.Identity))
+                        {
+                            UnassignedDiagnostics seen = row.SessionDiagnostics;
+                            var coverage = new UnassignedDiagnosticCoverage(seen.Session, seen.Observed,
+                                seen.Collection,
+                                seen.Diagnostics.IsDefault ? (long?)null : seen.Diagnostics.Length,
+                                seen.Dropped, seen.DroppedBytes, seen.CountsExact, seen.CallbacksActing,
+                                row.Sequence);
+                            int at = IndexOfText(identities, diagnosedHeld, seen.Identity);
+                            if (at >= 0)
+                            {
+                                diagnosed[at] = coverage;
+                            }
+                            else if (diagnosedHeld < capacity)
+                            {
+                                identities[diagnosedHeld] = seen.Identity;
+                                diagnosed[diagnosedHeld] = coverage;
+                                diagnosedHeld++;
+                            }
                         }
                     }
                     walked = page.Status;
@@ -251,9 +366,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             if (walked != RecordReadStatus.End)
                 return Answer(ReportedRead(walked), true,
                     "this execution's evidence fold did not reach its accepted end");
+            FoldedEvidence folded = new FoldedEvidence(Exact(windows, held), Exact(durable, durableHeld),
+                Exact(progress, progressHeld), Exact(artifacts, artifactsHeld), Exact(stills, stillsHeld),
+                Exact(gaps, gapsHeld), Exact(absences, absencesHeld), Exact(diagnosed, diagnosedHeld), samples,
+                closed != null, default(ImmutableArray<VideoJob>), false);
             if (closed == null || closed.WindowIds.IsDefault)
-                return RemainingRecovery(binding, control, work, opened, sources,
-                    default(ImmutableArray<VideoJob>), cut, cancellation);
+                return RemainingRecovery(binding, control, work, opened, sources, folded, cut, cancellation);
             var selected = new WindowFact[held];
             int chose = 0;
             for (int i = 0; i < held; i++)
@@ -265,14 +383,13 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             //◆ Every window the closed capture names must have been read, or this is a partial capture whose
             //◆  job set is unknown rather than empty.
             if (chose != closed.WindowIds.Length)
-                return RemainingRecovery(binding, control, work, opened, sources,
-                    default(ImmutableArray<VideoJob>), cut, cancellation);
+                return RemainingRecovery(binding, control, work, opened, sources, folded, cut, cancellation);
             var exact = new WindowFact[chose];
             for (int i = 0; i < chose; i++) exact[i] = selected[i];
             ImmutableArray<VideoJob> jobs = _union.Merge(ImmutableArray.Create(exact));
             if (jobs.IsDefault)
-                return RemainingRecovery(binding, control, work, opened, sources,
-                    default(ImmutableArray<VideoJob>), cut, cancellation);
+                return RemainingRecovery(binding, control, work, opened, sources, folded, cut, cancellation);
+            bool grew = false;
             for (int i = 0; i < jobs.Length; i++)
             {
                 if (jobs[i] == null || AlreadyDurable(durable, durableHeld, jobs[i].JobId)) continue;
@@ -287,8 +404,39 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 if (appended.Status != FactWriteStatus.Committed && appended.Status != FactWriteStatus.Existing)
                     return Answer(ReportedWrite(appended.Status), true,
                         "this execution's derived job was not accepted by its own record");
+                if (appended.Status == FactWriteStatus.Committed) grew = true;
             }
-            return RemainingRecovery(binding, control, work, opened, sources, jobs, cut, cancellation);
+            return RemainingRecovery(binding, control, work, opened, sources,
+                folded.Deriving(jobs, grew), cut, cancellation);
+        }
+
+        //◆ Nothing was folded because this execution's record holds no Evidence prefix at all. Its capture
+        //◆  closure is unknown rather than false, so no completeness is assessed from an absence.
+        private static FoldedEvidence Unestablished()
+        {
+            return new FoldedEvidence(default(ImmutableArray<WindowFact>), default(ImmutableArray<VideoJob>),
+                default(ImmutableArray<JobProgress>), default(ImmutableArray<QualifiedArtifact>),
+                default(ImmutableArray<StillFact>), default(ImmutableArray<GapFact>),
+                default(ImmutableArray<InputAbsence>), default(ImmutableArray<UnassignedDiagnosticCoverage>),
+                (long?)null, (bool?)null, default(ImmutableArray<VideoJob>), false);
+        }
+
+        //◆ The position of that exact job among the progress rows this walk has seen, or -1.
+        //◇ A linear scan of this walk's own rows, bounded by the prefix's declared row count. It is a per-row
+        //◇ rescan of what this pass already read, never a read of the record.
+        private static int IndexOfJob(JobProgress[] rows, int count, string jobId)
+        {
+            for (int i = 0; i < count; i++)
+                if (rows[i] != null && string.Equals(rows[i].JobId, jobId, StringComparison.Ordinal)) return i;
+            return -1;
+        }
+
+        //◆ The position of that exact text among the ones this walk has seen, or -1.
+        private static int IndexOfText(string[] seen, int count, string text)
+        {
+            for (int i = 0; i < count; i++)
+                if (string.Equals(seen[i], text, StringComparison.Ordinal)) return i;
+            return -1;
         }
 
         //◆ Fold this course's accepted Commands prefix forward once and settle the outcome it establishes.
@@ -309,7 +457,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◇ each revision folds once. It is not an inventory of history and no key is rescanned from genesis.
         private ReconcileAnswer RemainingRecovery(ExecutionBinding binding, IRecordControl control,
             IRecordWork work, RecordOpenAnswer opened, SourceRead sources,
-            ImmutableArray<VideoJob> rebuiltJobs, MonotonicCut cut, CancellationToken cancellation)
+            FoldedEvidence evidence, MonotonicCut cut, CancellationToken cancellation)
         {
             if (sources == null || sources.Commands == null)
                 return Answer(ReconcileStatus.Unavailable, true,
@@ -322,10 +470,15 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             var references = new CommandReference[capacity];
             var latest = new OutcomeCommand[capacity];
             var admitted = new bool[capacity];
+            var coverage = new CommandCoverage[capacity];
+            var lifecycles = new LifecycleFact[capacity];
             int distinct = 0;
+            int lifecyclesHeld = 0;
             CommandOutcomeSummary summary = new CommandOutcomeSummary(0, false, 0);
             TerminalSnapshot acceptedTerminal = null;
-            LifecycleFact cause = null;
+            PublicationFact localPublication = null;
+            PublicationFact configuredPublication = null;
+            RecordingClosure recordingClosed = null;
             ICommandFactReader cursor;
             RecordReadStatus opening = _read.OpenCommands(_root, sources.Commands, out cursor, cut, cancellation);
             if (cursor == null)
@@ -356,7 +509,23 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                         if (row == null) continue;
                         //◆ The first durable terminal wins and is never replaced by a later row.
                         if (row.Terminal != null && acceptedTerminal == null) acceptedTerminal = row.Terminal;
-                        if (row.Lifecycle != null && cause == null) cause = row.Lifecycle;
+                        //◆ Each scope's own publication already standing in this prefix: they are what makes an
+                        //◆  exact retry converge instead of publishing again. The finalization itself is not
+                        //◆  folded here, because the source read states it and its own stable boundary directly.
+                        if (row.Publication != null && row.Publication.Scope == PublicationScope.Local)
+                            localPublication = row.Publication;
+                        if (row.Publication != null && row.Publication.Scope == PublicationScope.Configured)
+                            configuredPublication = row.Publication;
+                        //◆ The logical closure of this recording, whoever established it: its own producer, or
+                        //◆  an earlier recovery tenure whose acknowledgement was lost. The first accepted one
+                        //◆  stands, so a closure already durable is preserved and never authored a second time.
+                        if (row.RecordingClosed != null && recordingClosed == null)
+                            recordingClosed = row.RecordingClosed;
+                        if (row.Lifecycle != null && lifecyclesHeld < capacity)
+                        {
+                            lifecycles[lifecyclesHeld] = row.Lifecycle;
+                            lifecyclesHeld++;
+                        }
                         if (row.Command == null || row.Command.Admission == null
                             || row.Command.Admission.Reference == null)
                             continue;
@@ -376,6 +545,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                         summary = _outcomes.ObserveAccepted(summary, latest[at], projected);
                         latest[at] = projected;
                         admitted[at] = true;
+                        //◆ The same slot carries this command's completeness coverage, so the later revision
+                        //◆  replaces the earlier one and the shared assessor reads each command exactly once.
+                        coverage[at] = Coverage(row.Command);
                     }
                     walked = page.Status;
                     if (page.Status != RecordReadStatus.Read) break;
@@ -389,60 +561,1480 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             if (walked != RecordReadStatus.End)
                 return Answer(ReportedRead(walked), true,
                     "this execution's commands fold did not reach its accepted end");
-            //◆ An accepted terminal already stands: it is preserved and this pass proposes nothing over it.
+            FoldedCommands folded = new FoldedCommands(Exact(coverage, distinct), Exact(lifecycles, lifecyclesHeld),
+                acceptedTerminal, localPublication, configuredPublication, recordingClosed);
+            //◆ ONE reading of this worker's own clock for the whole pass, taken here so the observation a
+            //◆  takeover row carries and the observations the arms above it stamp are the same reading.
+            ObservationTime stamp = Stamp();
+            //◆ An accepted terminal already stands: it is preserved and this pass proposes nothing over it. The
+            //◆  arms above it still run, because a latched terminal does not finalize or publish by itself.
             if (acceptedTerminal != null)
-                return Owed(rebuiltJobs, "this execution's accepted terminal already stands and is preserved");
+                return Settle(binding, control, work, opened, sources, evidence, folded, stamp, cut,
+                    cancellation);
             OutcomeCommand frontier = FinalAdmitted(references, latest, admitted, distinct);
-            OutcomeCommand prior;
-            OutcomeCommand sessionEnd = null;
-            if (cause != null && cause.Command != null)
+            //◆ Election asks the ONE shared outcome authority about each ORIGINAL recorded cause this walk
+            //◆  folded, in their own appended order, and takes the first it actually elects a terminal for.
+            //◆  So an earlier context-only event cannot hide a later eligible end: eligibility is that
+            //◆  authority's own answer and no kind-to-outcome rule is restated here.
+            //◆ A cause positively naming a command its own accepted prefix does not hold is unestablished and
+            //◆  is never elected from. If nothing at all is elected it is reported, so such a cause is
+            //◆  disclosed rather than silently passed over.
+            LifecycleFact elected = null;
+            TerminalProposal proposed = null;
+            string unestablished = null;
+            for (int i = 0; i < lifecyclesHeld && proposed == null; i++)
             {
-                //◆ The cause positively names a command, so only that exact reference answers. A fully read
-                //◆  prefix that does not hold it leaves the cause genuinely unestablished.
-                prior = LatestOf(references, latest, distinct, cause.Command);
-                if (prior == null)
+                LifecycleFact candidate = lifecycles[i];
+                if (candidate == null) continue;
+                OutcomeCommand prior;
+                if (candidate.Command != null)
+                {
+                    prior = LatestOf(references, latest, distinct, candidate.Command);
+                    if (prior == null)
+                    {
+                        unestablished = "this execution's recorded cause names a command its own accepted"
+                            + " prefix does not hold";
+                        continue;
+                    }
+                }
+                else
+                {
+                    prior = frontier;
+                }
+                ExecutionDecision asked = _outcomes.Propose(
+                    Stated(summary, prior, frontier, latest, distinct, opened), null, candidate);
+                if (asked == null)
                     return Answer(ReconcileStatus.Unavailable, true,
-                        "this execution's recorded cause names a command its own accepted prefix does not hold");
-                sessionEnd = SucceededSessionEnd(latest, distinct, prior.Session);
+                        "this execution's outcome policy proposed nothing for its accepted facts");
+                if (asked.Terminal == null) continue;
+                elected = candidate;
+                proposed = asked.Terminal;
             }
-            else
+            //◆ A pass that folded NO cause at all still states this execution's own accepted facts to that same
+            //◆  one authority, on its final admitted command, exactly as every pass did before any cause was
+            //◆  elected from: the authority that decides an outcome is told the accepted state whether or not a
+            //◆  cause happens to stand, and a cause this prefix leaves unestablished is reported below instead.
+            if (lifecyclesHeld == 0)
             {
-                prior = frontier;
-                sessionEnd = prior != null ? SucceededSessionEnd(latest, distinct, prior.Session) : null;
+                ExecutionDecision asked = _outcomes.Propose(
+                    Stated(summary, frontier, frontier, latest, distinct, opened), null, null);
+                if (asked == null)
+                    return Answer(ReconcileStatus.Unavailable, true,
+                        "this execution's outcome policy proposed nothing for its accepted facts");
+                //◇ A terminal elected from no recorded cause is disclosed, never acted on: a takeover row must
+                //◇ name an original fact, and with no cause folded there is none to name, so appending one
+                //◇ would have to invent the cause its own identity and basis are built from.
+                if (asked.Terminal != null)
+                    return Answer(ReconcileStatus.Unavailable, true,
+                        "this execution's outcome policy elected a terminal from no recorded cause of its own");
             }
-            ExecutionDecision decision = _outcomes.Propose(new OutcomeFacts(summary, prior, sessionEnd, null,
-                frontier != null ? frontier.Command.Sequence : 0L,
-                opened.Activation != null && opened.Activation.Settings != null
-                    ? opened.Activation.Settings.SoftFailureMaximum : 0),
-                null, cause);
-            if (decision == null)
-                return Answer(ReconcileStatus.Unavailable, true,
-                    "this execution's outcome policy proposed nothing for its accepted facts");
-            //◆ Only a cause this record actually holds is appended, with the policy's own proposed terminal; a
-            //◆  pass with no recorded cause proposes no lifecycle of its own.
-            if (cause != null)
+            //◆ Append ONE genuinely new observation of this later writer's own tenure ending the live
+            //◆  ownership, carrying that elected terminal. The ORIGINAL cause row is never rewritten: its
+            //◆  payload and its time stay exactly as its own producer recorded them, and the terminal's basis
+            //◆  still names that original cause because the election was made from it.
+            //◆ Nothing is appended without an elected terminal. A context-only event latches nothing, so a row
+            //◆  carrying no terminal would be re-elected and re-stamped under its own identity by every later
+            //◆  pass and conflict for ever.
+            //◇ The accepted terminal is the idempotence fence: the record latches it atomically with this row,
+            //◇ so the next pass returns above before re-electing or re-authoring anything, and an uncertain
+            //◇ answer whose row did land converges on that same identity. No memory of it is kept here.
+            if (proposed != null)
             {
                 CutEnd ending = End(cut, cancellation);
                 if (ending != CutEnd.None)
                     return Answer(ending == CutEnd.Expired ? ReconcileStatus.Expired : ReconcileStatus.Cancelled,
                         true, "this execution's proposed outcome was not appended: the cut ended first");
-                FactWriteAnswer appended = work.RecordRecoveredLifecycle(cause, decision.Terminal, cut,
-                    cancellation);
+                FactWriteAnswer appended = work.RecordRecoveredLifecycle(Takeover(binding, elected, stamp),
+                    proposed, cut, cancellation);
                 if (appended == null)
                     return Answer(ReconcileStatus.Unavailable, true,
                         "this execution's record gave no answer for its recovered lifecycle");
                 if (appended.Status != FactWriteStatus.Committed && appended.Status != FactWriteStatus.Existing)
                     return Answer(ReportedWrite(appended.Status), true,
-                        "this execution's recovered lifecycle was not accepted by its own record");
+                        "this execution's recovered lifecycle was not accepted by its own record: "
+                            + appended.Status + "/" + appended.Fault);
             }
-            return Owed(rebuiltJobs, "this execution's outcome is settled from its own accepted facts");
+            else if (unestablished != null)
+            {
+                return Answer(ReconcileStatus.Unavailable, true, unestablished);
+            }
+            return Settle(binding, control, work, opened, sources, evidence, folded, stamp, cut, cancellation);
         }
 
-        //◆ Owed: evidence completeness, finalization, configured publication and media resume for this
-        //◆  execution. Reaching it throws, so the facts this pass did settle are never reported as a settled or
-        //◆  pending recovery, and the course stays retained so Retire still closes exactly what was opened.
-        private ReconcileAnswer Owed(ImmutableArray<VideoJob> rebuiltJobs, string settled)
-        { throw new System.NotImplementedException(); }
+        //◆ The one facts value this pass states about its own accepted prefix: the selected command's own
+        //◆  succeeded session end, the sequence the frontier was admitted through, and this activation's own
+        //◆  frozen soft failure bound. Both consults state it the same way, so neither can drift from the other.
+        private OutcomeFacts Stated(CommandOutcomeSummary summary, OutcomeCommand prior, OutcomeCommand frontier,
+            OutcomeCommand[] latest, int distinct, RecordOpenAnswer opened)
+        {
+            return new OutcomeFacts(summary, prior,
+                prior != null ? SucceededSessionEnd(latest, distinct, prior.Session) : null, null,
+                frontier != null ? frontier.Command.Sequence : 0L,
+                opened.Activation != null && opened.Activation.Settings != null
+                    ? opened.Activation.Settings.SoftFailureMaximum : 0);
+        }
+
+        //◆ One genuinely new observation: this later writer's positively exclusive tenure has ended the live
+        //◆  ownership of this execution. It is NOT another copy of the original event and NOT a claim about a
+        //◆  process: no death, exit, identity or native effect is inferred from holding the writer exclusion,
+        //◆  so its boundary, observation and effect are each None and it names no participant or closure
+        //◆  target of its own.
+        //◆ Its command is the ORIGINAL cause's own known command, or none. A command this course's prefix did
+        //◆  not admit would be refused by the record, and inventing one would attribute the end to work that
+        //◆  did not cause it.
+        //◆ Its identity is deterministic from this execution and that original cause under one fixed recovery
+        //◆  purpose, by this component's own existing identity convention. No clock, sequence or random part
+        //◆  enters it, because an exact retry must rebuild the same bytes rather than escape a conflict.
+        //◆ Its observation is this new worker's own single reading of its own clock, or none where that clock
+        //◆  established nothing. It is never a fabricated exit instant and never the original cause's time.
+        //◇ It requests no footage and elects nothing: the terminal it carries was elected from the original
+        //◇ cause by the one shared policy, and this fact is never that policy's input.
+        private static LifecycleFact Takeover(ExecutionBinding binding, LifecycleFact cause,
+            ObservationTime observed)
+        {
+            return new LifecycleFact(Identity("ownership-ended", binding) + "-" + cause.Identity,
+                LifecycleFactKind.LiveOwnershipEnded, BoundaryKind.None, BoundaryObservationKind.None,
+                ObservedEffect.None, TerminalDeliveryStanding.None, null, null, cause.Command, observed, null,
+                null, OwnClosureScope.None, null, null, 1L);
+        }
+
+        //◆ This command's own completeness coverage, taken from the exact accepted fact: a completed command's
+        //◆  observations come with its result, an uncertain one's from its own retained observations, and an
+        //◆  admitted one has only its admission time with its diagnostics NOT collected.
+        private static CommandCoverage Coverage(CommandFact fact)
+        {
+            CommandObservations observations = fact.Result != null ? fact.Result.Observations : fact.Observations;
+            return new CommandCoverage(fact.Admission.Reference, fact.Admission.Meaning.Intent,
+                fact.Admission.Meaning.WaitIntent, fact.Admission.Classification, fact.Stage, fact.Uncertainty,
+                fact.Result != null ? fact.Result.Kind : (ObjectiveResultKind?)null, fact.Continuation,
+                fact.SoftFailureCount,
+                observations != null ? observations.DiagnosticsCollection : DiagnosticsCollection.NotCollected,
+                observations != null ? observations.Observed : fact.Admission.Started);
+        }
+
+        //◆ Settle what this execution's own two accepted prefixes still owe, in the only order their contracts
+        //◆  allow: resume the media of a job that already published an output, reclaim the inputs an accepted
+        //◆  completion stands in for, assess completeness through the shared pure assessor, finalize on that
+        //◆  assessment, then publish the exact final pair.
+        //◆ Every arm reads only the facts the one Commands and the one Evidence walk already folded, so no
+        //◆  record is copied whole and no stream is read a second time. Those folded rows ARE rescanned per
+        //◆  row, by the linear lookups this operation's own header discloses.
+        //◆ A pass that appended anything to Evidence does NOT finalize: Finalized binds the stable Evidence
+        //◆  prefix, and the prefix this pass read no longer describes the stream it just grew. It answers
+        //◆  Pending and the next pass binds the prefix it actually reads. Each pass therefore makes one bounded
+        //◆  step of real progress and a later pass settles; nothing is deferred forever and nothing is faked.
+        //◆ Outcomes: Settled means the facts are reconciled, finalized and published. Pending with
+        //◆  NativeCustodyOwed names the exact arm still owed, including an absent collaborator. A record's own
+        //◆  refusal, expiry or cancellation is reported as itself.
+        //◆ The configured publication's own failure never changes the verified local standing: the two scopes
+        //◆  are separate recorded facts, and a foreign target is never overwritten or repaired.
+        private ReconcileAnswer Settle(ExecutionBinding binding, IRecordControl control, IRecordWork work,
+            RecordOpenAnswer opened, SourceRead sources, FoldedEvidence evidence, FoldedCommands folded,
+            ObservationTime stamp, MonotonicCut cut, CancellationToken cancellation)
+        {
+            ActivationSnapshot activation = opened.Activation;
+            ImmutableArray<VideoJob> jobs = AllJobs(evidence);
+            bool grew = evidence.Appended;
+            //◆ What this pass could not finish for a job, named exactly, so an unchanged deferral is visible in
+            //◆  the answer instead of being appended to the record over and over.
+            string owed = null;
+            //◆ Media, before anything binds the Evidence prefix. A job whose own output already stands is
+            //◆  verified against the exact bytes that standing names; a job with no output at all is encoded
+            //◆  and published no-replace. An accepted completion and an original failed or irrecoverable attempt
+            //◆  are left verbatim: neither is restated, replaced or deferred by this pass.
+            for (int i = 0; i < jobs.Length; i++)
+            {
+                VideoJob job = jobs[i];
+                if (job == null) continue;
+                JobProgress standing = ProgressOf(evidence, job.JobId);
+                if (standing != null && (standing.Standing == JobStanding.Completed
+                    || standing.Standing == JobStanding.Irrecoverable))
+                    continue;
+                bool appended;
+                string arm;
+                ReconcileAnswer stopped = standing != null && standing.Output != null
+                        && !string.IsNullOrEmpty(standing.Output.RelativePath)
+                        && !string.IsNullOrEmpty(standing.AttemptId)
+                    ? Resumed(binding, control, work, activation, evidence, job, standing, stamp, out appended,
+                        out arm, cut, cancellation)
+                    : Encoded(binding, control, work, activation, evidence, job, stamp, out appended, out arm,
+                        cut, cancellation);
+                if (stopped != null) return stopped;
+                if (appended) grew = true;
+                if (arm != null && owed == null) owed = arm;
+            }
+            //◆ Retained still candidates, qualified through the passed qualifier against the frozen bounds this
+            //◆  execution's own policy froze. Only stills: the video frames of a job are the encoder's inputs and
+            //◆  are never decoded again here.
+            for (int i = 0; !evidence.Stills.IsDefault && i < evidence.Stills.Length; i++)
+            {
+                bool appended;
+                string arm;
+                ReconcileAnswer stopped = Qualified(binding, work, activation, evidence, evidence.Stills[i], stamp,
+                    out appended, out arm, cut, cancellation);
+                if (stopped != null) return stopped;
+                if (appended) grew = true;
+                if (arm != null && owed == null) owed = arm;
+            }
+            //◆ Reclamation, strictly after the completion that permits it. An input frame is removed only where
+            //◆  an accepted Completed job with its own qualified output stands in for it, no retained still and
+            //◆  no job that has not completed still references it, and this prefix does not already record its
+            //◆  absence. Nothing a pass merely proposed permits a deletion.
+            //◆ An accepted completion is a prior pass's observation, so this pass confirms the output STILL
+            //◆  binds the bytes that completion names before deleting the only other copy of them. A binding
+            //◆  this pass positively disproved never authorizes a deletion, however old the row that stands on
+            //◆  it; an unestablished answer leaves that accepted row's own authority exactly as it was.
+            for (int i = 0; i < jobs.Length && _files != null; i++)
+            {
+                VideoJob job = jobs[i];
+                if (job == null) continue;
+                JobProgress completion = ProgressOf(evidence, job.JobId);
+                if (completion == null || completion.Standing != JobStanding.Completed) continue;
+                ImmutableArray<WindowFact> owned = WindowsOf(evidence, job);
+                //◆ Nothing of this job's own is eligible, so there is nothing to confirm and nothing to delete.
+                if (!AnyReclaimable(evidence, jobs, owned)) continue;
+                CutEnd beforeConfirming = End(cut, cancellation);
+                if (beforeConfirming != CutEnd.None)
+                    return Answer(beforeConfirming == CutEnd.Expired
+                        ? ReconcileStatus.Expired : ReconcileStatus.Cancelled, true,
+                        "this execution's inputs were not reclaimed: the cut ended first");
+                string disproved;
+                if (Disproved(binding, activation, evidence, job, completion, out disproved, cut, cancellation))
+                {
+                    if (owed == null) owed = disproved;
+                    continue;
+                }
+                for (int w = 0; w < owned.Length; w++)
+                {
+                    if (owned[w] == null || owned[w].Frames.IsDefault) continue;
+                    for (int f = 0; f < owned[w].Frames.Length; f++)
+                    {
+                        FrameReference frame = owned[w].Frames[f];
+                        if (frame == null || RetainedByStill(evidence, frame) || AlreadyAbsent(evidence, frame)
+                            || PendingJobNeeds(evidence, jobs, frame))
+                            continue;
+                        CutEnd beforeRemoval = End(cut, cancellation);
+                        if (beforeRemoval != CutEnd.None)
+                            return Answer(beforeRemoval == CutEnd.Expired
+                                ? ReconcileStatus.Expired : ReconcileStatus.Cancelled, true,
+                                "this execution's inputs were only partly reclaimed: the cut ended first");
+                        InputAbsence absence = _files.RemoveCompletedInput(activation, frame, completion, cut,
+                            cancellation);
+                        if (absence == null) continue;
+                        ReconcileAnswer recorded = Append(work.RecordAbsence(absence, cut, cancellation),
+                            "this execution's observed input absence");
+                        if (recorded != null) return recorded;
+                        grew = true;
+                    }
+                }
+            }
+            if (grew)
+                return Pending(ReconcilePending.FinalizationOwed,
+                    "this pass appended new evidence for this execution, so the stable prefix its"
+                    + " finalization binds is the one a later pass reads");
+            if (_completeness == null)
+                return Pending(ReconcilePending.FinalizationOwed,
+                    "this execution's recovery was supplied no completeness assessor, so no"
+                    + " finalization is proposed on an unassessed prefix");
+            if (activation.Policy == null)
+                return Pending(ReconcilePending.FinalizationOwed,
+                    "this execution's accepted activation froze no evidence policy, so its own"
+                    + " completeness cannot be assessed against one");
+            CompletenessAssessment assessed = _completeness.Assess(Facts(activation, evidence, folded, jobs));
+            if (assessed == null || assessed.Established != true)
+                return Pending(ReconcilePending.FinalizationOwed,
+                    "this execution's evidence completeness is not established, so nothing is"
+                    + " finalized on it" + (owed == null ? "" : "; " + owed));
+            //◆ Finalization is IRREVERSIBLE: an accepted finalized fact seals this execution's Evidence extent,
+            //◆  and the record then refuses every later Evidence row of every family. So a prefix is never
+            //◆  sealed over accepted work that has not reached a terminal fact — a job with no terminal
+            //◆  observation, or a still neither qualified nor recorded as a gap — because that work could then
+            //◆  never be recorded at all and this execution's premature deficit would stand for ever.
+            //◆ The assessor's Established says its own scan and probe facts were established; it does not say
+            //◆  this execution's accepted materialization is finished, so it is not that question's answer.
+            //◆ A terminal deficit DOES finalize: an Irrecoverable job and a recorded gap are settled facts, and
+            //◆  the assessor discloses them as Owed or Degraded. Only unfinished work waits.
+            //◇ Read from this pass's own folded rows, not from the owed reason text: a prose flag is not a gate.
+            //◇ A record already finalized is past this gate, so its publication still converges.
+            string materializing;
+            if (sources.Finalized == null && Unfinished(binding, evidence, jobs, out materializing))
+                return Pending(ReconcilePending.JobsPending,
+                    materializing + (owed == null ? "" : "; " + owed));
+            TerminalBasis basis = folded.AcceptedTerminal != null ? folded.AcceptedTerminal.Basis : null;
+            if (basis == null)
+                return Pending(ReconcilePending.FinalizationOwed,
+                    "no terminal stands for this execution yet, so there is no boundary to"
+                    + " finalize on");
+            //◆ A finalization this record already accepted names its own stable Commands boundary in the source
+            //◆  read itself, so a converging retry publishes against that exact boundary and finalizes nothing
+            //◆  again. Otherwise the boundary is this finalization's own post-append answer. Neither is a second
+            //◆  read of a stream this pass just wrote.
+            RecordPrefix finalCommands = sources.FinalizedCommands;
+            if (sources.Finalized == null)
+            {
+                //◆ A finalization stands on a recording that is logically CLOSED, which is this record's own
+                //◆  stated prerequisite. The producer that stopped never closed it — releasing its physical
+                //◆  streams is not that fact — so the order it left incomplete is completed here, before the
+                //◆  irreversible seal and never after it.
+                ReconcileAnswer unclosed = Closed(binding, control, work, folded, basis, stamp, cut,
+                    cancellation);
+                if (unclosed != null) return unclosed;
+                FactWriteAnswer bound = work.Finalize(new FinalizedFact(Identity("finalized", binding), basis,
+                    sources.Evidence, assessed.Completeness, ObservedEffect.Unknown, stamp), cut, cancellation);
+                ReconcileAnswer refused = Append(bound, "this execution's finalization");
+                if (refused != null) return refused;
+                finalCommands = bound.Prefix;
+            }
+            if (finalCommands == null)
+                return Pending(ReconcilePending.PublicationOwed,
+                    "this execution's record established no final commands boundary for its own"
+                    + " finalization, so nothing is published against one");
+            return Published(binding, work, activation, sources, folded, evidence, finalCommands, stamp, owed,
+                cut, cancellation);
+        }
+
+        //◆ Stream every retained qualified payload the accepted Evidence prefix NAMES into this execution's
+        //◆  own stage, so the sealed namespace holds the actual bytes beside the record pair that names them.
+        //◆ The selection is exactly that prefix's own recorded artifacts — never a wildcard sweep of the
+        //◆  execution folder, never an unqualified temporary frame, and never an orphan no fact names. The
+        //◆  file surface refuses any rule that is not an admitted Jpeg or Mp4, so an unqualified payload
+        //◆  cannot be staged even if one were offered here.
+        //◆ `copied` is false unless EVERY named payload was actually placed. A cut that ended is answered as
+        //◆  itself, because nothing further was submitted.
+        //◇ Each artifact is handed to the existing copy, which streams it and binds its own whole content and
+        //◇ relative path. Nothing here decodes a frame, reconstructs a deleted input or rewrites a path.
+        private ReconcileAnswer Payloads(ActivationSnapshot activation, FoldedEvidence evidence, StorageRoot stage,
+            out bool copied, MonotonicCut cut, CancellationToken cancellation)
+        {
+            copied = true;
+            ImmutableArray<QualifiedArtifact> retained = evidence.Artifacts;
+            if (retained.IsDefault)
+            {
+                //◇ No folded artifact membership at all is not "nothing to copy": it is an unread set, so the
+                //◇ pair must not be called verified over it.
+                copied = false;
+                return null;
+            }
+            for (int i = 0; i < retained.Length; i++)
+            {
+                QualifiedArtifact artifact = retained[i];
+                if (artifact == null)
+                {
+                    copied = false;
+                    continue;
+                }
+                OutputPublicationAnswer placed = _files.CopyRetainedArtifact(activation, artifact, stage, cut,
+                    cancellation);
+                if (placed == null)
+                {
+                    copied = false;
+                    continue;
+                }
+                if (placed.Standing == OutputPublicationStanding.Expired
+                    || placed.Standing == OutputPublicationStanding.Cancelled)
+                    return Answer(placed.Standing == OutputPublicationStanding.Expired
+                        ? ReconcileStatus.Expired : ReconcileStatus.Cancelled, true,
+                        "this execution's retained payload was not copied into its own stage: the cut ended"
+                            + " first");
+                //◆ ONLY Published counts. AlreadyPresent says a stage name was taken and its bytes were
+                //◆  neither replaced NOR verified, so accepting it would publish a payload nothing has
+                //◆  checked against the accepted content binding — the retry that turns an unverified file
+                //◆  green. The stage is this execution's own, so its removal is the honest way back.
+                if (placed.Standing != OutputPublicationStanding.Published) copied = false;
+            }
+            return null;
+        }
+
+        //◆ Whether this execution's configured namespace ALREADY holds its own finished publication, decided
+        //◆  read-only and from known expectations alone: the public read of the configured PARENT with this
+        //◆  execution's own original binding must answer the exact Commands and Evidence prefixes this pass
+        //◆  finalized, carry a finalization bound to that same Evidence extent, and every retained artifact
+        //◆  that prefix names must stand there as exactly its own accepted bytes.
+        //◆ That is what makes a lost rename reply converge instead of looping: the namespace is established as
+        //◆  this execution's own work, or it is reported as not being it.
+        //◇ Nothing is written, created, removed, enumerated or repaired on any path. Each payload is asked for
+        //◇ by the one path its own recorded relative path names, so a missing payload can never be filled in
+        //◇ and a foreign namespace can never be turned into a success. The retained copy operation is never
+        //◇ used here, precisely because it would write.
+        //◇ Both reads take this pass's own original cut, so no obligation outlives the budget it was given.
+        private bool Namespaced(ExecutionBinding binding, ActivationSnapshot activation, SourceRead sources,
+            FoldedEvidence evidence, RecordPrefix finalCommands, out string unmatched, MonotonicCut cut,
+            CancellationToken cancellation)
+        {
+            unmatched = null;
+            SourceRead received = _read.ReadSources(new StorageRoot(_destination), binding, cut, cancellation);
+            if (received == null || received.Status != RecordReadStatus.Read)
+            {
+                unmatched = "no readable record pair stands for it there";
+                return false;
+            }
+            if (!SamePrefix(received.Commands, finalCommands) || !SamePrefix(received.Evidence, sources.Evidence))
+            {
+                unmatched = "the pair standing there is not the exact finalized prefixes this pass bound";
+                return false;
+            }
+            if (received.Finalized == null || !SamePrefix(received.Finalized.Evidence, sources.Evidence))
+            {
+                unmatched = "the pair standing there carries no finalization of this exact evidence extent";
+                return false;
+            }
+            //◆ An UNREAD artifact set is not an empty one, and this answer gates an IRREVERSIBLE Verified
+            //◆  standing. A missing membership means what the namespace must carry is unknown, so it is
+            //◆  unestablished here exactly as it is where payloads are staged; a genuinely EMPTY membership is
+            //◆  the known fact that there is nothing to verify beside the pair.
+            //◇ An earlier local Verified fact cannot supply this knowledge: it speaks for the set some past
+            //◇ pass read, never for the one this pass did not.
+            if (evidence.Artifacts.IsDefault)
+            {
+                unmatched = "its own retained artifact membership was not read, so what that namespace must"
+                    + " carry is unknown";
+                return false;
+            }
+            for (int i = 0; i < evidence.Artifacts.Length; i++)
+            {
+                QualifiedArtifact artifact = evidence.Artifacts[i];
+                if (artifact == null)
+                {
+                    unmatched = "one retained artifact of its own prefix could not be read";
+                    return false;
+                }
+                Disposition held = _files.VerifyPublishedPayload(activation, artifact, _destination, cut,
+                    cancellation);
+                if (held == Disposition.Observed) continue;
+                unmatched = held == Disposition.Absent
+                    ? "the payload its own prefix names at " + artifact.RelativePath
+                        + " is not there or is not those bytes"
+                    : "the payload its own prefix names at " + artifact.RelativePath
+                        + " could not be established";
+                return false;
+            }
+            return true;
+        }
+
+        //◆ Complete the producer order a stopped writer left open: this recording's own LOGICAL closure, which
+        //◆  is the prerequisite its record states a finalization stands on. Releasing physical streams is not
+        //◆  that fact, so a producer that merely stopped leaves it owed.
+        //◆ Nothing is invented. No live normal end is claimed, no process death and no exit instant: this is
+        //◆  one closure fact carrying the EXACT accepted terminal basis the facts already elected, authored by
+        //◆  a positively exclusive later writer, and the record's own guard is untouched.
+        //◇ Its identity is deterministic from this execution under one fixed purpose, so an exact retry
+        //◇ answers Existing instead of appending twice.
+        private ReconcileAnswer Closed(ExecutionBinding binding, IRecordControl control, IRecordWork work,
+            FoldedCommands folded, TerminalBasis basis, ObservationTime stamp, MonotonicCut cut,
+            CancellationToken cancellation)
+        {
+            //◆ A closure this record already holds is PRESERVED exactly as its own writer recorded it: its
+            //◆  payload, its basis and its time stay that writer's and nothing is authored over them. This is
+            //◆  also the restart path, because an accepted closure is read back from the Commands prefix this
+            //◆  pass already folded rather than from any memory of this process.
+            if (folded.RecordingClosed != null) return null;
+            //◆ The SAME observation on every same-tenure retry. The first authoring takes this pass's one
+            //◆  clock reading; a later pass whose acknowledgement was lost submits that same reading again,
+            //◆  because a newer instant under this one fixed identity is a different payload for the same key
+            //◆  and the record would conflict on it for ever.
+            ObservationTime observed = _custody.TryReadClosure(binding) ?? stamp;
+            _custody.RememberClosure(binding, control, observed);
+            FactWriteAnswer closed = work.CloseRecoveredRecording(
+                new RecordingClosure(Identity("recording-closed", binding), basis, observed), cut, cancellation);
+            ReconcileAnswer refused = Append(closed, "this execution's recovered recording closure");
+            if (refused != null) return refused;
+            //◇ Accepted, so the uncertainty that slot exists for is over and it is dropped. A later pass finds
+            //◇ the closure in the record itself.
+            _custody.ReleaseClosure(binding, control);
+            return null;
+        }
+
+        //◆ Publish the exact final pair: the record's own stable copy into this execution's stage, verified
+        //◆  independently of any configured target, then the optional configured namespace.
+        //◆ Local Verified means this call itself re-validated the copy's own prefixes against the exact pair it
+        //◆  asked for. The configured scope is a separate fact whose failure leaves that verified local
+        //◆  standing untouched, and AlreadyPresent is NOT a verified configured publication.
+        private ReconcileAnswer Published(ExecutionBinding binding, IRecordWork work,
+            ActivationSnapshot activation, SourceRead sources, FoldedCommands folded, FoldedEvidence evidence,
+            RecordPrefix finalCommands, ObservationTime stamp, string owed, MonotonicCut cut,
+            CancellationToken cancellation)
+        {
+            if (_files == null || string.IsNullOrEmpty(_destination))
+                return Pending(ReconcilePending.PublicationOwed,
+                    "this execution's recovery was supplied no file surface and configured"
+                    + " destination, so its finalized pair is not published");
+            StorageRoot stage = _files.PublicationStage(activation, _destination);
+            if (stage == null)
+                return Pending(ReconcilePending.PublicationOwed,
+                    "this execution's own publication stage could not be named under the configured"
+                    + " destination, so nothing is copied into one");
+            if (folded.ConfiguredPublication != null
+                && folded.ConfiguredPublication.Standing == PublicationStanding.Verified)
+                return Answer(ReconcileStatus.Settled, true,
+                    "this execution's facts are reconciled, finalized and published"
+                        + (owed == null ? "" : ", with one arm still owed: " + owed));
+            //◆ A rename whose reply was lost has ALREADY moved the execution directory out of the stage, so a
+            //◆  retry finds the namespace standing and no stage to seal. What actually stands is therefore
+            //◆  established FIRST, read-only: a converged publication needs neither a stage nor a second copy.
+            string unmatched;
+            if (Namespaced(binding, activation, sources, evidence, finalCommands, out unmatched, cut,
+                    cancellation))
+                return Sealed(binding, work, activation, sources, finalCommands, stage, stamp, owed,
+                    "this execution's own finalized pair and every retained payload it names already stand in"
+                        + " its configured namespace", cut, cancellation);
+            //◆ A local Verified fact already standing says that copy WAS verified once. It is not a cache
+            //◆  proving the transient stage still holds it, so it licenses skipping the copy only until the
+            //◆  seal proves there is nothing there to seal.
+            bool stood = folded.LocalPublication != null
+                && folded.LocalPublication.Standing == PublicationStanding.Verified;
+            if (!stood)
+            {
+                ReconcileAnswer built = Built(binding, work, activation, sources, evidence, finalCommands, stage,
+                    false, stamp, cut, cancellation);
+                if (built != null) return built;
+            }
+            OutputPublicationAnswer made = _files.PublishStagedNamespace(activation, stage, _destination, cut,
+                cancellation);
+            ReconcileAnswer unsubmitted = Submitted(made);
+            if (unsubmitted != null) return unsubmitted;
+            if (made.Standing == OutputPublicationStanding.Published)
+                return Sealed(binding, work, activation, sources, finalCommands, stage, stamp, owed,
+                    made.Reason ?? "this execution's own staged namespace was published no-replace", cut,
+                    cancellation);
+            //◆ AlreadyPresent, or a refusal because the stage this pass expected is gone: either way the
+            //◆  question is what the namespace ACTUALLY holds, so it is established the same read-only way
+            //◆  rather than assumed from the refusal's own kind.
+            if (Namespaced(binding, activation, sources, evidence, finalCommands, out unmatched, cut,
+                    cancellation))
+                return Sealed(binding, work, activation, sources, finalCommands, stage, stamp, owed,
+                    "this execution's configured namespace already held its own exact finalized pair and"
+                        + " payloads, so this publication converged on it", cut, cancellation);
+            //◆ The stage a past local fact spoke for is gone, and the namespace is not this execution's own
+            //◆  work either. So the stage is rebuilt ONCE from the already sealed origin — the same stable
+            //◆  prefixes and the same recorded artifacts, so nothing is re-encoded and no identity changes —
+            //◆  and sealed once more. Without this a durable local fact would skip the copy for ever.
+            if (stood && made.Standing == OutputPublicationStanding.Refused)
+            {
+                ReconcileAnswer rebuilt = Built(binding, work, activation, sources, evidence, finalCommands,
+                    stage, true, stamp, cut, cancellation);
+                if (rebuilt != null) return rebuilt;
+                made = _files.PublishStagedNamespace(activation, stage, _destination, cut, cancellation);
+                unsubmitted = Submitted(made);
+                if (unsubmitted != null) return unsubmitted;
+                if (made.Standing == OutputPublicationStanding.Published)
+                    return Sealed(binding, work, activation, sources, finalCommands, stage, stamp, owed,
+                        made.Reason ?? "this execution's rebuilt staged namespace was published no-replace",
+                        cut, cancellation);
+                if (Namespaced(binding, activation, sources, evidence, finalCommands, out unmatched, cut,
+                        cancellation))
+                    return Sealed(binding, work, activation, sources, finalCommands, stage, stamp, owed,
+                        "this execution's configured namespace already held its own exact finalized pair and"
+                            + " payloads, so this publication converged on it", cut, cancellation);
+            }
+            //◆ An unresolved configured standing is NOT recorded: this fact's identity is fixed, so a Failed
+            //◆  or Unknown payload under it would conflict with the Verified one for ever. A foreign, missing
+            //◆  or damaged namespace is reported and left EXACTLY as it stands — never overwritten, merged,
+            //◆  repaired or filled in.
+            return Pending(ReconcilePending.PublicationOwed,
+                "this execution's configured namespace is not its own published work: "
+                    + (unmatched ?? made.Reason));
+        }
+
+        //◆ A configured submission that was never made, answered as itself; null means it was submitted.
+        private static ReconcileAnswer Submitted(OutputPublicationAnswer made)
+        {
+            if (made == null)
+                return Pending(ReconcilePending.PublicationOwed,
+                    "this execution's file surface gave no answer for its configured publication");
+            if (made.Standing == OutputPublicationStanding.Expired
+                || made.Standing == OutputPublicationStanding.Cancelled)
+                return Answer(made.Standing == OutputPublicationStanding.Expired
+                    ? ReconcileStatus.Expired : ReconcileStatus.Cancelled, true,
+                    "this execution's configured publication was not submitted: the cut ended first");
+            return null;
+        }
+
+        //◆ Put this execution's own stage into the exact state a seal needs: the record's stable prefix pair,
+        //◆  and every retained payload that pair NAMES copied beside it, because a pair published without its
+        //◆  payloads is a namespace of names pointing at bytes that are not there. Null means it holds them.
+        //◆ A copy that did not verify RELEASES this execution's own partial stage before answering, because
+        //◆  the record refuses to extend or overwrite a partial stage, so a later pass would otherwise meet
+        //◆  that same partial stage for ever. Only this execution's own stage is released; no published
+        //◆  namespace is ever removed or repaired.
+        //◇ Rebuilding means a local Verified fact already stands, so it is NOT appended again: a second
+        //◇ observation under that fixed identity is a different payload for the same key.
+        private ReconcileAnswer Built(ExecutionBinding binding, IRecordWork work, ActivationSnapshot activation,
+            SourceRead sources, FoldedEvidence evidence, RecordPrefix finalCommands, StorageRoot stage,
+            bool rebuilding, ObservationTime stamp, MonotonicCut cut, CancellationToken cancellation)
+        {
+            SourceRead copied = work.CopyStablePrefixes(finalCommands, sources.Evidence, stage, cut,
+                cancellation);
+            bool pair = copied != null && copied.Status == RecordReadStatus.Read
+                && SamePrefix(copied.Commands, finalCommands) && SamePrefix(copied.Evidence, sources.Evidence);
+            bool payloads;
+            ReconcileAnswer ended = Payloads(activation, evidence, stage, out payloads, cut, cancellation);
+            if (ended != null) return ended;
+            if (!pair || !payloads)
+            {
+                Disposition released = _files.RemovePublicationStage(activation, stage, _destination, cut,
+                    cancellation);
+                return Pending(ReconcilePending.PublicationOwed,
+                    (pair
+                        ? "this execution's finalized pair was copied and re-validated, but a retained payload"
+                            + " it names was not placed beside it"
+                        : "this execution's finalized pair was not re-validated as the exact prefixes this call"
+                            + " asked for")
+                    + (released == Disposition.Absent
+                        ? ", so its own partial stage was released and a later pass copies into an empty one"
+                        : ", and its own partial stage was not observed released"));
+            }
+            if (rebuilding) return null;
+            return Append(work.RecordPublication(new PublicationFact(
+                Identity("published-local", binding), finalCommands, sources.Evidence, PublicationScope.Local,
+                stage.Identity, PublicationStanding.Verified,
+                "this call re-validated the copied pair against the exact prefixes it asked for, and every"
+                    + " retained payload that pair names was copied beside it",
+                stamp), cut, cancellation), "this execution's local publication");
+        }
+
+        //◆ Record this execution's own configured standing, then release the emptied stage shell this caller
+        //◆  owns. A removal this pass did not observe is disclosed rather than claimed, and the published
+        //◆  namespace itself is never removed or repaired.
+        private ReconcileAnswer Sealed(ExecutionBinding binding, IRecordWork work, ActivationSnapshot activation,
+            SourceRead sources, RecordPrefix finalCommands, StorageRoot stage, ObservationTime stamp,
+            string owed, string reason, MonotonicCut cut, CancellationToken cancellation)
+        {
+            ReconcileAnswer rejected = Append(work.RecordPublication(new PublicationFact(
+                Identity("published-configured", binding), finalCommands, sources.Evidence,
+                PublicationScope.Configured, _destination, PublicationStanding.Verified, reason, stamp), cut,
+                cancellation), "this execution's configured publication");
+            if (rejected != null) return rejected;
+            Disposition released = _files.RemovePublicationStage(activation, stage, _destination, cut,
+                cancellation);
+            return Answer(ReconcileStatus.Settled, true,
+                "this execution's facts are reconciled, finalized and published"
+                    + (released == Disposition.Absent ? "" : ", though its emptied publication stage was not"
+                        + " observed removed")
+                    + (owed == null ? "" : ", with one arm still owed: " + owed));
+        }
+
+        //◆ Resume one job whose own output already stands: verify THOSE bytes, then record the artifact and the
+        //◆  completion that stands on it, in that order.
+        //◆ A Verified answer is accepted only with its own verified candidate whose length and digest equal the
+        //◆  accepted standing's output binding exactly. Any other Verified answer is a changed output: nothing is
+        //◆  recorded, no completion is proposed, the inputs stay, and the exact reason is named. The accepted
+        //◆  artifact is never rebound to whatever bytes now sit at that path, and the new bytes are never
+        //◆  recorded under the old binding.
+        //◇ The record keeps one terminal slot per job and conflicts on a differing terminal, so a completion
+        //◇ this pass did not actually observe would permanently close that job on a false binding.
+        private ReconcileAnswer Resumed(ExecutionBinding binding, IRecordControl control, IRecordWork work,
+            ActivationSnapshot activation, FoldedEvidence evidence, VideoJob job, JobProgress standing,
+            ObservationTime stamp, out bool appended, out string owed, MonotonicCut cut,
+            CancellationToken cancellation)
+        {
+            appended = false;
+            owed = null;
+            if (_video == null)
+            {
+                owed = "this execution's recovery was supplied no media surface, so a published output it holds"
+                    + " was not verified";
+                return null;
+            }
+            CutEnd before = End(cut, cancellation);
+            if (before != CutEnd.None)
+                return Answer(before == CutEnd.Expired ? ReconcileStatus.Expired : ReconcileStatus.Cancelled,
+                    true, "this execution's media was not resumed: the cut ended first");
+            VideoProcessingAnswer verified = _video.VerifyExisting(new VideoVerificationRequest(binding, job,
+                WindowsOf(evidence, job), Specification(activation), Capture(activation), standing.AttemptId,
+                standing.Output.RelativePath, cut), cancellation);
+            if (verified == null)
+            {
+                owed = "this execution's media surface gave no answer for an output that already stands";
+                return null;
+            }
+            if (verified.Status == VideoProcessingStatus.Irrecoverable)
+            {
+                ReconcileAnswer rejected = Append(work.RecordProgress(new JobProgress(job.JobId,
+                    standing.AttemptId, JobStanding.Irrecoverable, standing.Worker, standing.Encoder,
+                    verified.IrrecoverableReason, standing.Output, stamp), cut, cancellation),
+                    "this execution's irrecoverable job standing");
+                if (rejected != null) return rejected;
+                appended = true;
+                return null;
+            }
+            if (verified.Status != VideoProcessingStatus.Verified)
+            {
+                owed = "this execution's published output is not verified yet: its media surface answered "
+                    + Named(verified);
+                return null;
+            }
+            if (!SameBytes(verified.VerifiedOutput, standing.Output.Content))
+            {
+                owed = "the bytes now at this execution's published output do not match the length and digest its"
+                    + " own accepted standing names, so no completion is recorded, its inputs are retained, and"
+                    + " that accepted artifact is not rebound to them";
+                return null;
+            }
+            //◆ The artifact is the recorded value this standing already names, so submitting it is byte
+            //◆  identical however often it is submitted. The completion is a NEW fact of this pass: it is
+            //◆  authored once with one fresh observation and kept as authored until the record acknowledges
+            //◆  it, so a retry submits the same payload under the one terminal key rather than a newer
+            //◆  instant that would conflict with it for ever.
+            //◇ Where this course cannot hold that pair — another job's attempt may still be acting — nothing is
+            //◇ authored at all, because a fact this pass could not reproduce must not be submitted once.
+            QualifiedArtifact pending;
+            JobProgress completion;
+            if (!_custody.TryReadPending(binding, job.JobId, out pending, out completion))
+            {
+                if (!_custody.TryHoldAttempt(binding, control, job.JobId, standing.AttemptId, null))
+                {
+                    owed = "an earlier media attempt of this execution may still be acting, so this job's own"
+                        + " completion was not authored beside it";
+                    return null;
+                }
+                pending = standing.Output;
+                completion = new JobProgress(job.JobId, standing.AttemptId, JobStanding.Completed,
+                    standing.Worker, standing.Encoder, standing.Reason, standing.Output, stamp);
+                _custody.RememberPending(binding, control, job.JobId, pending, completion);
+            }
+            ReconcileAnswer artifact = Append(work.RecordArtifact(pending, cut, cancellation),
+                "this execution's verified artifact");
+            if (artifact != null) return artifact;
+            ReconcileAnswer completed = Append(work.RecordProgress(completion, cut, cancellation),
+                "this execution's resumed job completion");
+            if (completed != null) return completed;
+            appended = true;
+            _custody.ReleaseAttempt(binding, control, job.JobId);
+            return null;
+        }
+
+        //◆ Encode one job this execution never produced an output for, then publish that output no-replace.
+        //◆ The attempt is THIS worker's own: its key is derived from this worker's exact pid and start time, and
+        //◆  its scratch is a destination this worker chooses under the file surface's own data namespace. Neither
+        //◆  is a historical fact recovered from the record, and neither describes an earlier dead attempt.
+        //◆ The slot is claimed before anything native starts and kept while an attempt may still be acting, so a
+        //◆  repeated pass hands the encoder the SAME key and scratch and it resumes that one attempt. No second
+        //◆  attempt of the same job, and no attempt of another job, starts while one is held.
+        //◆ Only the accepted windows this job's own set names are sent, with this activation's own frozen video,
+        //◆  capture and admission terms. A deferral appends nothing at all: it is named in the answer, because
+        //◆  the record keys every nonterminal observation by its own payload and would otherwise take a new row
+        //◆  from every pass forever.
+        private ReconcileAnswer Encoded(ExecutionBinding binding, IRecordControl control, IRecordWork work,
+            ActivationSnapshot activation, FoldedEvidence evidence, VideoJob job, ObservationTime stamp,
+            out bool appended, out string owed, MonotonicCut cut, CancellationToken cancellation)
+        {
+            appended = false;
+            owed = null;
+            if (_video == null || _files == null)
+            {
+                owed = "this execution's recovery was supplied no media and file surface, so a job with no"
+                    + " output of its own was not encoded";
+                return null;
+            }
+            if (activation.Policy == null || activation.Policy.Terms == null)
+            {
+                owed = "this execution's accepted activation froze no video, capture and admission terms, so no"
+                    + " encode is requested against invented ones";
+                return null;
+            }
+            string attemptId;
+            string scratch;
+            if (!_custody.TryReadAttempt(binding, job.JobId, out attemptId, out scratch))
+            {
+                //◆ This worker's own exact identity, read from the process reader, never guessed, matched by name
+                //◆  or inherited from the dead owner whose attempt this record may still name.
+                ProcessRef worker = Worker(binding);
+                if (worker == null)
+                {
+                    owed = "this worker's own process identity is not established, so no attempt of this"
+                        + " execution's job is named or started by it";
+                    return null;
+                }
+                attemptId = MediaIdentity.Attempt(binding, job, worker);
+                if (attemptId == null)
+                {
+                    owed = "this execution's own attempt identity could not be derived, so nothing native was"
+                        + " started for its job";
+                    return null;
+                }
+                CutEnd beforeScratch = End(cut, cancellation);
+                if (beforeScratch != CutEnd.None)
+                    return Answer(beforeScratch == CutEnd.Expired
+                        ? ReconcileStatus.Expired : ReconcileStatus.Cancelled, true,
+                        "this execution's media was not started: the cut ended first");
+                scratch = _files.VideoScratch(activation, job, attemptId, cut, cancellation);
+                if (scratch == null)
+                {
+                    owed = "no attempt scratch destination was established for this execution's job, so nothing"
+                        + " native was started for it";
+                    return null;
+                }
+                if (!_custody.TryHoldAttempt(binding, control, job.JobId, attemptId, scratch))
+                {
+                    owed = "an earlier media attempt of this execution may still be acting, so no second"
+                        + " attempt was started beside it";
+                    return null;
+                }
+            }
+            VideoProcessingAnswer encoded = _video.ProcessVideo(new ProcessVideoRequest(binding, job,
+                WindowsOf(evidence, job), activation.Policy.Terms.Video, activation.Policy.Terms.Capture,
+                activation.Policy.Terms.Admission, attemptId, scratch, cut), cancellation);
+            if (encoded == null)
+            {
+                owed = "this execution's media surface gave no answer for the job it was asked to encode";
+                return null;
+            }
+            if (encoded.Status == VideoProcessingStatus.Irrecoverable)
+            {
+                ReconcileAnswer rejected = Append(work.RecordProgress(new JobProgress(job.JobId, attemptId,
+                    JobStanding.Irrecoverable, null, null, encoded.IrrecoverableReason, null, stamp), cut,
+                    cancellation), "this execution's irrecoverable job standing");
+                if (rejected != null) return rejected;
+                appended = true;
+                _custody.ReleaseAttempt(binding, control, job.JobId);
+                return null;
+            }
+            if (encoded.Status != VideoProcessingStatus.Verified)
+            {
+                owed = "this execution's job is not encoded yet: its media surface answered " + Named(encoded);
+                return null;
+            }
+            if (encoded.VerifiedOutput == null || encoded.VerifiedOutput.Content == null
+                || string.IsNullOrEmpty(encoded.VerifiedOutput.Content.Sha256))
+            {
+                owed = "this execution's media surface answered Verified without the candidate binding a"
+                    + " publication must carry, so nothing was published or recorded for it";
+                return null;
+            }
+            return Delivered(binding, control, work, activation, evidence, job, attemptId,
+                encoded.VerifiedOutput, stamp, out appended, out owed, cut, cancellation);
+        }
+
+        //◆ Publish this attempt's own verified candidate no-replace, then record the qualified artifact of the
+        //◆  bytes actually published and only then the completion that stands on it.
+        //◆ AlreadyPresent is NOT a publication: a name that already exists is verified by asking this exact job
+        //◆  and attempt's own verify-existing, and is accepted only when those bytes equal the candidate this
+        //◆  attempt produced. Nothing is overwritten and no saved digest is assumed.
+        private ReconcileAnswer Delivered(ExecutionBinding binding, IRecordControl control, IRecordWork work,
+            ActivationSnapshot activation, FoldedEvidence evidence, VideoJob job, string attemptId,
+            VerifiedVideoCandidate candidate, ObservationTime stamp, out bool appended, out string owed,
+            MonotonicCut cut, CancellationToken cancellation)
+        {
+            appended = false;
+            owed = null;
+            OutputPublicationAnswer published = _files.PublishNoReplace(activation, job, attemptId, candidate, cut,
+                cancellation);
+            if (published == null)
+            {
+                owed = "this execution's file surface gave no answer for the output it was asked to publish";
+                return null;
+            }
+            if (published.Standing == OutputPublicationStanding.Expired
+                || published.Standing == OutputPublicationStanding.Cancelled)
+                return Answer(published.Standing == OutputPublicationStanding.Expired
+                    ? ReconcileStatus.Expired : ReconcileStatus.Cancelled, true,
+                    "this execution's encoded output was not published: the cut ended first");
+            if (published.Standing == OutputPublicationStanding.AlreadyPresent)
+            {
+                if (string.IsNullOrEmpty(published.RelativePath))
+                {
+                    owed = "an output of this execution's job already stands under a name this call did not"
+                        + " establish, so it was not verified and nothing was recorded for it";
+                    return null;
+                }
+                VideoProcessingAnswer standing = _video.VerifyExisting(new VideoVerificationRequest(binding, job,
+                    WindowsOf(evidence, job), Specification(activation), Capture(activation), attemptId,
+                    published.RelativePath, cut), cancellation);
+                if (standing == null || standing.Status != VideoProcessingStatus.Verified
+                    || !SameBytes(standing.VerifiedOutput, candidate.Content))
+                {
+                    owed = "an output of this execution's job already stands at its published name and is not"
+                        + " this attempt's own bytes, so nothing was overwritten and nothing was recorded";
+                    return null;
+                }
+            }
+            else if (published.Standing != OutputPublicationStanding.Published)
+            {
+                owed = "this execution's encoded output was not published: its file surface answered "
+                    + published.Reason;
+                return null;
+            }
+            //◆ A published name is what the artifact and the completion are both written against, so an answer
+            //◆  that establishes no relative path records nothing, on the same terms as an already-present one.
+            if (string.IsNullOrEmpty(published.RelativePath))
+            {
+                owed = "this execution's output was published under a name its file surface did not establish,"
+                    + " so no artifact or completion was recorded against one";
+                return null;
+            }
+            //◆ Exactly what now stands published: the file surface's own relative name and binding, never the
+            //◆  candidate's scratch locator and never a digest this pass did not see.
+            ContentBinding delivered = published.Content != null ? published.Content : candidate.Content;
+            string artifactId = MediaIdentity.VideoArtifact(binding, job, attemptId, delivered);
+            string inputs = MediaIdentity.SourceInputs(WindowsOf(evidence, job));
+            if (artifactId == null || inputs == null)
+            {
+                owed = "this execution's published output or its own selected inputs are not fully bound, so no"
+                    + " qualified artifact names them";
+                return null;
+            }
+            //◆ Author this attempt's two facts ONCE, with one fresh observation, and keep them as authored
+            //◆  until the record acknowledges both. A retry then submits the same payload under the same
+            //◆  identity and converges; a newer instant under that identity would conflict for ever.
+            //◆ A worker with no memory of them still has an authority: an artifact of this exact job and
+            //◆  content already standing durably in the prefix. That recorded artifact and ITS OWN observation
+            //◆  are reused to finish the completion, rather than the same fact being authored a second time.
+            QualifiedArtifact artifact;
+            JobProgress completion;
+            if (!_custody.TryReadPending(binding, job.JobId, out artifact, out completion))
+            {
+                QualifiedArtifact durable = ArtifactOf(evidence, artifactId);
+                artifact = durable != null
+                    ? durable
+                    : new QualifiedArtifact(artifactId, job.JobId, null, "Mp4",
+                        RepresentationRules.Mp4V1RuleId, published.RelativePath, delivered, inputs, stamp);
+                completion = new JobProgress(job.JobId, attemptId, JobStanding.Completed, null, null, null,
+                    artifact, durable != null ? durable.Observed : stamp);
+                _custody.RememberPending(binding, control, job.JobId, artifact, completion);
+            }
+            ReconcileAnswer refused = Append(work.RecordArtifact(artifact, cut, cancellation),
+                "this execution's published artifact");
+            if (refused != null) return refused;
+            ReconcileAnswer completed = Append(work.RecordProgress(completion, cut, cancellation),
+                "this execution's job completion");
+            if (completed != null) return completed;
+            appended = true;
+            _custody.ReleaseAttempt(binding, control, job.JobId);
+            return null;
+        }
+
+        //◆ Qualify one retained still candidate through the passed qualifier, against the exact frame binding its
+        //◆  own producer reported and the JPEG bounds this execution's policy froze.
+        //◆ A Qualified answer records that still's own artifact, whose source digest binds that exact frame. A
+        //◆  refusal is a typed gap naming the refusal, never a healthy default and never a qualified row. An
+        //◆  unavailable or changed candidate stays owned for a later pass on a fresh cut.
+        //◇ Retirement of the qualifier belongs to process shutdown, so no still retires it here.
+        private ReconcileAnswer Qualified(ExecutionBinding binding, IRecordWork work,
+            ActivationSnapshot activation, FoldedEvidence evidence, StillFact still, ObservationTime stamp,
+            out bool appended, out string owed, MonotonicCut cut, CancellationToken cancellation)
+        {
+            appended = false;
+            owed = null;
+            if (still == null || still.Frame == null || string.IsNullOrEmpty(still.StillId)) return null;
+            if (still.Frame.Content == null || string.IsNullOrEmpty(still.Frame.Content.Sha256)) return null;
+            string artifactId = MediaIdentity.StillArtifact(binding, still.Frame);
+            if (artifactId == null) return null;
+            //◆ A still this prefix already holds a qualified artifact for is converged, not qualified again.
+            if (AlreadyQualified(evidence, artifactId)) return null;
+            if (_qualifier == null || _files == null)
+            {
+                owed = "this execution's recovery was supplied no qualification and file surface, so a retained"
+                    + " still candidate it holds was not qualified";
+                return null;
+            }
+            CaptureTerms frozen = Capture(activation);
+            if (frozen == null)
+            {
+                owed = "this execution's accepted activation froze no capture bounds, so no still is qualified"
+                    + " against invented ones";
+                return null;
+            }
+            string locator = _files.CandidateLocator(activation, still.Frame);
+            if (locator == null)
+            {
+                owed = "this execution's own still candidate could not be named, so it was not qualified";
+                return null;
+            }
+            CutEnd before = End(cut, cancellation);
+            if (before != CutEnd.None)
+                return Answer(before == CutEnd.Expired ? ReconcileStatus.Expired : ReconcileStatus.Cancelled,
+                    true, "this execution's stills were not qualified: the cut ended first");
+            QualificationResult result = _qualifier.QualifyRepresentation(new QualificationRequest(
+                new CandidateSource(CandidateSourceKind.Locator, default(ImmutableArray<byte>), locator),
+                RepresentationKind.Jpeg, RepresentationRules.JpegV1Version, RepresentationRules.JpegV1RuleId,
+                still.Frame.Content, new RepresentationBounds(frozen.MaxJpegBytes, frozen.FrameWidth,
+                    frozen.FrameHeight), cut), cancellation);
+            if (result == null)
+            {
+                owed = "this execution's qualifier gave no answer for a retained still candidate";
+                return null;
+            }
+            if (result.Status == QualificationStatus.Qualified)
+            {
+                //◆ A still belongs to no video job, so none is named. Its source digest binds that exact frame's
+                //◆  own producer identity and digest, not a profile.
+                string inputs = MediaIdentity.SourceInputs(still.Frame);
+                if (inputs == null)
+                {
+                    owed = "this execution's retained still candidate is not fully bound, so no qualified"
+                        + " artifact names the input it was built from";
+                    return null;
+                }
+                var artifact = new QualifiedArtifact(artifactId, null, still.Command, "Jpeg",
+                    RepresentationRules.JpegV1RuleId, still.Frame.RelativePath, still.Frame.Content, inputs,
+                    stamp);
+                ReconcileAnswer refused = Append(work.RecordArtifact(artifact, cut, cancellation),
+                    "this execution's qualified still artifact");
+                if (refused != null) return refused;
+                appended = true;
+                return null;
+            }
+            //◆ Changed is a writer or an exclusive opener holding the candidate: retryable, and never a defect
+            //◆  of these bytes, so no gap is recorded for it.
+            if (result.Status != QualificationStatus.Refused
+                || result.Refusal == QualificationRefusal.Changed)
+            {
+                owed = "this execution's retained still candidate is not qualified yet: its qualifier answered "
+                    + Named(result);
+                return null;
+            }
+            var gap = new GapFact(StillGap + still.StillId, "VerificationStills",
+                result.Refusal == QualificationRefusal.Truncated ? GapKind.Truncated : GapKind.Unknown,
+                Named(result), still.Command, null, null, still.Obligation, stamp);
+            ReconcileAnswer rejected = Append(work.RecordGap(gap, cut, cancellation),
+                "this execution's unqualifiable still gap");
+            if (rejected != null) return rejected;
+            appended = true;
+            return null;
+        }
+
+        //◆ Whether this execution still holds accepted materialization that has reached no terminal fact.
+        //◆ A job is finished by its own terminal observation, Completed or Irrecoverable. A still is finished by
+        //◆  its own qualified artifact or by a recorded gap for it. Those ARE terminal, including the deficits:
+        //◆  an irrecoverable job and a recorded gap are settled facts the assessor discloses, and finalizing
+        //◆  over them seals nothing that could still be written.
+        //◆ Anything else is work in flight or work never started — a deferred encode, an attempt that may still
+        //◆  be acting, an unestablished verification, a candidate that changed while it was read, or a missing
+        //◆  collaborator. None of it may be sealed, because the seal would make its own completion unwritable.
+        //◇ Read from this pass's own folded rows only. The owed reason text is a disclosure, never the gate.
+        private bool Unfinished(ExecutionBinding binding, FoldedEvidence evidence, ImmutableArray<VideoJob> jobs,
+            out string materializing)
+        {
+            for (int i = 0; i < jobs.Length; i++)
+            {
+                if (jobs[i] == null) continue;
+                JobProgress standing = ProgressOf(evidence, jobs[i].JobId);
+                if (standing != null && (standing.Standing == JobStanding.Completed
+                    || standing.Standing == JobStanding.Irrecoverable))
+                    continue;
+                materializing = "this execution's own accepted video job has reached no terminal observation, so"
+                    + " its evidence prefix is not sealed over work that still has to be materialized";
+                return true;
+            }
+            for (int i = 0; !evidence.Stills.IsDefault && i < evidence.Stills.Length; i++)
+            {
+                StillFact still = evidence.Stills[i];
+                if (still == null || still.Frame == null || string.IsNullOrEmpty(still.StillId)) continue;
+                if (AlreadyQualified(evidence, MediaIdentity.StillArtifact(binding, still.Frame))) continue;
+                if (Gapped(evidence, still.StillId)) continue;
+                materializing = "this execution's own retained still candidate is neither qualified nor recorded"
+                    + " as a gap, so its evidence prefix is not sealed over evidence still to be materialized";
+                return true;
+            }
+            materializing = null;
+            return false;
+        }
+
+        //◆ Whether this prefix already records this recovery's own gap for that exact still, which is the
+        //◆  terminal disclosure of a candidate it could not qualify.
+        private static bool Gapped(FoldedEvidence evidence, string stillId)
+        {
+            int rows = evidence.Gaps.IsDefault ? 0 : evidence.Gaps.Length;
+            for (int i = 0; i < rows; i++)
+            {
+                if (evidence.Gaps[i] == null) continue;
+                if (string.Equals(evidence.Gaps[i].Identity, StillGap + stillId, StringComparison.Ordinal))
+                    return true;
+            }
+            return false;
+        }
+
+        //◆ The one identity this recovery gives a gap it records for a still it could not qualify.
+        private const string StillGap = "recovered-still-";
+
+        //◆ Whether this pass positively DISPROVED the output an accepted completion names, which is the one
+        //◆  thing that must stop that completion authorizing a deletion.
+        //◆ True only on an answer that establishes the published bytes are not the accepted ones: a Verified
+        //◆  candidate whose length or digest differs, or an Irrecoverable verification of that exact output.
+        //◆ False for every unestablished answer — no media surface, no answer, Pending, Busy, Unavailable — so
+        //◆  an absent or merely busy encoder leaves the accepted completion's own authority untouched and does
+        //◆  not halt this execution's reclamation. Only knowledge, never doubt, withdraws that authority.
+        //◇ One verification per job per pass, and only for a job something is actually eligible to be removed
+        //◇ from; it is a fact of this pass, kept nowhere and asked again next pass.
+        private bool Disproved(ExecutionBinding binding, ActivationSnapshot activation, FoldedEvidence evidence,
+            VideoJob job, JobProgress completion, out string refusal, MonotonicCut cut,
+            CancellationToken cancellation)
+        {
+            refusal = null;
+            if (_video == null || completion.Output == null
+                || string.IsNullOrEmpty(completion.Output.RelativePath)
+                || string.IsNullOrEmpty(completion.AttemptId))
+                return false;
+            VideoProcessingAnswer standing = _video.VerifyExisting(new VideoVerificationRequest(binding, job,
+                WindowsOf(evidence, job), Specification(activation), Capture(activation), completion.AttemptId,
+                completion.Output.RelativePath, cut), cancellation);
+            if (standing == null) return false;
+            if (standing.Status == VideoProcessingStatus.Irrecoverable)
+            {
+                refusal = "this execution's own completed output is irrecoverable where it stands, so the raw"
+                    + " inputs it was built from are retained rather than reclaimed against it";
+                return true;
+            }
+            if (standing.Status != VideoProcessingStatus.Verified) return false;
+            if (SameBytes(standing.VerifiedOutput, completion.Output.Content)) return false;
+            refusal = "the bytes now at this execution's completed output do not match the length and digest its"
+                + " own accepted completion names, so no raw input is reclaimed against that completion";
+            return true;
+        }
+
+        //◆ Whether any frame of these windows is actually eligible to be removed now, so a job with nothing to
+        //◆  reclaim neither confirms its output nor touches anything.
+        //◇ The same bounded per-row scan the removal loop itself performs, over this pass's own folded rows.
+        private static bool AnyReclaimable(FoldedEvidence evidence, ImmutableArray<VideoJob> jobs,
+            ImmutableArray<WindowFact> owned)
+        {
+            for (int w = 0; w < owned.Length; w++)
+            {
+                if (owned[w] == null || owned[w].Frames.IsDefault) continue;
+                for (int f = 0; f < owned[w].Frames.Length; f++)
+                {
+                    FrameReference frame = owned[w].Frames[f];
+                    if (frame == null || RetainedByStill(evidence, frame) || AlreadyAbsent(evidence, frame)
+                        || PendingJobNeeds(evidence, jobs, frame))
+                        continue;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        //◆ Whether a verified candidate actually binds the exact bytes an accepted standing names: its own
+        //◆  length and digest, both present and both equal. A missing candidate or binding is never equality.
+        private static bool SameBytes(VerifiedVideoCandidate candidate, ContentBinding accepted)
+        {
+            if (candidate == null || candidate.Content == null || accepted == null) return false;
+            if (string.IsNullOrEmpty(candidate.Content.Sha256) || string.IsNullOrEmpty(accepted.Sha256))
+                return false;
+            return candidate.Content.Length == accepted.Length
+                && string.Equals(candidate.Content.Sha256, accepted.Sha256, StringComparison.Ordinal);
+        }
+
+        //◆ Whether this prefix already holds that exact artifact id, so an exact retry records it once.
+        //◇ A linear scan of the artifact rows this pass already read; it reads nothing from the record.
+        private static bool AlreadyQualified(FoldedEvidence evidence, string artifactId)
+        {
+            return ArtifactOf(evidence, artifactId) != null;
+        }
+
+        //◆ The artifact this execution's own prefix durably holds under that exact identity, or null. It is the
+        //◆  authority for a worker that has no memory of authoring it: the recorded fact, with its own
+        //◆  observation, rather than the same fact authored a second time under a newer instant.
+        //◇ Read from the rows this pass already folded. No second record read and nothing kept.
+        private static QualifiedArtifact ArtifactOf(FoldedEvidence evidence, string artifactId)
+        {
+            int rows = evidence.Artifacts.IsDefault ? 0 : evidence.Artifacts.Length;
+            for (int i = 0; i < rows; i++)
+            {
+                if (evidence.Artifacts[i] == null) continue;
+                if (string.Equals(evidence.Artifacts[i].ArtifactId, artifactId, StringComparison.Ordinal))
+                    return evidence.Artifacts[i];
+            }
+            return null;
+        }
+
+        //◆ Whether a job that has not reached an accepted completion still names that exact frame, so one
+        //◆  completed job never reclaims an input another job still needs.
+        //◇ Bounded by this pass's own folded jobs, windows and frames; no record read and no key rescan.
+        private static bool PendingJobNeeds(FoldedEvidence evidence, ImmutableArray<VideoJob> jobs,
+            FrameReference frame)
+        {
+            for (int i = 0; i < jobs.Length; i++)
+            {
+                if (jobs[i] == null) continue;
+                JobProgress standing = ProgressOf(evidence, jobs[i].JobId);
+                if (standing != null && standing.Standing == JobStanding.Completed) continue;
+                ImmutableArray<WindowFact> owned = WindowsOf(evidence, jobs[i]);
+                for (int w = 0; w < owned.Length; w++)
+                {
+                    if (owned[w] == null || owned[w].Frames.IsDefault) continue;
+                    for (int f = 0; f < owned[w].Frames.Length; f++)
+                        if (owned[w].Frames[f] != null && SameFrame(owned[w].Frames[f], frame)) return true;
+                }
+            }
+            return false;
+        }
+
+        //◆ This worker's own exact process identity for this execution's scope, as the process reader observes
+        //◆  it. Null is honest absence: no identity is guessed, matched by name or adopted.
+        private ProcessRef Worker(ExecutionBinding binding)
+        {
+            if (_processRead == null) return null;
+            OwnedMembers members = _processRead.ReadMembers(new OwnedScope(binding.ExecutionId,
+                OwnedScopeKind.Execution));
+            return members == null ? null : members.Self;
+        }
+
+        //◆ A media answer's own standing, with the pending reason it actually carries, so a deferral names what
+        //◆  deferred it instead of a generic wait.
+        private static string Named(VideoProcessingAnswer answer)
+        {
+            return answer.Status == VideoProcessingStatus.Pending
+                ? PendingName(answer.Pending) : StatusName(answer.Status);
+        }
+
+        //◆ A qualification answer's own standing and refusal, in the same shape. The refusal is reported
+        //◆  whenever the qualifier established one, because Unavailable also carries Changed, and that detail
+        //◆  is what makes the difference between a retryable candidate and a defective one.
+        private static string Named(QualificationResult result)
+        {
+            return result.Refusal != QualificationRefusal.None
+                ? RefusalName(result.Refusal) : QualificationName(result.Status);
+        }
+
+        //◆ The completeness inputs, every one of them read from this execution's own frozen activation policy
+        //◆  and the two folds this pass already performed. Nothing here is inferred from an absence: an
+        //◆  unestablished count or closure stays null so the shared assessor decides it.
+        private static CompletenessFacts Facts(ActivationSnapshot activation, FoldedEvidence evidence,
+            FoldedCommands folded, ImmutableArray<VideoJob> jobs)
+        {
+            var windows = new WindowCoverage[evidence.Windows.IsDefault ? 0 : evidence.Windows.Length];
+            for (int i = 0; i < windows.Length; i++)
+            {
+                WindowFact window = evidence.Windows[i];
+                windows[i] = new WindowCoverage(window.WindowId, window.Command, window.Obligation,
+                    window.Frames.IsDefault ? (long?)null : window.Frames.Length,
+                    window.Missing.IsDefault ? (long?)null : window.Missing.Length,
+                    window.From != null && window.To != null, JobsNaming(jobs, window.WindowId),
+                    window.LifecycleFactIdentity);
+            }
+            //◆ The unassigned diagnostics are the real SessionDiagnostics rows this execution's own Evidence
+            //◆  prefix holds, one coverage per identity from its own latest row. Where the prefix itself was
+            //◆  never established the set stays unestablished rather than becoming a false healthy empty one.
+            return new CompletenessFacts(activation.Policy, folded.Commands, folded.Lifecycle,
+                evidence.Diagnostics, ImmutableArray.Create(windows),
+                evidence.Stills, jobs,
+                evidence.Progress, evidence.Artifacts, evidence.Gaps, evidence.ResourceSamples,
+                evidence.CaptureClosed, true, ObservedEffect.Unknown,
+                activation.Settings != null ? activation.Settings.SoftFailureMaximum : (int?)null);
+        }
+
+        //◆ The jobs of this execution: the ones its prefix already holds durably, plus the ones this pass
+        //◆  rebuilt from the closed capture. A job is named once however many ways it was established.
+        private static ImmutableArray<VideoJob> AllJobs(FoldedEvidence evidence)
+        {
+            int durable = evidence.Jobs.IsDefault ? 0 : evidence.Jobs.Length;
+            int rebuilt = evidence.Rebuilt.IsDefault ? 0 : evidence.Rebuilt.Length;
+            var all = new VideoJob[durable + rebuilt];
+            int held = 0;
+            for (int i = 0; i < durable; i++)
+            {
+                if (evidence.Jobs[i] == null) continue;
+                all[held] = evidence.Jobs[i];
+                held++;
+            }
+            for (int i = 0; i < rebuilt; i++)
+            {
+                if (evidence.Rebuilt[i] == null || AlreadyDurable(all, held, evidence.Rebuilt[i].JobId)) continue;
+                all[held] = evidence.Rebuilt[i];
+                held++;
+            }
+            return Exact(all, held);
+        }
+
+        //◆ The job ids whose own window set names that exact window.
+        private static ImmutableArray<string> JobsNaming(ImmutableArray<VideoJob> jobs, string windowId)
+        {
+            var named = new string[jobs.IsDefault ? 0 : jobs.Length];
+            int held = 0;
+            for (int i = 0; i < named.Length; i++)
+            {
+                if (jobs[i] == null || jobs[i].WindowIds.IsDefault
+                    || !Names(jobs[i].WindowIds, windowId)) continue;
+                named[held] = jobs[i].JobId;
+                held++;
+            }
+            return Exact(named, held);
+        }
+
+        //◆ The accepted windows this job's own window set names, for the media request that rebuilds it.
+        private static ImmutableArray<WindowFact> WindowsOf(FoldedEvidence evidence, VideoJob job)
+        {
+            int all = evidence.Windows.IsDefault ? 0 : evidence.Windows.Length;
+            var owned = new WindowFact[all];
+            int held = 0;
+            for (int i = 0; i < all; i++)
+            {
+                if (evidence.Windows[i] == null || job.WindowIds.IsDefault
+                    || !Names(job.WindowIds, evidence.Windows[i].WindowId)) continue;
+                owned[held] = evidence.Windows[i];
+                held++;
+            }
+            return Exact(owned, held);
+        }
+
+        //◆ The latest accepted progress of that exact job, or null where this prefix holds none.
+        private static JobProgress ProgressOf(FoldedEvidence evidence, string jobId)
+        {
+            int rows = evidence.Progress.IsDefault ? 0 : evidence.Progress.Length;
+            for (int i = 0; i < rows; i++)
+            {
+                if (evidence.Progress[i] == null) continue;
+                if (string.Equals(evidence.Progress[i].JobId, jobId, StringComparison.Ordinal))
+                    return evidence.Progress[i];
+            }
+            return null;
+        }
+
+        //◆ Whether a retained still names that exact frame. A still is a shared consumer of the same bytes, so
+        //◆  its frame is never reclaimed however complete the video job that also used it is.
+        private static bool RetainedByStill(FoldedEvidence evidence, FrameReference frame)
+        {
+            int rows = evidence.Stills.IsDefault ? 0 : evidence.Stills.Length;
+            for (int i = 0; i < rows; i++)
+            {
+                if (evidence.Stills[i] == null || evidence.Stills[i].Frame == null) continue;
+                if (SameFrame(evidence.Stills[i].Frame, frame)) return true;
+            }
+            return false;
+        }
+
+        //◆ Whether this prefix already records that exact frame's absence, so an exact retry removes it once.
+        private static bool AlreadyAbsent(FoldedEvidence evidence, FrameReference frame)
+        {
+            int rows = evidence.Absences.IsDefault ? 0 : evidence.Absences.Length;
+            for (int i = 0; i < rows; i++)
+            {
+                if (evidence.Absences[i] == null) continue;
+                if (string.Equals(evidence.Absences[i].FrameId, frame.Identity, StringComparison.Ordinal))
+                    return true;
+            }
+            return false;
+        }
+
+        //◆ One frame is the same as another only by its own identity and relative path.
+        private static bool SameFrame(FrameReference held, FrameReference asked)
+        {
+            return string.Equals(held.Identity, asked.Identity, StringComparison.Ordinal)
+                && string.Equals(held.RelativePath, asked.RelativePath, StringComparison.Ordinal);
+        }
+
+        //◆ Whether the copy's own prefix is the exact one this call asked for: the same stream, source, end,
+        //◆  last sequence and chain digest. Only the read root may differ, which is what a copy is.
+        private static bool SamePrefix(RecordPrefix copied, RecordPrefix asked)
+        {
+            if (asked == null) return copied == null;
+            return copied != null && copied.Stream == asked.Stream && copied.End == asked.End
+                && copied.LastSequence == asked.LastSequence
+                && string.Equals(copied.SourceId, asked.SourceId, StringComparison.Ordinal)
+                && string.Equals(copied.ChainDigest, asked.ChainDigest, StringComparison.Ordinal);
+        }
+
+        //◆ A rejected append, reported as its own standing; null means the record accepted it. An Existing
+        //◆  answer is accepted as committed, so an exact retry converges instead of appending twice.
+        private ReconcileAnswer Append(FactWriteAnswer appended, string what)
+        {
+            if (appended == null)
+                return Answer(ReconcileStatus.Unavailable, true, "this execution's record gave no answer for "
+                    + what);
+            //◇ The record's own status and fault travel in the reason, so a refusal names which prerequisite
+            //◇ it was rather than only which step refused.
+            if (appended.Status != FactWriteStatus.Committed && appended.Status != FactWriteStatus.Existing)
+                return Answer(ReportedWrite(appended.Status), true,
+                    what + " was not accepted by its own record: " + appended.Status + "/" + appended.Fault);
+            return null;
+        }
+
+        //◆ One arm of this execution's recovery is still owed, named as the exact obligation it is. The course
+        //◆  stays retained, so the native custody it holds is disclosed alongside rather than closed by a
+        //◆  pending answer.
+        private static ReconcileAnswer Pending(ReconcilePending owed, string reason)
+        {
+            return new ReconcileAnswer(ReconcileStatus.Pending,
+                ImmutableArray.Create(owed, ReconcilePending.NativeCustodyOwed), true, reason);
+        }
+
+        //◆ A stable identity for a fact this recovery authors, derived from the execution it belongs to, so an
+        //◆  exact retry authors the same identity and the record answers Existing instead of appending twice.
+        private static string Identity(string what, ExecutionBinding binding)
+        {
+            return "recovered-" + what + "-" + binding.ExecutionId;
+        }
+
+        //◆ The observation this worker stamps on a fact IT authors: one reading of the host clock, in this
+        //◆  worker's own configured clock domain. A fact recovered from the record keeps its original source
+        //◆  observation verbatim; only a fact this pass itself establishes is stamped here.
+        //◆ Null stays null: no reading was established, so no domain, tick or UTC is manufactured for it, and
+        //◆  no raw process timestamp is reinterpreted as a coordinate in the original activation's domain.
+        //◇ One reading per pass, taken once: a second read would stamp two facts of the same pass with two
+        //◇ different instants without either being more true.
+        private ObservationTime Stamp()
+        {
+            if (_observation == null) return null;
+            ClockReading reading = _observation.ReadClock();
+            return reading == null ? null : reading.Observed;
+        }
+
+        //◆ A media answer's own standing as its own name. The names are written out because a kind of this
+        //◆  profile may not ask an enum to format itself, and a reason a caller reads should say the standing
+        //◆  the surface itself declares rather than a number.
+        private static string StatusName(VideoProcessingStatus status)
+        {
+            if (status == VideoProcessingStatus.Busy) return "Busy";
+            if (status == VideoProcessingStatus.Refused) return "Refused";
+            if (status == VideoProcessingStatus.Uncertain) return "Uncertain";
+            if (status == VideoProcessingStatus.Unavailable) return "Unavailable";
+            if (status == VideoProcessingStatus.Expired) return "Expired";
+            if (status == VideoProcessingStatus.Cancelled) return "Cancelled";
+            if (status == VideoProcessingStatus.Irrecoverable) return "Irrecoverable";
+            if (status == VideoProcessingStatus.Verified) return "Verified";
+            return "Pending";
+        }
+
+        //◆ The actual reason a deferral deferred, so an unchanged wait is meaningful rather than generic.
+        private static string PendingName(VideoPendingReason reason)
+        {
+            if (reason == VideoPendingReason.Cpu) return "Pending for processor capacity";
+            if (reason == VideoPendingReason.Disk) return "Pending for disk capacity";
+            if (reason == VideoPendingReason.EncoderBusy) return "Pending because its encoder is busy";
+            if (reason == VideoPendingReason.Sharing) return "Pending on a sharing conflict";
+            if (reason == VideoPendingReason.IoFailure) return "Pending after an input or output failure";
+            if (reason == VideoPendingReason.NativeTail) return "Pending on its own retained native tail";
+            if (reason == VideoPendingReason.Unknown) return "Pending for an unestablished reason";
+            return "Pending";
+        }
+
+        private static string QualificationName(QualificationStatus status)
+        {
+            if (status == QualificationStatus.Qualified) return "Qualified";
+            if (status == QualificationStatus.Unavailable) return "Unavailable";
+            if (status == QualificationStatus.Expired) return "Expired";
+            if (status == QualificationStatus.Cancelled) return "Cancelled";
+            return "Refused";
+        }
+
+        //◆ The qualifier's own typed refusal, so an unqualifiable candidate records what was actually wrong with
+        //◆  it instead of a healthy-looking default.
+        private static string RefusalName(QualificationRefusal refusal)
+        {
+            if (refusal == QualificationRefusal.BindingMismatch)
+                return "Refused: the bytes do not match the producer's own length and digest";
+            if (refusal == QualificationRefusal.OverBound) return "Refused: over the frozen bounds";
+            if (refusal == QualificationRefusal.Malformed) return "Refused: malformed layout";
+            if (refusal == QualificationRefusal.Truncated) return "Refused: truncated bytes";
+            if (refusal == QualificationRefusal.UnsupportedLayout) return "Refused: unsupported layout";
+            if (refusal == QualificationRefusal.UnsupportedRule) return "Refused: unsupported rule";
+            if (refusal == QualificationRefusal.Changed) return "Changed while it was being read";
+            return "Refused";
+        }
+
+        //◆ This execution's frozen video specification and capture terms, or null where its activation froze no
+        //◆  policy: the media surface then decides from an absent term rather than an invented one.
+        private static VideoSpecification Specification(ActivationSnapshot activation)
+        {
+            return activation.Policy != null && activation.Policy.Terms != null
+                ? activation.Policy.Terms.Video : null;
+        }
+
+        private static CaptureTerms Capture(ActivationSnapshot activation)
+        {
+            return activation.Policy != null && activation.Policy.Terms != null
+                ? activation.Policy.Terms.Capture : null;
+        }
 
         //◆ The position of that exact command reference among the ones this walk has seen, or -1.
         private static int IndexOfCommand(CommandReference[] references, int count, CommandReference asked)
@@ -526,11 +2118,20 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         }
 
         //◆ Whether this accepted prefix already holds that job durably, so an exact retry appends it once.
-        private static bool AlreadyDurable(string[] jobIds, int count, string jobId)
+        private static bool AlreadyDurable(VideoJob[] jobs, int count, string jobId)
         {
             for (int i = 0; i < count; i++)
-                if (string.Equals(jobIds[i], jobId, StringComparison.Ordinal)) return true;
+                if (jobs[i] != null && string.Equals(jobs[i].JobId, jobId, StringComparison.Ordinal)) return true;
             return false;
+        }
+
+        //◆ Exactly the rows one walk actually filled, copied into their own fresh fixed-size array. The walk's
+        //◆  array is sized from the prefix's own declared row count, so the tail of it holds nothing.
+        private static ImmutableArray<T> Exact<T>(T[] filled, int count)
+        {
+            var exact = new T[count];
+            for (int i = 0; i < count; i++) exact[i] = filled[i];
+            return ImmutableArray.Create(exact);
         }
 
         //◆ A read standing other than the accepted end, reported as this operation's standing of the same name.
@@ -565,9 +2166,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆ Outcomes: Settled means no retained course remains. Pending with NativeCustodyOwed discloses that at
         //◆  least one course is still held; a lapsed cut or a withdrawn caller never converts that into Settled,
         //◆  and a later Retire answers Settled once those closes actually end.
-        //◆ Owed: retiring the media, qualification and file tails. Settled here states only that no record
-        //◆  course and no owed read cursor remains retained, never that every native owner of this execution
-        //◆  has ended.
+        //◆ The global encoder and qualifier retirements ARE asked here, first, and an unretired answer from
+        //◆  either keeps this retirement owed. Settled therefore states that both of those owners answered
+        //◆  Retired and that no record course, owed read cursor or held media attempt remains.
+        //◆ Owed: the file tails. Nothing here claims every native owner of this host has ended.
         //◆ Admission closes first, so no further recovery pass opens a course or a cursor while this retirement
         //◆  runs. Every retained course's own owed cursor is asked again before its streams are, and a cursor
         //◆  whose close is still not observed Retired keeps its course held however the streams answered.
@@ -579,6 +2181,26 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             _custody.CloseAdmission();
             ImmutableArray<ExecutionBinding> retained = _custody.ReadBindings();
             bool owed = false;
+            //◆ The record close follows its dependent native owners: the encoder owns work that reads this
+            //◆  execution's own inputs and writes its own outputs, so its global retirement is asked first and
+            //◆  an unretired answer keeps this retirement owed. This is the ONLY place that global retirement
+            //◆  belongs; no ordinary job pass ever asks for it.
+            if (_videoRetirement != null)
+            {
+                VideoRetirement ended = _videoRetirement.Retire(cut, cancellation);
+                if (ended == null || ended.Status != VideoRetirementStatus.Retired) owed = true;
+            }
+            //◆ Qualification retirement is this process's own shutdown too, never one still's business: from the
+            //◆  first call no new decode starts, and an unretired answer keeps this retirement owed.
+            if (_qualificationRetirement != null
+                && _qualificationRetirement.Retire(cut, cancellation) != QualificationRetirement.Retired)
+                owed = true;
+            //◆ Whole-execution frame cleanup belongs HERE and only here, because this is the one place a prior
+            //◆  native retirement of both dependent owners is actually established. An owed retirement from
+            //◆  either of them, or none asked at all, removes nothing: doubt never deletes.
+            bool retiredOwners = !owed && _videoRetirement != null && _qualificationRetirement != null;
+            for (int i = 0; i < retained.Length && _cleanup != null && retiredOwners; i++)
+                if (!Cleaned(retained[i], cut, cancellation)) owed = true;
             for (int i = 0; i < retained.Length; i++)
             {
                 IRecordControl cursorControl;
@@ -605,9 +2227,152 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             if (owed)
                 return new ReconcileAnswer(ReconcileStatus.Pending,
                     ImmutableArray.Create(ReconcilePending.NativeCustodyOwed), true,
-                    "at least one retained record course still owes a read cursor or an observed stream close");
+                    "at least one retained record course still owes a read cursor or an observed stream close,"
+                        + " or a dependent native owner has not retired");
             return Answer(ReconcileStatus.Settled, false, "no record course or owed read cursor remains retained");
         }
+
+        //◆ Remove this execution's unpromised temporary frames, once and only inside retirement.
+        //◆ Scope, exactly: ONE additional forward walk of this execution's whole accepted Evidence prefix, here
+        //◆  in retirement and nowhere else, to build its promised membership locally and hand it to the cleanup
+        //◆  port. The set is built, used and dropped inside this call. Nothing is kept for another binding,
+        //◆  another pass or another retirement, and no catalog or reservation of membership exists.
+        //◆ Every prerequisite must hold or NOTHING is removed and this binding stays owed: both dependent
+        //◆  native owners already answered Retired (the caller's own gate), this course's own pass slot is
+        //◆  claimable so no pass, cursor or media attempt of it is in flight, its accepted activation is known,
+        //◆  its source pair reads, its Evidence prefix exists, the walk reaches its accepted END, and that walk
+        //◆  actually observed a capture closure. Closed admission alone is NOT one of these: it stops new
+        //◆  passes and does not end a pass already running, which is why the slot is claimed here too.
+        //◆ An incomplete walk is never an empty membership. The promised set is every frame of every accepted
+        //◆  window plus every frame a retained still names, so a frame this prefix promises anywhere survives.
+        //◆ The port owns what it deletes and never an execution folder; this caller owns only the exact set.
+        //◇ The walk's own cursor is held in this course's custody and released only on an observed close, on the
+        //◇ same terms as a pass's. The original retirement cut is handed down unchanged, so cleanup inherits the
+        //◇ caller's bound rather than opening a new one, and a cursor still owed keeps this binding retained for
+        //◇ a later retirement to ask again.
+        private bool Cleaned(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
+        {
+            IRecordControl control;
+            IRecordCommands commands;
+            IRecordWork work;
+            if (!_custody.TryRead(binding, out control, out commands, out work)) return false;
+            //◆ One own state check that no pass of this course is acting, since closed admission does not end
+            //◆  one. The slot is released in every exit below.
+            if (!_custody.TryReserveCleanup(binding, control)) return false;
+            try
+            {
+                RecordOpenAnswer opened;
+                if (!_custody.TryReadAcceptedOpen(binding, control, out opened) || opened.Activation == null)
+                    return false;
+                if (End(cut, cancellation) != CutEnd.None) return false;
+                SourceRead sources = _read.ReadSources(_root, binding, cut, cancellation);
+                if (sources == null || sources.Status != RecordReadStatus.Read || sources.Evidence == null)
+                    return false;
+                //◆ The membership is bounded by this execution's OWN frozen maximum number of frames, which is
+                //◆  the only established bound on how many frames its prefix can promise. A row count is not
+                //◆  that bound: one window promises as many frames as it names. Without the frozen term there
+                //◆  is no bound, so nothing is swept.
+                CaptureTerms frozen = Capture(opened.Activation);
+                if (frozen == null || frozen.MaxExecutionFrames < 1) return false;
+                var promised = new FrameReference[frozen.MaxExecutionFrames];
+                int held = 0;
+                bool closed = false;
+                bool overflowed = false;
+                IEvidenceFactReader cursor;
+                _read.OpenEvidence(_root, sources.Evidence, out cursor, cut, cancellation);
+                if (cursor == null) return false;
+                if (!_custody.TryHoldCursor(binding, control, cursor))
+                {
+                    ReaderCloseAnswer orphan = cursor.Close(cut, cancellation);
+                    _custody.ReleaseCursor(binding, control, cursor, orphan);
+                    return false;
+                }
+                RecordReadStatus walked = RecordReadStatus.Unavailable;
+                try
+                {
+                    while (true)
+                    {
+                        EvidencePage page = cursor.ReadNext(1, sources.Evidence.End, cut, cancellation);
+                        if (page == null) break;
+                        if (page.Facts.IsDefault)
+                        {
+                            walked = page.Status == RecordReadStatus.Read
+                                ? RecordReadStatus.Unavailable : page.Status;
+                            break;
+                        }
+                        for (int i = 0; i < page.Facts.Length; i++)
+                        {
+                            RecordedEvidence row = page.Facts[i];
+                            if (row == null) continue;
+                            if (row.Kind == EvidenceFactKind.CaptureClosed && row.CaptureClosed != null)
+                            {
+                                closed = true;
+                            }
+                            else if (row.Kind == EvidenceFactKind.Window && row.Window != null
+                                && !row.Window.Frames.IsDefault)
+                            {
+                                for (int f = 0; f < row.Window.Frames.Length; f++)
+                                {
+                                    FrameReference frame = row.Window.Frames[f];
+                                    if (!Promisable(frame) || AlreadyPromised(promised, held, frame)) continue;
+                                    if (held >= promised.Length) { overflowed = true; continue; }
+                                    promised[held] = frame;
+                                    held++;
+                                }
+                            }
+                            else if (row.Kind == EvidenceFactKind.Still && row.Still != null
+                                && Promisable(row.Still.Frame)
+                                && !AlreadyPromised(promised, held, row.Still.Frame))
+                            {
+                                if (held >= promised.Length) overflowed = true;
+                                else
+                                {
+                                    promised[held] = row.Still.Frame;
+                                    held++;
+                                }
+                            }
+                        }
+                        walked = page.Status;
+                        if (page.Status != RecordReadStatus.Read) break;
+                    }
+                }
+                finally
+                {
+                    ReaderCloseAnswer observed = cursor.Close(cut, cancellation);
+                    _custody.ReleaseCursor(binding, control, cursor, observed);
+                }
+                //◆ An unfinished walk, or one that never saw this execution's capture closure, states nothing
+                //◆  about what was promised. Neither is an empty set and neither permits a deletion.
+                //◆ A prefix that promises more frames than this execution's own frozen maximum allows leaves a
+                //◆  membership this call cannot complete, and a short membership would delete real evidence, so
+                //◆  that too sweeps nothing.
+                if (walked != RecordReadStatus.End || !closed || overflowed) return false;
+                if (End(cut, cancellation) != CutEnd.None) return false;
+                CaptureAnswer swept = _cleanup.RemoveUnpromisedFrames(opened.Activation, Exact(promised, held),
+                    cut, cancellation);
+                return swept != null && swept.Standing == CaptureStanding.Retired;
+            }
+            finally
+            {
+                _custody.ReleasePass(binding, control);
+            }
+        }
+
+        //◆ Whether this frame can be part of a promised membership at all: a frame with no identity of its own
+        //◆  names nothing the pool could retain by it.
+        private static bool Promisable(FrameReference frame)
+        {
+            return frame != null && !string.IsNullOrEmpty(frame.Identity);
+        }
+
+        //◆ Whether the membership built so far already holds that exact frame, so each promised frame is named
+        //◆  once however many windows and stills promise it.
+        private static bool AlreadyPromised(FrameReference[] membership, int held, FrameReference frame)
+        {
+            for (int i = 0; i < held; i++) if (SameFrame(membership[i], frame)) return true;
+            return false;
+        }
+
 
         //◆ Hand back this execution's one canonical course, constructing and retaining one only when none is
         //◆  held yet. Retain always precedes Open, so a bounded or failing return can never leave an opened
@@ -659,6 +2424,84 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         private CutEnd End(MonotonicCut cut, CancellationToken cancellation)
         {
             return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+        }
+
+        //◆ Exactly what the one Evidence walk of this pass folded, carried together so the arms above it take
+        //◆  one argument instead of eleven and no arm can be handed one fold's rows with another's counts.
+        //◆ It is no inventory, index or catalog: it holds the rows that one forward walk actually read, lives
+        //◆  only for this pass, and is never consulted again or kept across one.
+        //◇ CaptureClosed is null where no Evidence prefix was established at all, and false where the walk
+        //◇ reached its accepted end and found no closure. An absence is never read as a healthy empty capture.
+        private sealed class FoldedEvidence
+        {
+            internal FoldedEvidence(ImmutableArray<WindowFact> windows, ImmutableArray<VideoJob> jobs,
+                ImmutableArray<JobProgress> progress, ImmutableArray<QualifiedArtifact> artifacts,
+                ImmutableArray<StillFact> stills, ImmutableArray<GapFact> gaps,
+                ImmutableArray<InputAbsence> absences,
+                ImmutableArray<UnassignedDiagnosticCoverage> diagnostics, long? resourceSamples,
+                bool? captureClosed, ImmutableArray<VideoJob> rebuilt, bool appended)
+            {
+                Windows = windows;
+                Jobs = jobs;
+                Progress = progress;
+                Artifacts = artifacts;
+                Stills = stills;
+                Gaps = gaps;
+                Absences = absences;
+                Diagnostics = diagnostics;
+                ResourceSamples = resourceSamples;
+                CaptureClosed = captureClosed;
+                Rebuilt = rebuilt;
+                Appended = appended;
+            }
+            internal ImmutableArray<WindowFact> Windows { get; }
+            internal ImmutableArray<VideoJob> Jobs { get; }
+            internal ImmutableArray<JobProgress> Progress { get; }
+            internal ImmutableArray<QualifiedArtifact> Artifacts { get; }
+            internal ImmutableArray<StillFact> Stills { get; }
+            internal ImmutableArray<GapFact> Gaps { get; }
+            internal ImmutableArray<InputAbsence> Absences { get; }
+            //◆ One coverage per diagnostics identity this prefix actually holds, each from its own latest row.
+            internal ImmutableArray<UnassignedDiagnosticCoverage> Diagnostics { get; }
+            internal long? ResourceSamples { get; }
+            internal bool? CaptureClosed { get; }
+            //◆ The jobs this pass derived from the closed capture through the shared pure union.
+            internal ImmutableArray<VideoJob> Rebuilt { get; }
+            //◆ Whether this pass itself appended to Evidence, which is what stops it finalizing a prefix it
+            //◆  has already grown past.
+            internal bool Appended { get; }
+
+            internal FoldedEvidence Deriving(ImmutableArray<VideoJob> rebuilt, bool appended)
+            {
+                return new FoldedEvidence(Windows, Jobs, Progress, Artifacts, Stills, Gaps, Absences, Diagnostics,
+                    ResourceSamples, CaptureClosed, rebuilt, appended);
+            }
+        }
+
+        //◆ Exactly what the one Commands walk of this pass folded, on the same terms as its Evidence twin: the
+        //◆  compact per-command coverage, the lifecycle facts, and the terminal, finalization and publications
+        //◆  this prefix already holds.
+        private sealed class FoldedCommands
+        {
+            internal FoldedCommands(ImmutableArray<CommandCoverage> commands,
+                ImmutableArray<LifecycleFact> lifecycle,
+                TerminalSnapshot acceptedTerminal, PublicationFact localPublication,
+                PublicationFact configuredPublication, RecordingClosure recordingClosed)
+            {
+                Commands = commands;
+                Lifecycle = lifecycle;
+                AcceptedTerminal = acceptedTerminal;
+                LocalPublication = localPublication;
+                ConfiguredPublication = configuredPublication;
+                RecordingClosed = recordingClosed;
+            }
+            internal ImmutableArray<CommandCoverage> Commands { get; }
+            internal ImmutableArray<LifecycleFact> Lifecycle { get; }
+            internal TerminalSnapshot AcceptedTerminal { get; }
+            internal PublicationFact LocalPublication { get; }
+            internal PublicationFact ConfiguredPublication { get; }
+            //◆ The logical recording closure this prefix already holds, from whichever writer established it.
+            internal RecordingClosure RecordingClosed { get; }
         }
     }
 }

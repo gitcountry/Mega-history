@@ -106,6 +106,17 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 InvalidSettingsReason.None);
         }
 
+        //◆ A resolved policy whose admission terms carry this worker idle linger and no evidence obligation. It
+        //◆ is the only place an activation's frozen idle bound can come from, and a case reads the value back
+        //◆ from the activation rather than from this argument.
+        internal static PolicyResolutionResult AdmissionPolicy(TimeSpan workerIdleBound)
+        {
+            return new PolicyResolutionResult(PolicyResolutionStatus.Resolved, "policy-digest-admission",
+                new PolicyTerms("v1", ImmutableArray<EvidenceObligation>.Empty, null, null,
+                    new AdmissionTerms(90, 95, "machine-wide", workerIdleBound)),
+                InvalidSettingsReason.None);
+        }
+
         //◆ One console or page-error callback exactly as the browser reports it: the producer's own sequence over
         //◆ all of its pages, the exact session (id and occurrence) whose page produced it, and the receipt
         //◆ reading of the observer that took it. No command is named, because none owns it.

@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 
@@ -100,6 +101,31 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     //◆  a pass admitted past it would open a second cursor it could not then be given.
                     if (_held[i].PassReserved || _held[i].Cursor != null
                         || _held[i].CommandCursor != null) return false;
+                    _held[i] = _held[i].Reserving(true);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        //◆ Claim this held course's own pass slot for retirement's own work, on the same terms as a pass except
+        //◆  that closed admission does not refuse it: closing admission stops a NEW pass from starting and does
+        //◆  not end one already running, so retirement must still claim this slot rather than assume it.
+        //◆ Refuses while a pass of this course is in flight, while either stream's cursor still owes a close,
+        //◆  or while a media attempt may still be acting. The caller releases it through ReleasePass.
+        //◇ It performs no IO and decides nothing about what retirement then does; it only establishes that no
+        //◇ other work of this exact course is acting while that work runs.
+        internal bool TryReserveCleanup(ExecutionBinding binding, IRecordControl control)
+        {
+            if (binding == null) throw new ArgumentNullException(nameof(binding));
+            if (control == null) throw new ArgumentNullException(nameof(control));
+            lock (_gate)
+            {
+                for (int i = 0; i < _held.Count; i++)
+                {
+                    if (!Same(_held[i].Binding, binding) || !ReferenceEquals(_held[i].Control, control)) continue;
+                    if (_held[i].PassReserved || _held[i].Cursor != null || _held[i].CommandCursor != null
+                        || _held[i].Attempt != null) return false;
                     _held[i] = _held[i].Reserving(true);
                     return true;
                 }
@@ -290,6 +316,187 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return false;
         }
 
+        //◆ Claim this course's one media attempt slot for that exact job, keeping the attempt key and the scratch
+        //◆  destination this worker chose. A later pass of the same job is given back the SAME key and scratch, so
+        //◆  the encoder resumes that one attempt on its own retained inputs instead of starting a second.
+        //◆ False while the slot is held for a DIFFERENT job: one attempt acts at a time, and a job whose earlier
+        //◆  attempt is still acting is never regrouped or re-encoded under a new key by this pass.
+        //◇ One slot per held course, not an attempt history: it holds the one key a pass may still need and is
+        //◇ dropped as soon as that job reaches a terminal observation.
+        internal bool TryHoldAttempt(ExecutionBinding binding, IRecordControl control, string jobId,
+            string attemptId, string scratch)
+        {
+            if (binding == null) throw new ArgumentNullException(nameof(binding));
+            if (control == null) throw new ArgumentNullException(nameof(control));
+            if (string.IsNullOrEmpty(jobId)) throw new ArgumentException("one job names the attempt", "jobId");
+            if (string.IsNullOrEmpty(attemptId))
+                throw new ArgumentException("one attempt key is held", "attemptId");
+            lock (_gate)
+            {
+                for (int i = 0; i < _held.Count; i++)
+                {
+                    if (!Same(_held[i].Binding, binding) || !ReferenceEquals(_held[i].Control, control)) continue;
+                    MediaAttempt acting = _held[i].Attempt;
+                    if (acting != null && !string.Equals(acting.JobId, jobId, StringComparison.Ordinal))
+                        return false;
+                    if (acting != null) return true;
+                    _held[i] = _held[i].Attempting(new MediaAttempt(jobId, attemptId, scratch));
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        //◆ The attempt key and scratch this course already holds for that exact job, or false where it holds none
+        //◆  for it. A caller given false names a fresh attempt; a caller given true must reuse exactly these.
+        internal bool TryReadAttempt(ExecutionBinding binding, string jobId, out string attemptId,
+            out string scratch)
+        {
+            if (binding == null) throw new ArgumentNullException(nameof(binding));
+            lock (_gate)
+            {
+                for (int i = 0; i < _held.Count; i++)
+                {
+                    if (!Same(_held[i].Binding, binding) || _held[i].Attempt == null) continue;
+                    if (!string.Equals(_held[i].Attempt.JobId, jobId, StringComparison.Ordinal)) continue;
+                    attemptId = _held[i].Attempt.AttemptId;
+                    scratch = _held[i].Attempt.Scratch;
+                    return true;
+                }
+            }
+            attemptId = null;
+            scratch = null;
+            return false;
+        }
+
+        //◆ Keep the EXACT facts this attempt authored but has not had acknowledged: its qualified artifact and
+        //◆  its terminal completion, as the immutable values they were first authored as.
+        //◆ Why they are kept: the record keys an artifact by its own content identity and keeps one terminal
+        //◆  slot per job, converging on an identical payload and CONFLICTING on any difference. A new
+        //◆  observation is read once when the fact is first authored; a retry of that same fact must therefore
+        //◆  submit the same payload, including its own Observed, rather than a newer instant under the same
+        //◆  identity. Holding the two values is what makes that retry possible.
+        //◇ This is the attempt slot this course already holds, carrying two more immutable values. It is no
+        //◇ outbox, store, catalog or identity: one attempt's own pending pair, dropped with the slot.
+        internal void RememberPending(ExecutionBinding binding, IRecordControl control, string jobId,
+            QualifiedArtifact artifact, JobProgress completion)
+        {
+            if (binding == null) throw new ArgumentNullException(nameof(binding));
+            if (control == null) throw new ArgumentNullException(nameof(control));
+            lock (_gate)
+            {
+                for (int i = 0; i < _held.Count; i++)
+                {
+                    if (!Same(_held[i].Binding, binding) || !ReferenceEquals(_held[i].Control, control)) continue;
+                    MediaAttempt acting = _held[i].Attempt;
+                    if (acting == null || !string.Equals(acting.JobId, jobId, StringComparison.Ordinal)) return;
+                    _held[i] = _held[i].Attempting(new MediaAttempt(acting.JobId, acting.AttemptId,
+                        acting.Scratch, artifact, completion));
+                    return;
+                }
+            }
+        }
+
+        //◆ The exact pair this attempt already authored for that job, or false where it authored none. A caller
+        //◆  given true submits precisely these again; a caller given false authors the facts once.
+        internal bool TryReadPending(ExecutionBinding binding, string jobId, out QualifiedArtifact artifact,
+            out JobProgress completion)
+        {
+            if (binding == null) throw new ArgumentNullException(nameof(binding));
+            lock (_gate)
+            {
+                for (int i = 0; i < _held.Count; i++)
+                {
+                    if (!Same(_held[i].Binding, binding) || _held[i].Attempt == null) continue;
+                    if (!string.Equals(_held[i].Attempt.JobId, jobId, StringComparison.Ordinal)) continue;
+                    artifact = _held[i].Attempt.Artifact;
+                    completion = _held[i].Attempt.Completion;
+                    return artifact != null && completion != null;
+                }
+            }
+            artifact = null;
+            completion = null;
+            return false;
+        }
+
+        //◆ Hold the observation this course's own recording closure was first authored with. That closure's
+        //◆  identity is fixed, and the record serialises its payload under it, so a retry carrying a newer
+        //◆  instant would be a different payload for the same key and conflict for ever. Holding the first
+        //◆  reading is what lets an unacknowledged closure be submitted again unchanged.
+        //◇ One immutable value on the entry this course already has. It is no outbox, store or identity of its
+        //◇ own: it is dropped with the entry, and a restart instead reads the accepted closure back from the
+        //◇ record's own Commands prefix.
+        internal void RememberClosure(ExecutionBinding binding, IRecordControl control, ObservationTime observed)
+        {
+            if (binding == null) throw new ArgumentNullException(nameof(binding));
+            if (control == null) throw new ArgumentNullException(nameof(control));
+            lock (_gate)
+            {
+                for (int i = 0; i < _held.Count; i++)
+                {
+                    if (!Same(_held[i].Binding, binding) || !ReferenceEquals(_held[i].Control, control)) continue;
+                    if (_held[i].Closure != null) return;
+                    _held[i] = _held[i].Closing(observed);
+                    return;
+                }
+            }
+        }
+
+        //◆ The observation this course already authored its own recording closure with, or none where it has
+        //◆  authored no closure in this tenure. A caller given one submits precisely that again.
+        internal ObservationTime TryReadClosure(ExecutionBinding binding)
+        {
+            if (binding == null) throw new ArgumentNullException(nameof(binding));
+            lock (_gate)
+            {
+                for (int i = 0; i < _held.Count; i++)
+                {
+                    if (!Same(_held[i].Binding, binding)) continue;
+                    return _held[i].Closure;
+                }
+            }
+            return null;
+        }
+
+        //◆ Drop that held observation once the record has actually accepted the closure, so the slot never
+        //◆  outlives the uncertainty it exists for.
+        internal void ReleaseClosure(ExecutionBinding binding, IRecordControl control)
+        {
+            if (binding == null) throw new ArgumentNullException(nameof(binding));
+            if (control == null) throw new ArgumentNullException(nameof(control));
+            lock (_gate)
+            {
+                for (int i = 0; i < _held.Count; i++)
+                {
+                    if (!Same(_held[i].Binding, binding) || !ReferenceEquals(_held[i].Control, control)) continue;
+                    if (_held[i].Closure == null) return;
+                    _held[i] = _held[i].Closing(null);
+                    return;
+                }
+            }
+        }
+
+        //◆ Drop the slot only for that exact job, and only once its own work actually reached a terminal
+        //◆  observation. A deferral, a busy encoder or an unfinished native tail keeps it, so the next pass
+        //◆  resumes the same attempt rather than opening a second one.
+        internal bool ReleaseAttempt(ExecutionBinding binding, IRecordControl control, string jobId)
+        {
+            if (binding == null) throw new ArgumentNullException(nameof(binding));
+            if (control == null) throw new ArgumentNullException(nameof(control));
+            lock (_gate)
+            {
+                for (int i = 0; i < _held.Count; i++)
+                {
+                    if (!Same(_held[i].Binding, binding) || !ReferenceEquals(_held[i].Control, control)) continue;
+                    if (_held[i].Attempt == null) return false;
+                    if (!string.Equals(_held[i].Attempt.JobId, jobId, StringComparison.Ordinal)) return false;
+                    _held[i] = _held[i].Attempting(null);
+                    return true;
+                }
+            }
+            return false;
+        }
+
         //◆ Retirement admits no further recovery pass, so nothing native is opened or read after it. It stops
         //◆  new work only; it neither closes nor forgets a pass or cursor already held.
         internal void CloseAdmission()
@@ -337,18 +544,47 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 && string.Equals(held.ExecutionId, other.ExecutionId, StringComparison.OrdinalIgnoreCase);
         }
 
+        //◆ One media attempt's own key and the scratch destination the worker that opened it chose. It is a key,
+        //◆  not an observation: holding it claims nothing about what the encoder has produced.
+        private sealed class MediaAttempt
+        {
+            internal MediaAttempt(string jobId, string attemptId, string scratch)
+                : this(jobId, attemptId, scratch, null, null)
+            {
+            }
+
+            internal MediaAttempt(string jobId, string attemptId, string scratch, QualifiedArtifact artifact,
+                JobProgress completion)
+            {
+                JobId = jobId;
+                AttemptId = attemptId;
+                Scratch = scratch;
+                Artifact = artifact;
+                Completion = completion;
+            }
+            internal string JobId { get; }
+            internal string AttemptId { get; }
+            internal string Scratch { get; }
+            //◆ The exact facts this attempt authored and has not had acknowledged, held as authored so a retry
+            //◆  submits the same payload under the same identity instead of a newer instant.
+            internal QualifiedArtifact Artifact { get; }
+            internal JobProgress Completion { get; }
+        }
+
         private sealed class Held
         {
             internal Held(ExecutionBinding binding, IRecordControl control, IRecordCommands commands,
                 IRecordWork work)
-                : this(binding, control, commands, work, false, null, null, null)
+                : this(binding, control, commands, work, false, null, null, null, null, null)
             {
             }
 
             private Held(ExecutionBinding binding, IRecordControl control, IRecordCommands commands,
                 IRecordWork work, bool passReserved, IEvidenceFactReader cursor, ICommandFactReader commandCursor,
-                RecordOpenAnswer opened)
+                RecordOpenAnswer opened, MediaAttempt attempt, ObservationTime closure)
             {
+                Closure = closure;
+                Attempt = attempt;
                 Binding = binding;
                 Control = control;
                 Commands = commands;
@@ -373,27 +609,48 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             internal ICommandFactReader CommandCursor { get; }
             //◆ The standing of the one native open this course accepted, so a later pass resumes it.
             internal RecordOpenAnswer Opened { get; }
+            //◆ The one media attempt key this course still holds, or none.
+            internal MediaAttempt Attempt { get; }
+            //◆ The observation this course's own recording closure was first authored with, held until that
+            //◆  closure is acknowledged so a same-tenure retry submits the identical payload.
+            internal ObservationTime Closure { get; }
 
             //◆ The same held offers with one slot replaced, so a slot moves only by replacing the whole entry
             //◆  and the offers or accepted open it holds can never be rebound.
             internal Held Reserving(bool passReserved)
             {
-                return new Held(Binding, Control, Commands, Work, passReserved, Cursor, CommandCursor, Opened);
+                return new Held(Binding, Control, Commands, Work, passReserved, Cursor, CommandCursor, Opened,
+                    Attempt, Closure);
             }
 
             internal Held Holding(IEvidenceFactReader cursor)
             {
-                return new Held(Binding, Control, Commands, Work, PassReserved, cursor, CommandCursor, Opened);
+                return new Held(Binding, Control, Commands, Work, PassReserved, cursor, CommandCursor, Opened,
+                    Attempt, Closure);
             }
 
             internal Held HoldingCommands(ICommandFactReader cursor)
             {
-                return new Held(Binding, Control, Commands, Work, PassReserved, Cursor, cursor, Opened);
+                return new Held(Binding, Control, Commands, Work, PassReserved, Cursor, cursor, Opened, Attempt,
+                    Closure);
             }
 
             internal Held Accepting(RecordOpenAnswer opened)
             {
-                return new Held(Binding, Control, Commands, Work, PassReserved, Cursor, CommandCursor, opened);
+                return new Held(Binding, Control, Commands, Work, PassReserved, Cursor, CommandCursor, opened,
+                    Attempt, Closure);
+            }
+
+            internal Held Attempting(MediaAttempt attempt)
+            {
+                return new Held(Binding, Control, Commands, Work, PassReserved, Cursor, CommandCursor, Opened,
+                    attempt, Closure);
+            }
+
+            internal Held Closing(ObservationTime closure)
+            {
+                return new Held(Binding, Control, Commands, Work, PassReserved, Cursor, CommandCursor, Opened,
+                    Attempt, closure);
             }
         }
     }

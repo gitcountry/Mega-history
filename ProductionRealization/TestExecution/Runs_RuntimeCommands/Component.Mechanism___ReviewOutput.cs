@@ -1332,6 +1332,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Emit("{\"commands\":"); JRecordPrefix(value.Commands);
             Emit(",\"evidence\":"); JRecordPrefix(value.Evidence);
             Emit(",\"final\":"); JBool(value.Final);
+            //◆ The operational bound travels beside the stable pair so a consumer reading the publication facts of
+            //◆ this same answer sees the actual prefix they were folded from, rather than being left to assume the
+            //◆ shorter stable one. Written always, null included, by this document's retained-null rule.
+            Emit(",\"operationalCommands\":"); JRecordPrefix(value.OperationalCommands);
             Emit("}");
         }
         private void JReviewFilter(ReviewFilter value)

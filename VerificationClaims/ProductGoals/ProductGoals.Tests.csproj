@@ -10,6 +10,10 @@
     <ProjectReference Include="..\..\ProductionRealization\TestExecution\Keeps_ExecutionFacts\Keeps_ExecutionFacts.Composition.csproj" />
     <ProjectReference Include="..\..\ProductionRealization\TestExecution\Keeps_ExecutionFacts\Keeps_ExecutionFacts.csproj" />
     <PackageReference Include="System.Text.Json" Version="8.0.5" />
+    <Content Include="..\..\BuildVerification\Invoke-JenkinsEvidence.ps1">
+      <Link>Invoke-JenkinsEvidence.ps1</Link>
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\ProductionRealization\BrowserAutomation\Operates_BrowserSessions\Operates_BrowserSessions.Composition.csproj" />

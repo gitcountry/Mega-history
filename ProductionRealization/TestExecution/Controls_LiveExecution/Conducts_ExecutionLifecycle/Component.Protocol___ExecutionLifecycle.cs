@@ -188,7 +188,21 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 if (!_state.RetainProposedActivation(activation, executionCut))
                     return Refused(RefusalExplanation.Conflict);
                 _stop = stop;
-                ArmDeadlineQuietly(executionCut);
+                //◆ The deadline owns this execution's ending, so failing to arm it is an activation failure and
+                //◆  not evidence degradation: a duration this host cannot enforce was never admitted. It is
+                //◆  established here, before capture starts and before the activation is committed or
+                //◆  acknowledged, so a failure leaves only a pending proposal with no admitted work and no
+                //◆  durable Activation fact, which retirement closes promptly and no later writer can read.
+                //◆ That failure is definite, so this activation's admission closes with it, in the same words a
+                //◆  refused activation already uses above. The closure is what a later retry of this exact
+                //◆  request reads: this instance never arms a second time, because the one arming is the only
+                //◆  one its deadline owner accepts, so a course that lost it can only be refused again.
+                if (!TryArmDeadline(executionCut))
+                {
+                    _state.CloseAdmission(reading.Observed);
+                    return new RunActivationAnswer(RunActivationStatus.Unavailable, activation.Binding,
+                        PolicyKindOf(activation), RefusalExplanation.None);
+                }
                 //◆ A capture failure is evidence degradation, never an activation failure.
                 StartCaptureQuietly(activation, executionCut, request.Cut, cancellation);
 
@@ -363,6 +377,22 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             //◆ and a timed join establish neither native completion nor the record's Commands exclusion release.
             MonotonicCut cut = request != null ? request.Cut : OwnEndingCut();
             ActivationSnapshot activation = _state.ReadActivation();
+            //◆ An acknowledged activation that has not released is a live execution, and this call joins owners;
+            //◆  it never ends one. Its one original cut was armed before that acknowledgement and still owns the
+            //◆  ending, so nothing is retired, stopped or closed here while that stands: disposing the deadline
+            //◆  or the progress activity would leave no owner able to reach a terminal, a release or a closure,
+            //◆  and the course would be stranded with its record open. Channel loss is recorded as the boundary
+            //◆  observation it is and elects no End.
+            //◆ The lapse or an actual End drives the existing ending, which stops the deadline itself and
+            //◆  releases the durable handoff and physical custody; the next attempt then joins the real owners.
+            //◆ A proposal this instance retained but never acknowledged admitted no authored work, so there is
+            //◆  no live course to protect and nothing to wait for: its unused resources are closed promptly, and
+            //◆  whatever its own append actually established stays the record's to state. A refused append left
+            //◆  nothing durable; an unknown one may have left the activation durable, and either way this host
+            //◆  invents no End, no runner death and no handoff for it, so the later writer's authority over that
+            //◆  durable fact is exactly what it was. Startup and no admission stay prompt for the same reason.
+            if (_state.IsActivationAcknowledged() && _state.ReadPhase() != LifecyclePhase.Released)
+                return Unfinished(cut, cancellation);
             bool owed = false;
             RunRetireAnswer deadlineRetired = RetireDeadlineQuietly(cut, cancellation);
             if (deadlineRetired == null || deadlineRetired.Status != RunRetireStatus.Retired) owed = true;
@@ -381,7 +411,17 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             RecordCloseAnswer closed = CloseRecordQuietly(cut, cancellation);
             if (closed == null || !closed.CommandsClosed || !closed.EvidenceClosed) owed = true;
             if (!owed) return new RunRetireAnswer(RunRetireStatus.Retired);
-            return new RunRetireAnswer(cancellation.IsCancellationRequested
+            return Unfinished(cut, cancellation);
+        }
+
+        //◆ A retirement that did not finish, read elapsed-first: a cut that already lapsed is Owed work this
+        //◆ owner still keeps, and only a withdrawal before that lapse is Cancelled. The duty is identical
+        //◆ either way, so the standing names which end the caller's own cut actually reached.
+        private RunRetireAnswer Unfinished(MonotonicCut cut, CancellationToken cancellation)
+        {
+            CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp, _time.GetTimestamp()),
+                cancellation.IsCancellationRequested);
+            return new RunRetireAnswer(end == CutEnd.Withdrawn
                 ? RunRetireStatus.Cancelled : RunRetireStatus.Owed);
         }
 
@@ -1066,6 +1106,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             CancellationToken cancellation)
         {
             if (_state.IsActivationAcknowledged()) return RunActivationStatus.Existing;
+            //◆ A proposal whose admission already closed is refused, not confirmed: the only way an
+            //◆  unacknowledged one closes is a definite startup failure, and acknowledging it afterwards would
+            //◆  admit the very execution that failure refused. The standing says so without a new flag -- the
+            //◆  closure instant is latched and the phase has left admitting -- and nothing is re-proposed,
+            //◆  re-armed or extended here, so the answer stays the same definite one the failure gave.
+            //◇ An append whose own outcome is unknown is different and still confirmable: it closed no
+            //◇ admission, so the branches below settle or reopen it exactly as before.
+            if (_state.ReadPhase() != LifecyclePhase.Admitting) return RunActivationStatus.Unavailable;
             PendingCommandCommit pending = _state.ReadPendingCommit();
             bool accepted;
             if (pending != null && pending.Kind == PendingCommandKind.Activation)
@@ -1959,10 +2007,16 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
-        private void ArmDeadlineQuietly(MonotonicCut executionCut)
+        //◆ Attempts the one arming and reports whether it reached the deadline owner. A thrown failure is the
+        //◆  single way it can fail to take: the fault is remembered and the caller refuses the activation
+        //◆  rather than admitting an execution with no owner for its ending.
+        //◇ There is no second attempt to report. That owner takes the first arming and ignores every later one,
+        //◇ so a retry could not tell an arming apart from a silent refusal; the caller closes this activation's
+        //◇ admission instead and refuses the retry outright.
+        private bool TryArmDeadline(MonotonicCut executionCut)
         {
-            try { _deadline.Arm(executionCut, LapseDeadline); }
-            catch (Exception error) { RememberFault(CategoryOf(error), null); }
+            try { _deadline.Arm(executionCut, LapseDeadline); return true; }
+            catch (Exception error) { RememberFault(CategoryOf(error), null); return false; }
         }
 
         private void StartCaptureQuietly(ActivationSnapshot activation, MonotonicCut executionCut,
@@ -2107,8 +2161,22 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 
         private void KickOwedWorkQuietly(ActivationSnapshot activation)
         {
-            try { _kick.Kick(new KickRequest(activation.Binding)); }
+            try { _kick.Kick(new KickRequest(activation.Binding, FrozenWorkerIdleBound(activation))); }
             catch (Exception error) { RememberFault(CategoryOf(error), LifecycleFaultStep.Kick); }
+        }
+
+        //◆ The worker idle linger this activation already froze, handed over with the work so the successor
+        //◆ lingers for the terms this execution was admitted under. It is read from that frozen resolution and
+        //◆ never resolved again here, so a settings file that changed since activation cannot alter it.
+        //◆ Null when this activation froze no terms at all: only a Resolved resolution carries terms
+        //◆ (IPolicyResolutionRead), so no-coverage, invalid, incompatible and unavailable have no configured
+        //◆ value, and the launch omits the argument for the worker's documented default rather than handing
+        //◆ over a zero nobody configured.
+        private static TimeSpan? FrozenWorkerIdleBound(ActivationSnapshot activation)
+        {
+            if (activation.Policy == null || activation.Policy.Kind != FrozenPolicyKind.Resolved
+                || activation.Policy.Terms == null || activation.Policy.Terms.Admission == null) return null;
+            return activation.Policy.Terms.Admission.WorkerIdleBound;
         }
 
         private RecordCloseAnswer CloseRecordQuietly(MonotonicCut cut, CancellationToken cancellation)

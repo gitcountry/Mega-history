@@ -363,6 +363,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Single(arranged.Record.Handoffs);
                 Assert.Equal(1, arranged.Record.CloseCalls);
                 Assert.Equal(1, arranged.Host.KickCalls);
+                //◆ This activation froze no policy terms at all, so the handover carries no idle linger and the
+                //◆ worker it launches takes its own documented default: an absent value is handed over absent.
+                Assert.Equal(FrozenPolicyKind.NoConfiguredCoverage, arranged.Activation.Policy.Kind);
+                Assert.Null(arranged.Host.Kicked.WorkerIdleBound);
                 Assert.Equal(ObservedEffect.Observed, arranged.Record.Handoffs[0].ForegroundCleanup);
                 Assert.Equal(arranged.Standing.ReadAcceptedTerminal().Basis.FactId,
                     arranged.Record.Handoffs[0].Terminal.FactId);
@@ -372,6 +376,185 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     arranged.Activation.Binding, null, arranged.CallerCut(CallerBound)), CancellationToken.None);
                 Assert.Equal(ReleaseStatus.Released, released.Status);
                 Assert.Empty(released.Blockers);
+            }
+        }
+
+        //◆ A retirement request asked while this acknowledged execution has not released joins owners; it never
+        //◆ ends one. The one original cut armed before that acknowledgement still owns the ending, so the
+        //◆ deadline and the owned progress activity survive the request; the lapse then drives the existing
+        //◆ ending, which elects the terminal, and only the attempt after release joins the real owners.
+        //◇ Retiring them here left this owner answering Owed on every later attempt, with no owner able to
+        //◇ reach a terminal, a release or a closure. The disposed deadline is the decisive witness, because a
+        //◇ disposed wake never fires again.
+        [Fact]
+        public void Retire_KeepsTheOriginalDeadlineAndProgress_UntilTheLapseReleasesTheExecutionItself()
+        {
+            using (LifecycleUnderTest arranged = new LifecycleUnderTest())
+            {
+                Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
+                Assert.True(arranged.Standing.IsActivationAcknowledged());
+                Assert.True(arranged.Time.TimerCount > 0);
+                Assert.Null(arranged.Standing.ReadAcceptedTerminal());
+
+                //◆ The retirement a lost channel provokes: owed, and nothing of this live course touched.
+                RunRetireAnswer early = arranged.Subject.Retire(new RunRetireRequest(
+                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                Assert.Equal(RunRetireStatus.Owed, early.Status);
+                Assert.False(arranged.Time.AllTimersDisposed());
+                Assert.Equal(0, arranged.Cleanup.CaptureRetireCalls);
+                Assert.Equal(0, arranged.Cleanup.BrowserRetireCalls);
+                Assert.Equal(0, arranged.Cleanup.ProcessRetireCalls);
+                Assert.Equal(0, arranged.Record.CloseCalls);
+                Assert.Empty(arranged.Record.Handoffs);
+                Assert.Empty(arranged.Record.Closures);
+                Assert.NotEqual(LifecyclePhase.Released, arranged.Standing.ReadPhase());
+
+                //◆ The surviving original cut still ends this execution, through its own owners and with no
+                //◆  later caller: the lapse and the owned passes elect the terminal, bind the handoff and seal
+                //◆  the closure within a bounded number of sweeps.
+                //◇ Which sweep delivers which callback is the clock helper's own business, so no intermediate
+                //◇ phase is pinned: one sweep can deliver both the lapse and an already enabled pass.
+                arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                    LifecycleValues.Summary(0, false, 0),
+                    LifecycleValues.Proposal(TerminalOutcome.Interrupted, 0, 700, BasisKind.Lifecycle, "lapse"));
+                MonotonicCut original = arranged.ExecutionCut();
+                arranged.Time.Advance(original.Bound + TimeSpan.FromSeconds(1));
+                Assert.True(arranged.Time.FireEnabledTimers() > 0);
+                arranged.Time.FireEnabledTimers();
+                arranged.Time.FireEnabledTimers();
+
+                Assert.Equal(LifecyclePhase.Released, arranged.Standing.ReadPhase());
+                Assert.NotNull(arranged.Standing.ReadAcceptedTerminal());
+                Assert.Single(arranged.Record.Handoffs);
+                Assert.Single(arranged.Record.Closures);
+                //◆ The ending this release carries is the deadline's own, so nothing was ended by a caller:
+                //◆  no End receipt was ever sent and no normal end was recorded for it.
+                Assert.Contains(arranged.Record.Lifecycles, s => s.Fact.Kind == LifecycleFactKind.Deadline);
+                Assert.DoesNotContain(arranged.Record.Lifecycles,
+                    s => s.Fact.Kind == LifecycleFactKind.NormalEnd);
+                //◆ And it ended on the instant the first arming fixed: the retained original cut is unchanged,
+                //◆  so no sweep, confirm or retry restamped or extended this execution's duration.
+                Assert.Equal(original.EntryTimestamp, arranged.ExecutionCut().EntryTimestamp);
+                Assert.Equal(original.Bound, arranged.ExecutionCut().Bound);
+
+                //◆ Only now does retirement join the real owners, so this owner can answer Retired at all.
+                RunRetireAnswer joined = arranged.Subject.Retire(new RunRetireRequest(
+                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                Assert.Equal(RunRetireStatus.Retired, joined.Status);
+                Assert.True(arranged.Time.AllTimersDisposed());
+                Assert.True(arranged.Cleanup.CaptureRetireCalls > 0);
+                Assert.True(arranged.Cleanup.BrowserRetireCalls > 0);
+                Assert.True(arranged.Cleanup.ProcessRetireCalls > 0);
+            }
+        }
+
+        //◆ The deadline owns this execution's ending, so a host that grants no timer admits no execution: the
+        //◆ activation answers Unavailable, capture is never started and no activation fact is committed, and
+        //◆ the proposal left behind is retired promptly. There is no state in which this owner could only ever
+        //◆ answer Owed, which a swallowed arming failure would have created.
+        [Fact]
+        public void Activate_AnswersUnavailableAndRetiresPromptly_WhenTheDeadlineCannotBeArmed()
+        {
+            using (LifecycleUnderTest arranged = new LifecycleUnderTest())
+            {
+                arranged.Time.CreateTimerThrows = true;
+
+                RunActivationAnswer answered = arranged.Activate(null);
+
+                Assert.Equal(RunActivationStatus.Unavailable, answered.Status);
+                Assert.False(arranged.Standing.IsActivationAcknowledged());
+                Assert.Equal(0, arranged.Cleanup.CaptureStartCalls);
+                Assert.Empty(arranged.Record.Activations);
+                Assert.Equal(0, arranged.Time.TimerCount);
+                MonotonicCut proposed = arranged.ExecutionCut();
+
+                //◆ The exact same invocation retried before any retirement is answered by the same definite
+                //◆  failure, not confirmed into a live execution: this owner arms once, so a retry has no way
+                //◆  to establish the ending its course lost, and it commits nothing and acknowledges nothing.
+                RunActivationAnswer retried = arranged.Activate(null);
+                Assert.Equal(RunActivationStatus.Unavailable, retried.Status);
+                Assert.False(arranged.Standing.IsActivationAcknowledged());
+                Assert.Equal(0, arranged.Cleanup.CaptureStartCalls);
+                Assert.Empty(arranged.Record.Activations);
+                Assert.Equal(0, arranged.Time.TimerCount);
+
+                //◆ The same retry once the host grants timers again answers the same way, because the failure
+                //◆  that closed this admission is already definite: a healthy provider reopens no admission,
+                //◆  starts no second timer and does not restamp the proposal's own original instant.
+                arranged.Time.CreateTimerThrows = false;
+                RunActivationAnswer healthyRetry = arranged.Activate(null);
+                Assert.Equal(RunActivationStatus.Unavailable, healthyRetry.Status);
+                Assert.False(arranged.Standing.IsActivationAcknowledged());
+                Assert.Equal(0, arranged.Cleanup.CaptureStartCalls);
+                Assert.Empty(arranged.Record.Activations);
+                Assert.Equal(0, arranged.Time.TimerCount);
+                Assert.Equal(proposed.EntryTimestamp, arranged.ExecutionCut().EntryTimestamp);
+                Assert.Equal(proposed.Bound, arranged.ExecutionCut().Bound);
+
+                //◆ Nothing is protected, so the unused resources close on the first attempt, and neither retry
+                //◆  stranded that cleanup or made this owner answer Owed instead.
+                RunRetireAnswer retired = arranged.Subject.Retire(new RunRetireRequest(
+                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                Assert.Equal(RunRetireStatus.Retired, retired.Status);
+                Assert.Equal(1, arranged.Cleanup.CaptureRetireCalls);
+                Assert.Equal(1, arranged.Cleanup.BrowserRetireCalls);
+                Assert.Equal(1, arranged.Cleanup.ProcessRetireCalls);
+                Assert.Equal(1, arranged.Record.CloseCalls);
+            }
+
+            //◆ What was refused is this one course's own admission, so an independent startup on a host that
+            //◆ grants timers is admitted exactly as before: the refusal is not a property of the provider.
+            using (LifecycleUnderTest healthy = new LifecycleUnderTest())
+            {
+                Assert.Equal(RunActivationStatus.Activated, healthy.Activate(null).Status);
+                Assert.True(healthy.Standing.IsActivationAcknowledged());
+                Assert.True(healthy.Time.TimerCount > 0);
+                Assert.Single(healthy.Record.Activations);
+            }
+        }
+
+        //◆ An activation whose own append was refused admitted no authored work, so the proposal it left is not
+        //◆ a live execution: retirement closes its unused resources on the first attempt. This owner invents no
+        //◆ End, no runner death and no handoff for it, so whatever that append actually established stays the
+        //◆ record's to state and a later writer's authority over it is unchanged.
+        //◇ A refused append left nothing durable and an unknown one may have left the activation durable; the
+        //◇ two answers stay distinct here, and neither licenses a fabricated ending.
+        [Fact]
+        public void Retire_ClosesAnUnacknowledgedProposalPromptly_WhenTheActivationAppendWasRefusedOrUnknown()
+        {
+            using (LifecycleUnderTest arranged = new LifecycleUnderTest())
+            {
+                arranged.Record.Script(FactWriteStatus.Refused);
+                RunActivationAnswer refused = arranged.Activate(null);
+                Assert.Equal(RunActivationStatus.Refused, refused.Status);
+                Assert.False(arranged.Standing.IsActivationAcknowledged());
+                Assert.Empty(arranged.Record.Handoffs);
+                Assert.Null(arranged.Standing.ReadAcceptedTerminal());
+
+                RunRetireAnswer retired = arranged.Subject.Retire(new RunRetireRequest(
+                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                Assert.Equal(RunRetireStatus.Retired, retired.Status);
+                Assert.True(arranged.Time.AllTimersDisposed());
+                Assert.Equal(1, arranged.Cleanup.CaptureRetireCalls);
+                Assert.Equal(1, arranged.Record.CloseCalls);
+                //◆ No ending was invented for it: no terminal, no handoff and no recording closure exist.
+                Assert.Null(arranged.Standing.ReadAcceptedTerminal());
+                Assert.Empty(arranged.Record.Handoffs);
+                Assert.Empty(arranged.Record.Closures);
+
+                using (LifecycleUnderTest unknown = new LifecycleUnderTest())
+                {
+                    unknown.Record.Script(FactWriteStatus.Uncertain);
+                    RunActivationAnswer uncertain = unknown.Activate(null);
+                    //◆ The distinct answer for an append whose outcome is unknown, not a refusal.
+                    Assert.Equal(RunActivationStatus.Uncertain, uncertain.Status);
+                    Assert.False(unknown.Standing.IsActivationAcknowledged());
+                    RunRetireAnswer closed = unknown.Subject.Retire(new RunRetireRequest(
+                        unknown.CallerCut(CallerBound)), CancellationToken.None);
+                    Assert.Equal(RunRetireStatus.Retired, closed.Status);
+                    Assert.Null(unknown.Standing.ReadAcceptedTerminal());
+                    Assert.Empty(unknown.Record.Handoffs);
+                }
             }
         }
 
@@ -463,7 +646,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         {
             using (LifecycleUnderTest arranged = new LifecycleUnderTest())
             {
-                arranged.SeedActivation(ExecutionDuration, 4);
+                //◆ A proposal whose own append never acknowledged it: no authored work was admitted, so this is
+                //◆  the state in which retirement actually joins owners rather than protecting a live course.
+                arranged.SeedActivation(ExecutionDuration, 4, false);
                 arranged.Cleanup.CaptureRetirement = CaptureStanding.Owed;
                 arranged.Cleanup.BrowserRetirement = BrowserRetireStatus.Owed;
                 arranged.Cleanup.ProcessRetirement = RetireOwnedStatus.Owed;
@@ -1472,6 +1657,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         {
             using (LifecycleUnderTest arranged = new LifecycleUnderTest())
             {
+                //◆ A deployment that configures a worker idle linger, so this activation freezes one and the
+                //◆ handover below has an actual value of its own to carry.
+                arranged.Host.Policy = LifecycleValues.AdmissionPolicy(TimeSpan.FromMilliseconds(250));
                 Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
                 arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
                     LifecycleValues.Summary(0, false, 0),
@@ -1507,6 +1695,16 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal("capture-closed", handoff.Capture.Identity);
                 //◆ One notice only: a later pass does not re-answer the runner's timeout.
                 Assert.Single(arranged.Host.StopRequests);
+
+                //◆ The same pass hands the owed durable work over, and that handover carries this activation's
+                //◆ own frozen idle linger: the value is read back from the activation this owner retained, so a
+                //◆ kick that invented or dropped one could not satisfy it. Nothing resolves settings again here.
+                Assert.Equal(1, arranged.Host.KickCalls);
+                Assert.Same(arranged.Activation.Binding, arranged.Host.Kicked.Binding);
+                Assert.Equal(FrozenPolicyKind.Resolved, arranged.Activation.Policy.Kind);
+                Assert.Equal(arranged.Activation.Policy.Terms.Admission.WorkerIdleBound,
+                    arranged.Host.Kicked.WorkerIdleBound);
+                Assert.Equal(1, arranged.Host.PolicyReads);
             }
         }
 

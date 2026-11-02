@@ -1,14 +1,14 @@
 # Mega
 
-> Development implementation — published milestone A, November 2, 2026. Not release or laptop-ready acceptance.
+> Development implementation — published milestone B, November 2, 2026. Not release or laptop-ready acceptance.
 
 Mega is a Windows browser automation and evidence system. It uses Playwright for browser control, per-execution Commands/Evidence streams, queued background videos and source-bound review. [PRODUCT.md](PRODUCT.md) defines the promised behavior.
 
 ## Current status
 
-The first real shipping path is implemented: stock runner, private runtime host, Playwright browser operations, release and next-test admission. Two Product cases passed on this checkpoint (28.0 s and 28.7 s), including a real predecessor-unsettled refusal followed by healthy successor progress.
+Recovery, source-bound review and artifact publication are joined. This checkpoint has a whole-root guarded build and actual GIGA (39 literal/public-row checks), assembled artifact-tool, runner-loss and owned-process courses. The GIGA case passed in 56.4 s; five assembled artifact cases passed in 59.4 s.
 
-This is a development milestone. Background media, broader fault recovery, workload cost, Jenkins and laptop acceptance are not established by these two cases.
+These are scoped development results. They do not establish every process-loss attribution, final media workload, current Jenkins acceptance or laptop readiness.
 
 ## Build, tests and engineering rules
 
@@ -16,6 +16,6 @@ Start with [DevelopmentPractice/START.md](DevelopmentPractice/START.md) and [the
 
 ## Publication provenance
 
-This milestone assembles the exact source checkpoint 6a174182b960fe8d550b4b6e7651fcb08ca4e1d2, with only this README updated to describe its actual status. Publication commits group real development checkpoints at publication time; they do not invent historical intermediate passes. Detailed authoring history, independent reviews, failed runs and source-bound local receipts are retained outside this publication history. The command route provides reproduction instructions; the local results above are not claimed as GitHub CI results.
+This milestone assembles the exact source checkpoint 3353aafc08580e1ca8e75da617a73629ef0baa2b, with only this README updated to describe its actual status. Publication commits group real development checkpoints at publication time; they do not invent historical intermediate passes. Detailed authoring history, independent reviews, failed runs and source-bound local receipts are retained outside this publication history. The command route provides reproduction instructions; the local results above are not claimed as GitHub CI results.
 
 The original seed and earlier published history are preserved. Main publication is authorized; release acceptance remains open.

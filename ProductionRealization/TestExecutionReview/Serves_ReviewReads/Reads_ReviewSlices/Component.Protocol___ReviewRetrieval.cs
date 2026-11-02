@@ -427,11 +427,16 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 
         //◆ FORMAT-JSON-V2: Final selects the accepted Finalized row's exact Commands prefix and that row's fixed
         //◆ Evidence prefix; a live view labels itself nonfinal over one actual observed pair.
+        //◆ The finalized selection also carries the record's own current Commands prefix as its operational bound,
+        //◆  because the operational tail the record appends after that boundary -- the publication reports this
+        //◆  execution exists to produce -- lies past it and is otherwise unreachable to every reader. The stable
+        //◆  pair above is unchanged by this, so no returned row, continuation or source check moves.
+        //◆ A nonfinal view already binds the current prefix, so it states no separate operational bound.
         private static ReviewSource Selected(SourceRead sources)
         {
             FinalizedFact finalized = sources.Finalized;
             if (finalized != null && sources.FinalizedCommands != null)
-                return new ReviewSource(sources.FinalizedCommands, finalized.Evidence, true);
+                return new ReviewSource(sources.FinalizedCommands, finalized.Evidence, true, sources.Commands);
             return new ReviewSource(sources.Commands, sources.Evidence, false);
         }
 
@@ -985,11 +990,30 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             SweepEvidence(source, cut, fold, sweep, cancellation);
         }
 
+        //◆ This one fold walks to the operational bound when the selection states one, so the operational tail a
+        //◆  finalized record exists to produce is actually reached instead of ending at the stable boundary. It is
+        //◆  the same single walk, widened by that tail alone -- never a second traversal of the history.
+        //◇ Nothing the tail can hold contaminates a fixed claim, by the record's own closure gate: after a closed
+        //◇  recording only Handoff, Finalized and Publication are appendable, and a second differing Finalized is
+        //◇  refused, so the only rows past the boundary are the operational reports themselves. None of those is a
+        //◇  timeline kind, so Gather returns before CountTimeline, NoteCommand, CountTrigger and NoteFailure: the
+        //◇  timeline count, command coverage, trigger count and every failure item's own (stream, sequence)
+        //◇  identity are structurally unreachable for them. Both writers pass no terminal on those rows, so no
+        //◇  terminal is folded either, and the Evidence bound this sweep uses is untouched, so the series keeps
+        //◇  its own identities and counts.
+        //◇ What the wider bound can newly establish is those operational rows' own declared facts, which is more
+        //◇  than the two reports themselves: a handoff states the capture closure it hands over and its own
+        //◇  foreground cleanup, a finalization states its remaining cleanup, and the reports state publication
+        //◇  standing. So handoff, capture closure, cleanup and both publication scopes can all become known
+        //◇  here. Each is the operational fact its own row actually declares, which is exactly what a closed
+        //◇  recording exists to produce; none is a timeline, failure or series fact, so the paragraph above
+        //◇  holds unchanged for every fixed identity and count.
         private void SweepCommands(ReviewSource source, MonotonicCut cut, OverviewFold fold, Sweep sweep,
             CancellationToken cancellation)
         {
             ICommandFactReader reader;
-            RecordReadStatus opened = this.record.OpenCommands(this.readRoot, source.Commands, out reader, cut, cancellation);
+            RecordPrefix walked = source.OperationalCommands ?? source.Commands;
+            RecordReadStatus opened = this.record.OpenCommands(this.readRoot, walked, out reader, cut, cancellation);
             try
             {
                 if (opened != RecordReadStatus.Read) { sweep.StopCommands(opened, RecordFault.Unestablished); return; }
@@ -1027,7 +1051,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                         //◆ This ask reached new ground, so this is where it is charged. Every fact is still gathered:
                         //◆ a total counts the whole pair, while the page materializes only what follows the resume.
                         if (!delivered && fact.Sequence >= resume) { delivered = true; sweep.ChargeBudget(bytes); }
-                        if (!Gather(fact, fold, frozenMaximum, frozenKnown)) return;
+                        if (!Gather(fact, fold, frozenMaximum, frozenKnown, source)) return;
                     }
                     if (next.NextSequence <= progress)
                     { sweep.StopCommands(RecordReadStatus.Unavailable, RecordFault.Unestablished); return; }
@@ -1102,12 +1126,22 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 
         //◆ One Commands row's own contribution: its retained entity, its category tally and any failure it records.
         //◆ The source and overview facts of this stream are singletons, held once each, not per-entity entries.
-        private static bool Gather(RecordedCommand fact, OverviewFold fold, int frozenMaximum, bool frozenKnown)
+        //◆ A publication report is folded only when it names the exact stable finalized pair this read selected.
+        //◆  The writer already refuses one that does not (RecordPublication compares the record's own
+        //◆  FinalizedCommands), so on a sound record every accepted row passes this. It is checked here too
+        //◆  because the row's own stated prefix is payload rather than something the frame walk authenticates,
+        //◆  and this read now walks past the stable boundary to reach these rows: a report naming a foreign or
+        //◆  stale prefix must never be folded into a Verified standing for THIS selection. A nonfinal selection
+        //◆  has no finalized boundary of its own, so no publication report can belong to it.
+        private static bool Gather(RecordedCommand fact, OverviewFold fold, int frozenMaximum, bool frozenKnown,
+            ReviewSource selected)
         {
             if (fact.Terminal != null) fold.NoteTerminal(fact.Terminal);
             if (fact.Handoff != null) fold.NoteHandoff(fact.Handoff);
             if (fact.Finalized != null) fold.NoteFinalized(fact.Finalized);
-            if (fact.Publication != null) fold.NotePublication(fact.Publication);
+            if (fact.Publication != null && selected != null && selected.Final
+                && SamePrefix(fact.Publication.Commands, selected.Commands))
+                fold.NotePublication(fact.Publication);
             if (!IsTimelineKind(fact.Kind)) return !fold.Overflowed;
             //◆ The same timeline kinds a rows read returns, so the count and the rows cannot disagree.
             fold.CountTimeline();
@@ -1276,7 +1310,11 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 fold == null ? ImmutableArray.Create<PendingJob>() : fold.PendingJobs(), assessed,
                 fold == null ? null : fold.Finalized, fold == null ? null : fold.LocalPublication,
                 fold == null ? null : fold.ConfiguredPublication,
-                fold == null ? ObservedEffect.Unknown : fold.Cleanup));
+                fold == null ? ObservedEffect.Unknown : fold.Cleanup,
+                //◆ The root this read was actually served from, so the readiness owner can tell a portable copy
+                //◆ from the origin itself. It is this unit's own configured read root, not anything a caller of
+                //◆ one operation states, and it is never compared with a folder name or a request field.
+                this.readRoot));
         }
 
         //◆ The same one bounded fold, with the caller's own page window over the failure items it finds. The total

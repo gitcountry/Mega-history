@@ -29,6 +29,8 @@ namespace Mega.Tests.CooperationGuarantees
         private readonly List<IRecordControl> courses = new List<IRecordControl>();
         private readonly List<IReviewRetirement> retirements = new List<IReviewRetirement>();
         private readonly string owned;
+        //◆ This case's own short configured publication root, outside the owned record root.
+        private readonly string published;
         private bool retainOwnedInputs;
         private bool cleaned;
 
@@ -38,6 +40,13 @@ namespace Mega.Tests.CooperationGuarantees
             RootPath = Path.Combine(this.owned, "origin");
             Directory.CreateDirectory(RootPath);
             Root = new StorageRoot(RootPath);
+            //◆ A SHORT configured publication root of this case's own, directly under the process temporary
+            //◆  directory. It is deliberately NOT under the owned root: a staged publication path carries this
+            //◆  execution's 64-character id twice (once in the stage name, once as the execution directory
+            //◆  within it), so the supported configured destination is bounded near 44 characters and a root
+            //◆  nested beside the record bytes cannot fit. This is the supported profile, not a universal
+            //◆  claim, and it is removed with this case rather than left behind.
+            this.published = Path.Combine(Path.GetTempPath(), "p" + Token().Substring(0, 7));
             Binding = ExecutionIdentity.BindInvocation(Root, "invocation-" + Token());
         }
 
@@ -45,6 +54,10 @@ namespace Mega.Tests.CooperationGuarantees
         internal string RootPath { get; }
         internal ExecutionBinding Binding { get; }
         internal string OwnedRoot { get { return this.owned; } }
+
+        //◆ The configured PUBLICATION root: the parent a sealed execution namespace appears under, and the
+        //◆  physical read root a receiving reader binds, with the original binding supplying the execution.
+        internal string PublicationRoot { get { return this.published; } }
         internal TimeProvider Clock { get { return TimeProvider.System; } }
 
         internal MonotonicCut Cut() { return new MonotonicCut(Clock.GetTimestamp(), Budget); }
@@ -75,6 +88,19 @@ namespace Mega.Tests.CooperationGuarantees
         //◆  authority: it receives the record's reader and nothing that could append. Each composition's own three
         //◆  retirements are retained so cleanup joins all of them.
         internal ReviewReadsOffer Reviews(IRecordRead read) { return Reviews(read, Limits()); }
+
+        //◆ One real review composition over a DIFFERENT physical read root, with this same record reader: the
+        //◆  receiving side of a portable copy, which binds the original execution identity while reading bytes
+        //◆  that live somewhere else. Its retirements are retained exactly as the origin-rooted one's are.
+        internal ReviewReadsOffer ReviewsAt(StorageRoot readRoot, IRecordRead read)
+        {
+            ReviewReadsOffer offer = ReviewReadsBox.Create(readRoot, read, Limits(), Clock);
+            if (offer == null) throw new InvalidOperationException("the public review box established no offer");
+            if (offer.Retirements.IsDefault)
+                throw new InvalidOperationException("the public review box established no retirement set");
+            foreach (IReviewRetirement retirement in offer.Retirements) this.retirements.Add(retirement);
+            return offer;
+        }
 
         internal ReviewReadsOffer Reviews(IRecordRead read, ReviewReadLimits limits)
         {
@@ -190,6 +216,77 @@ namespace Mega.Tests.CooperationGuarantees
                 "qualification-rule-coop", jobId + ".mp4", null, "source-digest-coop", Observed(74000000L));
             return new JobProgress(jobId, "attempt-coop-1", JobStanding.Completed, null, null, null, output,
                 Observed(74000000L));
+        }
+
+        //◆ This case's own publication stage, created here because Record copies a stable pair into a stage the
+        //◆  CALLER owns: the record never creates or clears it. Cleanup removes it on the same confirmed terms as
+        //◆  the owned root, so nothing is left behind in the temporary directory.
+        internal StorageRoot OwnedPublicationStage()
+        {
+            Directory.CreateDirectory(this.published);
+            return new StorageRoot(this.published);
+        }
+
+        //◆ The handover this execution's own ending produced, naming the same basis and the exact Evidence extent
+        //◆  this course sealed, which the record compares against its own. Its foreground cleanup is observed, so
+        //◆  no cleanup stays owed and the only duty a reader can still find outstanding is publication.
+        internal HandoffFact Handover(string identity, string lifecycleIdentity, RecordPrefix evidence)
+        {
+            return new HandoffFact(identity, new TerminalBasis(BasisKind.Lifecycle, lifecycleIdentity),
+                ObservedEffect.Observed, TerminalDeliveryStanding.Delivered, null, evidence, RecordFault.None,
+                new ParticipantIdentity(4120, Moment(8), "runtime-host"), Observed(79000000L));
+        }
+
+        //◆ One bounded rows request of this case's own, small enough that a legal multi-row execution must hand
+        //◆  back a continuation rather than fitting in one page. The bound is the request's, never the record's.
+        internal ReadReviewRequest RowsPage(int maximumItems, string after)
+        {
+            return new ReadReviewRequest(Binding, Unconstrained(), maximumItems, 8 * 1024 * 1024, after, Cut());
+        }
+
+        //◆ A capture closure that promises nothing: no window, no still and no gap. Record checks every identity
+        //◆  a closure names against this course's own accepted Evidence row keys and refuses one it never
+        //◆  recorded, so a closure may only name what its own course actually appended. An execution that
+        //◆  recorded a resource series alone promised no window, and this states exactly that rather than
+        //◆  naming a window to satisfy the seal.
+        internal CaptureClosure ClosureNamingNothing(string identity)
+        {
+            return new CaptureClosure(identity, 1L, Observed(73000000L), CaptureClosureReason.Ended,
+                ImmutableArray<string>.Empty, ImmutableArray<string>.Empty, ImmutableArray<string>.Empty);
+        }
+
+        //◆ The ending this execution actually reached, proposed on its own recorded lifecycle fact. A finalization
+        //◆  must name this same basis, so both are built from the one lifecycle identity rather than two literals.
+        internal TerminalProposal Ending(string lifecycleIdentity)
+        {
+            return new TerminalProposal(TerminalOutcome.Succeeded, 1L, Observed(75000000L),
+                new TerminalBasis(BasisKind.Lifecycle, lifecycleIdentity));
+        }
+
+        //◆ This course's own recording closure over that same ending basis: the prerequisite a finalization needs.
+        internal RecordingClosure RecordingClosed(string identity, string lifecycleIdentity)
+        {
+            return new RecordingClosure(identity, new TerminalBasis(BasisKind.Lifecycle, lifecycleIdentity),
+                Observed(76000000L));
+        }
+
+        //◆ The finalized boundary over the exact Evidence extent this course actually sealed, which the record
+        //◆  compares against its own. Completeness travels as stated: Owed is this execution's honest standing,
+        //◆  and a Complete claim would additionally require the closed capture a caller must really have.
+        internal FinalizedFact Finalized(string identity, string lifecycleIdentity, RecordPrefix evidence)
+        {
+            return new FinalizedFact(identity, new TerminalBasis(BasisKind.Lifecycle, lifecycleIdentity), evidence,
+                EvidenceCompleteness.Owed, ObservedEffect.Observed, Observed(77000000L));
+        }
+
+        //◆ One publication report of the stated scope naming the exact finalized pair the record requires it to
+        //◆  carry. The local destination is this origin's own root and the configured one this case's publication
+        //◆  root, so neither is an invented path.
+        internal PublicationFact Published(string identity, PublicationScope scope, RecordPrefix commands,
+            RecordPrefix evidence, PublicationStanding standing)
+        {
+            return new PublicationFact(identity, commands, evidence, scope,
+                scope == PublicationScope.Local ? RootPath : PublicationRoot, standing, null, Observed(78000000L));
         }
 
         //◆ The actual durable size of this case's recorded source, from the files themselves. These are measured
@@ -394,8 +491,26 @@ namespace Mega.Tests.CooperationGuarantees
                 { failures.Add("owned root removal failed, retained at " + this.owned + ": " + failure.Message); }
                 if (failures.Count == 0 && Directory.Exists(this.owned))
                     failures.Add("the owned root still exists after removal at " + this.owned);
+                //◆ This case's own short publication root is removed on the same confirmed terms, because it
+                //◆  lies outside the owned root and would otherwise be left behind in the temporary directory.
+                //◇ It may never have been created: a case that configured no publication is not a failure.
+                if (Directory.Exists(this.published))
+                {
+                    try { Directory.Delete(this.published, true); }
+                    catch (IOException failure)
+                    { failures.Add("publication root retained at " + this.published + ": " + failure.Message); }
+                    catch (UnauthorizedAccessException failure)
+                    { failures.Add("publication root retained at " + this.published + ": " + failure.Message); }
+                    if (failures.Count == 0 && Directory.Exists(this.published))
+                        failures.Add("the publication root still exists after removal at " + this.published);
+                }
             }
-            else if (failures.Count > 0) failures.Add("owned root retained for diagnosis at " + this.owned);
+            else if (failures.Count > 0)
+            {
+                failures.Add("owned root retained for diagnosis at " + this.owned);
+                if (Directory.Exists(this.published))
+                    failures.Add("publication root retained for diagnosis at " + this.published);
+            }
             if (failures.Count > 0)
             {
                 string report = "read-selection cleanup was not confirmed: " + string.Join("; ", failures);

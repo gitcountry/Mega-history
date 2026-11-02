@@ -100,6 +100,15 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             bool finalizeOwed = facts.Finalized == null;
             bool publishOwed = !finalizeOwed && (facts.LocalPublication == null
                 || facts.LocalPublication.Standing != PublicationStanding.Verified);
+            //◆ A finalized pair read at a physical root that is not the one its own binding was persisted for is
+            //◆  a portable copy being read without its origin. The origin appends its publication reports after
+            //◆  the finalized boundary, so a copy taken at that boundary simply cannot carry them: their ABSENCE
+            //◆  here states nothing about whether the origin has acknowledged publication. That is unestablished
+            //◆  acceptance, not this copy's own outstanding work, and it is answered below only when no other
+            //◆  duty is owed. A publication fact that IS recorded stays evidence at either location, so only a
+            //◆  genuine absence qualifies; at the origin's own root an absence remains truthfully owed.
+            bool acceptanceUnestablished = publishOwed && facts.LocalPublication == null && ReadAwayFromOrigin(facts);
+            if (acceptanceUnestablished) publishOwed = false;
 
             PendingWorkReason[] pending = new PendingWorkReason[(handoffOwed ? 1 : 0) + (captureOwed ? 1 : 0)
                 + (jobsPending ? 1 : 0) + (cleanupOwed ? 1 : 0) + (finalizeOwed ? 1 : 0) + (publishOwed ? 1 : 0)];
@@ -115,8 +124,49 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 return new Readiness(ReadinessKind.TerminalPendingWork, ImmutableArray.Create(pending),
                     outstandingJobs, ReadinessUnavailable.None, null, facts.Completeness);
 
+            //◆ Every other duty is satisfied and the only thing missing is the origin's own publication
+            //◆  acknowledgement, which this copy cannot hold. Unknown, not Published: nothing here witnessed a
+            //◆  verified publication, so none is claimed. The data this copy does carry stays fully readable --
+            //◆  this answers only what is known about that acknowledgement.
+            if (acceptanceUnestablished)
+                return new Readiness(ReadinessKind.Unavailable, ImmutableArray<PendingWorkReason>.Empty,
+                    ImmutableArray<PendingJob>.Empty, ReadinessUnavailable.AcceptanceUnknown, null,
+                    facts.Completeness);
+
             return new Readiness(ReadinessKind.Published, ImmutableArray<PendingWorkReason>.Empty,
                 ImmutableArray<PendingJob>.Empty, ReadinessUnavailable.None, null, facts.Completeness);
+        }
+
+        //◆ Whether this read was served from a physical root other than the one its own binding was persisted
+        //◆  for. Both sides are canonical: the read root reaches this unit as the startup path port's own
+        //◆  CanonicalPath, and a copied prefix keeps the original Binding because each stream's head frame still
+        //◆  states the origin it was written for -- which the record authenticates on exactly that root before
+        //◆  any of these facts exist. So this compares two established identities, never a folder name, a
+        //◆  request field or a caller's claim. Case is folded as the filesystem folds it, matching the same
+        //◆  root-distinctness comparison startup already applies to these configured roots.
+        //◇ Unknown either way is not away from the origin: an unsupplied read root or an unbound activation
+        //◇ leaves every existing answer exactly as it was.
+        private static bool ReadAwayFromOrigin(ReadinessFacts facts)
+        {
+            if (facts.ReadRoot == null || string.IsNullOrEmpty(facts.ReadRoot.Identity)) return false;
+            if (facts.Activation == null || facts.Activation.Binding == null
+                || facts.Activation.Binding.Root == null
+                || string.IsNullOrEmpty(facts.Activation.Binding.Root.Identity)) return false;
+            return !SameOrigin(facts.ReadRoot.Identity, facts.Activation.Binding.Root.Identity);
+        }
+
+        //◆ Canonical roots compare ordinally without case, ignoring trailing directory separators.
+        private static bool SameOrigin(string a, string b)
+        {
+            int aEnd = EndIgnoringTrailingSeparators(a);
+            int bEnd = EndIgnoringTrailingSeparators(b);
+            return aEnd == bEnd && string.Compare(a, 0, b, 0, aEnd, StringComparison.OrdinalIgnoreCase) == 0;
+        }
+        private static int EndIgnoringTrailingSeparators(string path)
+        {
+            int end = path.Length;
+            while (end > 0 && (path[end - 1] == '\\' || path[end - 1] == '/')) end = end - 1;
+            return end;
         }
 
         private static ReadinessUnavailable ClassifyUnavailable(ReadinessFacts facts)
@@ -130,7 +180,14 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 return ReadinessUnavailable.Incomplete;
             if (facts.CommandsFault == RecordFault.Corrupt || facts.EvidenceFault == RecordFault.Corrupt)
                 return ReadinessUnavailable.Corrupt;
-            if (facts.EvidenceStatus == RecordReadStatus.Absent || facts.EvidenceFault == RecordFault.Missing)
+            //◆ Evidence missing beside a positively Absent Commands is not a located execution's own missing
+            //◆  prefix: it is the SAME one producer fact (ReviewRetrieval.Standing mirrors sources.Status/Fault
+            //◆  into both streams when no fold ran) restating that the whole execution was never found. That
+            //◆  case is Derive's own CommandsStatus == Absent -> NotLocated, reached only when this branch does
+            //◆  not intercept it first. A genuinely located Commands prefix (any other CommandsStatus) with its
+            //◆  own missing or absent Evidence prefix is unaffected and still answers ExpectedRecordMissing.
+            if (facts.CommandsStatus != RecordReadStatus.Absent
+                && (facts.EvidenceStatus == RecordReadStatus.Absent || facts.EvidenceFault == RecordFault.Missing))
                 return ReadinessUnavailable.ExpectedRecordMissing;
             if (facts.CommandsFault == RecordFault.Unestablished || facts.EvidenceFault == RecordFault.Unestablished)
                 return ReadinessUnavailable.AcceptanceUnknown;

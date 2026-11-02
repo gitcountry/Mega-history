@@ -1,29 +1,888 @@
-//◆ Declares owed structured artifact retrieval, comparison and honest HTTP provenance.
+//◆ Real Query/Report/Compare invocations of the standalone Invoke-JenkinsEvidence.ps1 front door.
 //◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
-//◇ Minimal sufficiency: Reading structured artifact files needs no query service.
+//◇ Minimal sufficiency: reuses TestFacilities' JobLaunch Job-contained launcher; no new helper file or tool.
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Xunit;
+using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.ProductGoals
 {
     public sealed class JenkinsEvidenceToolProductTest
     {
-        //◆ Only structured observed HTTP500/5xx qualifies. Reject bad digest/schema/binding/traversal; absent
-        //◆ occurrences stay unknown.
+        private const string CampaignId = "campaign-aa1";
+        private const string ControllerId = "controller-aa1";
+        private const string ProfileId = "profile-aa1";
+        private const string StimulusId = "stim-aa1";
+        private const string SourceCommit = "c3925f15dbd3d96caf470d0bd410b92d9c320eb3";
+        private const string Provenance = "DesktopSimulationControlledAcceptanceTest";
+        private static readonly string PolicySha256 = new string('a', 64);
+        private static readonly string OracleSha256 = new string('b', 64);
+        private static readonly string ParametersSha256 = new string('c', 64);
+
+        //◆ A reserved HTTP500 payload, a repeated plain name and a lone-surrogate tagged name all survive
+        //◆ Query unchanged; a console line that merely contains "500" text never becomes an HTTP row.
         [Fact]
         public void PublicExports_KeepExactRepeatedNamesAndUtf16Int64_WhileOnlyReservedHttpKindsBecomeQueryable()
-        { throw new System.NotImplementedException(); }
+        {
+            RunInOwnedWork(work =>
+            {
+                JsonArray diagnostics = new JsonArray(
+                    DiagnosticResponse(500, includeStatus: true),
+                    DiagnosticRaw("console", "console line mentions 500 but is not a kind=mega.http diagnostic"));
+                JsonObject envelopeA = RowsEnvelope("exec-a", "act-a", diagnostics);
+                JsonObject readA = WriteExportAndRead(work, "rows-a.json", envelopeA);
 
+                string loneSurrogateRaw = "Lone\uD800Surrogate";
+                string loneSurrogateBase64 = Utf16LEBase64(loneSurrogateRaw);
+
+                JsonObject occA = Occurrence("occ-a", "Repeated Name Case", "profile-shared", "Passed",
+                    "9223372036854775807", "exec-a", "act-a", new JsonArray(readA));
+                JsonObject occB = Occurrence("occ-b", "Repeated Name Case", "profile-shared", "Passed",
+                    "2", "exec-b", "act-b", new JsonArray());
+                JsonObject occC = Occurrence("occ-c", TagNode(loneSurrogateBase64), "profile-shared", "Passed",
+                    "3", "exec-c", "act-c", new JsonArray());
+
+                string manifestPath = Path.Combine(work, "manifest.json");
+                WriteJson(manifestPath, Manifest(LocalContext("run-a1"), occA, occB, occC));
+
+                using (JsonDocument document = Query(manifestPath, work))
+                {
+                    JsonElement[] matches = document.RootElement.GetProperty("result").GetProperty("matches")
+                        .EnumerateArray().ToArray();
+                    Assert.Equal(3, matches.Length);
+
+                    JsonElement a = MatchFor(matches, "occ-a");
+                    JsonElement b = MatchFor(matches, "occ-b");
+                    JsonElement c = MatchFor(matches, "occ-c");
+                    Assert.Equal("Repeated Name Case", a.GetProperty("testName").GetString());
+                    Assert.Equal("Repeated Name Case", b.GetProperty("testName").GetString());
+                    Assert.Equal("9223372036854775807", a.GetProperty("iteration").GetString());
+                    Assert.Equal("2", b.GetProperty("iteration").GetString());
+
+                    JsonElement cName = c.GetProperty("testName");
+                    Assert.Equal(JsonValueKind.Object, cName.ValueKind);
+                    Assert.Equal("utf16le-base64", cName.GetProperty("encoding").GetString());
+                    Assert.Equal(loneSurrogateBase64, cName.GetProperty("data").GetString());
+
+                    JsonElement[] aResponses = a.GetProperty("responses").EnumerateArray().ToArray();
+                    Assert.Equal(1, aResponses.Length);
+                    Assert.Equal(500, aResponses[0].GetProperty("payload").GetProperty("status").GetInt32());
+                    Assert.Equal(0, b.GetProperty("responses").GetArrayLength());
+                    Assert.Equal(0, c.GetProperty("responses").GetArrayLength());
+                }
+
+                using (JsonDocument document = Query(manifestPath, work, Arg("TestName", "Repeated Name Case")))
+                {
+                    JsonElement[] matches = document.RootElement.GetProperty("result").GetProperty("matches")
+                        .EnumerateArray().ToArray();
+                    Assert.Equal(2, matches.Length);
+                    Assert.Contains(matches, m => m.GetProperty("occurrenceId").GetString() == "occ-a");
+                    Assert.Contains(matches, m => m.GetProperty("occurrenceId").GetString() == "occ-b");
+                }
+
+                using (JsonDocument document = Query(manifestPath, work,
+                    Arg("TestNameUtf16Base64", loneSurrogateBase64)))
+                {
+                    JsonElement[] matches = document.RootElement.GetProperty("result").GetProperty("matches")
+                        .EnumerateArray().ToArray();
+                    Assert.Equal(1, matches.Length);
+                    Assert.Equal("occ-c", matches[0].GetProperty("occurrenceId").GetString());
+                }
+
+                using (JsonDocument document = Query(manifestPath, work, ArgRaw("HttpStatus", "500")))
+                {
+                    JsonElement[] matches = document.RootElement.GetProperty("result").GetProperty("matches")
+                        .EnumerateArray().ToArray();
+                    Assert.Equal(3, matches.Length);
+                    JsonElement a = MatchFor(matches, "occ-a");
+                    JsonElement b = MatchFor(matches, "occ-b");
+                    Assert.Equal("1", a.GetProperty("observedMatchingCount").GetString());
+                    Assert.Equal("0", b.GetProperty("observedMatchingCount").GetString());
+                }
+            });
+        }
+
+        //◆ A reserved kind missing its required status and a clone kind that is never promoted both land in
+        //◆ raw rejections with their own reason, retaining the original message; zero responses are invented.
         [Fact]
         public void ControlledMalformedHttpAndConsoleClones_KeepRawProvenanceAndUnknownCollectionWithoutInventing500s()
-        { throw new System.NotImplementedException(); }
+        {
+            RunInOwnedWork(work =>
+            {
+                JsonArray diagnostics = new JsonArray(
+                    DiagnosticResponse(500, includeStatus: false),
+                    DiagnosticRaw("mega.http.console.v1", "console clone states 500 but is an unsupported kind"));
+                JsonObject envelopeM = RowsEnvelope("exec-m", "act-m", diagnostics);
+                JsonObject readM = WriteExportAndRead(work, "rows-m.json", envelopeM);
 
+                JsonObject occ = Occurrence("occ-m", "Malformed Case", "profile-m", "Passed", "1", "exec-m", "act-m",
+                    new JsonArray(readM));
+                string manifestPath = Path.Combine(work, "manifest.json");
+                WriteJson(manifestPath, Manifest(LocalContext("run-m1"), occ));
+
+                using (JsonDocument document = Query(manifestPath, work))
+                {
+                    JsonElement match = document.RootElement.GetProperty("result").GetProperty("matches")[0];
+                    Assert.Equal(0, match.GetProperty("responses").GetArrayLength());
+                    Assert.Equal("Unknown", match.GetProperty("collectionStanding").GetString());
+                    JsonElement[] rejections = match.GetProperty("rejections").EnumerateArray().ToArray();
+                    Assert.Equal(2, rejections.Length);
+                    Assert.Contains(rejections, r => r.GetProperty("reason").GetString() == "missing-property:status");
+                    JsonElement cloneRejection = rejections.Single(
+                        r => r.GetProperty("reason").GetString() == "unsupported-http-kind");
+                    Assert.Contains("500",
+                        cloneRejection.GetProperty("diagnostic").GetProperty("message").GetString());
+                }
+            });
+        }
+
+        //◆ A changed export hash, a duplicate manifest property, a foreign execution binding, a
+        //◆ traversal path and an unsupported envelope schema version are all refused before
+        //◆ mega-run.json is ever written for that output.
         [Fact]
         public void ChangedHashDuplicatePropertyBindingAndTraversal_AreRefusedBeforeAFrontDoorCanClaimTheRun()
-        { throw new System.NotImplementedException(); }
+        {
+            AssertRefusedBeforeFrontDoor(work =>
+            {
+                JsonObject envelope = RowsEnvelope("exec-h", "act-h", new JsonArray());
+                JsonObject read = WriteExportAndRead(work, "export.json", envelope, FlipHexDigit);
+                return Occurrence("occ-h", "Hash Case", "profile-h", "Passed", "1", "exec-h", "act-h",
+                    new JsonArray(read));
+            }, "public-export-hash-mismatch");
 
+            AssertRefusedBeforeFrontDoorRawManifest(
+                "{\"schema\":\"mega.jenkins-evidence.input\",\"schema\":\"mega.jenkins-evidence.input\","
+                + "\"schemaVersion\":1,\"context\":{},\"occurrences\":[],\"course\":{}}",
+                "duplicate-property:schema");
+
+            AssertRefusedBeforeFrontDoor(work =>
+            {
+                JsonObject envelope = RowsEnvelope("exec-b", "act-b", new JsonArray(), "foreign-exec");
+                JsonObject read = WriteExportAndRead(work, "export.json", envelope);
+                return Occurrence("occ-b", "Binding Case", "profile-b", "Passed", "1", "exec-b", "act-b",
+                    new JsonArray(read));
+            }, "execution-binding-mismatch");
+
+            AssertRefusedBeforeFrontDoor(work =>
+                Occurrence("occ-t", "Traversal Case", "profile-t", "Passed", "1", "exec-t", "act-t",
+                    new JsonArray(Read("../escape.json", new string('d', 64)))),
+                "unsafe-relative-path");
+
+            AssertRefusedBeforeFrontDoor(work =>
+            {
+                JsonObject envelope = RowsEnvelope("exec-v", "act-v", new JsonArray(), schemaVersion: 1);
+                JsonObject read = WriteExportAndRead(work, "export.json", envelope);
+                return Occurrence("occ-v", "Schema Version Case", "profile-v", "Passed", "1", "exec-v", "act-v",
+                    new JsonArray(read));
+            }, "unsupported-public-export");
+        }
+
+        //◆ Matching is by comparisonKey alone: two "Alpha" occurrences with different case profiles stay in
+        //◆ separate MissingOrUnselectedUnknown groups, while the true same-profile pair groups correctly
+        //◆ despite sitting at different array positions; a prior-only occurrence also stays Unknown.
         [Fact]
         public void ComparisonRetainsMissingOccurrencesAsUnknown_AndDoesNotResolveByNameOrOrdinal()
-        { throw new System.NotImplementedException(); }
+        {
+            RunInOwnedWork(work =>
+            {
+                string priorOut = Path.Combine(work, "prior-out");
+                string currentOut = Path.Combine(work, "current-out");
+                Directory.CreateDirectory(priorOut);
+                Directory.CreateDirectory(currentOut);
 
+                JsonObject priorManifest = Manifest(FullContext("run-prior1", "1", "job-prior"),
+                    Occurrence("p-beta", "Beta", "profile-vX", "Passed", "1", "exec-pb", "act-pb", new JsonArray()),
+                    Occurrence("p-alpha", "Alpha", "profile-v1", "Passed", "1", "exec-pa", "act-pa", new JsonArray()));
+                JsonObject currentManifest = Manifest(FullContext("run-current1", "2", "job-current"),
+                    Occurrence("c-alpha-v1", "Alpha", "profile-v1", "Passed", "1", "exec-ca1", "act-ca1",
+                        new JsonArray()),
+                    Occurrence("c-alpha-v2", "Alpha", "profile-v2", "Passed", "1", "exec-ca2", "act-ca2",
+                        new JsonArray()));
+
+                string priorManifestPath = Path.Combine(work, "prior-manifest.json");
+                string currentManifestPath = Path.Combine(work, "current-manifest.json");
+                WriteJson(priorManifestPath, priorManifest);
+                WriteJson(currentManifestPath, currentManifest);
+
+                RunReportExpectSuccess(priorManifestPath, priorOut, work);
+                RunReportExpectSuccess(currentManifestPath, currentOut, work);
+
+                string priorFacts = Path.Combine(priorOut, "run", "run-prior1", "facts.json");
+                string currentFacts = Path.Combine(currentOut, "run", "run-current1", "facts.json");
+                Assert.True(File.Exists(priorFacts), "prior facts.json missing at " + priorFacts);
+                Assert.True(File.Exists(currentFacts), "current facts.json missing at " + currentFacts);
+
+                string compareArgs = "-Mode Compare " + Arg("FactsFile", currentFacts) + " "
+                    + Arg("BaselineFactsFile", priorFacts) + " " + JsonAssetArgs(work);
+                using (JsonDocument document = RunTool(work, compareArgs, expectSuccess: true))
+                {
+                    JsonElement[] groups = document.RootElement.GetProperty("result").GetProperty("groups")
+                        .EnumerateArray().ToArray();
+                    Assert.Equal(3, groups.Length);
+
+                    JsonElement betaGroup = GroupContainingPrior(groups, "p-beta");
+                    Assert.Equal(0, betaGroup.GetProperty("currentOccurrences").GetArrayLength());
+                    Assert.Equal("MissingOrUnselectedUnknown", betaGroup.GetProperty("standing").GetString());
+
+                    JsonElement alphaV2Group = GroupContainingCurrent(groups, "c-alpha-v2");
+                    Assert.Equal(0, alphaV2Group.GetProperty("priorOccurrences").GetArrayLength());
+                    Assert.Equal("MissingOrUnselectedUnknown", alphaV2Group.GetProperty("standing").GetString());
+
+                    JsonElement alphaV1Group = GroupContainingPrior(groups, "p-alpha");
+                    Assert.Equal(1, alphaV1Group.GetProperty("currentOccurrences").GetArrayLength());
+                    Assert.Equal("c-alpha-v1",
+                        alphaV1Group.GetProperty("currentOccurrences")[0].GetProperty("occurrenceId").GetString());
+                    Assert.Equal("ComparableGroup", alphaV1Group.GetProperty("standing").GetString());
+
+                    Assert.NotEqual(alphaV1Group.GetProperty("comparisonKey").GetString(),
+                        alphaV2Group.GetProperty("comparisonKey").GetString());
+                }
+            });
+        }
+
+        //◆ A real admitted/issued/Uncertain/Completed sequence from the shipping Record/Review path (one
+        //◆ reserved CommandReference reused across every fact) merges into one queryable command whose
+        //◆ representative is the later observed Result, while the earlier Uncertain stays retained in
+        //◆ "phases" beside it, raw, per RecordUncertainty_RetainsTheUnknownBesideALaterObservedResult.
+        //◆ A same-phase duplicate that differs is still refused even when it arrives AFTER a higher phase
+        //◇ was already kept (the one prior order blind spot), and a byte-identical same-phase duplicate
+        //◇ (e.g. overlapping export pages) stays healthy. No existing Setup exposes a bare admission-only
+        //◇ write, so the healthy-duplicate case is source-derived synthetic, not real-CLI output.
+        [Fact]
+        public void RealPhaseSequence_MergesIntoOneQueryableCommand_WhileSamePhaseConflictRefusesAndNoResultStaysHealthy()
+        {
+            RunInOwnedWork(work =>
+            {
+                string realRowsPath = Path.Combine(work, "real-rows.json");
+                string realExecutionId = null;
+                string realActivationId = null;
+                ShippingRuntimeCommand.WithRoots("data", command =>
+                {
+                    RecordedExecutionSeed seed = new RecordedExecutionSeed(command.DataRoot, "invocation-phase-seed");
+                    Assert.Equal(RecordOpenStatus.Opened, seed.Open().Status);
+                    Assert.Equal(FactWriteStatus.Committed, seed.Activate().Status);
+                    seed.AdmitIssueUncertainThenResult("admission-phase", "attempt-1", 90000000000L);
+                    RecordCloseAnswer closed = seed.Close();
+                    Assert.True(closed.CommandsClosed && closed.EvidenceClosed, "course did not close cleanly");
+
+                    Dictionary<string, string> environment = command.CompleteEnvironment();
+                    CommandRun run = command.Run(environment, 30000, "--mega-review", "rows", "--execution",
+                        seed.Binding.ExecutionId, "--activation", seed.Binding.ActivationId, "--format", "json",
+                        "--max-items", "50", "--max-bytes", "1048576");
+                    Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
+                    Assert.Equal(0, run.Launch.ExitCode);
+                    File.WriteAllText(realRowsPath, run.Output, new UTF8Encoding(false));
+                    realExecutionId = seed.Binding.ExecutionId;
+                    realActivationId = seed.Binding.ActivationId;
+                });
+
+                string realOut = Path.Combine(work, "real-out");
+                Directory.CreateDirectory(realOut);
+                JsonObject realOccurrence = Occurrence("occ-real", "Real Phase Case", "profile-real", "Passed",
+                    "1", realExecutionId, realActivationId,
+                    new JsonArray(Read("real-rows.json", Sha256Of(realRowsPath))));
+                string realManifest = Path.Combine(work, "real-manifest.json");
+                WriteJson(realManifest, Manifest(FullContext("run-real1", "1", "job-real"), realOccurrence));
+                RunReportExpectSuccess(realManifest, realOut, work);
+                string realFactsPath = Path.Combine(realOut, "run", "run-real1", "facts.json");
+                using (JsonDocument document = ReadJsonDocument(realFactsPath))
+                {
+                    JsonElement[] commands = document.RootElement.GetProperty("occurrences")[0]
+                        .GetProperty("http").GetProperty("commands").EnumerateArray().ToArray();
+                    Assert.Equal(1, commands.Length);
+                    JsonElement realCommand = commands[0].GetProperty("command");
+                    Assert.Equal("Completed", realCommand.GetProperty("stage").GetString());
+                    Assert.Equal("Succeeded", realCommand.GetProperty("result").GetProperty("kind").GetString());
+                    Assert.Equal("None", realCommand.GetProperty("uncertainty").GetString());
+                    JsonElement retainedUncertain = commands[0].GetProperty("phases").GetProperty("Uncertain");
+                    Assert.Equal("CompletionUnobserved", retainedUncertain.GetProperty("uncertainty").GetString());
+                    Assert.Equal(JsonValueKind.Null, retainedUncertain.GetProperty("result").ValueKind);
+                }
+
+                //◇ Out-of-order: a higher phase (Completed) is kept first, then two differing "Admitted"
+                //◇ duplicates arrive; the second must still be checked against the first, not the
+                //◇ already-kept Completed, so this is refused despite arrival order.
+                JsonObject orderBlindEnvelope = CommandRowsEnvelope("exec-c", "act-c",
+                    CommandPhase("exec-c", "admission-c", "1", "Completed",
+                        new JsonObject { ["kind"] = "Failed", ["observations"] = null }),
+                    CommandPhase("exec-c", "admission-c", "1", "Admitted", null, "None"),
+                    CommandPhase("exec-c", "admission-c", "1", "Admitted", null, "ProviderLost"));
+                JsonObject orderBlindRead = WriteExportAndRead(work, "orderblind-rows.json", orderBlindEnvelope);
+                JsonObject orderBlindOccurrence = Occurrence("occ-orderblind", "Order Blind Case",
+                    "profile-orderblind", "Passed", "1", "exec-c", "act-c", new JsonArray(orderBlindRead));
+                string orderBlindManifest = Path.Combine(work, "orderblind-manifest.json");
+                WriteJson(orderBlindManifest,
+                    Manifest(FullContext("run-orderblind1", "2", "job-orderblind"), orderBlindOccurrence));
+                string orderBlindOut = Path.Combine(work, "orderblind-out");
+                Directory.CreateDirectory(orderBlindOut);
+                ToolRun orderBlindRun = RunToolRaw(work, "-Mode Report " + Arg("InputFile", orderBlindManifest) + " "
+                    + Arg("OutputDirectory", orderBlindOut) + " " + JsonAssetArgs(work));
+                Assert.True(orderBlindRun.Launch.NormalCompletion, orderBlindRun.Describe());
+                Assert.True(orderBlindRun.ExitCode == 2, orderBlindRun.Describe());
+                Assert.True(orderBlindRun.Stderr.Contains("conflicting-command-reference"),
+                    "expected reason 'conflicting-command-reference' not found; " + orderBlindRun.Describe());
+
+                //◇ A healthy matching duplicate (e.g. overlapping export pages) and the no-result-yet case
+                //◇ together: two byte-identical "Admitted" phases for one reference stay one healthy row.
+                JsonObject noResultEnvelope = CommandRowsEnvelope("exec-n", "act-n",
+                    CommandPhase("exec-n", "admission-n", "1", "Admitted", null),
+                    CommandPhase("exec-n", "admission-n", "1", "Admitted", null));
+                JsonObject noResultRead = WriteExportAndRead(work, "noresult-rows.json", noResultEnvelope);
+                JsonObject noResultOccurrence = Occurrence("occ-noresult", "No Result Case", "profile-noresult",
+                    "Passed", "1", "exec-n", "act-n", new JsonArray(noResultRead));
+                string noResultManifest = Path.Combine(work, "noresult-manifest.json");
+                WriteJson(noResultManifest,
+                    Manifest(FullContext("run-noresult1", "3", "job-noresult"), noResultOccurrence));
+                string noResultOut = Path.Combine(work, "noresult-out");
+                Directory.CreateDirectory(noResultOut);
+                RunReportExpectSuccess(noResultManifest, noResultOut, work);
+                using (JsonDocument document =
+                    ReadJsonDocument(Path.Combine(noResultOut, "run", "run-noresult1", "facts.json")))
+                {
+                    JsonElement[] commands = document.RootElement.GetProperty("occurrences")[0]
+                        .GetProperty("http").GetProperty("commands").EnumerateArray().ToArray();
+                    Assert.Equal(1, commands.Length);
+                    Assert.Equal("Admitted", commands[0].GetProperty("command").GetProperty("stage").GetString());
+                }
+            });
+        }
+
+        //◇ Case-local setup below is owned by this one assertion file only; no other test imports it.
+
+        //◇ Combines a primary assertion failure with a later cleanup failure rather than letting either
+        //◇ silently replace or hide the other (S5): cleanup only fails the case when it was otherwise green.
+        private static void RunInOwnedWork(Action<string> body)
+        {
+            string work = OwnedWorkDirectory();
+            Exception primary = null;
+            try { body(work); }
+            catch (Exception failure) { primary = failure; throw; }
+            finally
+            {
+                try { Directory.Delete(work, true); }
+                catch (Exception cleanupFailure)
+                {
+                    if (primary == null)
+                        throw new IOException("owned work directory cleanup failed for " + work, cleanupFailure);
+                }
+            }
+        }
+
+        private void AssertRefusedBeforeFrontDoor(Func<string, JsonObject> buildOccurrence, string expectedReason)
+        {
+            RunInOwnedWork(work =>
+            {
+                string outDir = Path.Combine(work, "out");
+                Directory.CreateDirectory(outDir);
+                JsonObject manifest = Manifest(FullContext("run-r1", "9", "job-refused"), buildOccurrence(work));
+                string manifestPath = Path.Combine(work, "manifest.json");
+                WriteJson(manifestPath, manifest);
+                AssertReportRefused(manifestPath, outDir, work, expectedReason);
+            });
+        }
+
+        private void AssertRefusedBeforeFrontDoorRawManifest(string rawManifestText, string expectedReason)
+        {
+            RunInOwnedWork(work =>
+            {
+                string outDir = Path.Combine(work, "out");
+                Directory.CreateDirectory(outDir);
+                string manifestPath = Path.Combine(work, "manifest.json");
+                File.WriteAllText(manifestPath, rawManifestText, new UTF8Encoding(false));
+                AssertReportRefused(manifestPath, outDir, work, expectedReason);
+            });
+        }
+
+        private static void AssertReportRefused(string manifestPath, string outDir, string work,
+            string expectedReason)
+        {
+            ToolRun run = RunToolRaw(work, "-Mode Report " + Arg("InputFile", manifestPath) + " "
+                + Arg("OutputDirectory", outDir) + " " + JsonAssetArgs(work));
+            Assert.True(run.Launch.NormalCompletion, run.Describe());
+            Assert.True(run.ExitCode == 2, "expected exit 2 (refused); " + run.Describe());
+            Assert.True(run.Stderr.Contains(expectedReason),
+                "expected reason '" + expectedReason + "' not found; " + run.Describe());
+            Assert.False(File.Exists(Path.Combine(outDir, "mega-run.json")),
+                "mega-run.json must not exist after a refusal; " + run.Describe());
+        }
+
+        private static void RunReportExpectSuccess(string manifestPath, string outDir, string work)
+        {
+            ToolRun run = RunToolRaw(work, "-Mode Report " + Arg("InputFile", manifestPath) + " "
+                + Arg("OutputDirectory", outDir) + " " + JsonAssetArgs(work));
+            Assert.True(run.Launch.NormalCompletion, run.Describe());
+            Assert.True(run.ExitCode == 0, run.Describe());
+        }
+
+        private static JsonElement GroupContainingPrior(JsonElement[] groups, string occurrenceId)
+        {
+            return groups.Single(g => g.GetProperty("priorOccurrences").EnumerateArray()
+                .Any(o => o.GetProperty("occurrenceId").GetString() == occurrenceId));
+        }
+
+        private static JsonElement GroupContainingCurrent(JsonElement[] groups, string occurrenceId)
+        {
+            return groups.Single(g => g.GetProperty("currentOccurrences").EnumerateArray()
+                .Any(o => o.GetProperty("occurrenceId").GetString() == occurrenceId));
+        }
+
+        private static JsonElement MatchFor(JsonElement[] matches, string occurrenceId)
+        {
+            return matches.Single(m => m.GetProperty("occurrenceId").GetString() == occurrenceId);
+        }
+
+        private static JsonDocument Query(string manifestPath, string work, params string[] extraArgs)
+        {
+            string args = "-Mode Query " + Arg("InputFile", manifestPath) + " " + JsonAssetArgs(work);
+            foreach (string extra in extraArgs) args += " " + extra;
+            return RunTool(work, args, expectSuccess: true);
+        }
+
+        private static JsonDocument RunTool(string work, string arguments, bool expectSuccess)
+        {
+            ToolRun run = RunToolRaw(work, arguments);
+            if (expectSuccess)
+            {
+                Assert.True(run.Launch.NormalCompletion, run.Describe());
+                Assert.True(run.ExitCode == 0, run.Describe());
+            }
+            return JsonDocument.Parse(run.Stdout);
+        }
+
+        //◆ Confirmed cause (Root's actual run, full Describe): the test host's own inherited PSModulePath
+        //◆ omits the Windows PowerShell 5 system Modules path, so Microsoft.PowerShell.Utility's
+        //◆ Get-FileHash is unrecognized inside the tool's own script. An explicit child environment fixes
+        //◆ exactly that one variable; the earlier bare-name/-NonInteractive change left the same failure
+        //◇ and is withdrawn as a cause (kept only because it still matches this repo's proven launches).
+        private static ToolRun RunToolRaw(string work, string arguments)
+        {
+            if (!File.Exists(ToolScriptPath))
+                throw new FileNotFoundException("real Invoke-JenkinsEvidence.ps1 not deployed at " + ToolScriptPath);
+            string stdoutPath = Path.Combine(work, "stdout-" + Guid.NewGuid().ToString("N") + ".txt");
+            string stderrPath = Path.Combine(work, "stderr-" + Guid.NewGuid().ToString("N") + ".txt");
+            string powerShell5 = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),
+                "WindowsPowerShell", "v1.0", "powershell.exe");
+            string commandLine = "\"" + powerShell5 + "\" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \""
+                + ToolScriptPath + "\" " + arguments;
+            JobLaunchResult launch = JobLaunch.RunWithEnvironment(commandLine, work, ChildEnvironment(), stdoutPath,
+                stderrPath, 120000);
+            string stdout = File.Exists(stdoutPath) ? File.ReadAllText(stdoutPath) : string.Empty;
+            string stderr = File.Exists(stderrPath) ? File.ReadAllText(stderrPath) : string.Empty;
+            return new ToolRun(launch, stdout, stderr, commandLine);
+        }
+
+        //◇ Copies this process's own environment (TEMP/TMP/SystemRoot/PATH/etc reach the child unchanged)
+        //◇ and overrides only PSModulePath to the one absolute Windows PowerShell 5 system Modules path,
+        //◇ so Get-FileHash resolves regardless of what this test host's own PSModulePath happens to hold.
+        private static IDictionary<string, string> ChildEnvironment()
+        {
+            var environment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables())
+                environment[(string)entry.Key] = (string)entry.Value;
+            environment["PSModulePath"] = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0",
+                "Modules");
+            return environment;
+        }
+
+        private static string JsonAssetArgs(string work)
+        {
+            return Arg("JsonLibraryDirectory", PrepareJsonLibraryDirectory(work)) + " "
+                + Arg("UnsafeCompatibilityFile", LocateUnsafeCompatibilityFile());
+        }
+
+        private static string Arg(string name, string value)
+        {
+            return "-" + name + " \"" + value.Replace("\"", "\\\"") + "\"";
+        }
+
+        private static string ArgRaw(string name, string value)
+        {
+            return "-" + name + " " + value;
+        }
+
+        private sealed class ToolRun
+        {
+            internal readonly JobLaunchResult Launch;
+            internal readonly string Stdout;
+            internal readonly string Stderr;
+            internal readonly string CommandLine;
+
+            internal ToolRun(JobLaunchResult launch, string stdout, string stderr, string commandLine)
+            {
+                Launch = launch;
+                Stdout = stdout;
+                Stderr = stderr;
+                CommandLine = commandLine;
+            }
+
+            internal int ExitCode { get { return Launch.RootExitEstablished ? Launch.ExitCode : -1; } }
+
+            internal string Describe()
+            {
+                return Launch.Describe() + " command=" + CommandLine + " stdout=" + Stdout + " stderr=" + Stderr;
+            }
+        }
+
+        private static string OwnedWorkDirectory()
+        {
+            string work = Path.Combine(Path.GetTempPath(), "mega-jenkins-evidence-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(work);
+            return work;
+        }
+
+        private static JsonObject WriteExportAndRead(string work, string fileName, JsonObject envelope,
+            Func<string, string> shaTransform = null)
+        {
+            string path = Path.Combine(work, fileName);
+            WriteJson(path, envelope);
+            string sha = Sha256Of(path);
+            if (shaTransform != null) sha = shaTransform(sha);
+            return Read(fileName, sha);
+        }
+
+        private static JsonObject Manifest(JsonObject context, params JsonObject[] occurrences)
+        {
+            JsonArray array = new JsonArray();
+            foreach (JsonObject occurrence in occurrences) array.Add(occurrence);
+            return new JsonObject
+            {
+                ["schema"] = "mega.jenkins-evidence.input",
+                ["schemaVersion"] = 1,
+                ["context"] = context,
+                ["occurrences"] = array,
+                ["course"] = new JsonObject()
+            };
+        }
+
+        private static JsonObject LocalContext(string runId)
+        {
+            return new JsonObject
+            {
+                ["campaignId"] = CampaignId,
+                ["controllerId"] = null,
+                ["runId"] = runId,
+                ["jobFullName"] = null,
+                ["buildNumber"] = null,
+                ["buildUrl"] = null,
+                ["sourceCommit"] = SourceCommit,
+                ["profileId"] = ProfileId,
+                ["policySha256"] = PolicySha256,
+                ["provenance"] = Provenance,
+                ["stimulusId"] = StimulusId
+            };
+        }
+
+        private static JsonObject FullContext(string runId, string buildNumber, string jobName)
+        {
+            string buildUrl = "http://127.0.0.1:1/job/" + jobName + "/" + buildNumber + "/";
+            return new JsonObject
+            {
+                ["campaignId"] = CampaignId,
+                ["controllerId"] = ControllerId,
+                ["runId"] = runId,
+                ["jobFullName"] = jobName,
+                ["buildNumber"] = buildNumber,
+                ["buildUrl"] = buildUrl,
+                ["sourceCommit"] = SourceCommit,
+                ["profileId"] = ProfileId,
+                ["policySha256"] = PolicySha256,
+                ["provenance"] = Provenance,
+                ["stimulusId"] = StimulusId
+            };
+        }
+
+        private static JsonObject Occurrence(string occurrenceId, JsonNode testName, string variantId,
+            string status, string iteration, string executionId, string activationId, JsonArray reads)
+        {
+            return new JsonObject
+            {
+                ["occurrenceId"] = occurrenceId,
+                ["testName"] = testName,
+                ["caseProfile"] = new JsonObject
+                {
+                    ["variantId"] = variantId,
+                    ["oracleSha256"] = OracleSha256,
+                    ["parametersSha256"] = ParametersSha256
+                },
+                ["runnerId"] = "runner-1",
+                ["iteration"] = iteration,
+                ["attemptId"] = "attempt-1",
+                ["invocationId"] = "invocation-1",
+                ["externalRun"] = "ext-run-1",
+                ["externalAttempt"] = "ext-attempt-1",
+                ["executionId"] = executionId,
+                ["activationId"] = activationId,
+                ["assertion"] = new JsonObject { ["status"] = status, ["failures"] = new JsonArray() },
+                ["fitSharp"] = new JsonObject { ["exitKnown"] = true, ["exitCode"] = 0 },
+                ["process"] = GoodCompletion(),
+                ["reads"] = reads,
+                ["evidence"] = new JsonArray()
+            };
+        }
+
+        private static JsonObject Occurrence(string occurrenceId, string testName, string variantId, string status,
+            string iteration, string executionId, string activationId, JsonArray reads)
+        {
+            return Occurrence(occurrenceId, (JsonNode)testName, variantId, status, iteration, executionId,
+                activationId, reads);
+        }
+
+        private static JsonNode TagNode(string base64)
+        {
+            return new JsonObject { ["encoding"] = "utf16le-base64", ["data"] = base64 };
+        }
+
+        private static JsonObject Read(string path, string sha256)
+        {
+            return new JsonObject { ["path"] = path, ["sha256"] = sha256, ["completion"] = GoodCompletion() };
+        }
+
+        private static JsonObject GoodCompletion()
+        {
+            return new JsonObject
+            {
+                ["normalCompletion"] = true,
+                ["exitKnown"] = true,
+                ["exitCode"] = 0,
+                ["timedOut"] = false,
+                ["forcedCleanup"] = false,
+                ["cleanupConfirmed"] = true,
+                ["liveMembers"] = "0",
+                ["launcherConsoleAttached"] = true
+            };
+        }
+
+        //◆ A real V2 row carries HTTP diagnostics on its own sibling unassigned-diagnostics record, not
+        //◆ nested inside a fabricated command (FORMAT-JSON-V2.md's UnassignedDiagnostics/TimelineEntry
+        //◇ shape; ReviewOutput.cs's JUnassignedDiagnostics/JTimelineEntry are its real source).
+        private static JsonObject RowsEnvelope(string executionId, string activationId, JsonArray diagnostics,
+            string wrongBindingExecutionId = null, int schemaVersion = 2)
+        {
+            JsonObject unassigned = new JsonObject
+            {
+                ["identity"] = "diag-1",
+                ["session"] = null,
+                ["diagnostics"] = diagnostics,
+                ["collection"] = null,
+                ["received"] = "0",
+                ["dropped"] = "0",
+                ["droppedBytes"] = "0",
+                ["countsExact"] = true,
+                ["callbacksActing"] = 0,
+                ["observed"] = null
+            };
+            JsonObject timelineEntry = new JsonObject
+            {
+                ["position"] = "0",
+                ["stream"] = "Evidence",
+                ["command"] = null,
+                ["lifecycle"] = null,
+                ["terminal"] = null,
+                ["diagnostics"] = unassigned
+            };
+            return new JsonObject
+            {
+                ["schema"] = "mega.offline-review",
+                ["schemaVersion"] = schemaVersion,
+                ["view"] = "rows",
+                ["request"] = new JsonObject
+                {
+                    ["binding"] = new JsonObject
+                    {
+                        ["executionId"] = wrongBindingExecutionId ?? executionId,
+                        ["activationId"] = activationId
+                    }
+                },
+                ["entryExit"] = 0,
+                ["answer"] = new JsonObject { ["timeline"] = new JsonArray(timelineEntry), ["gaps"] = null }
+            };
+        }
+
+        //◆ The real CommandFact shape (ReviewOutput.cs's JCommandFact/JCommandAdmission): one row per given
+        //◆ phase, each a command-carried timeline entry sharing whatever reference its own phase names.
+        private static JsonObject CommandRowsEnvelope(string executionId, string activationId,
+            params JsonObject[] commandPhases)
+        {
+            JsonArray timeline = new JsonArray();
+            foreach (JsonObject phase in commandPhases)
+            {
+                timeline.Add(new JsonObject
+                {
+                    ["position"] = "0",
+                    ["stream"] = "Commands",
+                    ["command"] = phase,
+                    ["lifecycle"] = null,
+                    ["terminal"] = null,
+                    ["diagnostics"] = null
+                });
+            }
+            return new JsonObject
+            {
+                ["schema"] = "mega.offline-review",
+                ["schemaVersion"] = 2,
+                ["view"] = "rows",
+                ["request"] = new JsonObject
+                {
+                    ["binding"] = new JsonObject { ["executionId"] = executionId, ["activationId"] = activationId }
+                },
+                ["entryExit"] = 0,
+                ["answer"] = new JsonObject { ["timeline"] = timeline, ["gaps"] = null }
+            };
+        }
+
+        private static JsonObject CommandPhase(string executionId, string admissionId, string sequence,
+            string stage, JsonObject result, string uncertainty = null)
+        {
+            return new JsonObject
+            {
+                ["admission"] = new JsonObject
+                {
+                    ["reference"] = new JsonObject
+                    {
+                        ["executionId"] = executionId,
+                        ["admissionId"] = admissionId,
+                        ["sequence"] = sequence
+                    },
+                    ["meaning"] = null
+                },
+                ["stage"] = stage,
+                ["issuance"] = null,
+                ["uncertainty"] = uncertainty,
+                ["result"] = result,
+                ["observations"] = null
+            };
+        }
+
+        private static JsonObject DiagnosticResponse(int status, bool includeStatus)
+        {
+            JsonObject payload = new JsonObject
+            {
+                ["version"] = 1,
+                ["sessionId"] = "sess-1",
+                ["sessionOccurrence"] = 1,
+                ["windowOrdinal"] = 1,
+                ["association"] = "operation",
+                ["responseOrdinal"] = 1,
+                ["endpoint"] = null,
+                ["endpointOmittedBytes"] = 0,
+                ["endpointComplete"] = false,
+                ["method"] = null,
+                ["methodOmittedBytes"] = 0,
+                ["resourceType"] = null,
+                ["resourceTypeOmittedBytes"] = 0,
+                ["requestId"] = null,
+                ["requestIdOmittedBytes"] = 0
+            };
+            if (includeStatus) payload["status"] = status;
+            return new JsonObject
+            {
+                ["kind"] = "mega.http.response.v1",
+                ["message"] = payload.ToJsonString(),
+                ["omittedBytes"] = 0,
+                ["observed"] = null
+            };
+        }
+
+        private static JsonObject DiagnosticRaw(string kind, string message)
+        {
+            return new JsonObject { ["kind"] = kind, ["message"] = message };
+        }
+
+        private static string Utf16LEBase64(string raw)
+        {
+            byte[] bytes = new byte[raw.Length * 2];
+            for (int i = 0; i < raw.Length; i++)
+            {
+                int unit = raw[i];
+                bytes[2 * i] = (byte)(unit & 0xFF);
+                bytes[2 * i + 1] = (byte)(unit >> 8);
+            }
+            return Convert.ToBase64String(bytes);
+        }
+
+        private static string Sha256Of(string path)
+        {
+            using (SHA256 sha = SHA256.Create())
+            {
+                byte[] hash = sha.ComputeHash(File.ReadAllBytes(path));
+                return BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
+            }
+        }
+
+        private static string FlipHexDigit(string hex)
+        {
+            char first = hex[0];
+            char flipped = first == '0' ? '1' : '0';
+            return flipped + hex.Substring(1);
+        }
+
+        private static void WriteJson(string path, JsonNode node)
+        {
+            File.WriteAllText(path, node.ToJsonString(), new UTF8Encoding(false));
+        }
+
+        private static JsonDocument ReadJsonDocument(string path)
+        {
+            return JsonDocument.Parse(File.ReadAllText(path));
+        }
+
+        private static readonly string ToolScriptPath =
+            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Invoke-JenkinsEvidence.ps1");
+
+        private static string NugetPackagesRoot()
+        {
+            string fromEnvironment = Environment.GetEnvironmentVariable("NUGET_PACKAGES");
+            if (!string.IsNullOrEmpty(fromEnvironment)) return fromEnvironment;
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget",
+                "packages");
+        }
+
+        //◇ The standalone tool needs its eight pinned dependencies beside each other; this copies the same
+        //◇ already-restored packages (System.Text.Json is already a PackageReference here) into one folder
+        //◇ owned by, and cleaned up with, the caller's own work directory (no suite-global shared cache).
+        private static string PrepareJsonLibraryDirectory(string work)
+        {
+            string root = NugetPackagesRoot();
+            string destination = Path.Combine(work, "json-lib");
+            if (Directory.Exists(destination)) return destination;
+            Directory.CreateDirectory(destination);
+            CopyPinnedAsset(root, destination, "system.text.json", "8.0.5", "net462", "System.Text.Json.dll");
+            CopyPinnedAsset(root, destination, "system.text.encodings.web", "8.0.0", "net462",
+                "System.Text.Encodings.Web.dll");
+            CopyPinnedAsset(root, destination, "microsoft.bcl.asyncinterfaces", "8.0.0", "net462",
+                "Microsoft.Bcl.AsyncInterfaces.dll");
+            CopyPinnedAsset(root, destination, "system.memory", "4.5.5", "net461", "System.Memory.dll");
+            CopyPinnedAsset(root, destination, "system.buffers", "4.5.1", "net461", "System.Buffers.dll");
+            CopyPinnedAsset(root, destination, "system.threading.tasks.extensions", "4.5.4", "net461",
+                "System.Threading.Tasks.Extensions.dll");
+            CopyPinnedAsset(root, destination, "system.numerics.vectors", "4.5.0", "net46",
+                "System.Numerics.Vectors.dll");
+            CopyPinnedAsset(root, destination, "system.runtime.compilerservices.unsafe", "6.0.0", "net461",
+                "System.Runtime.CompilerServices.Unsafe.dll");
+            return destination;
+        }
+
+        private static void CopyPinnedAsset(string nugetRoot, string destination, string packageId, string version,
+            string targetFramework, string fileName)
+        {
+            string source = Path.Combine(nugetRoot, packageId, version, "lib", targetFramework, fileName);
+            File.Copy(source, Path.Combine(destination, fileName), true);
+        }
+
+        private static string LocateUnsafeCompatibilityFile()
+        {
+            return Path.Combine(NugetPackagesRoot(), "system.runtime.compilerservices.unsafe", "4.5.3", "lib",
+                "net461", "System.Runtime.CompilerServices.Unsafe.dll");
+        }
     }
 }

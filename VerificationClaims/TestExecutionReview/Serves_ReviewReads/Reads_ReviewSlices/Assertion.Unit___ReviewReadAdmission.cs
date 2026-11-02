@@ -1477,6 +1477,83 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Null(unknownAssessments.Assessed.FrozenSoftFailureMaximum);
         }
 
+        //◆ A publication report is a standing about one exact source pair, and the record's own writer refuses one
+        //◆ naming anything but its finalized pair. The row's stated pair is payload the frame walk does not
+        //◆ authenticate, so a provider serving a report that names a DIFFERENT pair must not have it folded into
+        //◆ this selection's standing: that would forge a Verified publication for a pair nobody published.
+        [Fact]
+        public void OpenReview_FoldsOnlyAPublicationReportNamingThisSelectionsOwnStablePair()
+        {
+            ExecutionBinding binding = ReviewFacts.Binding();
+            MonotonicCut cut = new MonotonicCut(0L, TimeSpan.FromSeconds(30));
+            RecordPrefix commands = ReviewFacts.Commands(binding, 2048, 2);
+            RecordPrefix evidence = ReviewFacts.Evidence(binding, 1024, 0);
+
+            //◆ A finalized selection whose stable pair is exactly commands/evidence, carrying two reports: the
+            //◆ local one names that pair, the configured one names a pair this selection never bound.
+            CountedRecordSource source = new CountedRecordSource(commands, evidence,
+                ImmutableArray.Create(ReviewFacts.Activation(0),
+                    ReviewFacts.Publication(1, PublicationScope.Local, PublicationStanding.Verified,
+                        commands, evidence),
+                    ReviewFacts.Publication(2, PublicationScope.Configured, PublicationStanding.Verified,
+                        ReviewFacts.WithOtherDigest(commands), evidence)),
+                ImmutableArray.Create<RecordedEvidence>(), FactBytes, 0, RecordReadStatus.Read, RecordFault.None,
+                true, 0, -1, ReviewFacts.Finalized(evidence), commands);
+            RecordedAssessments assessments = new RecordedAssessments();
+            IReviewRead read;
+            IReviewRetirement retirement;
+            UnitFactory.Create(ReviewFacts.Root(), source, assessments, assessments,
+                new ReviewReadLimits(2, 16, 64, 65536, 8, 4096), TimeProvider.System, out read, out retirement);
+
+            ReviewAnswer answer = read.OpenReview(new OpenReviewRequest(binding, cut), CancellationToken.None);
+            Assert.Equal(ReviewStatus.Found, answer.Status);
+            Assert.True(answer.Overview.Source.Final, "a finalized source was not selected as final");
+
+            //◆ The matching report is this selection's own standing and is folded.
+            Assert.NotNull(answer.Overview.LocalPublication);
+            Assert.Equal(PublicationStanding.Verified, answer.Overview.LocalPublication.Standing);
+            //◆ The mismatched one is left unestablished rather than reported as a verified configured copy, and
+            //◆ the readiness facts carry that same absence rather than a borrowed standing.
+            Assert.Null(answer.Overview.ConfiguredPublication);
+            Assert.Null(assessments.Derived.ConfiguredPublication);
+            Assert.NotNull(assessments.Derived.LocalPublication);
+        }
+
+        //◆ Producer-join regression: a positively Absent execution has no fold to tell its two streams apart, so
+        //◆ this read's own Standing() mirrors ONE source answer into both. The sibling unit's Derive() depends on
+        //◆ that exact mirroring to ever reach its own NotLocated branch, instead of being intercepted first by an
+        //◆ Evidence-missing check -- this proves the real producer actually supplies the shape that dependency
+        //◆ needs, not a hand-reconstructed stand-in for it.
+        [Fact]
+        public void OpenReview_MirrorsOneAbsentSourceAnswerIntoBothStreamsWithNoFold()
+        {
+            ExecutionBinding binding = ReviewFacts.Binding();
+            MonotonicCut cut = new MonotonicCut(0L, TimeSpan.FromSeconds(30));
+            //◆ No Commands prefix and no Evidence prefix at all: the real shape of an execution never found,
+            //◆ matching BoxRecordSource's own Absent answer at Box scope.
+            CountedRecordSource absent = new CountedRecordSource(null, null,
+                ImmutableArray<RecordedCommand>.Empty, ImmutableArray<RecordedEvidence>.Empty, FactBytes, 0,
+                RecordReadStatus.Absent, RecordFault.Missing, true, 0, -1);
+            RecordedAssessments assessments = new RecordedAssessments();
+            IReviewRead read;
+            IReviewRetirement retirement;
+            UnitFactory.Create(ReviewFacts.Root(), absent, assessments, assessments,
+                new ReviewReadLimits(2, 16, 64, 65536, 8, 4096), TimeProvider.System, out read, out retirement);
+
+            ReviewAnswer answer = read.OpenReview(new OpenReviewRequest(binding, cut), CancellationToken.None);
+
+            //◆ No fold ever ran -- no Open* call was ever reached -- so nothing established a sweep, and the
+            //◆ facts the sibling unit's classifier actually receives are the one source answer mirrored twice.
+            Assert.Equal(ReviewStatus.Absent, answer.Status);
+            Assert.Equal(0, absent.CommandOpens);
+            Assert.Equal(0, absent.EvidenceOpens);
+            Assert.NotNull(assessments.Derived);
+            Assert.Equal(RecordReadStatus.Absent, assessments.Derived.CommandsStatus);
+            Assert.Equal(RecordFault.Missing, assessments.Derived.CommandsFault);
+            Assert.Equal(RecordReadStatus.Absent, assessments.Derived.EvidenceStatus);
+            Assert.Equal(RecordFault.Missing, assessments.Derived.EvidenceFault);
+        }
+
         //◆ Each way a bound source page can end short answers with its own classification and no partial overview,
         //◆ and every reader this read opened is closed before it answers.
         [Fact]

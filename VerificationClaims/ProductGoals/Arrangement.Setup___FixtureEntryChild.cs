@@ -2,6 +2,7 @@
 //◆ Best-known arts: explicit protocol dispatch; failure propagation.
 //◇ Minimal sufficiency: One child entry replaces extra per-course executables.
 using System;
+using System.IO;
 
 namespace Mega.Tests.ProductGoals
 {
@@ -12,6 +13,14 @@ namespace Mega.Tests.ProductGoals
         public const int Completed = 0;
         public const int Usage = 2;
         public const int Faulted = 6;
+
+        //◆ Resolves this dispatch executable beside the test assembly for callers using the child entry.
+        public const string Executable = "Mega.Tests.ProductGoals.exe";
+
+        public static string ExecutablePath
+        {
+            get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Executable); }
+        }
 
         private static int Main(string[] args)
         {

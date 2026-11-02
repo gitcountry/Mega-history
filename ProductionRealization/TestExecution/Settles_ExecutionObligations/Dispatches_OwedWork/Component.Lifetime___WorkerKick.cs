@@ -3,6 +3,7 @@
 //◇ Minimal sufficiency: no waiter thread follows the worker to job completion and no permanent wake service is added.
 using System;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -45,8 +46,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
         //◆ Admitted is answered at most once, so no second shared worker is launched; an acting or spent attempt
         //◆  answers Busy, which admits nothing and claims no settlement, and the bounded sweep owns the work a
         //◆  Busy or unlaunched kick leaves behind.
-        //◆ Refused names a request with no execution to hand over, decided before admission so a malformed
-        //◆  request never spends the one attempt.
+        //◆ Refused names a request with no execution to hand over, or an idle bound the operator command cannot
+        //◆  carry, each decided before admission so a malformed request never spends the one attempt.
         public KickAnswer Kick(KickRequest request)
         {
             if (request == null || request.Binding == null) return new KickAnswer(KickStatus.Refused);
@@ -54,11 +55,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
             if (binding.Root == null || string.IsNullOrEmpty(binding.Root.Identity)
                 || string.IsNullOrEmpty(binding.ExecutionId) || string.IsNullOrEmpty(binding.ActivationId))
                 return new KickAnswer(KickStatus.Refused);
+            if (!Expressible(request.WorkerIdleBound)) return new KickAnswer(KickStatus.Refused);
             lock (_gate)
             {
                 if (_closed) return new KickAnswer(KickStatus.Closed);
                 if (_attempt != null) return new KickAnswer(KickStatus.Busy);
-                _attemptRequest = Attempt(binding);
+                _attemptRequest = Attempt(binding, request.WorkerIdleBound);
                 var activity = new Thread(RunAttempt) { IsBackground = true, Name = "Mega owed-work kick launch" };
                 //◆ A creation that never started submitted nothing, so no attempt is recorded and a later kick or
                 //◆  the sweep can still hand this work over.
@@ -126,14 +128,35 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
         }
 
         //◆ The operator's shared-worker command for this exact execution, with that execution's own root and
-        //◆  identities, and this attempt's one cut. IDLE_MS is omitted, which selects the product idle default
-        //◆  (COMMAND-LINE); this owner is given no idle bound to freeze.
-        private IndependentLaunchRequest Attempt(ExecutionBinding binding)
+        //◆  identities, and this attempt's one cut. The caller's frozen idle bound is carried as the optional
+        //◆  IDLE_MS; an absent one is omitted, which selects the worker's documented idle default
+        //◆  (COMMAND-LINE). This owner freezes no bound of its own and reads no setting to supply one.
+        private IndependentLaunchRequest Attempt(ExecutionBinding binding, TimeSpan? idleBound)
         {
-            return new IndependentLaunchRequest(
-                ImmutableArray.Create(WorkerLaunchTerms.SharedWorkerMode, binding.Root.Identity,
-                    binding.ExecutionId, binding.ActivationId),
-                new MonotonicCut(_time.GetTimestamp(), _launchBudget));
+            ImmutableArray<string> command = idleBound.HasValue
+                ? ImmutableArray.Create(WorkerLaunchTerms.SharedWorkerMode, binding.Root.Identity,
+                    binding.ExecutionId, binding.ActivationId, Decimal(idleBound.Value))
+                : ImmutableArray.Create(WorkerLaunchTerms.SharedWorkerMode, binding.Root.Identity,
+                    binding.ExecutionId, binding.ActivationId);
+            return new IndependentLaunchRequest(command, new MonotonicCut(_time.GetTimestamp(), _launchBudget));
+        }
+
+        //◆ Whether the command can carry this bound exactly as the shared-worker argument grammar admits it: a
+        //◆  nonnegative whole number of milliseconds (COMMAND-LINE IDLE_MS). A finer bound is refused rather
+        //◆  than rounded, because a rounded value is not the one its caller froze. The grammar's own ceiling
+        //◆  needs no arm here: it is long.MaxValue / TimeSpan.TicksPerMillisecond, which no TimeSpan exceeds.
+        private static bool Expressible(TimeSpan? idleBound)
+        {
+            if (!idleBound.HasValue) return true;
+            long ticks = idleBound.Value.Ticks;
+            return ticks >= 0 && ticks % TimeSpan.TicksPerMillisecond == 0;
+        }
+
+        //◆ Invariant decimal milliseconds, so the command this owner writes does not depend on the launching
+        //◆  host's culture and the worker parses back the very value its caller froze.
+        private static string Decimal(TimeSpan idleBound)
+        {
+            return (idleBound.Ticks / TimeSpan.TicksPerMillisecond).ToString(CultureInfo.InvariantCulture);
         }
 
         private static ParticipantIdentity Worker(ProcessRef worker)

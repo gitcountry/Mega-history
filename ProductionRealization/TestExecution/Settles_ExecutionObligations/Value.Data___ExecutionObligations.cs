@@ -113,11 +113,16 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
     public sealed class KickRequest
     {
         public KickRequest(
-            ExecutionBinding binding)
+            ExecutionBinding binding,
+            TimeSpan? workerIdleBound)
         {
             Binding = binding;
+            WorkerIdleBound = workerIdleBound;
         }
         public ExecutionBinding Binding { get; }
+        //◆ Requested IDLE_MS for this launch: null selects the operational default; zero requests one census.
+        //◆ An existing shared worker retains its own frozen bound; a kick does not reconfigure it.
+        public TimeSpan? WorkerIdleBound { get; }
     }
 
     public sealed class KickAnswer

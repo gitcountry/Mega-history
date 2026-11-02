@@ -7,8 +7,17 @@ using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecution.Observes_HostMachine;
+using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
+using Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsAsLaterWriter;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
+using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
+using Mega.TestExecutionReview.Serves_ReviewReads;
 
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsAsLaterWriter
 {
@@ -20,6 +29,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         private RecordOpenAnswer _open = ScriptedCourse.Opened();
         private RecordCloseAnswer _close = ScriptedCourse.BothClosed();
         private FactWriteAnswer _write;
+        private FactWriteAnswer[] _artifactAnswers;
+        private FactWriteAnswer[] _closureAnswers;
+        private bool _recordingAlreadyClosed;
+        private TerminalBasis _acceptedTerminal;
+        private FactWriteAnswer[] _progressAnswers;
         private bool _constructNothing;
 
         internal IList<ScriptedCourse> Created { get { return _created; } }
@@ -31,6 +45,16 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         //◆ The append answer every course handed out from here gives, for a case whose claim is what the subject
         //◆  does with a rejected append and which therefore must script it before the course exists.
         internal void ScriptWrite(FactWriteAnswer write) { _write = write; }
+
+        //◆ The per-call answers the artifact and progress members of every course handed out from here give.
+        //◆  A case about an uncertain acknowledgement must script these before the subject constructs its
+        //◆  course, because the course it inspects afterwards is the one the subject made.
+        internal void ScriptArtifactAnswers(params FactWriteAnswer[] answers) { _artifactAnswers = answers; }
+        internal void ScriptClosureAnswers(params FactWriteAnswer[] answers) { _closureAnswers = answers; }
+        internal void ScriptRecordingAlreadyClosed() { _recordingAlreadyClosed = true; }
+        internal void ScriptAcceptedTerminal(TerminalBasis basis) { _acceptedTerminal = basis; }
+
+        internal void ScriptProgressAnswers(params FactWriteAnswer[] answers) { _progressAnswers = answers; }
 
         //◆ The broken-collaborator arrangement: construction hands back no course at all.
         internal void ScriptNoCourse() { _constructNothing = true; }
@@ -48,6 +72,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
             var course = new ScriptedCourse(_open, _close);
             if (_write != null) course.ScriptWrite(_write);
+            if (_artifactAnswers != null) course.ScriptArtifactAnswers(_artifactAnswers);
+            if (_closureAnswers != null) course.ScriptClosureAnswers(_closureAnswers);
+            if (_recordingAlreadyClosed) course.ScriptRecordingAlreadyClosed();
+            if (_acceptedTerminal != null) course.ScriptAcceptedTerminal(_acceptedTerminal);
+            if (_progressAnswers != null) course.ScriptProgressAnswers(_progressAnswers);
             _created.Add(course);
             control = course;
             commands = course;
@@ -69,6 +98,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         private RecordReadStatus _walk = RecordReadStatus.End;
         private ReaderCloseAnswer _close = ScriptedEvidenceCursor.Retired();
         private SourceRead _sources;
+        //◆ The first root this fold read, which is this execution's own origin, and what a read of any other
+        //◆  root — its configured namespace — answers.
+        private string _origin;
+        private SourceRead _namespace;
+        private FinalizedFact _finalized;
         private bool _evidenceEstablished;
         private readonly List<ScriptedCommandCursor> _openedCommands = new List<ScriptedCommandCursor>();
         private ImmutableArray<RecordedCommand> _commandRows = ImmutableArray.Create(new RecordedCommand[0]);
@@ -99,20 +133,37 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         //◆ Replaces the whole discovered pair, for a case about the source read's own answer.
         internal void ScriptSources(SourceRead sources) { _sources = sources; }
 
+        //◆ The finalization this record already accepted and the stable Commands boundary it bound, which is
+        //◆  what the source read itself states to a later pass.
+        internal void ScriptFinalized(FinalizedFact finalized) { _finalized = finalized; }
+
         internal void ScriptClose(ReaderCloseAnswer close) { _close = close; }
 
         //◆ Answers the pair this execution's record would have discovered: its commands prefix always, and its
         //◆  evidence prefix only once rows were scripted, since an unestablished evidence stream is a null
         //◆  prefix rather than an empty healthy one.
+        //◆ A read of a DIFFERENT root than this execution's own is a read of its configured namespace, and by
+        //◆  default nothing stands there: a namespace that was never published must not answer the origin's
+        //◆  own prefixes, or a pass would converge on a publication it never made.
+        //◇ The origin is the first root this fold asks for, which is the storage root recovery opens before
+        //◇ anything else, so no case has to declare it.
         public SourceRead ReadSources(StorageRoot readRoot, ExecutionBinding binding, MonotonicCut cut,
             CancellationToken cancellation)
         {
             SourceReads++;
+            if (_origin == null && readRoot != null) _origin = readRoot.Identity;
+            if (readRoot != null && !string.Equals(readRoot.Identity, _origin, StringComparison.OrdinalIgnoreCase))
+            {
+                NamespaceReads++;
+                return _namespace ?? new SourceRead(RecordReadStatus.Unavailable, RecordFault.None, null, null,
+                    null, null);
+            }
             if (_sources != null) return _sources;
             return new SourceRead(RecordReadStatus.Read, RecordFault.None,
                 ScriptedCourse.PrefixFor(binding, RecordStream.Commands),
                 _evidenceEstablished ? ScriptedCourse.PrefixFor(binding, RecordStream.Evidence) : null,
-                null, null);
+                _finalized,
+                _finalized == null ? null : ScriptedCourse.PrefixFor(binding, RecordStream.Commands));
         }
 
         public RecordReadStatus OpenEvidence(StorageRoot readRoot, RecordPrefix prefix,
@@ -129,11 +180,43 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             return _open;
         }
 
+        //◆ What a read of this execution's CONFIGURED namespace answers, for a case about converging on a
+        //◆  publication whose own rename reply was lost. Scripting the origin's exact prefixes and
+        //◆  finalization is what states that the namespace already holds this execution's finished work.
+        internal void ScriptPublishedNamespace(SourceRead received) { _namespace = received; }
+
+        //◆ The same exact pair this execution's own finalized prefix names, as a published namespace would
+        //◆  answer it, so a case states convergence without restating the prefix shape by hand.
+        internal SourceRead PublishedPair(ExecutionBinding binding)
+        {
+            return new SourceRead(RecordReadStatus.Read, RecordFault.None,
+                ScriptedCourse.PrefixFor(binding, RecordStream.Commands),
+                ScriptedCourse.PrefixFor(binding, RecordStream.Evidence),
+                _finalized,
+                ScriptedCourse.PrefixFor(binding, RecordStream.Commands));
+        }
+
+        //◆ How many times a namespace root was read, so a case can state that convergence was established
+        //◆  read-only rather than by publishing again.
+        internal int NamespaceReads { get; private set; }
+
         //◆ The exact command rows one walk hands back, in their own appended order, and the standing it ends on.
         internal void ScriptCommandRows(ImmutableArray<RecordedCommand> rows, RecordReadStatus walk)
         {
             _commandRows = rows;
             _commandWalk = walk;
+        }
+
+        //◆ The first terminal this scripted prefix latches, so the arrangement can state ONE world to both
+        //◆  halves: the write half judges a finalization against the accepted terminal this read half holds.
+        internal TerminalSnapshot LatchedTerminal
+        {
+            get
+            {
+                for (int i = 0; !_commandRows.IsDefault && i < _commandRows.Length; i++)
+                    if (_commandRows[i] != null && _commandRows[i].Terminal != null) return _commandRows[i].Terminal;
+                return null;
+            }
         }
 
         public RecordReadStatus OpenCommands(StorageRoot readRoot, RecordPrefix prefix,
@@ -270,6 +353,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         private readonly List<OutcomeFacts> _proposed = new List<OutcomeFacts>();
         private readonly List<OutcomeCommand> _foldedPrevious = new List<OutcomeCommand>();
         private readonly List<OutcomeCommand> _foldedAccepted = new List<OutcomeCommand>();
+        private readonly List<LifecycleFact> _pendingCauses = new List<LifecycleFact>();
+        private readonly List<ExecutionDecision> _decisions = new List<ExecutionDecision>();
         private ExecutionDecision _decision = new ExecutionDecision(ContinuationKind.Stop, null, null);
 
         //◆ Every facts value the fold asked this policy to decide from, in order.
@@ -280,7 +365,19 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         internal IList<OutcomeCommand> FoldedPrevious { get { return _foldedPrevious; } }
         internal IList<OutcomeCommand> FoldedAccepted { get { return _foldedAccepted; } }
 
+        //◆ The pending lifecycle fact this policy was asked to decide FROM, in order, so a case can state that
+        //◆  the election was made from the original recorded cause and never from a fact recovery authored.
+        internal IList<LifecycleFact> PendingCauses { get { return _pendingCauses; } }
+
         internal void ScriptDecision(ExecutionDecision decision) { _decision = decision; }
+
+        //◆ One decision per call, in order, its last entry repeating: a case about which of several recorded
+        //◆  causes this authority actually elects needs a different answer for each candidate.
+        internal void ScriptDecisions(params ExecutionDecision[] decisions)
+        {
+            _decisions.Clear();
+            _decisions.AddRange(decisions);
+        }
 
         public OutcomeCommand ProjectAccepted(CommandFact fact)
         {
@@ -307,7 +404,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             LifecycleFact pendingLifecycle)
         {
             _proposed.Add(facts);
-            return _decision;
+            _pendingCauses.Add(pendingLifecycle);
+            if (_decisions.Count == 0) return _decision;
+            return _decisions[_proposed.Count <= _decisions.Count
+                ? _proposed.Count - 1 : _decisions.Count - 1];
         }
 
         public bool HasSupportedFailure(OutcomeFacts facts)
@@ -332,10 +432,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
     }
 
-    //◆ One course's scripted Open and Close with the exact requests it received, and the recovered job appends
-    //◆  it was actually asked for. Every other member of the Commands, Capture and Work protocols throws: this
-    //◆  increment's subject has no call site for them, so a silent default would hide a call that should not
-    //◆  exist rather than disclose it.
+    //◆ One course's scripted Open and Close with the exact requests it received, and every recovered append it
+    //◆  was actually asked for, in order. The members of the Commands, Capture and Work protocols this
+    //◆  subject has no call site for still throw, so a silent default never hides a call that should not exist
+    //◆  rather than disclosing it.
     //◆ An Opened answer carries this execution's own activation and commands prefix and a null evidence prefix,
     //◆  matching the real record: that null is lazy absence, never an empty healthy evidence stream.
     //◆ A scripted answer is not an effect: an Opened answer is no acquired exclusion and a both-closed answer is
@@ -345,6 +445,29 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         private readonly List<string> _definedJobs = new List<string>();
         private readonly List<string> _recoveredCauses = new List<string>();
         private readonly List<TerminalProposal> _recoveredTerminals = new List<TerminalProposal>();
+        private readonly List<LifecycleFact> _recoveredLifecycles = new List<LifecycleFact>();
+        private readonly List<string> _appends = new List<string>();
+        private readonly List<JobProgress> _progress = new List<JobProgress>();
+        private readonly List<QualifiedArtifact> _artifacts = new List<QualifiedArtifact>();
+        private readonly List<GapFact> _gaps = new List<GapFact>();
+        private readonly List<FactWriteAnswer> _artifactAnswers = new List<FactWriteAnswer>();
+        private readonly List<RecordingClosure> _closures = new List<RecordingClosure>();
+        private readonly List<FactWriteAnswer> _closureAnswers = new List<FactWriteAnswer>();
+        //◆ The closure this course actually accepted, and the case's declaration that one already stood in its
+        //◆  own prefix. Either establishes the recording as logically closed; neither is inferred.
+        private RecordingClosure _acceptedClosure;
+        private bool _alreadyClosed;
+        //◆ The accepted terminal's own basis, which the real record keeps independently of any closure: either
+        //◆  the one this execution's prefix already latched, or the one a recovered lifecycle this course
+        //◆  accepted actually proposed. A finalization must name exactly it.
+        private TerminalBasis _acceptedTerminal;
+        private readonly List<FactWriteAnswer> _progressAnswers = new List<FactWriteAnswer>();
+        private readonly List<FinalizedFact> _finalized = new List<FinalizedFact>();
+        private readonly List<PublicationFact> _publications = new List<PublicationFact>();
+        private readonly List<RecordPrefix> _copies = new List<RecordPrefix>();
+        private readonly List<string> _stages = new List<string>();
+        private FactWriteAnswer _finalizeAnswer;
+        private SourceRead _copyAnswer;
         private RecordOpenAnswer _open;
         private RecordCloseAnswer _close;
         private FactWriteAnswer _write = new FactWriteAnswer(FactWriteStatus.Committed, RecordFault.None, null);
@@ -366,6 +489,72 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         //◆ The recovered lifecycle causes this course was asked to append, with their proposed terminals.
         internal IList<string> RecoveredCauses { get { return _recoveredCauses; } }
         internal IList<TerminalProposal> RecoveredTerminals { get { return _recoveredTerminals; } }
+
+        //◆ The whole lifecycle facts this course was asked to append, so a case can state the kind, boundary,
+        //◆  command and observation of a takeover row rather than only its identity.
+        internal IList<LifecycleFact> RecoveredLifecycles { get { return _recoveredLifecycles; } }
+
+        //◆ Every recovered append in order, so a case can state that the verified artifact preceded the input
+        //◆  absence and that the finalization preceded both publications.
+        internal IList<string> Appends { get { return _appends; } }
+        internal IList<JobProgress> Progress { get { return _progress; } }
+        internal IList<QualifiedArtifact> Artifacts { get { return _artifacts; } }
+        //◆ The whole recording closures this settlement asked for, in order, so a case states each one's
+        //◆  identity, terminal basis and observation rather than only that something was appended.
+        internal IList<RecordingClosure> Closures { get { return _closures; } }
+        internal IList<GapFact> Gaps { get { return _gaps; } }
+        internal IList<FinalizedFact> Finalized { get { return _finalized; } }
+        internal IList<PublicationFact> Publications { get { return _publications; } }
+        //◆ The exact Commands prefix each stable copy was asked for, and the stage it was asked to copy into.
+        internal IList<RecordPrefix> Copies { get { return _copies; } }
+        internal IList<string> Stages { get { return _stages; } }
+
+        //◆ The answers these two members give, call by call, so a case can lose one acknowledgement without
+        //◆  losing the others and then let the retry proceed.
+        internal void ScriptArtifactAnswers(params FactWriteAnswer[] answers)
+        {
+            _artifactAnswers.Clear();
+            _artifactAnswers.AddRange(answers);
+        }
+
+        internal void ScriptClosureAnswers(params FactWriteAnswer[] answers)
+        {
+            _closureAnswers.Clear();
+            _closureAnswers.AddRange(answers);
+        }
+
+        //◆ The case declares that this execution's own prefix already holds a recording closure, so this half
+        //◆  states the same world its read half does and a finalization over it has its prerequisite.
+        internal void ScriptRecordingAlreadyClosed() { _alreadyClosed = true; }
+
+        //◆ The terminal this execution's own prefix already latched, declared so this half judges a
+        //◆  finalization against the same accepted terminal its read half holds.
+        internal void ScriptAcceptedTerminal(TerminalBasis basis) { _acceptedTerminal = basis; }
+
+        internal void ScriptProgressAnswers(params FactWriteAnswer[] answers)
+        {
+            _progressAnswers.Clear();
+            _progressAnswers.AddRange(answers);
+        }
+
+        internal static FactWriteAnswer Unacknowledged()
+        {
+            return new FactWriteAnswer(FactWriteStatus.Unavailable, RecordFault.Unestablished, null);
+        }
+
+        internal static FactWriteAnswer Accepted()
+        {
+            return new FactWriteAnswer(FactWriteStatus.Committed, RecordFault.None, null);
+        }
+
+        internal static FactWriteAnswer Rejected()
+        {
+            return new FactWriteAnswer(FactWriteStatus.Refused, RecordFault.Busy, null);
+        }
+
+        internal void ScriptFinalize(FactWriteAnswer answer) { _finalizeAnswer = answer; }
+
+        internal void ScriptCopy(SourceRead answer) { _copyAnswer = answer; }
 
         internal void ScriptClose(RecordCloseAnswer close) { _close = close; }
 
@@ -406,10 +595,21 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             return _open;
         }
 
-        //◆ This execution's own activation, as its record would have replayed it.
+        //◆ This execution's own activation, as its record would have replayed it, carrying the frozen policy
+        //◆  resolution the completeness assessment and the media requests are assembled from.
+        //◇ Its terms are established values a passive double may hold, so a case states which frozen inputs
+        //◇ recovery passed on, never what a real settings file resolves to.
         internal static ActivationSnapshot ActivationFor(ExecutionBinding binding)
         {
-            return new ActivationSnapshot(binding, "invocation-01", null, null, null, null, null, null, null, 1,
+            var capture = new CaptureTerms(TimeSpan.FromMilliseconds(500), 320, 240, 70, 1048576,
+                TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), 64, 8, 512, 8388608, 0,
+                TimeSpan.FromSeconds(1), 16);
+            var policy = new FrozenPolicyResolution(FrozenPolicyKind.Resolved, "policy-digest-01",
+                new PolicyTerms("MEGA-EVIDENCE-SETTINGS-V1", ImmutableArray<EvidenceObligation>.Empty, capture,
+                    new VideoSpecification(320, 240, 5, 400000, 16777216),
+                    new AdmissionTerms(60, 85, "exec-01", TimeSpan.FromSeconds(30))),
+                InvalidSettingsReason.None);
+            return new ActivationSnapshot(binding, "invocation-01", null, null, policy, null, null, null, null, 1,
                 "meaning-digest");
         }
 
@@ -467,8 +667,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             CancellationToken cancellation)
         { throw Unreached("RecordSample"); }
 
+        //◆ The gaps this recovery recorded for evidence it could not qualify, in order.
         public FactWriteAnswer RecordGap(GapFact gap, MonotonicCut cut, CancellationToken cancellation)
-        { throw Unreached("RecordGap"); }
+        {
+            _appends.Add("gap:" + (gap == null ? "none" : gap.Identity));
+            _gaps.Add(gap);
+            return _write;
+        }
 
         public FactWriteAnswer RecordSessionDiagnostics(UnassignedDiagnostics diagnostics, MonotonicCut cut,
             CancellationToken cancellation)
@@ -481,17 +686,40 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         public FactWriteAnswer DefineJob(VideoJob job, MonotonicCut cut, CancellationToken cancellation)
         { throw Unreached("DefineJob"); }
 
+        //◆ Every recovered append this course was actually asked for, in the exact order it was asked, so a
+        //◆  case can state the order the arms ran in as well as what each one wrote.
         public FactWriteAnswer RecordProgress(JobProgress progress, MonotonicCut cut,
             CancellationToken cancellation)
-        { throw Unreached("RecordProgress"); }
+        {
+            _appends.Add("progress:" + (progress == null ? "none" : progress.JobId + "/" + progress.Standing));
+            _progress.Add(progress);
+            return Answered(_progressAnswers, _progress.Count);
+        }
+
+        //◆ The answer this member gives on its own nth call: the scripted sequence in order, its last entry
+        //◆  repeating, and the course's single scripted write where a case scripted no sequence at all.
+        //◇ Per member and per call, because an uncertain acknowledgement is exactly a case where one member's
+        //◇ answer differs from the next call's and from its sibling's.
+        private FactWriteAnswer Answered(List<FactWriteAnswer> scripted, int call)
+        {
+            if (scripted.Count == 0) return _write;
+            return scripted[call <= scripted.Count ? call - 1 : scripted.Count - 1];
+        }
 
         public FactWriteAnswer RecordArtifact(QualifiedArtifact artifact, MonotonicCut cut,
             CancellationToken cancellation)
-        { throw Unreached("RecordArtifact"); }
+        {
+            _appends.Add("artifact:" + (artifact == null ? "none" : artifact.RelativePath));
+            _artifacts.Add(artifact);
+            return Answered(_artifactAnswers, _artifacts.Count);
+        }
 
         public FactWriteAnswer RecordAbsence(InputAbsence absence, MonotonicCut cut,
             CancellationToken cancellation)
-        { throw Unreached("RecordAbsence"); }
+        {
+            _appends.Add("absence:" + (absence == null ? "none" : absence.FrameId));
+            return _write;
+        }
 
         //◆ The recovered lifecycle appends this fold actually asked for, with the cause identity and the
         //◆  policy's own proposed terminal it carried, in order.
@@ -499,13 +727,33 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             MonotonicCut cut, CancellationToken cancellation)
         {
             _recoveredCauses.Add(fact == null ? null : fact.Identity);
+            _recoveredLifecycles.Add(fact);
             _recoveredTerminals.Add(terminal);
+            //◆ An ACCEPTED row carrying a proposal latches that terminal, exactly as the real record latches it
+            //◆  atomically with the row, so a later finalization of this same course has a basis to name.
+            if (terminal != null && _acceptedTerminal == null
+                && (_write.Status == FactWriteStatus.Committed || _write.Status == FactWriteStatus.Existing))
+                _acceptedTerminal = terminal.Basis;
             return _write;
         }
 
+        //◆ The recovered recording closures this settlement actually asked for, whole, in order. A case states
+        //◆  the identity, the terminal basis and the observation each carried, so a retry submitting a newer
+        //◆  instant under the same identity is visible here rather than only in a conflict much later.
+        //◇ This member used to refuse as unreached. Its call site now exists, so it answers truthfully.
         public FactWriteAnswer CloseRecoveredRecording(RecordingClosure closure, MonotonicCut cut,
             CancellationToken cancellation)
-        { throw Unreached("CloseRecoveredRecording"); }
+        {
+            _appends.Add("recording-closed:" + (closure == null ? "none" : closure.Identity));
+            _closures.Add(closure);
+            FactWriteAnswer answer = Answered(_closureAnswers, _closures.Count);
+            //◆ Only an ACCEPTED closure establishes the prerequisite; an uncertain or refused one leaves the
+            //◆  recording open, exactly as the real record's own standing would.
+            if (answer != null && (answer.Status == FactWriteStatus.Committed
+                || answer.Status == FactWriteStatus.Existing))
+                _acceptedClosure = closure;
+            return answer;
+        }
 
         public FactWriteAnswer CloseRecoveredCapture(CaptureClosure closure, MonotonicCut cut,
             CancellationToken cancellation)
@@ -523,16 +771,53 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             CancellationToken cancellation)
         { throw Unreached("BindRecoveredHandoff"); }
 
+        //◆ The finalization answers its own post-append Commands boundary, which is what the publication must
+        //◆  then use. A case scripts that boundary so it can state the exact prefix the publication carried.
+        //◆ The prerequisites the real record actually states for a finalization, and no more: the recording
+        //◆  must be logically CLOSED, an accepted terminal must exist, and the fact must name THAT terminal's
+        //◆  own basis. A pass that finalizes in the wrong order cannot pass here either.
+        //◆ The accepted terminal is an INDEPENDENT fact, never the closure read back: comparing the closure to
+        //◆  itself would agree with whatever a caller put in both places and discriminate nothing.
+        //◇ This is not a second Record. It judges only what this course was handed, against immutable values it
+        //◇ already holds; it rebuilds no payload, keys nothing and reconstructs no prefix.
         public FactWriteAnswer Finalize(FinalizedFact finalized, MonotonicCut cut, CancellationToken cancellation)
-        { throw Unreached("Finalize"); }
+        {
+            _appends.Add("finalized:" + (finalized == null ? "none" : finalized.Identity));
+            _finalized.Add(finalized);
+            if (!_alreadyClosed && _acceptedClosure == null)
+                return new FactWriteAnswer(FactWriteStatus.Refused, RecordFault.PrerequisiteMissing, null);
+            if (_acceptedTerminal == null)
+                return new FactWriteAnswer(FactWriteStatus.Refused, RecordFault.PrerequisiteMissing, null);
+            if (finalized == null || finalized.Terminal == null
+                || finalized.Terminal.Kind != _acceptedTerminal.Kind
+                || !string.Equals(finalized.Terminal.FactId, _acceptedTerminal.FactId))
+                return new FactWriteAnswer(FactWriteStatus.Refused, RecordFault.ForeignBinding, null);
+            if (_finalizeAnswer != null) return _finalizeAnswer;
+            //◆ The record's own post-append Commands boundary, which is what the publication must then use.
+            return new FactWriteAnswer(_write.Status, _write.Fault,
+                OpenedBinding == null ? null : PrefixFor(OpenedBinding, RecordStream.Commands));
+        }
 
         public FactWriteAnswer RecordPublication(PublicationFact publication, MonotonicCut cut,
             CancellationToken cancellation)
-        { throw Unreached("RecordPublication"); }
+        {
+            _appends.Add("publication:" + (publication == null
+                ? "none" : publication.Scope + "/" + publication.Standing));
+            _publications.Add(publication);
+            return _write;
+        }
 
+        //◆ The stable copy this publication asked for, answered as the scripted re-validation of it. The
+        //◆  default answers the exact pair it was asked to copy, which is what a healthy record's own copy
+        //◆  re-validates to; a case scripts something else to state what an unverified copy does.
         public SourceRead CopyStablePrefixes(RecordPrefix commands, RecordPrefix evidence, StorageRoot stage,
             MonotonicCut cut, CancellationToken cancellation)
-        { throw Unreached("CopyStablePrefixes"); }
+        {
+            _copies.Add(commands);
+            _stages.Add(stage == null ? null : stage.Identity);
+            if (_copyAnswer != null) return _copyAnswer;
+            return new SourceRead(RecordReadStatus.Read, RecordFault.None, commands, evidence, null, null);
+        }
 
         private static InvalidOperationException Unreached(string member)
         {
@@ -662,5 +947,432 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         public SourceRead CopyStablePrefixes(RecordPrefix commands, RecordPrefix evidence, StorageRoot stage,
             MonotonicCut cut, CancellationToken cancellation)
         { return _inner.CopyStablePrefixes(commands, evidence, stage, cut, cancellation); }
+    }
+
+    //◆ Lets the finalization arm run and records the exact facts it was asked to assess from, so a case can
+    //◆  state which inputs recovery assembled without restating the assessment rule.
+    //◆ The real rule lives in TestExecutionReview/Serves_ReviewReads and has its own claims. Nothing here
+    //◆  decides completeness; the default answers an unestablished assessment, which is the honest default for
+    //◆  a double, and a case scripts an established one deliberately.
+    internal sealed class ScriptedCompleteness : IEvidenceCompleteness
+    {
+        private readonly List<CompletenessFacts> _asked = new List<CompletenessFacts>();
+        private CompletenessAssessment _assessment =
+            new CompletenessAssessment(EvidenceCompleteness.Owed, ImmutableArray<CoverageItem>.Empty, null);
+
+        //◆ Every facts value recovery asked this assessor to decide from, in order.
+        internal IList<CompletenessFacts> Asked { get { return _asked; } }
+
+        internal void ScriptAssessment(CompletenessAssessment assessment) { _assessment = assessment; }
+
+        internal static CompletenessAssessment Established(EvidenceCompleteness completeness)
+        {
+            return new CompletenessAssessment(completeness, ImmutableArray<CoverageItem>.Empty, true);
+        }
+
+        public CompletenessAssessment Assess(CompletenessFacts facts)
+        {
+            _asked.Add(facts);
+            return _assessment;
+        }
+    }
+
+    //◆ Scripts both media operations recovery reaches: encoding a job that has no output, and verifying one
+    //◆  whose output already stands. Each records the exact requests it was given, in order.
+    //◆ A Verified answer here always carries a producer-shaped candidate with its own locator and content
+    //◆  binding, because that is the only shape the real producer returns: a Verified answer with no candidate
+    //◆  would let a caller record a binding nothing verified, which is exactly what must not pass.
+    //◇ Scripted answers are no native effect: nothing is encoded, no scratch is written and no exclusion is
+    //◇ held. The real per-attempt exclusion and native tail are the encoder's own claims.
+    internal sealed class ScriptedVideo : IVideoProcessing
+    {
+        private readonly List<VideoVerificationRequest> _verifications =
+            new List<VideoVerificationRequest>();
+        private readonly List<ProcessVideoRequest> _encodes = new List<ProcessVideoRequest>();
+        private VideoProcessingAnswer _verifyAnswer =
+            new VideoProcessingAnswer(VideoProcessingStatus.Pending, null, VideoPendingReason.EncoderBusy, null,
+                null);
+        private VideoProcessingAnswer _encodeAnswer =
+            new VideoProcessingAnswer(VideoProcessingStatus.Pending, null, VideoPendingReason.Cpu, null, null);
+
+        //◆ The exact requests recovery made, in order.
+        internal IList<VideoVerificationRequest> Verifications { get { return _verifications; } }
+        internal IList<ProcessVideoRequest> Encodes { get { return _encodes; } }
+
+        internal void ScriptAnswer(VideoProcessingAnswer answer) { _verifyAnswer = answer; }
+
+        internal void ScriptEncode(VideoProcessingAnswer answer) { _encodeAnswer = answer; }
+
+        //◆ The producer's own shape: the bytes it actually read, bound by their length and digest.
+        internal static VideoProcessingAnswer Verified(string locator, ContentBinding content)
+        {
+            return new VideoProcessingAnswer(VideoProcessingStatus.Verified,
+                new VerifiedVideoCandidate(locator, content), VideoPendingReason.None, null, null);
+        }
+
+        internal static VideoProcessingAnswer Irrecoverable(string reason)
+        {
+            return new VideoProcessingAnswer(VideoProcessingStatus.Irrecoverable, null, VideoPendingReason.None,
+                reason, null);
+        }
+
+        internal static VideoProcessingAnswer Deferred(VideoPendingReason reason)
+        {
+            return new VideoProcessingAnswer(VideoProcessingStatus.Pending, null, reason, null, null);
+        }
+
+        public VideoProcessingAnswer ProcessVideo(ProcessVideoRequest request, CancellationToken cancellation)
+        {
+            _encodes.Add(request);
+            return _encodeAnswer;
+        }
+
+        public VideoProcessingAnswer VerifyExisting(VideoVerificationRequest request,
+            CancellationToken cancellation)
+        {
+            _verifications.Add(request);
+            return _verifyAnswer;
+        }
+    }
+
+    //◆ Scripts the qualifier recovery passes a retained still candidate to, recording the exact requests it
+    //◆  made so a case can state which candidate and which frozen bounds were actually used.
+    //◇ It decodes nothing. Whether those bytes are that representation is the real qualifier's own claim,
+    //◇ proved in its own test home against real files.
+    internal sealed class ScriptedQualifier : IRepresentationQualification
+    {
+        private readonly List<QualificationRequest> _asked = new List<QualificationRequest>();
+        private QualificationResult _result = new QualificationResult(QualificationStatus.Unavailable, null,
+            QualificationRefusal.Changed);
+
+        internal IList<QualificationRequest> Asked { get { return _asked; } }
+
+        internal void ScriptResult(QualificationResult result) { _result = result; }
+
+        internal static QualificationResult Qualified(long length, string sha256)
+        {
+            return new QualificationResult(QualificationStatus.Qualified,
+                new QualifiedRepresentation(RepresentationKind.Jpeg, length, sha256, 320, 240,
+                    RepresentationRules.JpegV1RuleId), QualificationRefusal.None);
+        }
+
+        internal static QualificationResult Refused(QualificationRefusal refusal)
+        {
+            return new QualificationResult(QualificationStatus.Refused, null, refusal);
+        }
+
+        public QualificationResult QualifyRepresentation(QualificationRequest request,
+            CancellationToken cancellation)
+        {
+            _asked.Add(request);
+            return _result;
+        }
+    }
+
+    //◆ This host process's own exact identity, as the process reader would observe it for one scope. A case can
+    //◆  script an unestablished Self, which is the honest absence recovery must not replace with a guess.
+    internal sealed class ScriptedProcessRead : IOwnedProcessRead
+    {
+        private readonly List<string> _scopes = new List<string>();
+        private ProcessRef _self = new ProcessRef(4242,
+            new DateTimeOffset(2026, 11, 1, 12, 0, 0, TimeSpan.Zero),
+            new OwnedScope("exec-01", OwnedScopeKind.Execution));
+
+        internal IList<string> Scopes { get { return _scopes; } }
+
+        internal void ScriptNoSelf() { _self = null; }
+
+        public OwnedMembers ReadMembers(OwnedScope scope)
+        {
+            _scopes.Add(scope == null ? null : scope.ScopeId);
+            return new OwnedMembers(_self, ImmutableArray<ProcessRef>.Empty);
+        }
+    }
+
+    //◆ The one clock reading a new worker observation is stamped from, in this worker's own configured domain.
+    //◆  A case can script no reading at all, which stays an honest absence rather than a manufactured zero.
+    internal sealed class ScriptedHostObservation : IHostObservation
+    {
+        private ClockReading _reading = new ClockReading(123456789L,
+            new ObservationTime("mega-clock-recovery-test", false, 0, 7000000L, Disposition.Observed,
+                new DateTimeOffset(2026, 11, 1, 12, 0, 0, TimeSpan.Zero),
+                new DateTimeOffset(2026, 11, 1, 12, 0, 0, TimeSpan.Zero), TimeShape.Point,
+                TimeSpan.FromTicks(1)));
+
+        private bool _advancing;
+
+        internal int Reads { get; private set; }
+
+        internal void ScriptNoReading() { _reading = null; }
+
+        //◆ A clock that genuinely MOVES: every read answers a later coordinate, as a real host clock does.
+        //◆  A case that needs to prove a retry did not restamp a fact must not be able to pass merely because
+        //◆  the double happened to return the same instant twice.
+        internal void ScriptAdvancing() { _advancing = true; }
+
+        public ClockReading ReadClock()
+        {
+            Reads++;
+            if (_reading == null) return null;
+            if (!_advancing) return _reading;
+            ObservationTime moved = _reading.Observed;
+            return new ClockReading(_reading.Timestamp + Reads,
+                new ObservationTime(moved.ClockDomain, moved.SourceKnown, moved.SourceTick,
+                    moved.ReceiptTick + (Reads * 10000L), moved.UtcDisposition, moved.UtcBefore, moved.UtcAfter,
+                    moved.Shape, moved.Precision));
+        }
+
+        public ObserveProcessesResult ObserveProcesses(ObserveProcessesRequest request,
+            CancellationToken cancellation)
+        {
+            throw new InvalidOperationException("this increment's recovery observes no foreign process");
+        }
+
+        public MachineSampleResult SampleMachine(MachineSampleRequest request, CancellationToken cancellation)
+        {
+            throw new InvalidOperationException("this increment's recovery samples no machine");
+        }
+    }
+
+    //◆ The qualifier's own global retirement, on the same terms as the encoder's.
+    internal sealed class ScriptedQualificationRetirement : IQualificationRetirement
+    {
+        private QualificationRetirement _status = QualificationRetirement.Retired;
+
+        internal int Retirements { get; private set; }
+
+        internal void ScriptStatus(QualificationRetirement status) { _status = status; }
+
+        public QualificationRetirement Retire(MonotonicCut cut, CancellationToken cancellation)
+        {
+            Retirements++;
+            return _status;
+        }
+    }
+
+    //◆ Records the EXACT promised membership each sweep was handed, so a case can state which frames retirement
+    //◆  told the pool to retain and that no sweep happened at all without its prerequisites.
+    //◇ It deletes nothing and holds no file: the real rolling eviction and the real native-retirement gate are
+    //◇ the frame pool's own claims, proved in its own test home.
+    internal sealed class ScriptedFrameCleanup : ITemporaryFrameCleanup
+    {
+        private readonly List<string[]> _swept = new List<string[]>();
+        private CaptureStanding _standing = CaptureStanding.Retired;
+
+        //◆ One entry per sweep, each the frame identities it was asked to retain, in order.
+        internal IList<string[]> Swept { get { return _swept; } }
+
+        internal void ScriptStanding(CaptureStanding standing) { _standing = standing; }
+
+        public CaptureAnswer RemoveUnpromisedFrames(ActivationSnapshot activation,
+            ImmutableArray<FrameReference> promised, MonotonicCut cut, CancellationToken cancellation)
+        {
+            var named = new string[promised.IsDefault ? 0 : promised.Length];
+            for (int i = 0; i < named.Length; i++)
+                named[i] = promised[i] == null ? null : promised[i].Identity;
+            _swept.Add(named);
+            return new CaptureAnswer(_standing, null, RecordFault.None,
+                "the scripted standing of this execution's own frame sweep");
+        }
+    }
+
+    //◆ The encoder's own global retirement, counted so a case can state that the record close followed it.
+    internal sealed class ScriptedVideoRetirement : IVideoRetirement
+    {
+        private VideoRetirementStatus _status = VideoRetirementStatus.Retired;
+
+        internal int Retirements { get; private set; }
+
+        internal void ScriptStatus(VideoRetirementStatus status) { _status = status; }
+
+        public VideoRetirement Retire(MonotonicCut cut, CancellationToken cancellation)
+        {
+            Retirements++;
+            return new VideoRetirement(_status, null, null, null);
+        }
+    }
+
+    //◆ Scripts the file surface's own answers and records exactly what recovery asked it to publish or remove.
+    //◆ It holds no file, creates no stage and renames nothing: the real same-volume no-replace publication is
+    //◆  the WorkFiles mechanism's own claim, proved in its own test home against real files.
+    internal sealed class ScriptedWorkFiles : IWorkFiles
+    {
+        private readonly List<string> _removed = new List<string>();
+        private readonly List<string> _published = new List<string>();
+        private readonly List<string> _scratches = new List<string>();
+        private readonly List<string> _candidates = new List<string>();
+        private readonly List<string> _publishedOutputs = new List<string>();
+        private readonly List<string> _staged = new List<string>();
+        private readonly List<OutputPublicationStanding> _stagedPayloads =
+            new List<OutputPublicationStanding>();
+        private readonly List<string> _verified = new List<string>();
+        private readonly List<Disposition> _publishedPayloads = new List<Disposition>();
+        private readonly List<string> _removedStages = new List<string>();
+        private readonly List<OutputPublicationStanding> _namespaceStandings =
+            new List<OutputPublicationStanding>();
+        private Disposition _stageRemoval = Disposition.Absent;
+        private StorageRoot _stage = new StorageRoot("C:\\published\\.staging-exec-01");
+        private OutputPublicationStanding _namespaceStanding = OutputPublicationStanding.Published;
+        private string _scratch = "C:\\data\\exec-01\\.video-scratch\\";
+        private string _candidate = "C:\\data\\exec-01\\";
+        private OutputPublicationAnswer _noReplace;
+        private bool _removeNothing;
+
+        //◆ The frame identities this reclamation was asked to remove, in order, and the destinations it was
+        //◆  asked to publish a filled stage into.
+        internal IList<string> Removed { get { return _removed; } }
+        internal IList<string> Published { get { return _published; } }
+
+        //◆ The attempts a scratch was named for, the frames a candidate was named for, and the job attempts a
+        //◆  no-replace publication was asked for, each in order.
+        internal IList<string> Scratches { get { return _scratches; } }
+        internal IList<string> Candidates { get { return _candidates; } }
+        internal IList<string> PublishedOutputs { get { return _publishedOutputs; } }
+
+        //◆ The retained payload relative paths this publication asked to stage, in order.
+        internal IList<string> Staged { get { return _staged; } }
+
+        //◆ The published payload relative paths this convergence asked about, read-only, in order.
+        internal IList<string> Verified { get { return _verified; } }
+
+        //◆ The stages this caller actually asked to release, so a case states that the emptied shell was
+        //◆  given back by its owner rather than left behind.
+        internal IList<string> RemovedStages { get { return _removedStages; } }
+
+        //◆ One disposition per published payload asked about, in order, its last entry repeating.
+        internal void ScriptPublishedPayloads(params Disposition[] dispositions)
+        {
+            _publishedPayloads.Clear();
+            _publishedPayloads.AddRange(dispositions);
+        }
+
+        internal void ScriptStageRemoval(Disposition removal) { _stageRemoval = removal; }
+
+        internal void ScriptNamespaces(params OutputPublicationStanding[] standings)
+        {
+            _namespaceStandings.Clear();
+            _namespaceStandings.AddRange(standings);
+        }
+
+        //◆ One standing per staged payload, in order, its last entry repeating: a case about a payload that
+        //◆  cannot be copied needs a different answer for one artifact than for its siblings.
+        internal void ScriptStagedPayloads(params OutputPublicationStanding[] standings)
+        {
+            _stagedPayloads.Clear();
+            _stagedPayloads.AddRange(standings);
+        }
+
+        internal void ScriptNoScratch() { _scratch = null; }
+
+        internal void ScriptNoCandidate() { _candidate = null; }
+
+        internal void ScriptNoReplace(OutputPublicationAnswer answer) { _noReplace = answer; }
+
+        internal void ScriptStage(StorageRoot stage) { _stage = stage; }
+
+        internal void ScriptNamespace(OutputPublicationStanding standing) { _namespaceStanding = standing; }
+
+        //◆ The arrangement where a removal establishes nothing, so no absence is recorded for that frame.
+        internal void ScriptNoRemoval() { _removeNothing = true; }
+
+        public StorageRoot PublicationStage(ActivationSnapshot activation, string destination)
+        {
+            return _stage;
+        }
+
+        //◆ The one scratch locator this execution's job attempt is named, recorded so a case can state that a
+        //◆  repeated pass was handed back the SAME locator and that nothing was created at it here.
+        //◇ It holds no file: the real contained naming and its one parent-folder creation are the WorkFiles
+        //◇ mechanism's own claim, proved against real files in its own test home.
+        public string VideoScratch(ActivationSnapshot activation, VideoJob job, string attemptId,
+            MonotonicCut cut, CancellationToken cancellation)
+        {
+            _scratches.Add(attemptId);
+            return _scratch == null ? null : _scratch + job.JobId + "-" + attemptId + ".mp4";
+        }
+
+        //◆ The frame candidate this qualification was asked to name, recorded in order.
+        public string CandidateLocator(ActivationSnapshot activation, FrameReference frame)
+        {
+            _candidates.Add(frame == null ? null : frame.Identity);
+            return _candidate == null || frame == null ? null : _candidate + frame.RelativePath;
+        }
+
+        //◆ The no-replace publications this recovery asked for, with the exact candidate each carried, so a case
+        //◆  can state that the published artifact names the bytes that were actually published.
+        public OutputPublicationAnswer PublishNoReplace(ActivationSnapshot activation, VideoJob job,
+            string attemptId, VerifiedVideoCandidate verifiedScratch, MonotonicCut cut,
+            CancellationToken cancellation)
+        {
+            _publishedOutputs.Add(job == null ? null : job.JobId + "/" + attemptId);
+            if (_noReplace != null) return _noReplace;
+            return new OutputPublicationAnswer(OutputPublicationStanding.Published,
+                "videos/" + job.JobId + "-" + attemptId + ".mp4",
+                verifiedScratch == null ? null : verifiedScratch.Content,
+                "the scripted standing of this execution's own no-replace publication");
+        }
+
+        public InputAbsence RemoveCompletedInput(ActivationSnapshot activation, FrameReference frame,
+            JobProgress acceptedCompletion, MonotonicCut cut, CancellationToken cancellation)
+        {
+            _removed.Add(frame == null ? null : frame.Identity);
+            if (_removeNothing) return null;
+            return new InputAbsence(frame.Identity, frame.RelativePath, acceptedCompletion.JobId,
+                Disposition.Absent, "removed after its own accepted completion", null);
+        }
+
+        //◆ The retained payloads this publication asked to stage, by the exact relative path each named and in
+        //◆  order, so a case states WHICH artifacts were copied rather than only how many.
+        //◇ This member used to refuse: the prefix pair was all this publication copied. Its call site now
+        //◇ exists, so it answers truthfully and a case scripts the standing it answers with.
+        public OutputPublicationAnswer CopyRetainedArtifact(ActivationSnapshot activation,
+            QualifiedArtifact artifact, StorageRoot stage, MonotonicCut cut, CancellationToken cancellation)
+        {
+            _staged.Add(artifact == null ? null : artifact.RelativePath);
+            OutputPublicationStanding standing = _stagedPayloads.Count == 0
+                ? OutputPublicationStanding.Published
+                : _stagedPayloads[_staged.Count <= _stagedPayloads.Count
+                    ? _staged.Count - 1 : _stagedPayloads.Count - 1];
+            return new OutputPublicationAnswer(standing, artifact == null ? null : artifact.RelativePath,
+                standing == OutputPublicationStanding.Published && artifact != null ? artifact.Content : null,
+                "the scripted standing of this execution's own retained payload copy");
+        }
+
+        //◆ The published payloads this convergence actually asked about, by the exact relative path each
+        //◆  named, so a case states WHICH payloads were established read-only rather than only how many.
+        //◇ Absent by default: a namespace nothing published holds none of them, and answering Observed there
+        //◇ would let a pass converge on a publication it never made.
+        public Disposition VerifyPublishedPayload(ActivationSnapshot activation, QualifiedArtifact artifact,
+            string destination, MonotonicCut cut, CancellationToken cancellation)
+        {
+            _verified.Add(artifact == null ? null : artifact.RelativePath);
+            if (_publishedPayloads.Count == 0) return Disposition.Absent;
+            return _publishedPayloads[_verified.Count <= _publishedPayloads.Count
+                ? _verified.Count - 1 : _publishedPayloads.Count - 1];
+        }
+
+        //◆ One standing per seal submission, in order, its last entry repeating: a case about a stage that is
+        //◆  gone and then rebuilt needs the first submission to refuse and the second to publish.
+        public OutputPublicationAnswer PublishStagedNamespace(ActivationSnapshot activation, StorageRoot stage,
+            string destination, MonotonicCut cut, CancellationToken cancellation)
+        {
+            _published.Add(destination);
+            OutputPublicationStanding standing = _namespaceStandings.Count == 0
+                ? _namespaceStanding
+                : _namespaceStandings[_published.Count <= _namespaceStandings.Count
+                    ? _published.Count - 1 : _namespaceStandings.Count - 1];
+            return new OutputPublicationAnswer(standing, null, null,
+                "the scripted standing of this execution's own staged namespace");
+        }
+
+        //◆ The emptied stage shells this caller gave back, in order, with the disposition a case scripts.
+        //◇ This member used to refuse as unreached: a publication renamed the whole stage away, so there was
+        //◇ no shell to release. Its call site now exists, so it answers truthfully.
+        public Disposition RemovePublicationStage(ActivationSnapshot activation, StorageRoot stage,
+            string destination, MonotonicCut cut, CancellationToken cancellation)
+        {
+            _removedStages.Add(stage == null ? null : stage.Identity);
+            return _stageRemoval;
+        }
     }
 }

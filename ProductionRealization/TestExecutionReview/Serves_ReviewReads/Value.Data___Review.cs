@@ -17,18 +17,28 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
 
     public sealed class ReviewSource
     {
+        //◆ Commands and Evidence are the stable selection every returned claim, every continuation and every
+        //◆  source check binds; they never move once chosen. OperationalCommands is the same record's own CURRENT
+        //◆  Commands prefix as read in that same answer, carried beside the stable pair rather than replacing it.
+        //◆  It is wider than Commands exactly when a finalized record already carries an operational tail, since
+        //◆  Handoff, Finalized and Publication are the only rows a closed recording still admits. Null means this
+        //◆  selection has no separate operational bound -- a nonfinal view already binds the current prefix -- and
+        //◆  is read as Commands by its one consumer. Null is rendered, never suppressed by comparing the two.
         public ReviewSource(
             RecordPrefix commands,
             RecordPrefix evidence,
-            bool final)
+            bool final,
+            RecordPrefix operationalCommands = null)
         {
             Commands = commands;
             Evidence = evidence;
             Final = final;
+            OperationalCommands = operationalCommands;
         }
         public RecordPrefix Commands { get; }
         public RecordPrefix Evidence { get; }
         public bool Final { get; }
+        public RecordPrefix OperationalCommands { get; }
     }
     public sealed class ReviewFilter
     {

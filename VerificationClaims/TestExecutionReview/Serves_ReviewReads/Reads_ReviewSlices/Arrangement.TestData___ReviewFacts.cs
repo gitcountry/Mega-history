@@ -44,6 +44,25 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
         }
 
+        //◆ The finalized boundary fact a final selection is chosen through, over the supplied Evidence prefix.
+        internal static FinalizedFact Finalized(RecordPrefix evidence)
+        {
+            return new FinalizedFact("fin-1", new TerminalBasis(BasisKind.Lifecycle, "end-1"), evidence,
+                EvidenceCompleteness.Owed, ObservedEffect.Observed, Observed(90000));
+        }
+
+        //◆ One publication report row naming the supplied source pair. The pair is a parameter precisely so a case
+        //◆  can state a report that names the stable finalized pair and one that names a different pair, which is
+        //◆  the shape the record's own writer refuses and a reader must therefore never fold into a standing.
+        internal static RecordedCommand Publication(long sequence, PublicationScope scope,
+            PublicationStanding standing, RecordPrefix commands, RecordPrefix evidence)
+        {
+            PublicationFact fact = new PublicationFact("pub-" + scope, commands, evidence, scope, "destination",
+                standing, null, Observed(91000 + sequence));
+            return new RecordedCommand(sequence, CommandFactKind.Publication, null, null, null, null, null, null,
+                null, null, fact, null);
+        }
+
         //◆ One admitted command result whose exact admission identity must survive the fold unchanged.
         internal static RecordedCommand Result(long sequence, string admissionId)
         {

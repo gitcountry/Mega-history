@@ -12,9 +12,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 {
     //◇ Every resource here is in-memory and case-local, so no case can reach another's state and a leaked timer
     //◇ cannot outlive its own case.
-    //◆ Each instance owns its own clock, ports and standing. Dispose always retires the composed lifecycle and
-    //◆ records what that retirement actually observed, even when an assertion already failed; the retirement
-    //◆ claim itself is asserted by the retirement fact, not by this helper.
+    //◆ Each instance owns its own clock, ports and standing. Dispose always asks the composed lifecycle to
+    //◆ retire and records what that attempt actually observed, even when an assertion already failed; the
+    //◆ retirement claim itself is asserted by the retirement fact, not by this helper.
+    //◇ A case that leaves its execution live is answered Owed and keeps its owners, which is the subject of
+    //◇ the retirement fact rather than a leak here: this clock's timers are its own case-local fakes that only
+    //◇ a deliberate FireEnabledTimers delivers, so an undisposed one can neither fire nor outlive its case.
     internal sealed class LifecycleUnderTest : IDisposable
     {
         internal LifecycleUnderTest()
@@ -56,13 +59,18 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         //◆ Install the activation an accepted Activate would have retained, for a case whose subject is a later
         //◆ protocol step. It arranges this unit's own standing and is never the oracle for activation itself.
         internal ActivationSnapshot SeedActivation(TimeSpan duration, int softFailureMaximum)
+        { return SeedActivation(duration, softFailureMaximum, true); }
+
+        //◆ acknowledged false installs the proposal alone, which is what an Activate whose own append was
+        //◆ refused or left unknown retains: the standing's own distinction, with no judgement of it here.
+        internal ActivationSnapshot SeedActivation(TimeSpan duration, int softFailureMaximum, bool acknowledged)
         {
             long raw = Time.GetTimestamp();
             Activation = LifecycleValues.Activation(PersistedTickOf(raw), duration, softFailureMaximum);
             //◆ The retained live cut keeps this process's raw timestamp, as an accepted Activate would, while the
             //◆ snapshot carries only the persisted coordinate.
             Standing.RetainProposedActivation(Activation, new MonotonicCut(raw, duration));
-            Standing.AcknowledgeActivation();
+            if (acknowledged) Standing.AcknowledgeActivation();
             return Activation;
         }
 
