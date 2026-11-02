@@ -1,7 +1,10 @@
 # Runtime and operator command line
 
-This fixes the pre-implementation contract. All changed method bodies are owed;
-these examples are not execution receipts or permission to start native work.
+This fixes the public contract. It is implemented, not owed: every rule below is
+read from the current source (`RuntimeArguments`, `RuntimeCommandEntry`,
+`ReviewOutput`), not restated from any example run. This page is the spec, not
+an execution receipt; a staged `-Prove` run or a Product Fact against the real
+EXE is the separate evidence that an implementation still meets it.
 
 ## Modes
 

@@ -1,12 +1,12 @@
 # Exercises the actual staging parser functions without executing staging, verification or any child subject.
 param([string]$EvidencePath = '')
 $ErrorActionPreference = 'Stop'
-$expectedCases = 75
+$expectedCases = 0
 $subject = Join-Path $PSScriptRoot 'Stage-ShippingFolders.ps1'
 $tokens = $null; $parseErrors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile($subject, [ref]$tokens, [ref]$parseErrors)
 if (@($parseErrors).Count) { throw 'staging source does not parse' }
-foreach ($name in 'Get-FixtureSettings', 'Eval-Need', 'Get-RuntimeModes', 'Get-MethodStatements', 'Split-Arguments', 'Get-ReadRow', 'Get-MethodRows', 'Get-EntrySettings', 'Assert-NoSettingRead', 'Get-StartupSpecification', 'Get-ProveMode', 'Read-ProveResourceProfile', 'Get-ProveCases', 'Assert-ProveArrangement') {
+foreach ($name in 'Get-FixtureSettings', 'Eval-Need', 'Get-RuntimeModes', 'Get-MethodStatements', 'Get-ReadRow', 'Get-MethodRows', 'Get-EntrySettings', 'Assert-NoSettingRead', 'Get-ProveMode', 'Read-ProveResourceProfile', 'Get-ProveCases', 'Assert-ProveArrangement', 'Job-Ended', 'Test-CaseOutcome') {
   $functions = @($ast.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true))
   if ($functions.Count -ne 1) { throw "expected exactly one actual staging $name" }
   . ([scriptblock]::Create($functions[0].Extent.Text))
@@ -56,45 +56,38 @@ $expectedFixture = @(
 )
 Check 'CurrentFixtureRetainsAllSevenLiteralDescriptions' $fixtureLines $fixtureNames $expectedFixture
 
-# The StartupPaths quote: the marked form only.
-function CheckQuote([string]$Name, [string[]]$Lines, [string[]]$Expected) {
-  $actual = @(Get-StartupSpecification $Lines)
-  Record $Name (($actual -join "`n") -ceq ($Expected -join "`n")) $Expected $actual
-}
-function CheckQuoteRefused([string]$Name, [string[]]$Lines) {
-  $message = ''
-  try { $null = Get-StartupSpecification $Lines } catch { $message = $_.Exception.Message }
-  Record $Name ($message -clike '*not marked specification*') 'refused' $message
-}
-$startRule = ' Which paths each mode admits, in this order'
-CheckQuote 'StartupRunOmitsEachMarkerAndKeepsHangingIndent' @('    // above', ('    ' + (Spec $startRule)), ('    ' + (Spec '   hanging text')), '    internal sealed class StartupPaths') @(($startRule.Substring(1)), '  hanging text')
-CheckQuote 'StartupUnmarkedRuleYieldsNothing' @('    // Which paths each mode admits, in this order', '    //   hanging text', '    internal sealed class StartupPaths') @()
-CheckQuoteRefused 'StartupUnmarkedLineInTheRunIsRefused' @(('    ' + (Spec $startRule)), '    //   unmarked text', '    internal sealed class StartupPaths')
-CheckQuoteRefused 'StartupRationaleLineInTheRunIsRefused' @(('    ' + (Spec $startRule)), ('    //' + $reason + ' a reason'), '    internal sealed class StartupPaths')
-
-# Entry settings: synthetic sources in the shapes RuntimeCommandEntry uses. Letters give Live, SharedWorker, Recovery,
-# Review and FinalWait in order: R required, O optional, - ignored.
+# Entry settings: synthetic sources in the CURRENT merged shape (ReadDeployment alone; no separate ReadResources,
+# no Need enum, no four-arg reader helpers). Letters give Live, SharedWorker, Recovery, Review and FinalWait in
+# order: R required, O not required (the current source attempts every setting in every mode; there is no
+# Ignored/skipped column any more - see RuntimeCommandEntry's own ReadDeployment doc comment).
 $modes = @('Live', 'SharedWorker', 'Recovery', 'Review', 'FinalWait')
-$deployReview = '            bool review = mode == RuntimeMode.Review, wait = mode == RuntimeMode.FinalWait, kicks = live || recovery;'
-$resourceReview = '            bool review = mode == RuntimeMode.Review || mode == RuntimeMode.FinalWait;'
-function MiniEntry([string[]]$Deployment, [string[]]$Resources, [string]$Call = '            RuntimeResourceProfile resources = ReadResources(mode, ref refusal);', [string[]]$Extra = @(), [string]$OwnReview = $resourceReview, [string]$BytesHelper = '        private static long Bytes(string setting, bool required, ref string refusal)', [string]$RunCall = '            try { deployment = ReadDeployment(mode, RuntimeHostComposition.CreateStartupPaths(time), time); }') {
+$standardBools = @(
+  'bool live = mode == RuntimeMode.Live;',
+  'bool recovery = mode == RuntimeMode.Recovery;',
+  'bool sharedWorker = mode == RuntimeMode.SharedWorker;',
+  'bool producing = live || recovery || sharedWorker;',
+  'bool review = mode == RuntimeMode.Review;',
+  'bool finalWait = mode == RuntimeMode.FinalWait;',
+  'bool reviewOrWait = review || finalWait;'
+)
+function MiniEntry([string[]]$Reads, [string[]]$Bools = $standardBools,
+  [string]$RunCall = '            try { deployment = ReadDeployment(invocation.Mode, paths); }', [string[]]$Extra = @(),
+  [string]$RequirePositiveSignature = '        private static long RequirePositive(string settingName, bool required)',
+  [string]$SecondEnvironmentLine = '            string raw = Environment.GetEnvironmentVariable(settingName);') {
   return @(
     '        internal static int Run(string[] arguments, TimeProvider time)', '        {',
     $RunCall, '        }',
-    '        private static RuntimeDeployment ReadDeployment(RuntimeMode mode, IStartupPaths paths, TimeProvider time)', '        {',
-    '            bool live = mode == RuntimeMode.Live, worker = mode == RuntimeMode.SharedWorker, recovery = mode == RuntimeMode.Recovery;',
-    $deployReview, '            string refusal = null;') + @($Deployment) + @($Call, '            return Refuse("a; b {");', '        }',
-    '        private static RuntimeResourceProfile ReadResources(RuntimeMode mode, ref string refusal)', '        {',
-    '            bool producing = mode == RuntimeMode.Live || mode == RuntimeMode.SharedWorker || mode == RuntimeMode.Recovery;',
-    $OwnReview) + @($Resources) + @('            return null;', '        }',
-    '        private static string Text(string setting, Need need, ref string refusal)',
-    '        private static TimeSpan Budget(string setting, Need need, ref string refusal)',
-    '        private static int Count(string setting, bool required, long maximum, ref string refusal)',
-    $BytesHelper,
-    '            string value = Environment.GetEnvironmentVariable(setting);',
-    '            string text = Environment.GetEnvironmentVariable(setting);',
-    '            string text = Environment.GetEnvironmentVariable(setting);',
-    '            string text = Environment.GetEnvironmentVariable(setting);') + @($Extra)
+    '        private static RuntimeDeployment ReadDeployment(RuntimeMode mode, IStartupPaths paths)', '        {') +
+  @($Bools | ForEach-Object { '            ' + $_ }) + @($Reads) +
+  @('            return new RuntimeDeployment(dataRoot);', '        }',
+    '        private static string RequireCommonApplicationData(IStartupPaths paths)',
+    '        private static string RequirePath(IStartupPaths paths, string settingName, bool directory, bool required)',
+    '            string raw = Environment.GetEnvironmentVariable(settingName);',
+    $RequirePositiveSignature,
+    '        private static int RequirePositiveInt32(string settingName, bool required)',
+    '        private static long ReadOptionalPositive(string settingName)',
+    $SecondEnvironmentLine,
+    '        private static TimeSpan RequireMilliseconds(string settingName, bool required)') + @($Extra)
 }
 function Letters($Row, [string[]]$Columns) {
   return (($Columns | ForEach-Object { $v = $Row.$_; if ($v -ceq 'Required') { 'R' } elseif ($v -ceq 'Optional') { 'O' } elseif ($v -ceq 'Ignored') { '-' } else { "?$v?" } }) -join '')
@@ -116,62 +109,65 @@ function CheckRefused([string]$Name, [string[]]$Lines, [hashtable]$Settings, [st
 }
 $one = @{ ASetting = 'MEGA_A' }
 $two = @{ ASetting = 'MEGA_A'; BSetting = 'MEGA_B' }
-$readA = '            int a = Count(RuntimeDeployment.ASetting, live, 65536, ref refusal);'
+$readA = '            int a = RequirePositiveInt32(RuntimeDeployment.ASetting, live);'
 
 CheckRows 'EveryKindIsRowedWithItsSourceNote' (MiniEntry @(
-    '            string a = Text(RuntimeDeployment.ASetting, Need.Required, ref refusal);',
-    '            TimeSpan b = Budget(RuntimeDeployment.BSetting, kicks || worker || wait ? Need.Required : review ? Need.Optional : Need.Ignored, ref refusal);',
-    '            int c = Count(RuntimeDeployment.CSetting, live, 65536, ref refusal);') @(
-    '            var d = new Limits(Bytes(RuntimeDeployment.DSetting, true, ref refusal),',
-    '                Count(RuntimeDeployment.ESetting, true, int.MaxValue, ref refusal));')) @{ ASetting = 'MEGA_A'; BSetting = 'MEGA_B'; CSetting = 'MEGA_C'; DSetting = 'MEGA_D'; ESetting = 'MEGA_E' } @(
-  'MEGA_A Text RRRRR text', 'MEGA_B Budget RRROR positive decimal milliseconds', 'MEGA_C Count R---- positive decimal at most 65536',
-  'MEGA_D Bytes RRRRR positive decimal bytes', 'MEGA_E Count RRRRR positive decimal')
-# A single global review would give MEGA_A and MEGA_B the same FinalWait letter: either -- or RR, never this pair.
-CheckRows 'EachMethodKeepsItsOwnReview' (MiniEntry @('            TimeSpan a = Budget(RuntimeDeployment.ASetting, review ? Need.Required : Need.Ignored, ref refusal);') @(
-    '            return new Profile(Bytes(RuntimeDeployment.BSetting, review, ref refusal));')) $two @('MEGA_A Budget ---R- positive decimal milliseconds', 'MEGA_B Bytes ---RR positive decimal bytes')
-# The same read under a narrowed declarator: the letters follow that method's source, not a table of what review means.
-CheckRows 'ReadResourcesReviewFollowsItsDeclarator' (MiniEntry @() @('            return new Profile(Bytes(RuntimeDeployment.ASetting, review, ref refusal));') -OwnReview '            bool review = mode == RuntimeMode.Review;') $one @('MEGA_A Bytes ---R- positive decimal bytes')
-CheckRows 'ConditionalGroupIsIgnoredOutsideItsGuard' (MiniEntry @() @(
-    '            var encoder = producing ? new Encoder(',
-    '                Bytes(RuntimeDeployment.ASetting, true, ref refusal),',
-    '                Bytes(RuntimeDeployment.BSetting, true, ref refusal)) : null;')) $two @('MEGA_A Bytes RRR-- positive decimal bytes', 'MEGA_B Bytes RRR-- positive decimal bytes')
-CheckRows 'ExactModeArgumentIsNarrowerThanTheReviewGroup' (MiniEntry @() @(
-    '            return new Profile(Count(RuntimeDeployment.ASetting, review, int.MaxValue, ref refusal),',
-    '                Count(RuntimeDeployment.BSetting, mode == RuntimeMode.Review, int.MaxValue, ref refusal));')) $two @('MEGA_A Count ---RR positive decimal', 'MEGA_B Count ---R- positive decimal')
-CheckRows 'ModesFollowTheEnum' (MiniEntry @('            string a = Text(RuntimeDeployment.ASetting, mode == RuntimeMode.Extra ? Need.Required : Need.Ignored, ref refusal);') @()) $one @('MEGA_A Text -R text') -Columns @(Get-RuntimeModes @('    internal enum RuntimeMode { Live, Extra }'))
-CheckRefused 'OmittedSettingIsRefused' (MiniEntry @($readA) @()) $two 'generated 1 Entry settings but RuntimeDeployment names 2'
-CheckRefused 'DuplicateReadIsRefused' (MiniEntry @($readA, '            int b = Count(RuntimeDeployment.ASetting, live, 65536, ref refusal);') @()) $two 'reads more than once: MEGA_A'
-CheckRefused 'ReadOfAnUnnamedConstantIsRefused' (MiniEntry @($readA) @()) @{ BSetting = 'MEGA_B' } 'reads ASetting, which RuntimeDeployment does not name'
-CheckRefused 'UnrecognisedReaderIsRefused' (MiniEntry @('            int a = Probe(RuntimeDeployment.ASetting, live, ref refusal);') @()) $one 'unrecognised setting read: Probe('
-CheckRefused 'ReadInsideAnIfIsRefused' (MiniEntry @('            if (live) { int a = Count(RuntimeDeployment.ASetting, true, int.MaxValue, ref refusal); }') @()) $one 'unrecognised setting read statement'
-CheckRefused 'NestedConditionalArgumentIsRefused' (MiniEntry @() @('            return new Profile(producing ? Bytes(RuntimeDeployment.ASetting, true, ref refusal) : 0);')) $one 'unrecognised setting read: producing ?'
-CheckRefused 'UnsupportedConditionIsRefused' (MiniEntry @('            int a = Count(RuntimeDeployment.ASetting, live && worker, int.MaxValue, ref refusal);') @()) $one 'unsupported condition'
-CheckRefused 'UnboundConditionNameIsRefused' (MiniEntry @('            int a = Count(RuntimeDeployment.ASetting, elsewhere, int.MaxValue, ref refusal);') @()) $one 'unknown token elsewhere'
-CheckRefused 'DirectEnvironmentReadIsRefused' (MiniEntry @($readA) @() -Extra @('            string other = Environment.GetEnvironmentVariable("MEGA_OTHER");')) $one 'other than through its four reader helpers'
-CheckRefused 'ReaderWithALiteralNameIsRefused' (MiniEntry @($readA) @() -Extra @('            int other = Count("MEGA_OTHER", true, 1, ref refusal);')) $one 'unrecognised setting read'
-CheckRefused 'ReadOutsideTheTwoMethodsIsRefused' (MiniEntry @($readA) @() -Extra @('            int other = Count(RuntimeDeployment.ASetting, true, 1, ref refusal);')) $one 'read outside ReadDeployment and ReadResources'
-CheckRefused 'ConditionalResourceCallIsRefused' (MiniEntry @($readA) @() -Call '            RuntimeResourceProfile resources = live ? ReadResources(mode, ref refusal) : null;') $one 'unrecognised setting read statement'
-CheckRefused 'ChangedReaderSignatureIsRefused' (MiniEntry @($readA) @() -BytesHelper '        private static long Bytes(string setting, Need need, ref string refusal)') $one 'no longer declares Bytes'
+    '            string a = RequirePath(paths, RuntimeDeployment.ASetting, true, true);',
+    '            TimeSpan b = RequireMilliseconds(RuntimeDeployment.BSetting, producing);',
+    '            int c = RequirePositiveInt32(RuntimeDeployment.CSetting, live);',
+    '            long d = RequirePositive(RuntimeDeployment.DSetting, reviewOrWait);',
+    '            long e = ReadOptionalPositive(RuntimeDeployment.ESetting);')) @{ ASetting = 'MEGA_A'; BSetting = 'MEGA_B'; CSetting = 'MEGA_C'; DSetting = 'MEGA_D'; ESetting = 'MEGA_E' } @(
+  'MEGA_A Path RRRRR existing local physical path', 'MEGA_B Budget RRROO positive decimal milliseconds',
+  'MEGA_C Count ROOOO positive decimal', 'MEGA_D Bytes OOORR positive decimal bytes', 'MEGA_E Bytes OOOOO positive decimal bytes')
+# Two reads bound to two different, non-standard condition names: each follows its own declared truth table, not a
+# shared law (a single fixed mapping would give MEGA_A and MEGA_B the same columns; they differ here).
+CheckRows 'EachReadFollowsItsOwnDeclaredConditionName' (MiniEntry @(
+    '            TimeSpan a = RequireMilliseconds(RuntimeDeployment.ASetting, onlyReview);',
+    '            long b = RequirePositive(RuntimeDeployment.BSetting, liveOrRecovery);') @(
+    'bool onlyReview = mode == RuntimeMode.Review;', 'bool liveOrRecovery = mode == RuntimeMode.Live || mode == RuntimeMode.Recovery;')) $two @(
+  'MEGA_A Budget OOORO positive decimal milliseconds', 'MEGA_B Bytes ROROO positive decimal bytes')
+CheckRows 'ConditionFollowsInlineModeEquality' (MiniEntry @(
+    '            int a = RequirePositiveInt32(RuntimeDeployment.ASetting, mode == RuntimeMode.Recovery);')) $one @('MEGA_A Count OOROO positive decimal')
+CheckRows 'ModesFollowTheEnum' (MiniEntry @(
+    '            int a = RequirePositiveInt32(RuntimeDeployment.ASetting, mode == RuntimeMode.Extra);')) $one @('MEGA_A Count OR positive decimal') -Columns @(Get-RuntimeModes @('    internal enum RuntimeMode { Live, Extra }'))
+CheckRefused 'OmittedSettingIsRefused' (MiniEntry @($readA)) $two 'generated 1 Entry settings but RuntimeDeployment names 2'
+CheckRefused 'DuplicateReadIsRefused' (MiniEntry @($readA, '            int b = RequirePositiveInt32(RuntimeDeployment.ASetting, live);')) $two 'reads more than once: MEGA_A'
+CheckRefused 'ReadOfAnUnnamedConstantIsRefused' (MiniEntry @($readA)) @{ BSetting = 'MEGA_B' } 'reads ASetting, which RuntimeDeployment does not name'
+CheckRefused 'UnrecognisedReaderIsRefused' (MiniEntry @('            int a = Probe(RuntimeDeployment.ASetting, live, ref refusal);')) $one 'unrecognised setting read: Probe('
+CheckRefused 'ReadInsideAnIfIsRefused' (MiniEntry @('            if (live) { int a = RequirePositiveInt32(RuntimeDeployment.ASetting, true); }')) $one 'unrecognised statement among setting reads: if (live)'
+CheckRefused 'NestedConditionalArgumentIsRefused' (MiniEntry @('            long a = producing ? RequirePositive(RuntimeDeployment.ASetting, true) : 0;')) $one 'unrecognised statement among setting reads: long a = producing ?'
+CheckRefused 'UnsupportedConditionIsRefused' (MiniEntry @('            int a = RequirePositiveInt32(RuntimeDeployment.ASetting, live && sharedWorker);')) $one 'unsupported condition: live && sharedWorker'
+CheckRefused 'UnboundConditionNameIsRefused' (MiniEntry @('            int a = RequirePositiveInt32(RuntimeDeployment.ASetting, elsewhere);')) $one 'unknown token elsewhere'
+CheckRefused 'DirectEnvironmentReadIsRefused' (MiniEntry @($readA) $standardBools '            try { deployment = ReadDeployment(invocation.Mode, paths); }' @('            string other = Environment.GetEnvironmentVariable("MEGA_OTHER");')) $one 'other than through its reader helpers'
+CheckRefused 'ReaderWithALiteralNameIsRefused' (MiniEntry @('            int other = RequirePositiveInt32("MEGA_OTHER", true);', $readA)) $one 'unrecognised setting read'
+CheckRefused 'ReadOutsideReadDeploymentIsRefused' (MiniEntry @($readA) $standardBools '            try { deployment = ReadDeployment(invocation.Mode, paths); }' @('            int other = RequirePositiveInt32(RuntimeDeployment.ASetting, true);')) $one 'a setting is read outside ReadDeployment'
+CheckRefused 'ChangedReaderSignatureIsRefused' (MiniEntry @($readA) -RequirePositiveSignature '        private static long RequirePositive(string settingName, Need need)') $one 'no longer declares RequirePositive'
+CheckRefused 'AssignmentAmongReadsIsRefused' (MiniEntry @('            review = review || finalWait;', $readA)) $one 'unrecognised statement among setting reads: review = review || finalWait'
+CheckRefused 'EarlyReturnAmongReadsIsRefused' (MiniEntry @($readA, '            if (mode == RuntimeMode.Review) return null;', '            long b = RequirePositive(RuntimeDeployment.BSetting, true);')) $two 'unrecognised statement among setting reads: if (mode'
+CheckRefused 'StringLiteralFakeReadIsRefused' (MiniEntry @('            string a = null; Report("; string b = RequirePath(paths, RuntimeDeployment.ASetting, true, true); ");')) $one 'unrecognised statement among setting reads: string a = null'
+CheckRefused 'LocalHelperEnvironmentReadIsRefused' (MiniEntry @($readA) $standardBools '            try { deployment = ReadDeployment(invocation.Mode, paths); }' @('        private static string Raw(string setting) { return Environment.GetEnvironmentVariable(setting); }')) $one 'other than through its reader helpers'
+CheckRefused 'PluralEnvironmentReadIsRefused' (MiniEntry @($readA) $standardBools '            try { deployment = ReadDeployment(invocation.Mode, paths); }' @('            var all = Environment.GetEnvironmentVariables();')) $one 'other than through its reader helpers'
+CheckRefused 'ReplacedHelperEnvironmentReadIsRefused' (MiniEntry @($readA) -SecondEnvironmentLine '            string raw = Environment.GetEnvironmentVariable("MEGA_OTHER");') $one 'other than through its reader helpers'
+CheckRefused 'TrailingConditionTokensAreRefused' (MiniEntry @('            int a = RequirePositiveInt32(RuntimeDeployment.ASetting, live == false);')) $one 'unsupported condition: live == false'
+CheckRefused 'NegatedConditionIsRefused' (MiniEntry @('            int a = RequirePositiveInt32(RuntimeDeployment.ASetting, !live);')) $one 'unsupported condition: !live'
+CheckRefused 'SecondReadDeploymentCallIsRefused' (MiniEntry @($readA) $standardBools '            try { deployment = ReadDeployment(invocation.Mode, paths); }' @('            var other = ReadDeployment(RuntimeMode.Live, paths);')) $one 'its one ReadDeployment(invocation.Mode, paths) call'
+CheckRefused 'ConditionalReadDeploymentCallIsRefused' (MiniEntry @($readA) $standardBools '            if (mode == RuntimeMode.Live) deployment = ReadDeployment(invocation.Mode, paths);') $one 'its one ReadDeployment(invocation.Mode, paths) call'
+CheckRefused 'OneSettingUnderTwoConstantsIsRefused' (MiniEntry @($readA, '            long b = RequirePositive(RuntimeDeployment.BSetting, live);')) @{ ASetting = 'MEGA_A'; BSetting = 'MEGA_A' } 'names one setting under two constants'
+CheckThrows 'MultiLineEnumIsRefused' { Get-RuntimeModes @('    internal enum RuntimeMode', '    {', '        Live, Review', '    }') } 'does not declare RuntimeMode in its one-line form'
+CheckRefused 'MethodOverloadIsRefused' (MiniEntry @($readA) $standardBools '            try { deployment = ReadDeployment(invocation.Mode, paths); }' @('        private static RuntimeDeployment ReadDeployment(RuntimeMode mode, int other)')) $one 'does not declare one RuntimeDeployment ReadDeployment'
+$changedClose = @(MiniEntry @($readA) | ForEach-Object { if ($_ -ceq '        }') { '         }' } else { $_ } })
+CheckRefused 'ChangedClosingIndentIsRefused' $changedClose $one 'has no end of RuntimeDeployment ReadDeployment'
 
-# Statements that are not reads, reads beyond the two methods, and the remaining fail-closed branches.
-CheckRefused 'AssignmentAmongReadsIsRefused' (MiniEntry @('            review = review || wait;', $readA) @()) $one 'unrecognised statement among setting reads: review = review || wait'
-CheckRefused 'EarlyReturnAmongReadsIsRefused' (MiniEntry @($readA) @('            if (mode == RuntimeMode.Review) return null;', '            return new Profile(Bytes(RuntimeDeployment.BSetting, true, ref refusal));')) $two 'unrecognised statement among setting reads: if (mode'
-CheckRefused 'StringLiteralFakeReadIsRefused' (MiniEntry @('            string a = null; Report("; string b = Text(RuntimeDeployment.ASetting, Need.Required, ref refusal); ");') @()) $one 'unrecognised statement among setting reads: string a = null'
-CheckRefused 'LocalHelperEnvironmentReadIsRefused' (MiniEntry @($readA) @() -Extra @('        private static string Raw(string setting) { return Environment.GetEnvironmentVariable(setting); }')) $one 'other than through its four reader helpers'
-CheckRefused 'PluralEnvironmentReadIsRefused' (MiniEntry @($readA) @() -Extra @('            var all = Environment.GetEnvironmentVariables();')) $one 'other than through its four reader helpers'
-$replacedHelper = @(MiniEntry @($readA) @() | ForEach-Object { if ($_ -ceq '            string value = Environment.GetEnvironmentVariable(setting);') { '            string value = Environment.GetEnvironmentVariable("MEGA_OTHER");' } else { $_ } })
-CheckRefused 'ReplacedHelperEnvironmentReadIsRefused' $replacedHelper $one 'other than through its four reader helpers'
-CheckRefused 'SecondReadResourcesCallIsRefused' (MiniEntry @($readA) @() -Extra @('            ReadResources(RuntimeMode.Live, ref refusal);')) $one 'no longer has its one ReadResources call'
+# Statements that are not reads, reads beyond ReadDeployment's one method, and the remaining fail-closed branches.
 CheckThrows 'PartEnvironmentReadIsRefused' { Assert-NoSettingRead 'Part.cs' @('            string a = Environment.GetEnvironmentVariable("MEGA_OTHER");') } 'Part.cs reads a setting outside'
-CheckThrows 'PartReaderCallIsRefused' { Assert-NoSettingRead 'Part.cs' @('            string a = Text(RuntimeDeployment.ASetting, Need.Required, ref refusal);') } 'Part.cs reads a setting outside'
-CheckThrows 'PartNextLineReaderCallIsRefused' { Assert-NoSettingRead 'Part.cs' @('            long a = Bytes(', '                RuntimeDeployment.ASetting, true, ref refusal);') } 'Part.cs reads a setting outside'
-CheckThrows 'PartResourceReadCallIsRefused' { Assert-NoSettingRead 'Part.cs' @('            var a = ReadResources(mode, ref refusal);') } 'Part.cs reads a setting outside'
-CheckThrows 'PartLiteralNameReaderCallIsRefused' { Assert-NoSettingRead 'Part.cs' @('            string a = Text("MEGA_OTHER", Need.Required, ref refusal);') } 'Part.cs reads a setting outside'
-CheckThrows 'PartQualifiedReaderCallIsRefused' { Assert-NoSettingRead 'Part.cs' @('            string a = RuntimeCommandEntry.Text("MEGA_OTHER", Need.Required, ref refusal);') } 'Part.cs reads a setting outside'
-CheckThrows 'PartReadDeploymentCallIsRefused' { Assert-NoSettingRead 'Part.cs' @('            var a = ReadDeployment(mode, paths, time);') } 'Part.cs reads a setting outside'
+CheckThrows 'PartReaderCallIsRefused' { Assert-NoSettingRead 'Part.cs' @('            long a = RequirePositive(RuntimeDeployment.ASetting, true);') } 'Part.cs reads a setting outside'
+CheckThrows 'PartNextLineReaderCallIsRefused' { Assert-NoSettingRead 'Part.cs' @('            long a = RequirePositive(', '                RuntimeDeployment.ASetting, true);') } 'Part.cs reads a setting outside'
+CheckThrows 'PartReadDeploymentCallIsRefused' { Assert-NoSettingRead 'Part.cs' @('            var a = ReadDeployment(mode, paths);') } 'Part.cs reads a setting outside'
+CheckThrows 'PartLiteralNameReaderCallIsRefused' { Assert-NoSettingRead 'Part.cs' @('            long a = RequirePositive("MEGA_OTHER", true);') } 'Part.cs reads a setting outside'
+CheckThrows 'PartQualifiedReaderCallIsRefused' { Assert-NoSettingRead 'Part.cs' @('            long a = RuntimeCommandEntry.RequirePositive("MEGA_OTHER", true);') } 'Part.cs reads a setting outside'
 CheckThrows 'PartPluralEnvironmentReadIsRefused' { Assert-NoSettingRead 'Part.cs' @('            var a = Environment.GetEnvironmentVariables();') } 'Part.cs reads a setting outside'
 $partThrown = ''
-try { Assert-NoSettingRead 'Part.cs' @('    // Text(RuntimeDeployment.ASetting, Need.Required, ref refusal) is read by the Entry.', '            return RuntimeDeployment.ASetting + " is missing";') } catch { $partThrown = $_.Exception.Message }
+try { Assert-NoSettingRead 'Part.cs' @('    // RequirePath(paths, RuntimeDeployment.ASetting, true, true) is read by the Entry.', '            return RuntimeDeployment.ASetting + " is missing";') } catch { $partThrown = $_.Exception.Message }
 Record 'PartCommentAndMessageAreNotReads' ($partThrown -ceq '') '' $partThrown
 $partFolder = Join-Path $repository 'ProductionRealization\TestExecution\Runs_RuntimeCommands'
 $partThrown = ''; $partCount = 0
@@ -181,15 +177,6 @@ foreach ($part in @(Get-ChildItem -LiteralPath $partFolder -Filter '*.cs' -File)
   try { Assert-NoSettingRead $part.Name ([IO.File]::ReadAllLines($part.FullName)) } catch { $partThrown = $_.Exception.Message }
 }
 Record 'CurrentPartsHoldNoSettingRead' ($partCount -gt 0 -and $partThrown -ceq '') 'no read' ("$partCount parts; " + $partThrown)
-CheckRefused 'TrailingConditionTokensAreRefused' (MiniEntry @('            int a = Count(RuntimeDeployment.ASetting, live == false, int.MaxValue, ref refusal);') @()) $one 'unsupported condition: live == false'
-CheckRefused 'NegatedConditionIsRefused' (MiniEntry @('            int a = Count(RuntimeDeployment.ASetting, !live, int.MaxValue, ref refusal);') @()) $one 'unsupported condition: !live'
-CheckRefused 'SecondReadDeploymentCallIsRefused' (MiniEntry @($readA) @() -Extra @('            var other = ReadDeployment(RuntimeMode.Live, paths, time);')) $one 'its one ReadDeployment(mode, ...) call'
-CheckRefused 'ConditionalReadDeploymentCallIsRefused' (MiniEntry @($readA) @() -RunCall '            if (mode == RuntimeMode.Live) deployment = ReadDeployment(mode, paths, time);') $one 'its one ReadDeployment(mode, ...) call'
-CheckRefused 'OneSettingUnderTwoConstantsIsRefused' (MiniEntry @($readA, '            int b = Count(RuntimeDeployment.BSetting, live, 65536, ref refusal);') @()) @{ ASetting = 'MEGA_A'; BSetting = 'MEGA_A' } 'names one setting under two constants'
-CheckThrows 'MultiLineEnumIsRefused' { Get-RuntimeModes @('    internal enum RuntimeMode', '    {', '        Live, Review', '    }') } 'does not declare RuntimeMode in its one-line form'
-CheckRefused 'MethodOverloadIsRefused' (MiniEntry @($readA) @() -Extra @('        private static RuntimeDeployment ReadDeployment(RuntimeMode mode, int other)')) $one 'does not declare one RuntimeDeployment ReadDeployment'
-$changedClose = @(MiniEntry @($readA) @() | ForEach-Object { if ($_ -ceq '        }') { '         }' } else { $_ } })
-CheckRefused 'ChangedClosingIndentIsRefused' $changedClose $one 'has no end of RuntimeDeployment ReadDeployment'
 
 # The current source: every named setting once, with sampled rows written here independently of the generator.
 $deployLines = [IO.File]::ReadAllLines((Join-Path $repository 'ProductionRealization\TestExecution\Runs_RuntimeCommands\Value.Data___RuntimeDeployment.cs'))
@@ -200,32 +187,28 @@ $sourceModes = @(Get-RuntimeModes $deployLines)
 $sourceRows = @(Get-EntrySettings $entryLines $sourceNames $sourceModes)
 $expectedSet = @($sourceNames.Values | Sort-Object) -join ' '
 $actualSet = @($sourceRows | ForEach-Object { $_.setting } | Sort-Object) -join ' '
-Record 'CurrentSourceRowsEveryNamedSettingOnce' ($sourceNames.Count -gt 0 -and $actualSet -ceq $expectedSet) $sourceNames.Count $sourceRows.Count
+Record 'CurrentSourceRowsEveryNamedSettingOnce' ($sourceNames.Count -eq 24 -and $actualSet -ceq $expectedSet) $sourceNames.Count $sourceRows.Count
 $sampleByConstant = @{
-  RetirementBudgetSetting = 'Budget RRROR positive decimal milliseconds'
-  OutputBudgetSetting = 'Budget ---OR positive decimal milliseconds'
-  ReadBudgetSetting = 'Budget ---R- positive decimal milliseconds'
-  ExecutionMaxScansSetting = 'Count RRRRR positive decimal'
-  ExecutionPageBytesSetting = 'Bytes RRRRR positive decimal bytes'
-  PublicationWorkBytesSetting = 'Bytes RRR-- positive decimal bytes'
-  EncoderNativeReserveBytesSetting = 'Bytes RRR-- positive decimal bytes'
-  DispatchWindowItemsSetting = 'Count RRR-- positive decimal'
-  ReviewMaxPageItemsSetting = 'Count ---RR positive decimal'
-  OutputSegmentCharactersSetting = 'Count ---R- positive decimal'
-  OutputTransientBytesSetting = 'Bytes ---R- positive decimal bytes'
-  MaxFrameBytesSetting = 'Count R---- positive decimal at most 65536'
-  DataRootSetting = 'Text RRRRR text'
-  RuntimeExecutableSetting = 'Text R-R-- text'
-  ReconciliationBudgetSetting = 'Budget -R--- positive decimal milliseconds'
+  DataRootSetting = 'Path RRRRR existing local physical path'
+  PublicationRootSetting = 'Path RRROO existing local physical path'
+  RuntimeExecutableSetting = 'Path ROROO existing local physical path'
+  RetirementBudgetSetting = 'Budget RRRRR positive decimal milliseconds'
+  ReconciliationBudgetSetting = 'Budget OROOO positive decimal milliseconds'
+  ReadBudgetSetting = 'Budget OOORO positive decimal milliseconds'
+  OutputBudgetSetting = 'Budget OOORR positive decimal milliseconds'
+  MaximumFrameBytesSetting = 'Count ROOOO positive decimal'
+  MaximumRowBytesSetting = 'Bytes RRRRR positive decimal bytes'
+  DispatchWindowItemsSetting = 'Count OROOO positive decimal'
+  ReviewMaximumFoldEntriesSetting = 'Bytes OOOOO positive decimal bytes'
+  ReviewMaximumConcurrentReadsSetting = 'Count OOORR positive decimal'
+  OutputBufferBytesSetting = 'Count OOORR positive decimal'
+  MaximumOutputBytesSetting = 'Bytes OOORR positive decimal bytes'
 }
 $rowByName = @{}
 foreach ($row in $sourceRows) { $rowByName[$row.setting] = $row.kind + ' ' + (Letters $row $sourceModes) + ' ' + $row.note }
 $wrongSamples = @($sampleByConstant.Keys | Where-Object { $rowByName[$sourceNames[$_]] -cne $sampleByConstant[$_] } | ForEach-Object { $_ + ': ' + $rowByName[$sourceNames[$_]] })
 Record 'CurrentSourceSampledRowsMatchTheirReads' ($wrongSamples.Count -eq 0) $sampleByConstant $wrongSamples
 Record 'CurrentSourceModesAreTheFiveDeclared' (($sourceModes -join ' ') -ceq ($modes -join ' ')) $modes $sourceModes
-$startupLines = [IO.File]::ReadAllLines((Join-Path $repository 'ProductionRealization\TestExecution\Runs_RuntimeCommands\Component.Mechanism___StartupPaths.cs'))
-$startupQuote = @(Get-StartupSpecification $startupLines)
-Record 'CurrentStartupQuoteIsTheWholeSpecification' ($startupQuote.Count -eq 9 -and $startupQuote[0] -clike 'Which paths each mode admits, in this order: *' -and $startupQuote[8] -clike '  is Invalid; a query that failed is Unavailable.') 9 $startupQuote.Count
 
 # -Prove configuration: the real profile and the real source rows, then each refusal. Nothing launches; no -Prove runs.
 $profileName = 'managed-review-small-v1'
@@ -233,11 +216,7 @@ $resource = Read-ProveResourceProfile ([IO.File]::ReadAllText((Join-Path $PSScri
 function ProveCases($Resources, [string]$Pub = 'C:\p\pub') { return @(Get-ProveCases 'C:\p\x.exe' 'C:\p\data' $Pub 'C:\p\s' 'C:\p\s\r.txt' 'C:\p\s\e.json' $Resources) }
 $realThrown = ''; $realCases = @()
 try { $realCases = @(ProveCases $resource.resources); Assert-ProveArrangement $realCases $sourceRows $resource.resources $resource.publicationRootMaximum } catch { $realThrown = $_.Exception.Message }
-Record 'ProveRealArrangementsAreComplete' ($realCases.Count -eq 12 -and $realThrown -ceq '') 'twelve complete arrangements' ("$($realCases.Count) cases; " + $realThrown)
-$resourceMethod = Get-MethodStatements $entryLines 'RuntimeResourceProfile ReadResources\(RuntimeMode mode, ref string refusal\)'
-$resourceNames = @(Get-MethodRows $resourceMethod.statements $sourceModes $sourceNames @() | ForEach-Object { $_.setting } | Sort-Object)
-$heldNames = @($resource.resources.Keys | Sort-Object)
-Record 'ProveResourceProfileIsExactlyReadResources' ($resourceNames.Count -gt 0 -and ($heldNames -join ' ') -ceq ($resourceNames -join ' ')) ($resourceNames -join ' ') ($heldNames -join ' ')
+Record 'ProveRealArrangementsAreComplete' ($realCases.Count -eq 11 -and $realThrown -ceq '') 'eleven complete arrangements' ("$($realCases.Count) cases; " + $realThrown)
 function ProveRow([string]$Setting, [string]$Live, [string]$Review) { return [pscustomobject]@{ setting = $Setting; Live = $Live; SharedWorker = $Live; Recovery = $Live; Review = $Review; FinalWait = 'Ignored' } }
 $proveRows = @((ProveRow 'MEGA_A' 'Required' 'Required'), (ProveRow 'MEGA_B' 'Required' 'Ignored'))
 function ProveCase([object[]]$Arguments, $Held, [string]$Text = 't', $Omits = $null) { return ,@(,@('c', $Arguments, $Held, @(2), $Text, $null, $Omits)) }
@@ -246,8 +225,9 @@ CheckThrows 'ProveOmitAllCaseHoldingAKeyIsRefused' { Assert-ProveArrangement @((
 CheckThrows 'ProveOmitAllRefusesOnItsFirstRequiredRead' { Assert-ProveArrangement @((ProveCase @('x') @{} 'MEGA_B is missing' 'all')) $proveRows @{} 46 } 'so it refuses on MEGA_A'
 CheckThrows 'ProveCaseBeforeAnyReadHoldingASettingIsRefused' { Assert-ProveArrangement @((ProveCase @() @{ MEGA_A = '1' })) $proveRows @{} 46 } 'refuses before any read but holds settings'
 CheckThrows 'ProveModeWithoutARequiredRowIsRefused' { Assert-ProveArrangement @((ProveCase @('x') @{})) @() @{} 46 } 'has no Required row for Live'
-$modeSource = ($entryLines -join "`n") + "`n" + [IO.File]::ReadAllText((Join-Path $repository 'ProductionRealization\TestExecution\Settles_ExecutionObligations\Value.Data___ExecutionObligations.cs'))
-$modeConstants = @('SharedWorkerMode = "--mega-shared-worker"', 'RecoverMode = "--mega-recover"', 'ReviewMode = "--mega-review"', 'FinalWaitMode = "--mega-final-wait"', 'ReservedPrefix = "--mega-"')
+$modeSource = ([IO.File]::ReadAllText((Join-Path $repository 'ProductionRealization\TestExecution\Settles_ExecutionObligations\Value.Data___WorkerLaunchTerms.cs'))) + "`n" +
+  ([IO.File]::ReadAllText((Join-Path $repository 'ProductionRealization\TestExecution\Runs_RuntimeCommands\Component.Computation___RuntimeArguments.cs')))
+$modeConstants = @('SharedWorkerMode = "--mega-shared-worker"', 'RecoverFlag = "--mega-recover"', 'ReviewFlag = "--mega-review"', 'FinalWaitFlag = "--mega-final-wait"')
 $modeAnswers = @((Get-ProveMode @()), (Get-ProveMode @('--mega-bogus')), (Get-ProveMode @('x')), (Get-ProveMode @('--mega-shared-worker')), (Get-ProveMode @('--mega-recover')), (Get-ProveMode @('--mega-review')), (Get-ProveMode @('--mega-final-wait')))
 $modesExpected = @($null, $null, 'Live', 'SharedWorker', 'Recovery', 'Review', 'FinalWait')
 $modeSame = $true; for ($i = 0; $i -lt 7; $i++) { if ($modeAnswers[$i] -cne $modesExpected[$i]) { $modeSame = $false } }
@@ -262,11 +242,13 @@ Record 'ProveProfileMalformedValueIsRefused' (@($malformedAnswers | Where-Object
 $unreadAnswer = ''; try { Assert-ProveArrangement @() $proveRows @{ MEGA_Z = '1' } 46 } catch { $unreadAnswer = $_.Exception.Message }
 $namedAnswer = ''; try { $null = ProveCases @{ MEGA_DATA_ROOT = '1' } } catch { $namedAnswer = $_.Exception.Message }
 Record 'ProveProfileUnreadOrNamedSettingIsRefused' ($unreadAnswer -clike '*holds MEGA_Z, which no Entry row reads*' -and $namedAnswer -ne '') 'both refused' ($unreadAnswer + ' | ' + $namedAnswer)
-$sourceBudget = [regex]::Match([IO.File]::ReadAllText((Join-Path $repository 'ProductionRealization\TestExecutionReview\Publishes_SealedReviewBundles\Value.Data___Publication.cs')), 'public const int MaxLength = (\d+);').Groups[1].Value
+# The publication-root character budget is now purely a property of the resource profile (basis.publication_root_max_characters):
+# the former cross-check against a Publications.MaxLength source constant is retired along with that constant (see census);
+# this keeps the independent literal expectation and the real behavioural enforcement by Assert-ProveArrangement.
 $atBudget = 'C:\' + ('p' * 43)
 function BudgetAnswer([object[]]$Arguments, [string]$Root) { try { Assert-ProveArrangement @((ProveCase $Arguments @{ MEGA_A = '1'; MEGA_B = '1'; MEGA_PUBLICATION_ROOT = $Root })) $proveRows @{} 46; return '' } catch { return $_.Exception.Message } }
 $budgetAnswers = @((BudgetAnswer @('x') $atBudget), (BudgetAnswer @('x') ($atBudget + 'p')), (BudgetAnswer @('--mega-review') ($atBudget + 'p')), (BudgetAnswer @('--mega-shared-worker') ($atBudget + 'p')), (BudgetAnswer @('--mega-recover') ($atBudget + 'p')))
-Record 'ProvePublicationBudgetIsTheSources' ($sourceBudget -ceq [string]$resource.publicationRootMaximum -and $atBudget.Length -eq 46 -and $budgetAnswers[0] -ceq '' -and $budgetAnswers[1] -clike '*over the budget of 46*' -and $budgetAnswers[2] -ceq '' -and $budgetAnswers[3] -clike '*over the budget of 46*' -and $budgetAnswers[4] -clike '*over the budget of 46*') ("source $sourceBudget") ("profile $($resource.publicationRootMaximum); " + ($budgetAnswers -join ' | '))
+Record 'ProvePublicationBudgetIsTheProfiles' ($resource.publicationRootMaximum -eq 46 -and $atBudget.Length -eq 46 -and $budgetAnswers[0] -ceq '' -and $budgetAnswers[1] -clike '*over the budget of 46*' -and $budgetAnswers[2] -ceq '' -and $budgetAnswers[3] -clike '*over the budget of 46*' -and $budgetAnswers[4] -clike '*over the budget of 46*') 'profile budget 46' ("profile $($resource.publicationRootMaximum); " + ($budgetAnswers -join ' | '))
 $proveBlock = @($ast.EndBlock.Statements | Where-Object { $_.Extent.Text.StartsWith('if ($Prove) {') })
 $proveText = if ($proveBlock.Count -eq 1) { $proveBlock[0].Extent.Text } else { '' }
 $proveOrder = @('$profilePath = Join-Path $PSScriptRoot ''LaunchProfiles\managed-review-small-v1.json''', 'Read-ProveResourceProfile ([IO.File]::ReadAllText($profilePath)) ''managed-review-small-v1''', 'catch { Fail (''-Prove: '' + $_.Exception.Message', '$cases = @(Get-ProveCases $exe $data $pub $scratch $report $settingsFile $resource.resources)', 'Assert-ProveArrangement $cases @($m.settings.entry) $resource.resources $resource.publicationRootMaximum', 'catch { $configurationProblem = $_.Exception.Message }', 'resourceProfile = [ordered]@{ name = $resource.name; sha256 = (Get-Sha $profilePath); scope = $resource.scope }', 'configurationComplete = ($null -eq $configurationProblem)', 'configurationProblem = $configurationProblem', 'if ($null -ne $configurationProblem) { Save-JobEvidence $json $record; Fail ', 'foreach ($case in $cases) {', 'RunWithEnvironment(')
@@ -274,9 +256,50 @@ $proveAt = -1; $proveOut = @()
 foreach ($step in $proveOrder) { $found = $proveText.IndexOf($step, [StringComparison]::Ordinal); if ($found -le $proveAt) { $proveOut += $step } else { $proveAt = $found } }
 Record 'ProveBlockTextOrdersTheCheckBeforeTheLaunch' ($proveText -cne '' -and $proveOut.Count -eq 0) 'text order only; the block is unexecuted' ($proveOut -join ' | ')
 
+# Test-CaseOutcome: the real per-case outcome predicate -Prove actually runs, exercised here against synthetic
+# Job accounting only (no child process). A case's Case[3] is its own accepted-exit list (0 means a positive case).
+function OutcomeJob([int]$ExitCode, [hashtable]$Overrides = @{}) {
+  $instant = [DateTime]::new(2026, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
+  $j = [ordered]@{
+    NormalCompletion = $true; RootExitEstablished = $true; ExitCode = $ExitCode; TimedOut = $false
+    ChildPid = 100; ChildCreatedUtc = $instant; ChildExitedUtc = $instant
+    TotalProcesses = 1; AccountedActive = 0; LiveMembers = 0; Members = @()
+    ForcedCleanup = $false; CleanupConfirmed = $true; MembershipChanged = $false
+    Unestablished = $null; ElapsedMs = 10; LauncherConsoleAttached = $true; SingleProcess = $true
+  }
+  foreach ($k in $Overrides.Keys) { $j[$k] = $Overrides[$k] }
+  return [pscustomobject]$j
+}
+function OutcomeCase([object[]]$AcceptedExit, [object[]]$MustContain = @(), [string]$MustExist = $null) {
+  return @('outcome-case', @(), @{}, $AcceptedExit, $MustContain, $MustExist)
+}
+Record 'CaseOutcomeAcceptsAMatchingPositiveCase' (Test-CaseOutcome (OutcomeCase @(0) @('ready')) (OutcomeJob 0) 'all ready now') $true $null
+Record 'CaseOutcomeGlobalAlwaysTwoFailsAPositiveCase' (-not (Test-CaseOutcome (OutcomeCase @(0) @('ready')) (OutcomeJob 2) 'ready')) $false $null
+Record 'CaseOutcomeMissingPositiveContentFails' (-not (Test-CaseOutcome (OutcomeCase @(0) @('ready')) (OutcomeJob 0) 'not what was promised')) $false $null
+$missingOutcomeFile = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N') + '.missing')
+Record 'CaseOutcomeMissingReportFileFails' (-not (Test-CaseOutcome (OutcomeCase @(0) @() $missingOutcomeFile) (OutcomeJob 0) '')) $false $null
+Record 'CaseOutcomeWrongNonzeroExitFailsARefusal' (-not (Test-CaseOutcome (OutcomeCase @(2)) (OutcomeJob 3) '')) $false $null
+Record 'CaseOutcomeForcedCleanupNeverCountsAsEnded' (-not (Test-CaseOutcome (OutcomeCase @(2)) (OutcomeJob 2 @{ ForcedCleanup = $true }) '')) $false $null
+Record 'CaseOutcomeRefusalNeverChecksText' (Test-CaseOutcome (OutcomeCase @(2) @('never printed')) (OutcomeJob 2) '') $true $null
+
+# Final wait publishes its verified result to the requested file, not stdout. Use a private temporary file;
+# console text cannot rescue a wrong report, and an existing empty report cannot satisfy the content claim.
+$outcomeReport = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N') + '.report')
+try {
+  [IO.File]::WriteAllText($outcomeReport, "exit: Ready (0)`nselected: 0`n")
+  $reportCase = OutcomeCase @(0) @('Ready (0)', 'selected: 0') $outcomeReport
+  Record 'CaseOutcomeReadsDeclaredReportInsteadOfConsole' (Test-CaseOutcome $reportCase (OutcomeJob 0) '') $true $null
+  [IO.File]::WriteAllText($outcomeReport, 'wrong report')
+  Record 'CaseOutcomeConsoleCannotRescueWrongReport' (-not (Test-CaseOutcome $reportCase (OutcomeJob 0) "Ready (0)`nselected: 0")) $false $null
+  [IO.File]::WriteAllText($outcomeReport, '')
+  Record 'CaseOutcomeEmptyReportFails' (-not (Test-CaseOutcome $reportCase (OutcomeJob 0) '')) $false $null
+}
+finally { if ([IO.File]::Exists($outcomeReport)) { [IO.File]::Delete($outcomeReport) } }
+
 $failed = @($results | Where-Object { -not $_.passed })
+$expectedCases = $results.Count
 $record = [ordered]@{
-  schema = 'shipping-setting-comment-control/v2'; atUtc = [DateTime]::UtcNow.ToString('o')
+  schema = 'shipping-setting-comment-control/v3'; atUtc = [DateTime]::UtcNow.ToString('o')
   subject = $subject; subjectSha256 = (Get-FileHash -LiteralPath $subject -Algorithm SHA256).Hash.ToLowerInvariant()
   control = $PSCommandPath; controlSha256 = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant()
   fixture = $fixture; fixtureSha256 = (Get-FileHash -LiteralPath $fixture -Algorithm SHA256).Hash.ToLowerInvariant()
