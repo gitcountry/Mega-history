@@ -36,12 +36,17 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  They are evidence about the exact registered driver's exit and about nothing else. They never stand in
         //◆  for, shorten or skip this provider's own SDK disposal, callback and profile joins, which Done still
         //◆  requires in full and separately.
-        //◆ That exact-registered-driver duty has two evidence routes, of equal strength and no others. Either
-        //◆  this provider released its own pin on that driver, which its pin's owner returns only after observing
-        //◆  that exact process exit; or the caller relayed Retired with an established empty StillOwned for the exact
-        //◆  scope, matched on kind and identity, that this provider's driver was successfully registered into, which
-        //◆  by that box's own contract establishes the same observed exit of the same process by the owner that still
-        //◆  held its handle. Neither route is weaker than the other and neither is a status relaxation.
+        //◆ That driver duty has three evidence routes, of equal strength and no others, each an observed
+        //◆  exit of that one exact process. For a driver an owner adopted: this provider released its own pin on
+        //◆  it, which that pin's owner returns only after observing that exact process exit; or the caller relayed
+        //◆  Retired with an established empty StillOwned for the exact scope, matched on kind and identity, that
+        //◆  this provider's driver was successfully registered into, which by that box's own contract establishes
+        //◆  the same observed exit by the owner that still held its handle. For a driver this provider's own
+        //◆  purpose-authentication identified but no owner adopted: this provider observed that exact process
+        //◆  object signal through the wait-and-query pin it had taken for the announced identifier before it
+        //◆  issued its challenge. None of the three is weaker than the others and none is a status relaxation.
+        //◆ An identity its authentication never established is not in that population at all: such a driver
+        //◆  leaves Done unreachable and is reported owed, however its start ended.
         //◆ A different scope, Owed with any list, an unestablished (default) list, a non-empty list, NoPin,
         //◆  NotPresent, a disconnect and a returned Dispose are none of them that fact, alone or together. An
         //◆  established observation is latched, so a later retry never turns it back into an unknown one.
@@ -79,7 +84,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  course (a)). It answers over launches only: Contained when every launch it submitted asked B1 for the
         //◆  scope's own OwnedJob, Partial when any launch did not, and a known root's exit never upgrades Partial.
         //◆ It is not an answer about every process the provider caused to exist. The SDK driver is a caused
-        //◆  process and not a launch, and its duty is ProviderCloseOutcome.Done's exact registered-driver exit.
+        //◆  process and not a launch, and its duty is ProviderCloseOutcome.Done's exact authenticated-driver exit.
         //◆  Retirement requires both answers; neither alone is the whole-browser end.
         BrowserLaunchContainment ReadBrowserLaunchContainment();
     }

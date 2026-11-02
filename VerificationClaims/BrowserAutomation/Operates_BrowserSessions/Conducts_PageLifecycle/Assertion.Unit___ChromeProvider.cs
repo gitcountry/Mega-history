@@ -51,7 +51,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 catch (Exception primary) { failure = primary; }
                 finally
                 {
-                    try { RetiredWithNothingLeft(provider, launcher); }
+                    try { RetiredWithAccountedCleanup(provider, launcher); }
                     catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("read assertion and retirement failed", failure, cleanup); }
                 }
             }
@@ -298,9 +298,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return true;
         }
 
-        private void RetiredWithNothingLeft(ChromeProvider provider, JobLaunchedChrome launcher)
+        private void RetiredWithAccountedCleanup(ChromeProvider provider, JobLaunchedChrome launcher)
         {
-            RetiredWithNothingLeft(provider, launcher, Cut(Budget));
+            RetiredWithAccountedCleanup(provider, launcher, Cut(Budget));
         }
 
         //◆ what a failing retirement needs in its receipt: the exact driver-identification branch the
@@ -350,7 +350,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return described + "]";
         }
 
-        private void RetiredWithNothingLeft(ChromeProvider provider, JobLaunchedChrome launcher, MonotonicCut cut)
+        private void RetiredWithAccountedCleanup(ChromeProvider provider, JobLaunchedChrome launcher, MonotonicCut cut)
         {
             var failures = new List<Exception>();
             try
@@ -411,45 +411,65 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(0, launcher.ActiveProcesses());
             }
             catch (Exception failure) { failures.Add(failure); }
-            //◆ The subject's filesystem work follows actual provider join and Job emptiness, before
-            //◆  fixture disposal. This is Mechanism/owned-Job proof, never B1 containment or shipping-host proof.
+            //◆ Owned-profile cleanup follows actual provider join, launcher retirement and Job emptiness,
+            //◆  before fixture disposal: Mechanism/owned-Job proof only, never B1 containment or shipping-host
+            //◆  proof.
             if (failures.Count == 0 && provider != null)
             {
-                try
-                {
-                    //◆ The facts as they stand before the one removal attempt, then the attempt's own
-                    //◆  answer. Both are surfaced unconditionally, because the two together are what identify a
-                    //◆  refusal: RemoveOwnedProfiles answers the unchanged facts without attempting anything when
-                    //◆  a removal is already acting, this provider has not retired, or a setup is still acting,
-                    //◆  and in that case every leaf reads Pending. A Pending pair is therefore a provider that
-                    //◆  did not attempt; any other answer is a provider that attempted and settled.
-                    //◇ The oracle below is unchanged and deliberately stricter than the port's own promise.
-                    //◇  Reading only the second answer, as this did before, could not tell those two apart, which
-                    //◇  is exactly the distinction a receipt needs before anyone calls this environmental.
-                    ImmutableArray<BrowserProfileCleanup> before = provider.ReadProfiles();
-                    ImmutableArray<BrowserProfileCleanup> profiles = provider.RemoveOwnedProfiles();
-                    _output.WriteLine("owned profiles before the removal attempt " + Described(before)
-                        + "; after it " + Described(profiles));
-                    Assert.False(profiles.IsDefault);
-                    foreach (BrowserProfileCleanup profile in profiles)
-                    {
-                        //◆ Named in full, because a bare Assert.True here cannot say which leaf answered
-                        //◆  what, nor why, and the port attempts each leaf once and keeps any non-Pending fact, so
-                        //◆  a refused leaf is never reattempted and the reason is the whole of the evidence.
-                        Assert.True(profile.Status == BrowserProfileCleanupStatus.Removed || profile.Status == BrowserProfileCleanupStatus.AlreadyAbsent,
-                            "owned profile leaf '" + (profile.LeafId ?? "unestablished") + "' answered " + profile.Status
-                            + " with reason '" + (profile.Reason ?? "none") + "'; before the attempt " + Described(before)
-                            + "; RemoveOwnedProfiles attempts each leaf once and keeps any non-Pending fact, so this"
-                            + " leaf is never reattempted and no retry here could change it");
-                        Assert.False(Directory.Exists(Path.Combine(PinnedChrome.ProfileRoot(), profile.LeafId)),
-                            "owned profile leaf '" + (profile.LeafId ?? "unestablished") + "' answered " + profile.Status
-                            + " but its directory is still present under the profile root");
-                    }
-                }
+                try { AccountOwnedProfiles(provider); }
                 catch (Exception failure) { failures.Add(failure); }
             }
             if (failures.Count == 1) ExceptionDispatchInfo.Capture(failures[0]).Throw();
             if (failures.Count > 1) throw new AggregateException("provider retirement and owned Job cleanup failed", failures);
+        }
+
+        //◆ Attempts this provider's one owned-profile removal and accounts its answer against the leaves
+        //◆  it already held: every `before` leaf appears exactly once in the answer, with no duplicate and no
+        //◆  leaf left Pending, so an empty or short answer cannot pass vacuously. Removed/AlreadyAbsent are
+        //◆  confirmed by the leaf's real absence below the profile root; Retained keeps its own non-empty reason
+        //◆  and its leaf identity, with the real path left untouched. REQ-023 promises a bounded attempt and a
+        //◆  truthful disclosure, never physical absence, so a typed Retained leaf is accounted residue here, not
+        //◆  a failure; this call's return is the synchronous attempt's own answer, never a submitted task. The
+        //◆  tally is written unconditionally so an ordinary passing receipt still names every outcome.
+        private void AccountOwnedProfiles(ChromeProvider provider)
+        {
+            ImmutableArray<BrowserProfileCleanup> before = provider.ReadProfiles();
+            ImmutableArray<BrowserProfileCleanup> after = provider.RemoveOwnedProfiles();
+            _output.WriteLine("owned profiles before the removal attempt " + Described(before) + "; after it " + Described(after));
+            Assert.False(before.IsDefault);
+            Assert.False(after.IsDefault);
+            Assert.Equal(before.Length, after.Length);
+            int removed = 0, absent = 0, retained = 0;
+            var accounted = new HashSet<string>(StringComparer.Ordinal);
+            foreach (BrowserProfileCleanup leaf in after)
+            {
+                Assert.NotNull(leaf);
+                string leafId = leaf.LeafId ?? "unestablished";
+                Assert.True(accounted.Add(leafId), "owned profile leaf '" + leafId + "' is accounted more than once: " + Described(after));
+                Assert.Contains(before, owned => owned != null && owned.LeafId == leaf.LeafId);
+                if (leaf.Status == BrowserProfileCleanupStatus.Removed || leaf.Status == BrowserProfileCleanupStatus.AlreadyAbsent)
+                {
+                    if (leaf.Status == BrowserProfileCleanupStatus.Removed) removed++; else absent++;
+                    Assert.False(Directory.Exists(Path.Combine(PinnedChrome.ProfileRoot(), leafId)),
+                        "owned profile leaf '" + leafId + "' answered " + leaf.Status + " but its directory is still present under the profile root");
+                }
+                else if (leaf.Status == BrowserProfileCleanupStatus.Retained)
+                {
+                    retained++;
+                    Assert.False(string.IsNullOrEmpty(leaf.Reason), "owned profile leaf '" + leafId + "' answered Retained with no reason: " + Described(after));
+                }
+                else
+                {
+                    Assert.True(false, "owned profile leaf '" + leafId + "' never settled (answered " + leaf.Status
+                        + ") after its one owned attempt returned: " + Described(after));
+                }
+            }
+            foreach (BrowserProfileCleanup owned in before)
+                Assert.True(accounted.Contains(owned.LeafId ?? "unestablished"), "owned profile leaf '" + (owned.LeafId ?? "unestablished")
+                    + "' was owned before the attempt but is missing from its answer: " + Described(after));
+            _output.WriteLine("owned profile tally: " + removed.ToString(CultureInfo.InvariantCulture) + " Removed, "
+                + absent.ToString(CultureInfo.InvariantCulture) + " AlreadyAbsent, "
+                + retained.ToString(CultureInfo.InvariantCulture) + " Retained (residue, not a failure)");
         }
 
         private static void Eventually(Func<bool> condition, string what)
@@ -516,7 +536,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ProviderCloseOutcome closed = page.Close(Cut(Budget), CancellationToken.None);
                 Assert.Equal(ProviderStatus.Done, closed.Status);
                 Assert.False(page.ReadPageClosed().Closed);
-                RetiredWithNothingLeft(provider, launcher);
+                RetiredWithAccountedCleanup(provider, launcher);
                 Assert.False(provider.ReadDisconnect().Disconnected);
                 Assert.Equal(0, ingress.LateEnqueues);
                 Assert.Equal(1, launcher.Launches);
@@ -571,7 +591,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             {
                 try { held.Release(); }
                 catch (Exception failure) { failures.Add(failure); }
-                try { RetiredWithNothingLeft(provider, launcher); }
+                try { RetiredWithAccountedCleanup(provider, launcher); }
                 catch (Exception failure) { failures.Add(failure); }
                 try { launcher.Dispose(); }
                 catch (Exception failure) { failures.Add(failure); }
@@ -627,7 +647,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(1, report.Loss.Reports);
                 Assert.Equal(0, report.Loss.UnknownCountReports);
                 Assert.Equal(0, ingress.LateEnqueues);
-                RetiredWithNothingLeft(provider, launcher);
+                RetiredWithAccountedCleanup(provider, launcher);
                 Assert.Equal(0, ingress.LateEnqueues);
             }
         }
@@ -653,7 +673,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.False(report.Loss.CountComplete);
                 Assert.Equal(1, report.Loss.Reports);
                 Assert.Equal(1, report.Loss.UnknownCountReports);
-                RetiredWithNothingLeft(provider, launcher);
+                RetiredWithAccountedCleanup(provider, launcher);
                 Assert.Equal(0, ingress.LateEnqueues);
             }
         }
@@ -673,7 +693,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ProviderOperationOutcome after = page.Execute(CommandIntent.Navigate, GreetingPage(), null, Cut(Budget), CancellationToken.None);
                 Assert.Equal(ProviderOperationStatus.ConnectionLost, after.Status);
                 Assert.False(after.DeliveryObserved);
-                RetiredWithNothingLeft(provider, launcher);
+                RetiredWithAccountedCleanup(provider, launcher);
             }
         }
 
@@ -691,7 +711,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.False(launcher.RootExited);
                 Assert.Equal(ProviderOperationStatus.PageClosed, page.Execute(CommandIntent.ActivateTarget, "#greeting", null, Cut(Budget), CancellationToken.None).Status);
                 page.Close(Cut(Budget), CancellationToken.None);
-                RetiredWithNothingLeft(provider, launcher);
+                RetiredWithAccountedCleanup(provider, launcher);
             }
         }
 
@@ -704,10 +724,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◇  from the page's closed flag would satisfy every assertion here too, because no observation exposed by
         //◇  this provider (ReadPageClosed, ReadDisconnect, ReadBinding, ReadBoundary,
         //◇  ReadBrowserLaunchContainment, ReadProfiles, ReadConsole, ReadDriverIdentity) reports the context's own
-        //◇  closure, and adding one would be a new production observability seam. The nearest indirect catch is
-        //◇  RetiredWithNothingLeft's drain to ActiveProcesses() == 0 in the shared cleanup, which would only red if
-        //◇  a leaked-open context kept the browser process alive; that is plausible but is neither claimed nor
-        //◇  asserted here as the mechanism.
+        //◇  closure, and adding one would be a new production observability seam. The nearest indirect catch is the
+        //◇  shared cleanup's drain to ActiveProcesses() == 0, which would only red if a leaked-open context kept
+        //◇  the browser process alive; that is plausible but is neither claimed nor asserted here as the mechanism.
         [Fact]
         public void ChromeProvider_CloseStillDrainsToDone_WhenThePageAlreadyCrashedBeforeClose()
         {
@@ -728,7 +747,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.NotNull(page.ReadPageClosed().Received);
                 Assert.False(provider.ReadDisconnect().Disconnected);
                 Assert.Equal(ProviderOperationStatus.PageClosed, page.Execute(CommandIntent.ActivateTarget, "#greeting", null, Cut(Budget), CancellationToken.None).Status);
-                RetiredWithNothingLeft(provider, launcher);
+                RetiredWithAccountedCleanup(provider, launcher);
             }
         }
 
@@ -772,6 +791,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(ProviderStatus.Unknown, refused.Status);
                 Assert.Contains("release NoPin", provider.ReadDriverIdentity());
                 Assert.Contains("exitObserved false", provider.ReadDriverIdentity());
+                //◆ and this provider has no pin of its own to fall back on: the adoption succeeded, so its
+                //◆  own start's pin was released then. NoPin is the whole of the evidence and it establishes
+                //◆  nothing, which is why Done is refused here.
+                Assert.Contains("custody released", provider.ReadDriverIdentity());
 
                 //◆ owned cleanup still drains the launched tree, whatever the provider answered.
                 Assert.Equal(RetireOwnedStatus.Retired, launcher.Retire(new RetireOwnedRequest(Scope, Cut(Budget)), CancellationToken.None).Status);
@@ -919,17 +942,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(1, launcher.Releases);
 
                 //◆ the provider's own filesystem work still had to happen, and did.
-                ImmutableArray<BrowserProfileCleanup> profiles = provider.RemoveOwnedProfiles();
-                Assert.False(profiles.IsDefault);
-                Assert.NotEmpty(profiles);
-                foreach (BrowserProfileCleanup profile in profiles)
-                {
-                    Assert.True(profile.Status == BrowserProfileCleanupStatus.Removed || profile.Status == BrowserProfileCleanupStatus.AlreadyAbsent);
-                    Assert.False(Directory.Exists(Path.Combine(PinnedChrome.ProfileRoot(), profile.LeafId)));
-                }
-                DateTime deadline = DateTime.UtcNow + TimeSpan.FromMilliseconds(JobLaunchedChrome.ExitWaitMilliseconds);
-                while (launcher.ActiveProcesses() > 0 && DateTime.UtcNow < deadline) Thread.Sleep(20);
-                Assert.Equal(0, launcher.ActiveProcesses());
+                Assert.NotEmpty(provider.ReadProfiles());
+                AccountedCleanupAfterCustody(provider, launcher);
             }
         }
 
@@ -961,7 +975,79 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Contains("exitObserved true", provider.ReadDriverIdentity());
 
                 //◆ and once that work really joins, the same provider answers Done.
-                RetiredWithNothingLeft(provider, launcher);
+                RetiredWithAccountedCleanup(provider, launcher);
+                //◆ the registered course keeps nothing of its own: B1 holds that identity's handle, so this
+                //◆  provider released its start's channel and its provisional pin when the adoption succeeded.
+                Assert.Contains("custody released", provider.ReadDriverIdentity());
+            }
+        }
+
+        //◆ A driver this provider started, authenticated and no owner adopted is still its own to answer
+        //◆  for, and the only answer it can give is that exact process's own observed exit. The premise is
+        //◆  produced rather than asserted: the scope's owner refuses the adoption the way a retired scope really
+        //◆  does, so the handshake completes and is then refused, which is the state a start whose cut ended at
+        //◆  that gate leaves behind.
+        //◇ Before this, that state answered Unknown on every later pass forever: both routes that latch an
+        //◇  observed exit need the adopted reference this course never obtains, so no waiting or retrying could
+        //◇  settle it, and a release budget could only run out. That is the shape the 187 receipt had.
+        //◆ The case holds its own handle on that exact identity from before the retirement, so its own
+        //◆  readings are of this process and a later identifier reuse could not be read as its exit. It never
+        //◆  terminates it: the SDK's own disposal ends that process and the provider only observes it.
+        [Fact]
+        public void ChromeProvider_ObservesItsOwnUnadoptedDriverExit_WhenTheHandshakeAuthenticatedItAndTheAdoptionWasRefused()
+        {
+            using (var launcher = new JobLaunchedChrome { RefusesDriverRegistration = true })
+            {
+                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), TimeProvider.System);
+                Opened(provider, launcher);
+
+                //◆ the phase, read from the provider's own disclosure: the challenge was answered and the
+                //◆  single announcer confirmed, so only the adoption failed. Without that the retained pin would
+                //◆  name an announcer rather than this driver, and its exit could speak for nothing.
+                string authenticated = provider.ReadDriverIdentity();
+                Assert.Contains("register:Refused", authenticated);
+                Assert.Contains("adopted none", authenticated);
+                Assert.Contains("custody authenticated", authenticated);
+                Assert.Equal(0, launcher.Registrations);
+                Assert.False(launcher.DriverPinHeld);
+                Assert.Null(launcher.Driver);
+                Assert.True(launcher.RegistrationAsked > 0, "no adoption was ever asked for: " + authenticated);
+
+                using (Process node = Process.GetProcessById(launcher.RegistrationAsked))
+                {
+                    //◆ the case's own handle on that identity, taken while it is still alive, and the
+                    //◆  premise of everything below: this driver was running when its adoption was refused.
+                    Assert.NotEqual(IntPtr.Zero, node.Handle);
+                    Assert.False(node.HasExited);
+
+                    //◆ the stop fan-out's own zero cut, exactly as the composition issues it: it schedules
+                    //◆  the disposal and joins nothing, and a spent cut buys no observation at all. Done is refused,
+                    //◆  the provider's disclosure says it never even polled, and the phase is kept rather than
+                    //◆  degraded by the lapse.
+                    ProviderCloseOutcome unestablished = provider.Retire(null, null, Cut(TimeSpan.Zero), CancellationToken.None);
+                    Assert.NotEqual(ProviderStatus.Done, unestablished.Status);
+                    string refused = provider.ReadDriverIdentity();
+                    Assert.Contains("release pin-not-polled:Expired", refused);
+                    Assert.Contains("exitObserved false", refused);
+                    Assert.Contains("custody authenticated", refused);
+
+                    //◆ and once the SDK's own disposal has really ended that process, the same provider
+                    //◆  reaches Done on its own observation of it, and only then.
+                    RetiredWithAccountedCleanup(provider, launcher);
+                    string observed = provider.ReadDriverIdentity();
+                    Assert.Contains("release pin-exit-observed", observed);
+                    Assert.Contains("exitObserved true", observed);
+                    Assert.Contains("custody released", observed);
+
+                    //◆ the case's own independent reading of the same identity, through the handle it has
+                    //◆  held since before the retirement: that process really exited.
+                    Assert.True(node.HasExited);
+
+                    //◆ and no pin of the scope's was released, because none was ever held. The evidence was
+                    //◆  this provider's own retained pin and nothing else.
+                    Assert.Equal(0, launcher.Releases);
+                    Assert.Equal(0, launcher.Registrations);
+                }
             }
         }
 
@@ -989,7 +1075,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.True(provider.ReadDisconnect().Disconnected);
                 Assert.NotNull(provider.ReadDisconnect().Received);
                 Assert.Equal(ProviderStatus.Done, retired.Status);
-                RetiredWithNothingLeft(provider, launcher);
+                RetiredWithAccountedCleanup(provider, launcher);
             }
         }
 
@@ -1018,7 +1104,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.True(page.ReadPageClosed().Closed);
                 Assert.NotNull(page.ReadPageClosed().Received);
                 Assert.False(provider.ReadDisconnect().Disconnected);
-                RetiredWithNothingLeft(provider, launcher);
+                RetiredWithAccountedCleanup(provider, launcher);
             }
         }
 
@@ -1044,7 +1130,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ProviderObservation after = page.Observe(new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty), "#result", clock.Cut(Budget), CancellationToken.None);
                 Assert.Equal(ProviderOperationStatus.Completed, after.Status);
                 Assert.Equal("none", Assert.Single(Assert.Single(after.Details).Cells).ProtectedObserved);
-                RetiredWithNothingLeft(provider, launcher, clock.Cut(Budget));
+                RetiredWithAccountedCleanup(provider, launcher, clock.Cut(Budget));
             }
         }
 
@@ -1114,7 +1200,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget, "#visible", null, Cut(Budget), CancellationToken.None).Status);
                 Assert.Equal("visible;", Actual(Read(page, BrowserReadKind.TextContent, "#clicks")));
 
-                RetiredWithNothingLeft(provider, launcher);
+                RetiredWithAccountedCleanup(provider, launcher);
             }
         }
 
@@ -1134,7 +1220,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(ProviderOperationStatus.Completed, navigated.Status);
                 Assert.True(navigation.Elapsed < launcher.SlowObservation, "the Navigate waited " + navigation.Elapsed + " for its observation");
                 Assert.True(Within(() => launcher.Observations == 2));
-                RetiredWithNothingLeft(provider, launcher);
+                RetiredWithAccountedCleanup(provider, launcher);
             }
         }
 
@@ -1195,7 +1281,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Contains(afterFirst.Events, each => each.Sequence == same[1].Sequence);
 
                 //◆ the tail survives retirement, which clears nothing.
-                RetiredWithNothingLeft(provider, launcher);
+                RetiredWithAccountedCleanup(provider, launcher);
                 SessionDiagnosticsReading retired = provider.ReadSessionDiagnostics(same[0].Sequence);
                 Assert.Equal(SessionDiagnosticsReadingStatus.Read, retired.Status);
                 Assert.True(retired.Retired);
@@ -1219,6 +1305,424 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Empty(members);
                 Assert.Equal(0, launcher.Launches);
                 Assert.Equal(BrowserLaunchContainment.None, provider.ReadBrowserLaunchContainment());
+            }
+        }
+
+        //◆ one fresh pass cut of the length the composition's retirement activity actually uses, so a case
+        //◆  that drives passes itself drives them with the budget shipping has, and the one cleanup lease a pass
+        //◆  opens is that same length.
+        private static readonly TimeSpan PassBudget = TimeSpan.FromSeconds(5);
+
+        //◆ one labelled field of the provider's own disclosure, so a case can require an exact phase rather
+        //◆  than a substring a neighbouring field could also satisfy.
+        private static string Field(string identity, string name)
+        {
+            int at = identity.IndexOf("; " + name + " ", StringComparison.Ordinal);
+            Assert.True(at >= 0, "the disclosure has no " + name + " field: " + identity);
+            int from = at + name.Length + 3;
+            int to = identity.IndexOf(';', from);
+            return (to < 0 ? identity.Substring(from) : identity.Substring(from, to - from)).Trim();
+        }
+
+        //◆ the identifier the subject announced into this case's own channel, read from that channel. It is
+        //◆  this unit's own knowledge of its own arrangement and no product seam, and it establishes nothing by
+        //◆  itself: every reading of that process below is made through a handle this case opens on it.
+        private static int AnnouncedPid(string channel)
+        {
+            string text = File.ReadAllText(Path.Combine(channel, "announce.json"));
+            const string key = "\"pid\":";
+            int at = text.IndexOf(key, StringComparison.Ordinal);
+            Assert.True(at >= 0, "the announcement carries no identifier: " + text);
+            int from = at + key.Length;
+            int to = from;
+            while (to < text.Length && (char.IsDigit(text[to]) || text[to] == ' ')) to++;
+            return int.Parse(text.Substring(from, to - from).Trim(), CultureInfo.InvariantCulture);
+        }
+
+        //◆ The shipping order over a driver this provider started and could not identify inside its own
+        //◆  work cut: the cut lapses while the subject's first announcement is still unread, the stop fan-out
+        //◆  runs on its zero cut, the scope is retired before the provider, and the provider's owner then re-asks
+        //◆  on ordinary fresh pass cuts until the handshake completes and that exact process's exit is observed.
+        //◆ Nothing new drives it: no watcher, no sub-budget, no retry counter and no further product command.
+        //◇ This is the sub-case the previous course defeated: the acquired driver was disposed on the zero
+        //◇ cut, so the only subprocess that could answer the retained channel was dead before any admitted pass.
+        //◆ The lapse is produced, not asserted: the case's clock is the system clock plus one offset added
+        //◆  the first time this case's own channel carries an announce, so the window is the real one and every
+        //◆  later reading advances in real time. The subject's own watch stays relative and real.
+        [Fact]
+        public void ChromeProvider_IdentifiesAndObservesItsStartedDriver_WhenItsWorkCutLapsedBeforeTheFirstAnnounceWasRead()
+        {
+            var clock = new AnnouncedWitnessClock(TimeSpan.FromMinutes(10));
+            using (var launcher = new JobLaunchedChrome())
+            {
+                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
+                Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
+                IProviderPage page;
+                ImmutableArray<ProcessRef> members;
+                string code;
+                ProviderDiagnostics diagnostics;
+                ProviderStatus opened = provider.Open(Terms(), Scope, Session, clock.Cut(Budget), CancellationToken.None, out page, out members, out code, out diagnostics);
+
+                //◆ the original work answer, on the same clock that lapsed: the start was still unidentified
+                //◆  and unsettled when its own cut ended, which is the state this case is about.
+                Assert.Equal(ProviderStatus.Expired, opened);
+                Assert.Equal("driver:Expired", code);
+                Assert.Null(page);
+
+                string channel = clock.Channel;
+                Assert.NotNull(channel);
+                //◆ the retained channel: the start kept its own owned witness directory past its cut, and
+                //◆  that directory is the only thing a later pass can identify this driver from.
+                Assert.True(Directory.Exists(channel), "the started driver's own channel was not retained: " + channel);
+
+                //◆ positively unauthenticated, and positively not the already-authenticated phase: no
+                //◆  identity was adopted and none was proved, so Done must be unreachable until a cleanup pass
+                //◆  actually completes the handshake.
+                string unidentified = provider.ReadDriverIdentity();
+                Assert.Equal("none", Field(unidentified, "adopted"));
+                Assert.Contains(Field(unidentified, "custody"), new[] { "channel", "pinned" });
+                Assert.Contains("exitObserved false", unidentified);
+                Assert.Equal(0, launcher.Registrations);
+                Assert.False(launcher.DriverPinHeld);
+
+                using (Process node = Process.GetProcessById(AnnouncedPid(channel)))
+                {
+                    //◆ the case's own handle on that exact identity, taken while it is alive, so every
+                    //◆  reading below is of this process and a later identifier reuse cannot be read as its exit.
+                    Assert.NotEqual(IntPtr.Zero, node.Handle);
+                    Assert.False(node.HasExited);
+
+                    //◆ the stop fan-out exactly as the composition issues it, on a zero cut, repeated as
+                    //◆  every pass issues it, until this provider's own ledger is quiet. A quiet ledger here
+                    //◆  establishes that the SDK start had settled, so its object was acquired: that is the state
+                    //◆  in which disposing on this pass would have killed the only subject that can answer.
+                    ProviderCloseOutcome stop = null;
+                    Assert.True(Within(() =>
+                    {
+                        stop = provider.Retire(null, null, clock.Cut(TimeSpan.Zero), CancellationToken.None);
+                        return stop.CallbacksStillRunning == 0;
+                    }), "the driver start never settled: " + provider.ReadDriverIdentity());
+                    Assert.NotEqual(ProviderStatus.Done, stop.Status);
+                    Assert.False(node.HasExited, "the stop fan-out disposed the acquired driver before its one admitted cleanup pass");
+                    //◆ and those passes spent nothing: a zero cut never looked, so the one lease is still
+                    //◆  unopened and the admitted passes below are the first to ask.
+                    Assert.Equal("not-admitted", Field(provider.ReadDriverIdentity(), "resume"));
+
+                    //◆ then the scope's own retirement, before the provider's, in the order Pass() uses.
+                    RetireOwnedResult settled = launcher.Retire(new RetireOwnedRequest(Scope, clock.Cut(Budget)), CancellationToken.None);
+                    Assert.Equal(RetireOwnedStatus.Retired, settled.Status);
+                    Assert.False(settled.StillOwned.IsDefault);
+                    Assert.Empty(settled.StillOwned);
+
+                    //◆ and the owner's own bounded re-asks, each on its own fresh pass cut of the shipping
+                    //◆  length, with the relayed answer supplied as the composition relays it. Convergence is the
+                    //◆  subject; one pass sufficing is deliberately not claimed.
+                    int passes = 0;
+                    ProviderCloseOutcome retired = null;
+                    while (passes < RetirePasses)
+                    {
+                        retired = provider.Retire(Scope, settled, clock.Cut(PassBudget), CancellationToken.None);
+                        passes++;
+                        if (retired.Status == ProviderStatus.Done && retired.CallbacksStillRunning == 0) break;
+                        if (retired.Status == ProviderStatus.Failed || retired.Status == ProviderStatus.Closed) break;
+                        if (passes < RetirePasses) Thread.Sleep(RetirePauseMilliseconds);
+                    }
+                    string observed = provider.ReadDriverIdentity();
+                    _output.WriteLine("unidentified start converged to " + retired.Status.ToString()
+                        + " after " + passes.ToString(CultureInfo.InvariantCulture) + " of " + RetirePasses.ToString(CultureInfo.InvariantCulture)
+                        + " passes; driver " + observed);
+                    if (retired.Status != ProviderStatus.Done || retired.CallbacksStillRunning != 0)
+                        throw new InvalidOperationException(DriverDiagnosis(provider, retired, stop.Status, passes));
+                    Assert.Equal(ProviderStatus.Done, retired.Status);
+                    Assert.Equal(0, retired.CallbacksStillRunning);
+
+                    //◆ the identity was established by the cleanup passes themselves, under the one lease,
+                    //◆  and the exit by this provider's own pin on that exact process. No adoption happened.
+                    Assert.Equal("Established", Field(observed, "resume"));
+                    Assert.Equal("pin-exit-observed", Field(observed, "release"));
+                    Assert.Contains("exitObserved true", observed);
+                    Assert.Equal("released", Field(observed, "custody"));
+                    Assert.Equal("none", Field(observed, "adopted"));
+                    Assert.Equal(0, launcher.Registrations);
+                    Assert.Equal(0, launcher.Releases);
+
+                    //◆ the case's own independent reading, through the handle it has held since before the
+                    //◆  stop fan-out: that process really exited.
+                    Assert.True(node.HasExited);
+                }
+
+                //◆ and the custody left nothing behind: its channel is gone with it.
+                Assert.False(Directory.Exists(channel), "the released custody left its channel behind: " + channel);
+                AccountedCleanupAfterCustody(provider, launcher);
+            }
+        }
+
+        //◆ A started driver whose channel can never carry the announcement it needs: the one cleanup lease
+        //◆  ends, the custody is released whole, the deferred disposal proceeds unconditionally, and the answer
+        //◆  stays honestly owed because no exit of that identity was ever observed.
+        //◆ The subject's own announcement is removed from this case's own channel, which is the state a
+        //◆  driver that never announced leaves: the channel is readable and carries nothing to identify.
+        //◇ The deferral must not become a leak. This is the control for that: it fails if a custody that
+        //◇ cannot be identified holds its directory, its pin or that disposal open.
+        [Fact]
+        public void ChromeProvider_ReleasesAnUnidentifiableCustodyAndDisposesItsDriver_WhenTheOneCleanupLeaseEnded()
+        {
+            var clock = new AnnouncedWitnessClock(TimeSpan.FromMinutes(10));
+            using (var launcher = new JobLaunchedChrome())
+            {
+                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
+                Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
+                IProviderPage page;
+                ImmutableArray<ProcessRef> members;
+                string code;
+                ProviderDiagnostics diagnostics;
+                Assert.Equal(ProviderStatus.Expired, provider.Open(Terms(), Scope, Session, clock.Cut(Budget), CancellationToken.None, out page, out members, out code, out diagnostics));
+                Assert.Equal("driver:Expired", code);
+                string channel = clock.Channel;
+                Assert.NotNull(channel);
+                Assert.True(Directory.Exists(channel));
+                int announced = AnnouncedPid(channel);
+
+                using (Process node = Process.GetProcessById(announced))
+                {
+                    Assert.NotEqual(IntPtr.Zero, node.Handle);
+                    File.Delete(Path.Combine(channel, "announce.json"));
+                    Assert.False(node.HasExited);
+
+                    ProviderCloseOutcome stop = null;
+                    Assert.True(Within(() =>
+                    {
+                        stop = provider.Retire(null, null, clock.Cut(TimeSpan.Zero), CancellationToken.None);
+                        return stop.CallbacksStillRunning == 0;
+                    }), "the driver start never settled: " + provider.ReadDriverIdentity());
+                    Assert.NotEqual(ProviderStatus.Done, stop.Status);
+                    Assert.False(node.HasExited);
+
+                    RetireOwnedResult settled = launcher.Retire(new RetireOwnedRequest(Scope, clock.Cut(Budget)), CancellationToken.None);
+                    Assert.Equal(RetireOwnedStatus.Retired, settled.Status);
+
+                    //◆ the owner's own re-asks: each looks once, finds nothing to identify and answers at
+                    //◆  once, and not one of them may answer Done. When the one original lease ends, the custody
+                    //◆  is released and the disposal this provider was holding for it proceeds.
+                    Assert.True(Within(() =>
+                    {
+                        ProviderCloseOutcome pass = provider.Retire(Scope, settled, clock.Cut(PassBudget), CancellationToken.None);
+                        Assert.NotEqual(ProviderStatus.Done, pass.Status);
+                        return node.HasExited;
+                    }), "the deferred driver disposal never proceeded: " + provider.ReadDriverIdentity());
+
+                    string owed = provider.ReadDriverIdentity();
+                    _output.WriteLine("unidentifiable custody settled as " + owed);
+                    Assert.Contains(Field(owed, "resume"), new[] { "lease-ended", "Refused" });
+                    Assert.Equal("released", Field(owed, "custody"));
+                    Assert.Contains("exitObserved false", owed);
+                    Assert.Equal("none", Field(owed, "adopted"));
+                    Assert.True(node.HasExited);
+                }
+
+                //◆ nothing unusable is retained: neither the directory nor the pin outlives the lease.
+                Assert.False(Directory.Exists(channel), "an unidentifiable custody kept its channel: " + channel);
+
+                //◆ and the answer stays honestly owed however often it is asked: this driver's exit was
+                //◆  never observed, so no later pass may turn its absence into Done.
+                for (int pass = 0; pass < 3; pass++)
+                    Assert.NotEqual(ProviderStatus.Done, provider.Retire(null, null, clock.Cut(PassBudget), CancellationToken.None).Status);
+                AccountedCleanupAfterCustody(provider, launcher);
+            }
+        }
+
+        //◆ this case's own short pass budget, so the one lease its first admitted retirement opens is short
+        //◆  enough to end inside the case while the subject's setup is deliberately still acting. It is a caller's
+        //◆  own cut like every other this file stamps; no product budget, watch margin or setting is involved.
+        private static readonly TimeSpan LeasedPassBudget = TimeSpan.FromMilliseconds(300);
+
+        //◆ An admitted retirement opens this custody's bound even when it cannot look at it. With the
+        //◆  provider's own setup still acting the look is postponed and named, but the lease that pass stamped
+        //◆  still ends on its own original cut, and the SDK disposal this provider was holding for that channel
+        //◆  then proceeds. A setup that never quiesces must not defer it for ever.
+        //◇ The counterexample this is the control for: while a setup acted, no admitted pass stamped the
+        //◇ lease, so an unauthenticated custody deferred its driver's disposal with nothing bounding it at all —
+        //◇ and that node subprocess sits outside B1's Job by this provider's own contract, so no owned-root or
+        //◇ Job backstop would have ended it.
+        //◆ The acting setup is produced, not asserted: this case's clock parks the one reading that latches
+        //◆  it, after publishing the channel and lapsing the work cut, so the provider's Open really is inside its
+        //◆  own identification, holding that custody, while the case retires the provider from its own thread.
+        [Fact]
+        public void ChromeProvider_OpensTheCustodyBoundAndStillDisposesItsDriver_WhenAnAdmittedRetirementFindsTheSetupActing()
+        {
+            var clock = new AnnouncedWitnessClock(TimeSpan.FromMinutes(10), true);
+            using (var launcher = new JobLaunchedChrome())
+            {
+                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
+                Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
+                string openedCode = null;
+                var opening = new Background<ProviderStatus>(() =>
+                {
+                    IProviderPage page;
+                    ImmutableArray<ProcessRef> members;
+                    string code;
+                    ProviderDiagnostics diagnostics;
+                    ProviderStatus answer = provider.Open(Terms(), Scope, Session, clock.Cut(Budget), CancellationToken.None, out page, out members, out code, out diagnostics);
+                    openedCode = code;
+                    return answer;
+                });
+                Exception failure = null;
+                try
+                {
+                    clock.Starter.AwaitEntered(() => "driver " + provider.ReadDriverIdentity());
+
+                    //◆ the premise, positively: that start is inside its own identification, holding a
+                    //◆  retained channel it has not authenticated, and the subject it is identifying is alive.
+                    Assert.False(opening.Finished);
+                    string acting = provider.ReadDriverIdentity();
+                    Assert.Contains(Field(acting, "custody"), new[] { "channel", "pinned" });
+                    Assert.Equal("none", Field(acting, "adopted"));
+                    string channel = clock.Channel;
+                    Assert.NotNull(channel);
+                    Assert.True(Directory.Exists(channel));
+                    using (Process node = Process.GetProcessById(AnnouncedPid(channel)))
+                    {
+                        Assert.NotEqual(IntPtr.Zero, node.Handle);
+                        Assert.False(node.HasExited);
+
+                        //◆ the first admitted retirement: its look is postponed by that acting setup and
+                        //◆  says so, and it may not answer Done — but the bound it stamped is this custody's
+                        //◆  whole window all the same.
+                        ProviderCloseOutcome postponed = provider.Retire(null, null, clock.Cut(LeasedPassBudget), CancellationToken.None);
+                        Assert.NotEqual(ProviderStatus.Done, postponed.Status);
+                        Assert.Equal("setup-acting", Field(provider.ReadDriverIdentity(), "resume"));
+                        Assert.False(opening.Finished);
+
+                        //◆ and that bound is enough on its own: the owner's ordinary re-asks end the
+                        //◆  deferral once that original lease ends, with the setup still acting and without any
+                        //◆  further command, so the SDK object this provider obtained is disposed and its exact
+                        //◆  subject exits. Before the bound moved above the look's preconditions, nothing here
+                        //◆  could ever have ended it.
+                        Assert.True(Within(() =>
+                        {
+                            provider.Retire(null, null, clock.Cut(LeasedPassBudget), CancellationToken.None);
+                            return node.HasExited;
+                        }), "the deferred driver disposal never proceeded while the setup acted: " + provider.ReadDriverIdentity());
+                        Assert.False(opening.Finished, "the setup finished, so this case no longer establishes an acting setup");
+                        Assert.True(node.HasExited);
+                    }
+                }
+                catch (Exception primary) { failure = primary; }
+                finally
+                {
+                    clock.Starter.Release();
+                    try
+                    {
+                        //◆ the held start then answers for itself, and publishes no late setup: it was
+                        //◆  retired while it acted, so it answers Failed for that reason and not with a browser.
+                        Assert.Equal(ProviderStatus.Failed, opening.Result());
+                        Assert.Equal("provider-retired", openedCode);
+
+                        //◆ nothing about that driver is Done: no exit of that identity was ever observed,
+                        //◆  so the custody is released as unidentifiable and stays honestly owed.
+                        for (int pass = 0; pass < 3; pass++)
+                            Assert.NotEqual(ProviderStatus.Done, provider.Retire(null, null, clock.Cut(PassBudget), CancellationToken.None).Status);
+                        string owed = provider.ReadDriverIdentity();
+                        _output.WriteLine("setup-acting custody settled as " + owed);
+                        Assert.Contains("exitObserved false", owed);
+                        Assert.Equal("released", Field(owed, "custody"));
+                        Assert.False(Directory.Exists(clock.Channel), "the released custody kept its channel: " + clock.Channel);
+
+                        //◆ and the launched tree is still the scope owner's to end, in that order.
+                        Assert.Equal(RetireOwnedStatus.Retired, launcher.Retire(new RetireOwnedRequest(Scope, clock.Cut(Budget)), CancellationToken.None).Status);
+                        AccountedCleanupAfterCustody(provider, launcher);
+                    }
+                    catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("acting-setup assertion and cleanup failed", failure, cleanup); }
+                }
+                if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+            }
+        }
+
+        //◆ the owned cleanup every course still owes whatever the provider answered: its owned profiles
+        //◆  accounted and the launched tree gone from its Job. It asks for no new command.
+        private void AccountedCleanupAfterCustody(ChromeProvider provider, JobLaunchedChrome launcher)
+        {
+            AccountOwnedProfiles(provider);
+            DateTime deadline = DateTime.UtcNow + TimeSpan.FromMilliseconds(JobLaunchedChrome.ExitWaitMilliseconds);
+            while (launcher.ActiveProcesses() > 0 && DateTime.UtcNow < deadline) Thread.Sleep(20);
+            Assert.Equal(0, launcher.ActiveProcesses());
+        }
+
+        //◆ the system clock, plus one offset added the first time this case's own witness channel carries an
+        //◆  announcement: the subject has announced and no answer has been read yet, so an original work cut
+        //◆  lapses exactly inside that window and every reading after it advances in real time again.
+        //◆ The channel is found by difference from this case's own baseline, so no other channel is ever
+        //◆  read, and the offset is added once by whichever reader first sees that announcement, never on an
+        //◆  n-th reading of the clock. Timers are the system's own with their requested due time, so nothing
+        //◆  fires early and the subject's own watch, which is relative and real, is untouched.
+        private sealed class AnnouncedWitnessClock : TimeProvider
+        {
+            private readonly string[] _baseline;
+            private readonly long _offsetTicks;
+            private readonly bool _holdStarter;
+            private long _offset;
+            private int _latched;
+            private string _channel;
+
+            internal AnnouncedWitnessClock(TimeSpan lapse) : this(lapse, false)
+            {
+            }
+
+            //◆ holdStarter parks the one reading that latches, after the channel is published and the offset
+            //◆  added, so the case can require things of a provider whose own setup call is still inside it. The
+            //◆  reading it parks is a start's own, taken outside the provider's gate, and it is parked once.
+            internal AnnouncedWitnessClock(TimeSpan lapse, bool holdStarter)
+            {
+                _baseline = Channels();
+                _offsetTicks = (long)(lapse.TotalSeconds * TimeProvider.System.TimestampFrequency);
+                _holdStarter = holdStarter;
+            }
+
+            //◆ the held latching reading, bounded by the shared real-time watchdog like every other hold.
+            internal Hold Starter { get; } = new Hold();
+
+            //◆ this case's own channel, known once its announcement appeared; null until then.
+            internal string Channel { get { return Volatile.Read(ref _channel); } }
+
+            public override long TimestampFrequency { get { return TimeProvider.System.TimestampFrequency; } }
+
+            public override long GetTimestamp()
+            {
+                Announced();
+                return TimeProvider.System.GetTimestamp() + Interlocked.Read(ref _offset);
+            }
+
+            public override ITimer CreateTimer(TimerCallback callback, object state, TimeSpan dueTime, TimeSpan period)
+            {
+                return TimeProvider.System.CreateTimer(callback, state, dueTime, period);
+            }
+
+            internal MonotonicCut Cut(TimeSpan bound)
+            {
+                return new MonotonicCut(GetTimestamp(), bound);
+            }
+
+            private void Announced()
+            {
+                if (Volatile.Read(ref _latched) != 0) return;
+                string announced = null;
+                foreach (string channel in Channels())
+                {
+                    if (Array.IndexOf(_baseline, channel) >= 0) continue;
+                    if (File.Exists(Path.Combine(channel, "announce.json"))) announced = channel;
+                }
+                if (announced == null) return;
+                if (Interlocked.Exchange(ref _latched, 1) != 0) return;
+                Volatile.Write(ref _channel, announced);
+                Interlocked.Add(ref _offset, _offsetTicks);
+                if (_holdStarter) Starter.Enter(CancellationToken.None, false);
+            }
+
+            private static string[] Channels()
+            {
+                try { return Directory.GetDirectories(Path.GetTempPath(), "mega-driver-witness-*"); }
+                catch (IOException) { return new string[0]; }
+                catch (UnauthorizedAccessException) { return new string[0]; }
             }
         }
     }

@@ -17,6 +17,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         private readonly Queue<EffectFacts> _answers = new Queue<EffectFacts>();
         private Mega.Tests.TestFacilities.Controls_TestTime.UndeliveredTimerClock _clock;
         private System.TimeSpan _elapse;
+        private CancellationTokenSource _withdraw;
 
         internal void Script(EffectFacts facts) { _answers.Enqueue(facts); }
         internal PerformRequest[] Requests() { return _requests.ToArray(); }
@@ -30,10 +31,16 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             _elapse = elapsed;
         }
 
+        //◆ Withdraw the caller's own token while this operation is in flight, as a real caller's cancellation can
+        //◆ arrive mid-call, so a case can read what the ordered steps after it actually do under a withdrawal
+        //◆ rather than only what a pre-admission refusal does.
+        internal void CancelOnPerform(CancellationTokenSource source) { _withdraw = source; }
+
         public EffectFacts Perform(PerformRequest request, CancellationToken cancellation)
         {
             _requests.Add(request);
             if (_clock != null) _clock.Advance(_elapse);
+            if (_withdraw != null) _withdraw.Cancel();
             return _answers.Count == 0 ? null : _answers.Dequeue();
         }
 

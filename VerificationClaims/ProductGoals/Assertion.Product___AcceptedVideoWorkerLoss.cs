@@ -1,11 +1,12 @@
-//◆ Declares owed exact worker death and recovery of one original accepted video.
+//◆ Declares owed exact owned-worker death and later-owner recovery of one original accepted video.
 //◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
-//◇ Minimal sufficiency: One actual held read avoids a synthetic worker-crash simulator.
+//◇ Minimal sufficiency: One held open plus one healthy next execution avoid a synthetic worker-crash simulator.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
@@ -17,26 +18,43 @@ namespace Mega.Tests.ProductGoals
     {
         private const string CoursePage = "AcceptedVideoWorkerLoss";
         private const string CourseGroup = "Loss";
-        private const string Run = "wl-run-1";
-        private const string Test = "wl-test-1";
-        private const string Attempt = "wl-attempt-a";
         private const string SlimException = "__EXCEPTION__:";
+        //◆ The original course's own external references, passed to BeginExecution and recorded again as the
+        //◆  held-payload report's labels. They are caller labels only: the binding this case verifies is the
+        //◆  execution identity the fixture answers and the activation the record itself holds.
+        private const string Run = "wl-runner-1";
+        private const string Test = "wl-script-1";
+        private const string Attempt = "wl-attempt-a";
+        //◆ The healthy next execution's own distinct references, so the later owner's work is never confused
+        //◆  with a second attempt of the original.
+        private const string NextRun = "wl-runner-2";
+        private const string NextTest = "wl-script-2";
+        private const string NextAttempt = "wl-attempt-b";
+        //◆ SlimSteps' own chosen termination code for an owned member it ends, so an observed exit of exactly
+        //◆  this value is proof of this stimulus's own kill rather than an unrelated death.
+        private const int KilledExitCode = 9;
 
-        //◆ Hold a real promised-frame read; witness Processing and exact owned worker before kill. Preserve
-        //◆ attemptA, no replay.
-        //◆ The script makes a real blocking failure on this case's own page, so a FailureVideo is actually
-        //◆ promised and its jobs merge at capture End. The frame the encoder must read is held by a real
-        //◆ oplock, whose break is the positive witness that a native read arrived and is blocked; only then
-        //◆ is that exact owned worker ended, by pid and birth revalidated through its handle.
-        //◆ Recovery is then the product's own: one new worker takes the retained job from the real writer and
-        //◆ exclusion lifetime, the job completes exactly once with a supported MediaFoundation output that is
-        //◆ qualified under the declared Mp4 rule, readiness reaches Published with nothing pending, and the
-        //◆ source frames are reclaimed only after that verified completion.
-        //◇ Expected values are this case's own: the rows, page, run/test/attempt labels and the frames folder
-        //◇ are authored here, and the held-read phases come from this arrangement's own owned report. The
-        //◇ record is only observed - no accepted job, grant or artifact is ever seeded.
+        //◆ One real blocking-free course makes an actual continued failure on this case's own page, so the
+        //◆ FailureVideo its trigger class names is owed and its frames are promised. One produced frame is held
+        //◆ open; the break is the positive witness that some real native open arrived and is held, and only
+        //◆ then is this child's own shared worker ended by image, mode, subject root and revalidated pid/birth.
+        //◆ Recovery is then the product's own ordinary route: one healthy next stock-runner execution on the
+        //◆ same data root releases normally, its own release kick launches a worker under the frozen zero idle
+        //◆ bound, and that worker's dispatch pass sweeps the root and resumes the original retained job. The
+        //◆ original job completes exactly once with a supported MediaFoundation output qualified under the
+        //◆ declared Mp4 rule, readiness reaches Published with nothing pending, the original authored results
+        //◆ and effect attempt are unchanged, and the held source frame is reclaimed only after that output.
+        //◇ The named condition is exactly what the evidence carries: the exact owned worker dies while this
+        //◇ execution's promised source frames are held open. An oplock break attributes no opener, so no death
+        //◇ inside the worker's own frame read, and no attribution of that open at all, is claimed here.
+        //◇ Expected values are this case's own: the rows, page, references and killed exit code are authored
+        //◇ here, and the held-read phases come from this arrangement's own owned report. The record is only
+        //◇ observed - no accepted job, grant, progress row or artifact is ever seeded.
+        //◇ Reached-consumer bound, stated not hidden: SlimSteps ends a child only once its Job holds nothing
+        //◇ but itself, within its own 60 s drain, so the whole recovery must complete inside that bound; a
+        //◇ slower host answers drained false rather than passing on an unfinished recovery.
         [Fact]
-        public void AcceptedVideoWorkerLoss_RecoversTheRetainedJobExactlyOnce_WhenItsOwnWorkerIsInterruptedAtTheHeldPayloadRead()
+        public void AcceptedVideoWorkerLoss_RecoversTheRetainedJobExactlyOnce_WhenItsExactOwnedWorkerDiesWhileItsPromisedSourceFramesAreHeld()
         {
             var runnerCase = new StockRunnerCase();
             Dictionary<string, string> live = runnerCase.CompleteEnvironment();
@@ -45,18 +63,20 @@ namespace Mega.Tests.ProductGoals
 
             SlimRun run = runnerCase.Run(live,
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", Attempt, "", "wl-invocation-1",
-                    "wl-runner-1", "wl-script-1", "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", Attempt, "", "wl-invocation-1", Run, Test, "", "", ""),
                 StockRunnerCase.Step("call", "ExecutionIdentity"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
                     "EstablishSession", runnerCase.Page),
-                //◆ A real blocking failure: the page's own #greeting text is "Hello Mega", so this expectation
-                //◆  is authored wrong on purpose and the FailureVideo its trigger class names is owed.
+                //◆ Armed on the established session and immediately before the failing row starts, so the
+                //◆  latest already-produced frame is at most one capture cadence (250 ms) older than that
+                //◆  row's own operation start, while the extent that row opens reaches the configured 10 s
+                //◆  lead-in back from it: this frame lies inside the failure window by construction rather
+                //◆  than by winning a race against the window's own end.
+                StockRunnerCase.Step("hold-payload", held, Run, Test, Attempt),
+                //◆ A real continued failure: the page's own #greeting text is "Hello Mega", so this
+                //◆  expectation is authored wrong on purpose and the FailureVideo its class names is owed.
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "2", CourseGroup,
                     "VerifyProperty", "#greeting\ttext\tGoodbye Mega"),
-                //◆ Armed while frames exist and before capture End, so the encoder's own first read of this
-                //◆  frame is what breaks the hold.
-                StockRunnerCase.Step("hold-payload", held, Run, Test, Attempt),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "3", CourseGroup,
                     "EndSession", ""),
                 StockRunnerCase.Step("call", "EndExecution"),
@@ -73,24 +93,93 @@ namespace Mega.Tests.ProductGoals
             //◆ The verification really failed rather than being refused, expired or left unestablished.
             Assert.StartsWith(SlimException, run.Answers[4]);
             Assert.Contains("Failed", run.Answers[4]);
+            //◆ Continuation was permitted, so the session still ended through its own authored row.
+            Assert.StartsWith("Passed: ", run.Answers[5]);
             //◆ The foreground release still happens, and its outcome is the failure the script produced.
             Assert.StartsWith("Released: Failed", run.Answers[6]);
             Assert.Equal("0", run.RunnerExit);
             Assert.True(run.Drained, run.Describe());
 
-            //◆ The arrangement's own phases: a real native read was held, and exactly one owned worker was
-            //◆  ended by its revalidated identity. "interrupted none" is a refusal to claim a loss.
+            //◆ The arrangement's own phases: a real native open was held on a frame this exact execution
+            //◆  produced, and exactly one owned worker was ended by its revalidated identity, with its own
+            //◆  observed exit. "interrupted none" and "break none" are refusals to claim a loss.
             string[] phases = Phases(held);
+            string heldFrame = HeldFrame(Single(phases, "held "), runnerCase.DataRoot, execution);
             Assert.Contains("break observed", phases);
             string interrupted = Single(phases, "interrupted ");
             Assert.False(interrupted.StartsWith("interrupted none", StringComparison.Ordinal), interrupted);
             Ended(interrupted);
+            //◆ The killed worker's own exit was actually observed and carries this stimulus's own code, so the
+            //◆  death is established rather than inferred from an absent process.
+            Assert.Equal("interrupted-exit " + KilledExitCode.ToString(CultureInfo.InvariantCulture),
+                Single(phases, "interrupted-exit "));
 
             Dictionary<string, string> read = Reading(runnerCase);
             string activation = Activation(runnerCase, read, execution);
 
-            //◆ One bounded public wait on the one original budget: exit 0 is accepted source and verified
-            //◆  local final review, which only an actually recovered and finalized execution reaches.
+            //◆ The record as it actually stands with the worker dead and no later owner yet: one accepted job
+            //◆  of this execution, no progress row of any standing, and no output. Nothing here infers a
+            //◆  native phase from metadata, and no Pending or Processing standing is claimed: between
+            //◆  acceptance and an outcome the product appends no progress row at all.
+            string jobId;
+            string authoredRows;
+            using (JsonDocument document = Rows(runnerCase, read, execution, activation))
+            {
+                JsonElement answer = document.RootElement.GetProperty("answer");
+                CompletePage(answer);
+                JsonElement jobs = answer.GetProperty("jobs");
+                Assert.Equal(1, jobs.GetArrayLength());
+                JsonElement entry = jobs[0];
+                Assert.Equal(JsonValueKind.Null, entry.GetProperty("progress").ValueKind);
+                jobId = entry.GetProperty("job").GetProperty("jobId").GetString();
+                Assert.False(string.IsNullOrEmpty(jobId));
+                Assert.Equal(0, Roles(answer, "VideoOutput").Count);
+                authoredRows = AuthoredResults(answer);
+                //◆ The held frame is a source of exactly this accepted job, by the record's own window
+                //◆  membership: a frame outside the failure window would be removed as unpromised instead,
+                //◆  and a break on that removal would prove nothing about any encode.
+                HeldInput(answer, entry.GetProperty("job"), heldFrame);
+            }
+            //◆ The retained source the recovery must read still exists after its own worker died, under this
+            //◆  execution's own frame folder: the promised membership outlived the loss.
+            Assert.True(File.Exists(heldFrame), "the held promised frame did not outlive the killed worker: "
+                + heldFrame);
+
+            //◆ The ordinary shipping route to a later owner: one healthy next execution on this same data
+            //◆  root, under the frozen zero-idle profile with no FailureVideo obligation of its own. Its own
+            //◆  normal release kicks a worker for itself, and that worker's own dispatch pass sweeps this root
+            //◆  and reaches the original execution. No manual recovery request and no seeded job is used.
+            SlimRun next = runnerCase.Run(
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecution", NextAttempt, "", "wl-invocation-2", NextRun,
+                    NextTest, "", "", ""),
+                StockRunnerCase.Step("call", "ExecutionIdentity"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
+                    "EstablishSession", runnerCase.Page),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "2", CourseGroup,
+                    "VerifyProperty", "#greeting\ttext\tHello Mega"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "3", CourseGroup,
+                    "EndSession", ""),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"));
+
+            //◆ Healthy next-test progress in its own right: every authored row of the next execution passed
+            //◆  and it released succeeded, so the earlier loss blocked no later work.
+            Assert.True(next.Launch.NormalCompletion, next.Describe());
+            Assert.Equal(FixtureEntryChild.Completed, next.Launch.ExitCode);
+            Assert.Equal(8, next.Answers.Length);
+            Assert.NotEqual(execution, next.Answers[2]);
+            Assert.StartsWith("Passed: ", next.Answers[3]);
+            Assert.StartsWith("Passed: ", next.Answers[4]);
+            Assert.StartsWith("Passed: ", next.Answers[5]);
+            Assert.StartsWith("Released: Succeeded", next.Answers[6]);
+            Assert.Equal("0", next.RunnerExit);
+            //◆ The next child ends only once its own Job holds nothing but itself, so a true drain is also the
+            //◆  observation that the worker it kicked finished and exited by itself.
+            Assert.True(next.Drained, next.Describe());
+
+            //◆ One bounded public wait on the original execution: exit 0 is accepted source and verified local
+            //◆  final review, which only an actually recovered and finalized execution reaches.
             CommandRun wait = runnerCase.Command(read, "--mega-final-wait", "--report-file",
                 runnerCase.NewFile("worker-loss-final-wait.txt"), "--execution", execution, activation,
                 "--timeout-seconds", "45", "--poll-ms", "250");
@@ -107,57 +196,98 @@ namespace Mega.Tests.ProductGoals
                 JsonElement answer = document.RootElement.GetProperty("answer");
                 Assert.Equal("Found", answer.GetProperty("status").GetString());
                 JsonElement readiness = answer.GetProperty("readiness");
-                //◆ The terminal is reached with nothing owed: no job pending, no work reason outstanding.
+                //◆ Readiness is the typed object JReadiness declares, never a bare status string: the terminal
+                //◆  is reached with nothing owed, no job pending and no work reason outstanding.
                 Assert.Equal("Published", readiness.GetProperty("kind").GetString());
                 Assert.Equal(0, readiness.GetProperty("pending").GetArrayLength());
                 Assert.Equal(0, readiness.GetProperty("pendingJobs").GetArrayLength());
                 Assert.Equal("None", readiness.GetProperty("unavailable").GetString());
+                JsonElement body = answer.GetProperty("overview");
+                //◆ The original automation outcome is untouched by the later owner: the failure the script
+                //◆  produced, still elected from this execution's own ending fact.
+                JsonElement terminal = body.GetProperty("terminal");
+                Assert.Equal("Failed", terminal.GetProperty("outcome").GetString());
+                Assert.Equal("Lifecycle", terminal.GetProperty("basis").GetProperty("kind").GetString());
+                //◆ One accepted job in total, counted by the overview's own unbounded count rather than by a
+                //◆  bounded page, so the exactly-once claim below rests on the whole execution.
+                Assert.Equal("1", body.GetProperty("counts").GetProperty("jobs").GetString());
+                JsonElement local = body.GetProperty("localPublication");
+                Assert.NotEqual(JsonValueKind.Null, local.ValueKind);
+                Assert.Equal("Verified", local.GetProperty("standing").GetString());
+                JsonElement binding = local.GetProperty("commands").GetProperty("binding");
+                Assert.Equal(execution, binding.GetProperty("executionId").GetString());
+                Assert.Equal(activation, binding.GetProperty("activationId").GetString());
             }
 
-            //◆ Exactly one video output stands for this execution, so the retained job completed once: a
-            //◆  replayed or duplicated attempt would carry a second qualified artifact.
-            CommandRun rows = runnerCase.Command(read,
-                "--mega-review", "rows", "--execution", execution, "--activation", activation,
-                "--role", "VideoOutput", "--availability", "Retained", "--format", "json");
-            Assert.True(rows.Launch.NormalCompletion && rows.Launch.SingleProcess, rows.Describe());
-            Assert.Equal(0, rows.Launch.ExitCode);
+            //◆ The same original accepted job, completed once, with its own output: a replayed or duplicated
+            //◆  attempt would carry a second job, a second completion or a second qualified artifact.
             string relativePath;
             string length;
             string sha256;
-            using (JsonDocument document = JsonDocument.Parse(rows.Output))
+            using (JsonDocument document = Rows(runnerCase, read, execution, activation))
             {
                 JsonElement answer = document.RootElement.GetProperty("answer");
-                Assert.Equal("Found", answer.GetProperty("status").GetString());
-                JsonElement index = answer.GetProperty("index");
-                Assert.Equal(1, index.GetArrayLength());
-                JsonElement entry = index[0];
-                Assert.Equal("VideoOutput", entry.GetProperty("role").GetString());
-                Assert.Equal("Retained", entry.GetProperty("availability").GetString());
-                JsonElement artifact = entry.GetProperty("artifact");
+                CompletePage(answer);
+                JsonElement jobs = answer.GetProperty("jobs");
+                Assert.Equal(1, jobs.GetArrayLength());
+                JsonElement entry = jobs[0];
+                Assert.Equal(jobId, entry.GetProperty("job").GetProperty("jobId").GetString());
+                JsonElement progress = entry.GetProperty("progress");
+                Assert.NotEqual(JsonValueKind.Null, progress.ValueKind);
+                Assert.Equal(jobId, progress.GetProperty("jobId").GetString());
+                Assert.Equal("Completed", progress.GetProperty("standing").GetString());
+                JsonElement output = progress.GetProperty("output");
+                Assert.NotEqual(JsonValueKind.Null, output.ValueKind);
+                Assert.Equal(jobId, output.GetProperty("jobId").GetString());
+
+                //◆ Exactly one indexed video output for this execution, and it is the completion's own output.
+                //◆  Availability is Unknown because a rows read never stats or fetches a payload, and a
+                //◆  worker-written artifact carries no command: the execution link is this scoped read plus
+                //◆  the job identity, never an attributed command.
+                List<JsonElement> outputs = Roles(answer, "VideoOutput");
+                Assert.Equal(1, outputs.Count);
+                JsonElement indexed = outputs[0];
+                Assert.Equal("Unknown", indexed.GetProperty("availability").GetString());
+                JsonElement artifact = indexed.GetProperty("artifact");
                 Assert.NotEqual(JsonValueKind.Null, artifact.ValueKind);
-                //◆ The declared encoder layout rule, and this execution's own output.
+                Assert.Equal(JsonValueKind.Null, artifact.GetProperty("command").ValueKind);
+                Assert.Equal(jobId, artifact.GetProperty("jobId").GetString());
                 Assert.Equal(RepresentationRules.Mp4V1RuleId,
                     artifact.GetProperty("qualificationRule").GetString());
-                Assert.Equal(execution, artifact.GetProperty("command").GetProperty("executionId").GetString());
+                Assert.Equal(output.GetProperty("artifactId").GetString(),
+                    artifact.GetProperty("artifactId").GetString());
+                //◆ This case requested no VerificationStills obligation, so no still is promised and none may
+                //◆  be presented; an invented still would also have held back the reclamation below.
+                Assert.Equal(0, Roles(answer, "AdmittedStill").Count);
                 relativePath = artifact.GetProperty("relativePath").GetString();
                 length = artifact.GetProperty("content").GetProperty("length").GetString();
                 sha256 = artifact.GetProperty("content").GetProperty("sha256").GetString();
+                //◆ No browser effect was replayed by the recovery and no authored row was admitted again: the
+                //◆  original rows keep their own admission identities, results and issuance shapes, and the
+                //◆  one effectful session command keeps its original issuance attempt.
+                Assert.Equal(authoredRows, AuthoredResults(answer));
             }
 
-            //◆ The output is an actual file at its own execution-relative name, and the record's binding is
-            //◆  checked against those bytes rather than taken from the answer.
+            //◆ The output is an actual file at its own execution-relative name, and the record's whole binding
+            //◆  - both its length and its digest - is checked against those bytes rather than taken from the
+            //◆  answer: a nonempty digest alone would accept any other payload of the same length.
             string produced = Produced(runnerCase.DataRoot, execution, relativePath);
             byte[] bytes = File.ReadAllBytes(produced);
             Assert.Equal(bytes.Length.ToString(CultureInfo.InvariantCulture), length);
-            Assert.False(string.IsNullOrEmpty(sha256), produced);
+            string digest = Digest(bytes);
+            Assert.True(string.Equals(digest, sha256, StringComparison.OrdinalIgnoreCase),
+                "the recorded digest " + sha256 + " is not the SHA-256 " + digest + " of " + produced);
             //◆ A supported MediaFoundation output, by its own container signature rather than its name.
             Assert.True(bytes.Length > 12, "the encoded output is too small to carry a container: " + produced);
             Assert.Equal("ftyp", Encoding.ASCII.GetString(bytes, 4, 4));
 
-            //◆ Reclamation follows the verified completion and nothing else: the promised frames this
-            //◆  execution captured are gone once that output stands.
-            string frames = Path.Combine(runnerCase.DataRoot, ".frames");
-            Assert.Empty(Directory.Exists(frames) ? Directory.GetFiles(frames, "*.jpg") : new string[0]);
+            //◆ Reclamation follows the verified completion and nothing else: this execution's own promised
+            //◆  frames, shown present while the job was still owed, are gone once that output stands. The
+            //◆  folder read is this execution's own, so an absence elsewhere could not stand in for it.
+            string frames = Path.Combine(runnerCase.DataRoot, execution.ToLowerInvariant(), "frames");
+            Assert.False(File.Exists(heldFrame), "the held promised frame was not reclaimed: " + heldFrame);
+            Assert.Empty(Directory.Exists(frames)
+                ? Directory.GetFiles(frames, "frame-*.jpg") : new string[0]);
 
             //◆ Healthy progress after the loss: the same read root still answers for this execution.
             CommandRun again = runnerCase.Command(read,
@@ -166,29 +296,146 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(0, again.Launch.ExitCode);
         }
 
-        //◆ This case's own deployed settings plus a required FailureVideo for a blocking failure, written as
-        //◆  its own file so the neutral profile is unchanged. The obligation line precedes end.
+        //◆ This case's own deployed settings plus a required FailureVideo for the class a failing
+        //◆  VerifyProperty actually produces: AuthoredCommandRules classifies it ContinuationPermitted, whose
+        //◆  own trigger class is ContinuedFailure, so a BlockingFailure obligation would match nothing and
+        //◆  request no footage at all. The obligation line precedes end; every other term, the zero worker
+        //◆  idle bound included, stays this profile's own.
         private static string RequiredFailureVideo(StockRunnerCase runnerCase)
         {
             var lines = new List<string>(StockRunnerCase.EvidenceSettings);
-            lines.Insert(lines.Count - 1, "obligation=FailureVideo,Required,BlockingFailure");
+            lines.Insert(lines.Count - 1, "obligation=FailureVideo,Required,ContinuedFailure");
             string path = runnerCase.NewFile("evidence-settings-failure-video.txt");
             File.WriteAllText(path, string.Join("\n", lines) + "\n", new UTF8Encoding(false));
             return path;
         }
 
-        //◆ The live profile plus the read-root allowances a review or final-wait mode requires.
+        //◆ The live profile plus the read-root allowances a review or final-wait mode requires. The page
+        //◆  allowances are this case's own: one complete page must hold the whole execution, whose index
+        //◆  carries one entry per promised frame, so the cardinality claims above are made on a page with no
+        //◆  continuation rather than on a bounded slice.
         private static Dictionary<string, string> Reading(StockRunnerCase runnerCase)
         {
             Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
             environment["MEGA_REVIEW_MAX_CONCURRENT_READS"] = "4";
-            environment["MEGA_REVIEW_PAGE_ITEMS"] = "100";
-            environment["MEGA_REVIEW_PAGE_BYTES"] = "1048576";
+            environment["MEGA_REVIEW_PAGE_ITEMS"] = "4096";
+            environment["MEGA_REVIEW_PAGE_BYTES"] = "8388608";
             environment["MEGA_REVIEW_SOURCE_PAGE_FACTS"] = "2048";
             environment["MEGA_REVIEW_SOURCE_PAGE_BYTES"] = "65536";
-            environment["MEGA_REVIEW_OUTPUT_BUFFER_BYTES"] = "8192";
-            environment["MEGA_REVIEW_MAX_OUTPUT_BYTES"] = "16777216";
+            environment["MEGA_REVIEW_OUTPUT_BUFFER_BYTES"] = "65536";
+            environment["MEGA_REVIEW_MAX_OUTPUT_BYTES"] = "33554432";
             return environment;
+        }
+
+        //◆ One rows read of exactly this execution's own binding, bounded by this case's own page allowance.
+        //◆  No availability filter is applied: a rows read establishes availability Unknown for every
+        //◆  artifact, so a Retained filter would select nothing at all.
+        private static JsonDocument Rows(StockRunnerCase runnerCase, Dictionary<string, string> read,
+            string execution, string activation)
+        {
+            CommandRun rows = runnerCase.Command(read,
+                "--mega-review", "rows", "--execution", execution, "--activation", activation,
+                "--format", "json", "--max-items", "4000", "--max-bytes", "8388608");
+            Assert.True(rows.Launch.NormalCompletion && rows.Launch.SingleProcess, rows.Describe());
+            Assert.Equal(0, rows.Launch.ExitCode);
+            return JsonDocument.Parse(rows.Output);
+        }
+
+        //◆ One whole page: Found alone does not establish completeness, so a null continuation is required
+        //◆  before anything below counts rows.
+        private static void CompletePage(JsonElement answer)
+        {
+            Assert.Equal("Found", answer.GetProperty("status").GetString());
+            Assert.Equal(JsonValueKind.Null, answer.GetProperty("after").ValueKind);
+        }
+
+        //◆ The one indexed raw input that is this held file, and the window carrying it must be one this job
+        //◆  owns. The recorded relative path is "frames/<name>" (TemporaryFrames), so the file name is the
+        //◆  exact join; a held frame no window references would appear here not at all.
+        private static void HeldInput(JsonElement answer, JsonElement job, string heldFrame)
+        {
+            string recorded = "frames/" + Path.GetFileName(heldFrame);
+            var carrying = new List<JsonElement>();
+            foreach (JsonElement entry in Roles(answer, "VideoInput"))
+            {
+                JsonElement raw = entry.GetProperty("rawFrame");
+                if (raw.ValueKind == JsonValueKind.Null) continue;
+                if (raw.GetProperty("relativePath").GetString() == recorded) carrying.Add(entry);
+            }
+            Assert.True(carrying.Count == 1, "the held frame " + recorded + " is a source of " + carrying.Count
+                + " indexed inputs of this execution, so it is no established input of its accepted job");
+            JsonElement jobWindows = job.GetProperty("windowIds");
+            Assert.NotEqual(JsonValueKind.Null, jobWindows.ValueKind);
+            var owned = new List<string>();
+            foreach (JsonElement windowId in jobWindows.EnumerateArray()) owned.Add(windowId.GetString());
+            JsonElement windows = carrying[0].GetProperty("windowIds");
+            //◆ One recorded window per frame; an unbound window link is a real absence, never a pass.
+            Assert.NotEqual(JsonValueKind.Null, windows.ValueKind);
+            Assert.Equal(1, windows.GetArrayLength());
+            Assert.Contains(windows[0].GetString(), owned);
+        }
+
+        //◆ The index entries of one role, in page order.
+        private static List<JsonElement> Roles(JsonElement answer, string role)
+        {
+            var found = new List<JsonElement>();
+            foreach (JsonElement entry in answer.GetProperty("index").EnumerateArray())
+                if (entry.GetProperty("role").GetString() == role) found.Add(entry);
+            return found;
+        }
+
+        //◆ The original authored rows exactly as this page presents them: the session established, the
+        //◆  verification failed and the session ended, with no fourth authored row, and each row admitted
+        //◆  exactly once. Several recorded versions of one admission are ordinary and are not counted as
+        //◆  replays; a second admission identity for an authored row is one, whatever result it carries, so a
+        //◆  duplicate row 2 repeating the same Failed result cannot pass here.
+        //◆ Returns the whole projection - row, admission identity, standing result and issuance shape - so a
+        //◆  later read compares those identities and shapes rather than result kinds alone, which a rewritten
+        //◆  identity or a second issued effect would leave unchanged.
+        private static string AuthoredResults(JsonElement answer)
+        {
+            var results = new Dictionary<int, string>();
+            var issuances = new Dictionary<int, string>();
+            var admissions = new Dictionary<int, List<string>>();
+            foreach (JsonElement entry in answer.GetProperty("timeline").EnumerateArray())
+            {
+                JsonElement command = entry.GetProperty("command");
+                if (command.ValueKind == JsonValueKind.Null) continue;
+                JsonElement admission = command.GetProperty("admission");
+                if (admission.ValueKind == JsonValueKind.Null) continue;
+                int row = admission.GetProperty("meaning").GetProperty("row").GetInt32();
+                string identity = admission.GetProperty("reference").GetProperty("admissionId").GetString();
+                if (!admissions.ContainsKey(row)) admissions[row] = new List<string>();
+                if (!admissions[row].Contains(identity)) admissions[row].Add(identity);
+                JsonElement result = command.GetProperty("result");
+                if (result.ValueKind == JsonValueKind.Null) continue;
+                //◆ The record's own append order is the version order, so the last recorded version of an
+                //◆  admission carries that row's standing result and issuance shape.
+                results[row] = result.GetProperty("kind").GetString();
+                JsonElement issuance = command.GetProperty("issuance");
+                issuances[row] = issuance.ValueKind == JsonValueKind.Null ? "no-issuance"
+                    : "attempt " + issuance.GetProperty("attemptId").GetString();
+            }
+            Assert.Equal(3, results.Count);
+            Assert.Equal("Succeeded", results[1]);
+            Assert.Equal("Failed", results[2]);
+            Assert.Equal("Succeeded", results[3]);
+            //◆ The established session really issued an effect attempt, so the shape compared later holds an
+            //◆  actual identity for that row rather than the same absence on both sides.
+            Assert.StartsWith("attempt ", issuances[1]);
+            Assert.NotEqual("attempt ", issuances[1]);
+            var projected = new List<string>();
+            for (int row = 1; row <= 3; row++)
+            {
+                List<string> identities = admissions[row];
+                Assert.True(identities.Count == 1, "authored row " + row + " carries " + identities.Count
+                    + " distinct admission identities, so one of them is a replay of that row");
+                Assert.False(string.IsNullOrEmpty(identities[0]),
+                    "authored row " + row + " was admitted without an identity");
+                projected.Add(row.ToString(CultureInfo.InvariantCulture) + " " + identities[0] + " "
+                    + results[row] + " " + issuances[row]);
+            }
+            return string.Join("|", projected);
         }
 
         //◆ The activation this execution actually recorded, located by its execution alone.
@@ -228,6 +475,23 @@ namespace Mega.Tests.ProductGoals
             return matching[0];
         }
 
+        //◆ The held frame, bound to this execution's own public identity: the arrangement reports the exact
+        //◆  path and the execution folder it found it under, and both must be this execution's own frame
+        //◆  folder under the configured data root, by the product's own layout and name pattern.
+        private static string HeldFrame(string line, string dataRoot, string execution)
+        {
+            string[] parts = line.Split(' ');
+            Assert.Equal(10, parts.Length);
+            Assert.Equal("execution", parts[2]);
+            Assert.Equal(execution.ToLowerInvariant(), ChildText.Decode(parts[3]));
+            string frame = ChildText.Decode(parts[1]);
+            string folder = Path.Combine(dataRoot, execution.ToLowerInvariant(), "frames");
+            Assert.Equal(folder, Path.GetDirectoryName(frame));
+            Assert.StartsWith("frame-", Path.GetFileName(frame));
+            Assert.EndsWith(".jpg", Path.GetFileName(frame));
+            return frame;
+        }
+
         //◆ The ended worker is named by an actual pid and birth, so no interruption is claimed from absence.
         private static void Ended(string line)
         {
@@ -241,13 +505,24 @@ namespace Mega.Tests.ProductGoals
                 out createdTicks) && createdTicks > 0, line);
         }
 
-        //◆ An artifact's relative path is execution-relative by its producing contract, so it resolves under
-        //◆  one root and that execution's own folder and nowhere else.
+        //◆ The payload's own SHA-256 as lowercase hex, which is the exact form every producer of a content
+        //◆  binding writes, computed here from the read bytes alone so the recorded digest is compared with
+        //◆  the file and never with itself.
+        private static string Digest(byte[] bytes)
+        {
+            using (SHA256 hash = SHA256.Create())
+                return string.Concat(hash.ComputeHash(bytes)
+                    .Select(b => b.ToString("x2", CultureInfo.InvariantCulture)));
+        }
+
+        //◆ An artifact's relative path is execution-relative by its producing contract (WorkFiles publishes
+        //◆  under the owned data root and this execution's own lower-case folder), so it resolves under one
+        //◆  root and that execution's own folder and nowhere else.
         private static string Produced(string root, string execution, string relativePath)
         {
             Assert.False(string.IsNullOrEmpty(relativePath));
             Assert.False(Path.IsPathRooted(relativePath), "an artifact path is relative: " + relativePath);
-            string resolved = Path.Combine(root, execution, relativePath.Replace('/', '\\'));
+            string resolved = Path.Combine(root, execution.ToLowerInvariant(), relativePath.Replace('/', '\\'));
             Assert.True(File.Exists(resolved), "the execution-relative artifact names no file: " + resolved);
             return resolved;
         }

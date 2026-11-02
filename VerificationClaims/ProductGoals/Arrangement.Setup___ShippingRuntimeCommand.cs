@@ -6,6 +6,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 
 using Mega.Tests.TestFacilities.Controls_TestProcesses;
@@ -19,6 +21,9 @@ namespace Mega.Tests.ProductGoals
         private readonly List<string> _publicationRoots = new List<string>();
         private int _runs;
         private bool _retainOriginalEvidence;
+        //◆ Set only when a denied leaf's original DACL could not be confirmably restored. Unlike the evidence
+        //◆  flag above, a successful failure-evidence copy never clears it: Dispose still refuses to delete.
+        private string _unrestoredLeaf;
 
         //◆ Root names may contain spaces; own data/.frames/publication/TEMP exist before child launch.
         //◆ Native path admission, not a deleted store-specific length quota, decides supported product targets.
@@ -84,6 +89,78 @@ namespace Mega.Tests.ProductGoals
             string path = NewDirectory(parent, leaf, "");
             _publicationRoots.Add(path);
             return path;
+        }
+
+        //◆ Runs body with file creation denied for this test's own principal on ONE fresh leaf of this case's
+        //◆  owned root, then always restores that leaf's exact original DACL before any root cleanup. An
+        //◆  uncontained or reparse leaf, a denial that never took effect, or a restoration this owner cannot
+        //◆  confirm refuses instead of proceeding; nothing is removed under a state it never established.
+        internal void WithCreateDeniedLeaf(Action<string> body)
+        {
+            string leaf = Path.GetFullPath(NewDirectory(_root, 16, "denied-"));
+            string enclosing = Path.GetFullPath(_root).TrimEnd('\\') + "\\";
+            if (leaf.Length <= enclosing.Length || !leaf.StartsWith(enclosing, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("the denial leaf is not inside this case's owned root: " + leaf);
+            if ((File.GetAttributes(leaf) & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidOperationException("the denial leaf is a reparse point: " + leaf);
+            string original = Directory.GetAccessControl(leaf)
+                .GetSecurityDescriptorSddlForm(AccessControlSections.Access);
+            //◆ Exactly this one leaf, this one principal and the create-file right alone: no inheritance to
+            //◆  children, no parent or sibling, no machine or user policy.
+            var denial = new FileSystemAccessRule(WindowsIdentity.GetCurrent().User, FileSystemRights.CreateFiles,
+                InheritanceFlags.None, PropagationFlags.None, AccessControlType.Deny);
+            DirectorySecurity denied = Directory.GetAccessControl(leaf);
+            denied.AddAccessRule(denial);
+            Directory.SetAccessControl(leaf, denied);
+
+            Exception primary = null;
+            try
+            {
+                if (CreatesFile(leaf))
+                    throw new InvalidOperationException("the denial never took effect: this principal can "
+                        + "still create files in " + leaf);
+                body(leaf);
+            }
+            catch (Exception failure) { primary = failure; }
+
+            Exception restoration = null;
+            try
+            {
+                DirectorySecurity restore = Directory.GetAccessControl(leaf);
+                restore.RemoveAccessRuleSpecific(denial);
+                Directory.SetAccessControl(leaf, restore);
+                string current = Directory.GetAccessControl(leaf)
+                    .GetSecurityDescriptorSddlForm(AccessControlSections.Access);
+                if (!string.Equals(current, original, StringComparison.Ordinal))
+                    throw new InvalidOperationException("the restored DACL differs from the original: " + current);
+                if (!CreatesFile(leaf))
+                    throw new InvalidOperationException("creation was still refused after restoring the DACL");
+            }
+            catch (Exception failure) { restoration = failure; }
+
+            if (restoration != null)
+            {
+                //◆ Dispose must not delete under a permission state this owner could not confirm.
+                _unrestoredLeaf = leaf;
+                if (primary != null)
+                    throw new AggregateException("the denied case failed and its leaf's original permissions "
+                        + "were not restored; owned roots retained at " + _root, primary, restoration);
+                throw new InvalidOperationException("the denied leaf's original permissions were not restored; "
+                    + "owned roots retained at " + _root, restoration);
+            }
+            if (primary != null) ExceptionDispatchInfo.Capture(primary).Throw();
+        }
+
+        //◆ One probe create-new in this leaf, removed again when it succeeds: the actual observed answer to
+        //◆  whether this principal may create a file there, never a guess read off the DACL text. Any other
+        //◆  failure propagates rather than counting as the denial this case wanted.
+        private static bool CreatesFile(string leaf)
+        {
+            string probe = Path.Combine(leaf, "probe-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".tmp");
+            try { using (new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { } }
+            catch (UnauthorizedAccessException) { return false; }
+            File.Delete(probe);
+            return true;
         }
 
         //◆ An absent absolute path under owned platform TEMP; actual native admission determines supported use.
@@ -227,6 +304,10 @@ namespace Mega.Tests.ProductGoals
 
         public void Dispose()
         {
+            if (_unrestoredLeaf != null)
+                throw new InvalidOperationException("the owned denial leaf's original permissions were not "
+                    + "confirmably restored; every owned root is retained at " + _root + ", leaf "
+                    + _unrestoredLeaf);
             if (_retainOriginalEvidence) return;
             var failures = new List<Exception>();
             try

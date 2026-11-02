@@ -8,6 +8,10 @@
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Keeps_ExecutionFacts\Keeps_ExecutionFacts.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Settles_ExecutionObligations\Dispatches_OwedWork\Dispatches_OwedWork.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Controls_OwnedProcesses\Controls_OwnedProcesses.csproj" />
+    <!-- Controls_FileOplocks is the existing neutral facility whose real unacknowledged oplock makes this
+         unit's own native Run open genuinely act while a concurrent retirement answers. Test-only capability
+         of this assembly's own setup; it adds no production reference. -->
+    <ProjectReference Include="..\..\..\TestFacilities\Controls_FileOplocks\Controls_FileOplocks.Tests.csproj" />
   </ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
 </Project>

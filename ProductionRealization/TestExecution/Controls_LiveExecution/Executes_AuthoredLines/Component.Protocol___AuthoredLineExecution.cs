@@ -126,8 +126,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             CommandWriteAnswer settled;
             //◆ Persistence runs on the already received original execution cut, never on this line's own provider
             //◆ budget: an expired provider cut is no permission to append, and the execution cut is never
-            //◆ restamped. The frozen line cut still bounds every provider dispatch, poll and capture boundary, so
-            //◆ no retry gains fresh provider budget. SettleOwed keeps taking its own caller's storage wait cut.
+            //◆ restamped. The frozen line cut still bounds every provider dispatch, poll and the start boundary's
+            //◆ own protected extent, so no retry gains fresh provider budget; the post-work evidence boundary is
+            //◆ an observation of what this same persistence just settled, so it rides this cut with it. SettleOwed
+            //◆ keeps taking its own caller's storage wait cut.
             //◇ One value for every storage submission of this call, a first attempt included: this owner has no
             //◇ second persistence budget to choose from, and the provider budget is reached only through the
             //◇ frozen request.
@@ -176,7 +178,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 _state.AdvanceSequenceOnAcknowledgement();
                 _state.MarkPendingAdmitted();
                 _state.RetainUnsettled(_state.PendingAdmission.Reference);
-                performed = PerformPendingLine(binding, line, cancellation);
+                performed = PerformPendingLine(binding, line, storageCut, cancellation);
             }
 
             OwedLineFacts owed = Settle(storageCut, cancellation, out settled);
@@ -219,10 +221,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return answer;
         }
 
-        //◆ Perform this frozen request's one provider operation and retain its raw facts. Every value comes from
-        //◆ the frozen request, so a re-drive that reaches here after a lost admission acknowledgement uses the
-        //◆ original meaning, arrival, start and line cut, never newer ones.
-        private LineWork PerformPendingLine(ExecutionBinding binding, AuthoredLine line,
+        //◆ Perform this frozen request's one provider operation and retain its raw facts. Every provider value
+        //◆ comes from the frozen request, so a re-drive that reaches here after a lost admission acknowledgement
+        //◆ uses the original meaning, arrival, start and line cut, never newer ones.
+        private LineWork PerformPendingLine(ExecutionBinding binding, AuthoredLine line, MonotonicCut storageCut,
             CancellationToken cancellation)
         {
             CommandPreparation prepared = _state.PendingPreparation;
@@ -237,9 +239,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
             LineWork work = Work(binding, line, prepared, reference, lineCut, arrival, cancellation);
 
+            //◆ The ending is observed on the received persistence cut, the one this command's own settling fact is
+            //◆ submitted under: an operation that legitimately concluded AT its own provider expiry must still be
+            //◆ able to request the failure footage its frozen obligation requires, and notifying the evidence
+            //◆ owner is no provider work. Nothing is restamped or extended, so an already lapsed or withdrawn
+            //◆ execution still reaches this boundary with that exact ended value and records nothing.
             RecordBoundary(reference, Phase(work, prepared.Classification),
                 Trigger(work, prepared.Classification), verification, budget,
-                work.Observed ?? arrival.Observed, lineCut, cancellation);
+                work.Observed ?? arrival.Observed, storageCut, cancellation);
 
             //◆ Attribution comes from this command's own provider answer naming the loss that ended its call; it is
             //◆ retained even when the boundary detail cannot be read, and no other sequence is ever claimed.

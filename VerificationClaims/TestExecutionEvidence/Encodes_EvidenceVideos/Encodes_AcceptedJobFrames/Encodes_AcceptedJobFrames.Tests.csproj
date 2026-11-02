@@ -22,5 +22,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Keeps_ExecutionFacts\Keeps_ExecutionFacts.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\TestFacilities\Controls_FileOplocks\Controls_FileOplocks.Tests.csproj" />
+  </ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
 </Project>

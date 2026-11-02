@@ -94,9 +94,12 @@ namespace Mega.Tests.ProductGoals
 
             //◆ The real public final-wait, proving accepted source and verified local final review
             //◆  (COMMAND-LINE.md exit 0) over this exact binding, not a GIGA-style external claim.
+            //◆ Final wait selects one execution as a single "--execution EXECUTION ACTIVATION" pair and accepts
+            //◆  no "--activation" flag of its own (COMMAND-LINE.md, Final wait); the Review views below are the
+            //◆  grammar that takes the two separate flags.
             string report = runnerCase.NewFile("final-wait-report.txt");
             CommandRun finalWait = runnerCase.Command(environment, "--mega-final-wait", "--report-file", report,
-                "--execution", executionId, "--activation", activationId,
+                "--execution", executionId, activationId,
                 "--timeout-seconds", "20", "--poll-ms", "500");
             Assert.True(finalWait.Launch.NormalCompletion && finalWait.Launch.SingleProcess, finalWait.Describe());
             Assert.Equal(0, finalWait.Launch.ExitCode);
@@ -113,7 +116,9 @@ namespace Mega.Tests.ProductGoals
             {
                 JsonElement answer = document.RootElement.GetProperty("answer");
                 Assert.Equal("Found", answer.GetProperty("status").GetString());
-                Assert.Equal("Published", answer.GetProperty("readiness").GetString());
+                //◆ Readiness is the typed object FORMAT-JSON-V2.md and JReadiness declare, never a bare
+                //◆  status string: its own Kind carries the published standing.
+                Assert.Equal("Published", answer.GetProperty("readiness").GetProperty("kind").GetString());
                 JsonElement overviewBody = answer.GetProperty("overview");
                 JsonElement local = overviewBody.GetProperty("localPublication");
                 Assert.NotEqual(JsonValueKind.Null, local.ValueKind);

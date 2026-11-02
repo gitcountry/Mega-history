@@ -46,6 +46,8 @@ $temp=Join-Path $owned ('c'+[Guid]::NewGuid().ToString('N').Substring(0,8))
 if($temp.Length+1+16+2+2 -gt 46){throw 'course TEMP cannot fit the approved producing path profile'}
 if(Test-Path -LiteralPath $temp){throw 'course temp already exists; refusing identity reuse'}
 [IO.Directory]::CreateDirectory($temp)|Out-Null; Plain $temp
+# This campaign owns this subtree, including runner/publication roots; retain for evidence review, then Root removes it after verified process drain.
+Write-Output ('MEGA_COURSE_RETAINED_TEMP owner='+$CampaignId+'/'+$RunId+' path='+$temp+' until=evidence-review-and-verified-drain')
 # A short fresh native course root is selected atomically by the compiled Setup under this TEMP. Nothing global changes.
 $env:TEMP=$temp; $env:TMP=$temp
 $env:MEGA_TEST_STAGE_ROOT=$stage; $env:MEGA_TEST_STAGE_MANIFEST_SHA256=$StageManifestSha256

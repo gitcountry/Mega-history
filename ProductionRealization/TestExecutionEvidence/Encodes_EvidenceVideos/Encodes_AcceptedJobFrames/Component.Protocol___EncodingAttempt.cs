@@ -281,12 +281,22 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆  missing, which the observation port refuses.
         private MachineSampleResult Measured(EncodeJob held, MonotonicCut cut, CancellationToken cancellation)
         {
-            var request = new MachineSampleRequest(held.ScratchLocator, ImmutableArray<ProcessRef>.Empty, _previous,
+            var request = new MachineSampleRequest(ScratchDirectory(held.ScratchLocator), ImmutableArray<ProcessRef>.Empty, _previous,
                 cut);
             MachineSampleResult reading = _observation.SampleMachine(request, cancellation);
             if (reading != null && reading.Status == ReadingStatus.Found && reading.Sample != null)
                 _previous = reading.Sample;
             return reading;
+        }
+
+        //◆ The validated file locator's parent, including its separator for drive and UNC share roots.
+        private static string ScratchDirectory(string locator)
+        {
+            int end = locator.Length - 1;
+            while (!Separator(locator[end])) end--;
+            char[] directory = new char[end + 1];
+            for (int i = 0; i <= end; i++) directory[i] = locator[i];
+            return new string(directory);
         }
 
         //◆ The answer an unusable reading forces, or null when the decision may proceed. An unestablished

@@ -53,12 +53,26 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         internal static WindowFact Window(string windowId, string executionId, long from, long to,
             params FrameReference[] frames)
         {
+            return Window(windowId, executionId, from, to, ImmutableArray<MissingExtent>.Empty, frames);
+        }
+
+        //◆ The same accepted window carrying its own missing extents, which a case needs to address the
+        //◆  disclosure a real extent raises; the frame-only overload above is this one with none.
+        internal static WindowFact Window(string windowId, string executionId, long from, long to,
+            ImmutableArray<MissingExtent> missing, params FrameReference[] frames)
+        {
             return new WindowFact(windowId, new CommandReference(executionId, "admission-1", 1),
                 TriggerClass.BlockingFailure,
                 new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
                     TriggerClass.BlockingFailure),
                 "profile-test", Point(from), Point(to), false, Point(from),
-                ImmutableArray.Create(frames), ImmutableArray<MissingExtent>.Empty);
+                ImmutableArray.Create(frames), missing);
+        }
+
+        //◆ One extent of established missing time inside a window, both bounds in this data's own clock domain.
+        internal static MissingExtent Gap(long from, long to)
+        {
+            return new MissingExtent(Point(from), Point(to), "authored missing extent");
         }
 
         //◆ One accepted frame reference with its exact bound length and digest and its own execution-relative

@@ -12,11 +12,15 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
 {
-    //◇ Every Busy here is established by a second real DispatchFiles instance on the same exclusion file,
-    //◇  never by a scripted port: an instance's own memory alone cannot prove the OS refuses a competing open.
+    //◇ Every Busy here is established by a second real DispatchFiles instance on the same exclusion file, or
+    //◇  by a real oplock stalling this unit's own native open, never by a scripted port: an instance's own
+    //◇  memory alone cannot prove the OS refuses a competing open or holds one in flight.
     public sealed class DispatchFilesUnitTest : IDisposable
     {
         private static readonly TimeSpan Long = TimeSpan.FromHours(1);
+        //◆ This case's own bound for observing the held native open arrive. It bounds the observation, never
+        //◆  the mechanism's own work, and no case treats its lapse as an acting step.
+        private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(30);
         private readonly DispatchFilesRootSetup _root = new DispatchFilesRootSetup();
 
         public void Dispose()
@@ -276,6 +280,66 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.False(Directory.Exists(locks));
             //◇ Repeating the retirement of an owner that holds nothing stays Retired, never an invented hold.
             Assert.Equal(ReaderCloseStatus.Retired, files.Retire(Cut(), CancellationToken.None).Status);
+        }
+
+        //◆ A retirement may not report a handle retired while this owner's own native open of that exact file
+        //◆  is physically acting. The slot still holds no stream at that moment, so only the acting claim
+        //◆  distinguishes an empty slot from one an unfinished open can still come to own: custody stays Owed
+        //◆  with the fault that establishes it. The acquisition that was already in flight then closes the
+        //◆  handle it opened instead of issuing a place, and only after that actual call ended is the
+        //◆  retirement physically Retired and the real file free for an independent owner.
+        //◆ One slot is representative: AcquireRun/AcquireWaiter and CloseRun/CloseWaiter are the same
+        //◆  Acquire/Close bodies over a slot and a file name, so the Run slot establishes this law for both.
+        //◇ The hold is a real unacknowledged Windows oplock on the Run file; its break shows some real
+        //◇  native open arrived, never which one. This exact acquisition's own completion signal
+        //◇  independently confirms it has not returned while this body still holds the oplock, and no
+        //◇  collaborator of this unit is reached inside Acquire/Close at all, so what Retire met is this
+        //◇  call's own native step. An open that was not actually held would return before the concurrent
+        //◇  retirement, which then answers Retired and fails this case loudly rather than passing on an
+        //◇  unobserved window.
+        [Fact]
+        public void Retire_KeepsOwnRunCustodyOwedWhileItsNativeOpenActs_AndIssuesNoPlaceAfterwards()
+        {
+            string locks = _root.Sub("locks-native-acting");
+            var files = new DispatchFiles(locks, TimeProvider.System);
+            ReaderCloseAnswer acting = null;
+            _root.UnderHeldRunOpen(files, locks, Cut(), delegate ()
+            {
+                Assert.True(_root.AwaitHeldRunOpen(Watchdog),
+                    "no conflicting open reached the held run.lock within the bound");
+                acting = files.Retire(Cut(), CancellationToken.None);
+                //◇ The second half of the window: a conflicting open arrived at the held file, and this
+                //◇  exact acquisition's own completion signal, read independently of that break, shows it
+                //◇  had still not come back when the retirement answered.
+                Assert.True(_root.HeldRunUnreturned,
+                    "the acquisition's completion signal was already set, so this retirement met no "
+                        + "outstanding acquisition");
+            });
+
+            Assert.True(_root.HeldRunFailure == null,
+                "the held acquisition threw instead of answering: " + _root.HeldRunFailure);
+            Assert.Equal(ReaderCloseStatus.Owed, acting.Status);
+            Assert.Equal(RecordFault.Busy, acting.Fault);
+
+            //◆ No place is issued to an acquisition retirement closed admission under: a handle it opened is
+            //◆  closed, and a refusal the released break resolved as a live sharing conflict is equally
+            //◆  lawful here. Held is not, and neither is a lapsed cut: this call's own budget was ample.
+            Assert.True(_root.HeldRunStanding.HasValue, "the held acquisition answered no standing at all");
+            WorkerExclusionStanding resumed = _root.HeldRunStanding.Value;
+            Assert.True(resumed == WorkerExclusionStanding.Unavailable || resumed == WorkerExclusionStanding.Busy,
+                "the in-flight acquisition answered " + resumed + " after retirement closed admission");
+
+            //◆ Repeating the retirement of the same owner, now that its own call actually ended, settles it
+            //◆  physically Retired rather than keeping an answered obligation owed for ever.
+            ReaderCloseAnswer settled = files.Retire(Cut(), CancellationToken.None);
+            Assert.Equal(ReaderCloseStatus.Retired, settled.Status);
+            Assert.Equal(RecordFault.None, settled.Fault);
+
+            //◇ Proof the file left this process rather than only this owner's memory: a second real owner
+            //◇  takes the same run.lock, which a retained in-flight handle would refuse at the OS.
+            var successor = new DispatchFiles(locks, TimeProvider.System);
+            Assert.Equal(WorkerExclusionStanding.Held, successor.AcquireRun(Cut(), CancellationToken.None));
+            Assert.Equal(ReaderCloseStatus.Retired, successor.CloseRun(Cut(), CancellationToken.None).Status);
         }
 
         private static MonotonicCut Cut()

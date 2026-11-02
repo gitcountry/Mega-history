@@ -108,6 +108,45 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return File.ReadAllBytes(fullPath);
         }
 
+        //◆ Writes an actual case-owned JPEG whose file is EXACTLY `totalBytes` long and returns those bytes, so
+        //◆  a case can address the frozen capture byte bound itself and the one byte beyond it.
+        //◆ The shortfall is carried by JPEG comment segments placed directly after SOI, each at most the
+        //◆  format's own 65533-byte payload. A decoder skips them, so the file stays a decodable image of the
+        //◆  drawn quadrants rather than an image with trailing bytes a provider may or may not tolerate.
+        //◆ Refuses rather than approximating: the drawn image must already fit, and the shortfall must leave
+        //◆  every segment its own four-byte minimum, so no case is handed a file of the wrong length.
+        internal byte[] WriteOwnedJpegOfExactly(string fullPath, int totalBytes, int width, int height,
+            Color left, Color right)
+        {
+            const int MostPerSegment = 65537;
+            byte[] drawn = WriteOwnedJpeg(fullPath, width, height, left, right);
+            if (drawn.Length < 2 || drawn[0] != 0xFF || drawn[1] != 0xD8)
+                throw new InvalidOperationException("the drawn JPEG does not open with SOI, so no comment "
+                    + "segment can be inserted into it");
+            int shortfall = totalBytes - drawn.Length;
+            if (shortfall < 0 || (shortfall > 0 && shortfall < 4))
+                throw new InvalidOperationException("a " + drawn.Length + " byte drawn JPEG cannot be padded to "
+                    + totalBytes + " bytes by whole comment segments");
+            var padded = new byte[totalBytes];
+            padded[0] = 0xFF;
+            padded[1] = 0xD8;
+            int at = 2;
+            int remaining = shortfall;
+            for (int segments = (shortfall + MostPerSegment - 1) / MostPerSegment; segments > 0; segments--)
+            {
+                int size = (remaining + segments - 1) / segments;
+                padded[at] = 0xFF;
+                padded[at + 1] = 0xFE;
+                padded[at + 2] = (byte)((size - 2) >> 8);
+                padded[at + 3] = (byte)(size - 2);
+                at += size;
+                remaining -= size;
+            }
+            Array.Copy(drawn, 2, padded, at, drawn.Length - 2);
+            File.WriteAllBytes(fullPath, padded);
+            return padded;
+        }
+
         //◆ The case's own independent length and lowercase SHA-256 of actual bytes, computed here and never
         //◆  taken from the subject, so a returned binding is compared with a separately established fact.
         internal static string Digest(byte[] bytes)

@@ -22,9 +22,17 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         private static readonly TimeSpan Long = TimeSpan.FromHours(1);
         private static readonly TimeSpan Join = TimeSpan.FromSeconds(30);
         private readonly DispatchFilesRootSetup _root = new DispatchFilesRootSetup();
+        //◆ Set once a held pass's join did not confirm its end; Dispose then retains the root instead
+        //◆  of deleting it under a worker that may still act.
+        private Thread _unjoinedPass;
 
+        //◆ Deletes the owned root only once no held pass is left unjoined; otherwise retains it and
+        //◆  reports the path, never a silent false success or a delete racing a live actor.
         public void Dispose()
         {
+            if (_unjoinedPass != null)
+                throw new InvalidOperationException(
+                    "a dispatch pass did not join; the owned root is retained at " + _root.Path);
             _root.Dispose();
         }
 
@@ -148,11 +156,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 //◇ the operating system, not by this instance's own memory.
                 Assert.Equal(WorkerExclusionStanding.Busy, contender.AcquireRun(Cut(), CancellationToken.None));
             }
-            finally
+            catch (Exception primary)
             {
-                recovery.Release();
+                string unconfirmed = ReleaseAndJoin(recovery, pass);
+                if (unconfirmed != null) throw new AggregateException(unconfirmed, primary);
+                throw;
             }
-            Assert.True(pass.Join(Join));
+            string ended = ReleaseAndJoin(recovery, pass);
+            if (ended != null) throw new InvalidOperationException(ended);
             Assert.Equal(DispatchStanding.Pending, summary.Standing);
             Assert.True(summary.NativeCustodyOwed);
             //◇ An ended pass does not give its Run place back: this worker keeps it for its process lifetime, so
@@ -337,14 +348,112 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(0, ports.RunCloses);
         }
 
-        //◆ Observe actual owned launch/waiter exit and drain; no process-name kill or timeout-as-cleanup
-        //◆ shortcut.
-        //◇ Still owed: this names a retirement that races a native operation of the same owner still acting.
-        //◇ Driving that needs an acquisition or enumeration held open inside the Mechanism, which no real file
-        //◇ course can hold deterministically and no private hook may fake, so it stays a declared failing case.
+        //◆ Retirement observes only its own native acquisitions, closes and enumeration; a caller's reconcile
+        //◆  still acting elsewhere is not this owner's custody to track. A real held reconcile proves exactly
+        //◆  that scope: Retire truthfully reports Retired because nothing of its own remains unsettled, the
+        //◆  real Run handle it actually closed is immediately reservable by a fresh worker, and the
+        //◆  still-acting pass's own later native step is honestly refused once admission has actually closed
+        //◆  under it -- disclosed Partial with TraversalComplete false, never a silently claimed healthy sweep.
+        //◇ The held collaborator is a managed reconcile, which this unit's own call order reaches only after
+        //◇  every DispatchFiles-owned native step of that same pass already returned and reset its acting
+        //◇  claim. The opposite window, a retirement meeting this owner's own native open still in flight, is
+        //◇  established on real OS custody by
+        //◇  DispatchFilesUnitTest.Retire_KeepsOwnRunCustodyOwedWhileItsNativeOpenActs_AndIssuesNoPlaceAfterwards.
         [Fact]
-        public void Retire_KeepsUnjoinedNativeLaunchOrWaiterOwed()
-        { throw new System.NotImplementedException(); }
+        public void Retire_ClosesOwnCustodyAndRefusesTheLaterSweep_WhileACallersReconcileStillActs()
+        {
+            string locks = _root.Sub("locks-retire-race");
+            var storage = new StorageRoot(_root.Sub("root-retire-race"));
+            Directory.CreateDirectory(Path.Combine(storage.Identity, "alpha"));
+            var binding = new ExecutionBinding(storage, "alpha", "activation-alpha");
+            var record = new ScriptedRecordRead();
+            var recovery = new ScriptedRecovery();
+            record.Validates("alpha", binding);
+            recovery.Answers("alpha", ReconcileStatus.Settled, false);
+            IWorkDispatch dispatch;
+            IWorkDispatchRetirement retirement;
+            UnitFactory.CreateDispatch(storage, recovery, record, locks, 10, Long, TimeProvider.System,
+                out dispatch, out retirement);
+            var contender = new DispatchFiles(locks, TimeProvider.System);
+
+            DispatchSummary summary = null;
+            recovery.Hold();
+            var pass = new Thread(delegate ()
+            {
+                summary = dispatch.RunDispatch(new RunDispatchRequest(binding, Cut()), CancellationToken.None);
+            });
+            pass.IsBackground = true;
+            pass.Start();
+            try
+            {
+                Assert.True(recovery.AwaitEntered());
+                //◇ The pass's own AcquireRun and CloseWaiter already ended before it ever reached the one
+                //◇ held call this Unit can drive, so nothing of this owner's own native state is acting right
+                //◇ now: Retire truthfully closes the real Run handle rather than falsely reporting it owed.
+                Assert.Equal(ReaderCloseStatus.Retired, retirement.Retire(Cut(), CancellationToken.None).Status);
+                //◇ The handle this Retire actually closed is a real OS release, immediately reservable by a
+                //◇ fresh worker, never a place merely marked given back.
+                Assert.Equal(WorkerExclusionStanding.Held, contender.AcquireRun(Cut(), CancellationToken.None));
+                Assert.Equal(ReaderCloseStatus.Retired, contender.CloseRun(Cut(), CancellationToken.None).Status);
+            }
+            catch (Exception primary)
+            {
+                string unconfirmed = ReleaseAndJoin(recovery, pass);
+                if (unconfirmed != null) throw new AggregateException(unconfirmed, primary);
+                throw;
+            }
+            string ended = ReleaseAndJoin(recovery, pass);
+            if (ended != null) throw new InvalidOperationException(ended);
+
+            //◆ The still-acting pass resumes once released, reaches its own later native step and finds this
+            //◆  owner's admission already closed underneath it.
+            Assert.Equal(1, summary.Visited);
+            Assert.Equal(1, summary.Settled);
+            Assert.Equal(0, summary.Pending);
+            Assert.True(summary.Partial);
+            Assert.False(summary.TraversalComplete);
+            Assert.False(summary.NativeCustodyOwed);
+            Assert.Equal(DispatchStanding.Idle, summary.Standing);
+
+            //◆ Independent healthy progress and cleanup: a fresh worker on the same real exclusion files, after
+            //◆  the prior owner's actual close, sweeps and retires cleanly.
+            var freshRecovery = new ScriptedRecovery();
+            freshRecovery.Answers("alpha", ReconcileStatus.Settled, false);
+            IWorkDispatch freshDispatch;
+            IWorkDispatchRetirement freshRetirement;
+            UnitFactory.CreateDispatch(storage, freshRecovery, record, locks, 10, Long, TimeProvider.System,
+                out freshDispatch, out freshRetirement);
+            DispatchSummary healthy = freshDispatch.RunDispatch(new RunDispatchRequest(binding, Cut()),
+                CancellationToken.None);
+            Assert.Equal(DispatchStanding.Idle, healthy.Standing);
+            Assert.True(healthy.TraversalComplete);
+            Assert.False(healthy.Partial);
+            Assert.Equal(ReaderCloseStatus.Retired, freshRetirement.Retire(Cut(), CancellationToken.None).Status);
+        }
+
+        //◆ Releases a held reconcile and joins its pass within this class's own bound, reporting what
+        //◆  stays unconfirmed: null only once the thread actually ended. An unjoined pass is recorded
+        //◆  in `_unjoinedPass`, read by this instance's own Dispose.
+        private string ReleaseAndJoin(ScriptedRecovery recovery, Thread pass)
+        {
+            string failure = null;
+            try { recovery.Release(); }
+            catch (Exception released)
+            { failure = "releasing the held reconcile failed: " + released.Message; }
+            if (!pass.Join(Join))
+            {
+                _unjoinedPass = pass;
+                return Combined(failure,
+                    "the dispatch pass did not join within its bound, so its thread may still act");
+            }
+            return failure;
+        }
+
+        private static string Combined(string first, string second)
+        {
+            if (first == null) return second;
+            return first + "; " + second;
+        }
 
         private static MonotonicCut Cut()
         {
