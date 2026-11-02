@@ -33,6 +33,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //◆  custody is this provider's own: it is identified by the authenticated startup witness, adopted by B1 as an
     //◆  exact owned process, and Retire answers Done only once that exact registered identity's exit was observed.
     //◆  An unidentified or unjoined driver leaves Retire not Done, never green.
+    //◆ That custody opens before CreateAsync is submitted and ends only on an authenticated exit or on a named
+    //◆  Owed, so a start whose managed task faulted, lapsed or published no object is still answered for: a node
+    //◆  subprocess may exist either way. When the handshake authenticated an identity that B1 then did not adopt,
+    //◆  this provider keeps that start's own wait-and-query pin and Retire answers Done only on that exact process
+    //◆  object's own signal. A start that got no further than staging its channel keeps that channel, and
+    //◆  retirement looks at it again — announce, pin, one challenge, verify — once per admitted pass and without
+    //◆  waiting, inside the one lease its first admitted cut opened, and always before the disposal that would end
+    //◆  the subject. A start that staged no channel at all can only be honestly Owed, and says so.
     //◇ The old no-Node restriction was this file's own SDK-specific rule, not a product guarantee; Root's
     //◇  Playwright choice supersedes it, and the driver is named here instead of being dropped.
     //◆ One launch attempt per provider: once a launch was submitted, whatever its outcome (refused, failed,
@@ -47,10 +55,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //◆  subscription ended. CloseAsync returning, or Dispose returning, is never taken as that join.
     //◇ Playwright 1.61.0's StdIOTransport.Close shuts the driver's stdin and then waits for its exit with no
     //◇  bound, and its IsClosed can be set before another close's wait finishes, so neither return is a join.
-    //◆ Owed (not proved): that no SDK event reaches a handler after the connection ended, and that the
-    //◆  driver process actually exited. The driver's exit needs an exact identity this file cannot obtain, so it is
-    //◆  reported as unestablished. A late callback only records into retired state: the cast handler is detached and
-    //◆  its closed flag stops any enqueue. Proving both joins is left to the Pair.
+    //◆ Owed (not proved): that no SDK event reaches a handler after the connection ended. A late callback
+    //◆  only records into retired state: the cast handler is detached and its closed flag stops any enqueue. Proving
+    //◆  that join is left to the Pair.
+    //◆ Owed by phase for the driver's own exit: a start that staged no channel, one whose channel never
+    //◆  carried an announce, and one whose issued challenge was never answered all leave this provider without an
+    //◆  identity it may speak for. Each stays Owed and is named by its phase; none is ever reported as closed.
     //◆ Containment course (a): the root is launched into the scope's own B1 OwnedJob (no breakaway, a
     //◆  member before it runs, never uncontained), so B1's Retire of the scope is the whole browser tree's end under
     //◆  the supported launch profile (limit at the Protocol's coverage specification), and the whole-browser promise
@@ -71,10 +81,23 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     {
         private const int DiagnosticCharacters = 2048;
         private const int ProcessQueryLimitedInformation = 0x1000;
+        //◆ the two rights a driver pin asks for and the only two it ever needs: wait on that process object
+        //◆  for its exit, and read its creation time to confirm the identity. No terminate, memory or token right is
+        //◆  requested, so a pin this file holds can never stop anything.
+        private const int Synchronize = 0x00100000;
+        //◆ the only two wait answers that mean anything here: the process object signalled, which happens on
+        //◆  termination and never before it, and the zero wait lapsing, which means it is still running. Any other
+        //◆  answer is a failed query and is never read as either.
+        private const uint ObjectSignalled = 0;
+        private const uint ObjectUnsignalled = 0x00000102;
         private const string NodeOptionsVariable = "NODE_OPTIONS";
         private const string WitnessVariable = "MEGA_PW_WITNESS";
         //◇ the derived margin of the one watch bound pair: the subject's watcher must outlast this
         //◇  provider's identification budget, never be an independently configured timer.
+        //◇ It is not a cleanup allowance and is not widened into one. A retirement's own identification pass
+        //◇  reads what the subject already wrote, whose files outlive the watch; where that pass issues the first
+        //◇  challenge instead, an answer needs the subject's watch to still be armed, which past this margin it
+        //◇  usually is not, and that case stays honestly owed rather than being bought a longer watch.
         private const int WitnessBoundMarginMilliseconds = 5000;
         private static readonly TimeSpan EndpointPoll = TimeSpan.FromMilliseconds(50);
         private static readonly TimeSpan WitnessPoll = TimeSpan.FromMilliseconds(25);
@@ -107,6 +130,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private string _driverRelease;
         private string _driverStanding;
         private bool _driverExitObserved;
+        //◆ the retained start custody of the one driver this provider started and did not adopt: that start's
+        //◆  own staged channel, and then whatever of the handshake it got as far as — the pin for the announced
+        //◆  identifier, the one challenge it issued, its authentication. It exists so a started driver still has an
+        //◆  owner once the starting call's cut has ended, and for nothing else: it adopts nothing, registers
+        //◆  nothing, and holds no right that could stop anything.
+        private DriverCustody _custody;
+        //◆ one retirement pass uses that custody at a time, so its pin is never queried by one pass while
+        //◆  another releases it. A pass that finds it in use answers owed and names that; it never waits for it.
+        private bool _custodyBusy;
+        //◆ diagnostic only: what a retirement's last look at that custody reached, or why it was postponed,
+        //◆  or null when no retirement has asked. It decides nothing.
+        private string _driverResume;
         private readonly CutAttempts _cut = new CutAttempts();
         private IBrowser _cutBrowser;
         private IBrowser _cutLate;
@@ -243,6 +278,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     if (close != null) Await(close, cut, cancellation);
                 }
             }
+            //◆ before the disposal below ends the driver that would answer: the one bounded identification
+            //◆  pass over what this provider's own start left behind. It is what can turn a started but
+            //◆  unidentified driver into one whose exit this provider may observe at all, so its place in this
+            //◆  order is load-bearing: after the disposal there is nothing left to answer a challenge.
+            ResumeDriverHandshake(cut, cancellation);
             DisconnectOwned();
             Ended ended = AwaitQuiet(cut, cancellation);
             int running = Acting();
@@ -484,7 +524,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
             catch (Exception failure) when (failure is IOException || failure is UnauthorizedAccessException || failure is System.Security.SecurityException || failure is ArgumentException || failure is NotSupportedException)
             {
-                return ProfileFact(profile, BrowserProfileCleanupStatus.Retained, "filesystem-refused");
+                return ProfileFact(profile, BrowserProfileCleanupStatus.Retained,
+                    "filesystem-refused:" + Describe(failure) + ":0x" + failure.HResult.ToString("x8", CultureInfo.InvariantCulture));
             }
         }
 
@@ -578,8 +619,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private static extern bool CreateDirectory(string pathName, IntPtr securityAttributes);
 
         //◆ the provisional process handle and its creation time: the same operating-system reads the
-        //◆  owned-process box uses for its own pins, taken here only to hold the announced identifier against reuse
-        //◆  while this provider authenticates it, and closed on every path.
+        //◆  owned-process box uses for its own pins, taken here to hold the announced identifier against reuse while
+        //◆  this provider authenticates it. It is released on every path except the one phase that keeps it as this
+        //◆  start's retained custody, and that phase releases it itself.
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern IntPtr OpenProcess(int desiredAccess, bool inheritHandle, int processId);
 
@@ -588,6 +630,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool CloseHandle(IntPtr handle);
+
+        //◆ one instant poll of a held process object's signalled state, never a wait: the same read the
+        //◆  owned-process box uses to settle its own pins. A process object signals when that process terminates
+        //◆  and at no other time, so a signalled handle is the exit itself rather than evidence about it.
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
 
         [DllImport("kernel32.dll")]
         private static extern int GetCurrentProcessId();
@@ -723,9 +771,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  never published still makes Retire require an observed exit: a node subprocess may exist either way and
         //◆  this file cannot establish that none does. A driver that completes after its Open answered is never
         //◆  published and is disposed by the cut.
-        //◆ The driver is identified while its own start is still pending, never after it: a start that
-        //◆  wedges or never returns would otherwise strand a running driver this provider could not name. The
-        //◆  admission values are restored and the staged directory removed on every path, including every failure.
+        //◆ The driver is identified while its own start is still pending, not after it: a start that
+        //◆  wedges or never returns would otherwise strand a running driver this provider could not name. A start
+        //◆  that could not finish identifying it hands its channel to the retained custody, and a retirement's own
+        //◆  looks under that custody's one lease are the only identification that ever happens later. The
+        //◆  admission values are restored on every path, including every failure, and immediately: the child has
+        //◆  already inherited them by then, because Run submits its call synchronously. The staged directory is
+        //◆  removed on every path too, except the one phase that still owns it as a channel a challenged child may
+        //◆  yet answer into; that custody removes it itself and no later start ever adopts it.
         //◇ Start is already the provider's one serialized create phase (_startingBrowser), so no second gate
         //◇  is introduced for it.
         private ProviderStatus StartDriver(MonotonicCut cut, CancellationToken cancellation, out IPlaywright driver, out string providerCode)
@@ -758,6 +811,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
                 else
                 {
+                    //◆ the channel becomes this start's retained custody before the submission that will use
+                    //◆  it, because the submission itself can spend the whole cut: CreateAsync's own synchronous
+                    //◆  part runs on this thread, so identification below may find the cut already ended without
+                    //◆  having read anything. An owner that only recorded a channel it then deleted would leave a
+                    //◆  started driver with no channel and no identity at all, which is the state nothing can
+                    //◆  resolve later. From here the channel's owner is that custody, on every path.
+                    Retain(new DriverCustody(staged));
                     priorOptions = Environment.GetEnvironmentVariable(NodeOptionsVariable);
                     priorAdmission = Environment.GetEnvironmentVariable(WitnessVariable);
                     Environment.SetEnvironmentVariable(WitnessVariable, Admission(staged, asset, priorOptions, cut));
@@ -765,7 +825,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     admissionSet = true;
                     starting = Run(() => Playwright.CreateAsync());
                     lock (_gate) _startingDriver = starting;
-                    Identify(staged, scope, cut, cancellation);
+                    Identify(scope, cut, cancellation);
                 }
             }
             finally
@@ -775,7 +835,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     Environment.SetEnvironmentVariable(NodeOptionsVariable, priorOptions);
                     Environment.SetEnvironmentVariable(WitnessVariable, priorAdmission);
                 }
-                RemoveStagedWitness(staged);
+                ReleaseStagedWitness(staged);
             }
             Ended ended = Await(starting, cut, cancellation);
             if (ended != Ended.Completed) return Unsettled(ended, "driver", ref providerCode);
@@ -797,51 +857,32 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆ the one driver this provider's own CreateAsync started, authenticated and then adopted by B1 as
         //◆  an exact owned process of the scope. Nothing here adopts by pid, image, parentage or nearby time: the
         //◆  announced pid is a candidate only, and only an answer no other holder could produce admits it.
-        //◆ Order is the custody: the subject announces, this provider pins that pid so the operating system
-        //◆  cannot recycle it, and only then issues a fresh challenge. A challenge before the pin would leave a
-        //◆  window in which the announced process exits and its pid is reused by another.
         //◆ Every exit is fail closed. A missing hook, a failed purpose check, a lost announce, a second
-        //◆  announcer, an unverified answer, a refused registration or a lapse leaves the driver unidentified: no
+        //◆  announcer, an unverified answer or a lapse before the answer leaves the driver unidentified: no
         //◆  registration, no kill of any pid, and retirement cannot answer Done for it. Nothing foreign is ever
         //◆  stopped, and a candidate that was never registered is never acted on.
-        private void Identify(string staged, OwnedScope scope, MonotonicCut cut, CancellationToken cancellation)
+        //◆ What it leaves behind on each of those exits is this start's retained custody, at whatever phase
+        //◆  it reached, so the driver it started still has an owner after this call's cut. A registration that
+        //◆  succeeded is the one exit that keeps nothing: B1 then holds that identity's own pin.
+        private void Identify(OwnedScope scope, MonotonicCut cut, CancellationToken cancellation)
         {
             if (scope == null) { RecordDriverIdentity("scope-unknown"); return; }
-            int pid;
-            string secret;
-            if (!AwaitAnnounce(staged, cut, cancellation, out pid, out secret)) return;
-            IntPtr candidate = OpenProcess(ProcessQueryLimitedInformation, false, pid);
-            if (candidate == IntPtr.Zero)
+            DriverCustody custody;
+            lock (_gate)
             {
-                RecordDriverIdentity("pin-refused:" + Marshal.GetLastWin32Error().ToString(CultureInfo.InvariantCulture));
-                return;
+                custody = _custody;
+                if (custody == null || custody.Witness == null) { RecordDriverIdentity("channel-unavailable"); return; }
+                //◆ the same one holder rule the resumed pass obeys, asserted from this side too: the
+                //◆  handshake has exactly one owner at a time, and this start is it until it returns.
+                if (_custodyBusy) { RecordDriverIdentity("custody-busy"); return; }
+                _custodyBusy = true;
             }
             try
             {
-                long creation;
-                long exited;
-                long kernel;
-                long user;
-                if (!GetProcessTimes(candidate, out creation, out exited, out kernel, out user))
-                {
-                    RecordDriverIdentity("birth-unread:" + Marshal.GetLastWin32Error().ToString(CultureInfo.InvariantCulture));
-                    return;
-                }
-                //◆ the same creation FILETIME in UTC, exact to 100 ns, that the owned-process box reads for
-                //◆  its own pins; never a local-kind or clock-derived start time.
-                var birth = new DateTimeOffset(DateTime.FromFileTimeUtc(creation), TimeSpan.Zero);
-                string nonce = Unguessable();
-                string challenge = Unguessable();
-                if (nonce == null || challenge == null) { RecordDriverIdentity("challenge-unavailable"); return; }
-                try { File.WriteAllText(Path.Combine(staged, "challenge.json"), ChallengeDocument(nonce, challenge)); }
-                catch (Exception failure) { RecordDriverIdentity("challenge:" + Describe(failure)); return; }
-                if (!AwaitResponse(staged, pid, secret, nonce, challenge, cut, cancellation)) return;
-                int announcers = Announcers(staged);
-                if (announcers == Unreadable) { RecordDriverIdentity("announcers-unreadable"); return; }
-                if (announcers != 1) { RecordDriverIdentity("announcer-collision"); return; }
+                if (IdentifyOnce(custody, cut, cancellation) != Reached.Established) return;
                 if (Admitted(cut, cancellation) != Ended.Completed) { RecordDriverIdentity("register-not-admitted"); return; }
                 RegisterResult adopted;
-                try { adopted = _processes.Register(new RegisterRequest(scope, pid, birth, cut), cancellation); }
+                try { adopted = _processes.Register(new RegisterRequest(scope, custody.Pid, custody.Birth, cut), cancellation); }
                 catch (Exception failure) { RecordDriverIdentity("register:" + Describe(failure)); return; }
                 if (adopted == null || adopted.Status != RegisterStatus.Registered || adopted.Process == null)
                 {
@@ -850,32 +891,161 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
                 lock (_gate) _driverProcess = adopted.Process;
                 RecordDriverIdentity("registered");
+                //◆ B1 took its own separate pin on this exact identity, so this start's provisional pin and
+                //◆  its channel have no purpose left and are released here. Nothing of this provider's own is kept
+                //◆  for an adopted driver, and the pin was never a kill target on any path.
+                ReleaseCustody(custody);
             }
             finally
             {
-                //◆ this provider's own provisional handle, released on every path: after B1 took its own
-                //◆  separate pin on success, and without any adoption on failure. It is never kept and never used to
-                //◆  stop anything.
-                CloseHandle(candidate);
+                lock (_gate) _custodyBusy = false;
             }
         }
 
+        //◆ the start's own identification, within the call cut it was always bounded by: it may wait for the
+        //◆  announce and for the answer, because that caller asked for a browser and is holding its own budget.
+        //◆ Pending means a later look could still get further; Refused means the one answer was spent or the
+        //◆  custody is unresolvable, and nothing can establish this identity any more.
+        private Reached IdentifyOnce(DriverCustody custody, MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (custody.Pin == IntPtr.Zero)
+            {
+                int pid;
+                string secret;
+                Reached announced = AwaitAnnounce(custody.Witness, cut, cancellation, out pid, out secret);
+                if (announced != Reached.Established) return announced;
+                Reached pinned = Pinned(custody, pid, secret);
+                if (pinned != Reached.Established) return pinned;
+            }
+            Reached issued = Issued(custody);
+            if (issued != Reached.Established) return issued;
+            Reached answered = AwaitResponse(custody.Witness, custody.Pid, custody.Secret, custody.Nonce, custody.Challenge, cut, cancellation);
+            if (answered != Reached.Established) return answered;
+            return Confirmed(custody);
+        }
+
+        //◆ one look, with no wait of any kind, at whichever step this custody is waiting on: it takes no cut
+        //◆  because a retirement pass must leave its siblings the rest of the one they share. Each step is skipped
+        //◆  when the custody already holds its result, so no look re-announces or re-pins.
+        //◆ Issuing the challenge is a write, not a look, so it shares the pin's pass and its answer is the
+        //◆  next pass's look.
+        private Reached IdentifyStep(DriverCustody custody)
+        {
+            if (custody.Pin == IntPtr.Zero)
+            {
+                int announcers = Announcers(custody.Witness);
+                if (announcers == Unreadable) { RecordDriverIdentity("announcers-unreadable"); return Reached.Refused; }
+                if (announcers > 1) { RecordDriverIdentity("announcer-collision"); return Reached.Refused; }
+                int pid;
+                string secret;
+                if (!ReadAnnounce(Path.Combine(custody.Witness, "announce.json"), out pid, out secret)) return Reached.Pending;
+                Reached pinned = Pinned(custody, pid, secret);
+                if (pinned != Reached.Established) return pinned;
+            }
+            Reached issued = Issued(custody);
+            if (issued != Reached.Established) return issued;
+            string text = ResponseText(custody.Witness);
+            if (string.IsNullOrEmpty(text)) return Reached.Pending;
+            if (!Verified(text, custody.Pid, custody.Secret, custody.Nonce, custody.Challenge))
+            {
+                RecordDriverIdentity("response-unverified");
+                return Reached.Refused;
+            }
+            return Confirmed(custody);
+        }
+
+        //◆ this custody's own pin on the exact announced identifier, with its creation time, taken before
+        //◆  any challenge is issued so the identifier cannot be recycled under it.
+        //◆ A late pin may find that identifier already held by something else; it then holds a stranger and
+        //◆  learns nothing, because only the one-time secret answers. An unproved pin is never authority.
+        private Reached Pinned(DriverCustody custody, int pid, string secret)
+        {
+            IntPtr candidate = OpenProcess(Synchronize | ProcessQueryLimitedInformation, false, pid);
+            if (candidate == IntPtr.Zero)
+            {
+                RecordDriverIdentity("pin-refused:" + Marshal.GetLastWin32Error().ToString(CultureInfo.InvariantCulture));
+                return Reached.Pending;
+            }
+            long creation;
+            long exited;
+            long kernel;
+            long user;
+            if (!GetProcessTimes(candidate, out creation, out exited, out kernel, out user))
+            {
+                RecordDriverIdentity("birth-unread:" + Marshal.GetLastWin32Error().ToString(CultureInfo.InvariantCulture));
+                CloseHandle(candidate);
+                return Reached.Pending;
+            }
+            lock (_gate)
+            {
+                custody.Pin = candidate;
+                custody.Pid = pid;
+                custody.Secret = secret;
+                //◆ the same creation FILETIME in UTC, exact to 100 ns, that the owned-process box reads for
+                //◆  its own pins; never a local-kind or clock-derived start time.
+                custody.Birth = new DateTimeOffset(DateTime.FromFileTimeUtc(creation), TimeSpan.Zero);
+            }
+            return Reached.Established;
+        }
+
+        //◆ the one challenge this custody will ever carry, written once and then kept exactly as issued. A
+        //◆  custody that already has one is already issued: this answers established without writing anything, so
+        //◆  no path can re-challenge a subject whose single answer is already owed to the first one.
+        private Reached Issued(DriverCustody custody)
+        {
+            if (custody.Challenge != null) return Reached.Established;
+            string nonce = Unguessable();
+            string challenge = Unguessable();
+            if (nonce == null || challenge == null) { RecordDriverIdentity("challenge-unavailable"); return Reached.Pending; }
+            try { File.WriteAllText(Path.Combine(custody.Witness, "challenge.json"), ChallengeDocument(nonce, challenge)); }
+            catch (Exception failure) { RecordDriverIdentity("challenge:" + Describe(failure)); return Reached.Pending; }
+            lock (_gate)
+            {
+                custody.Nonce = nonce;
+                custody.Challenge = challenge;
+            }
+            return Reached.Established;
+        }
+
+        //◆ the verified answer over this exact identifier and this post-pin challenge, from the one
+        //◆  announcer, is the authentication. It completes before any admission gate or adoption, so a refusal
+        //◆  after this point is a failure to adopt an identity this provider has already proved.
+        //◆ The channel's whole purpose is spent with it: nothing further is ever asked of the subject, so
+        //◆  the directory is released here rather than waiting for the pin's own end.
+        private Reached Confirmed(DriverCustody custody)
+        {
+            int announcers = Announcers(custody.Witness);
+            if (announcers == Unreadable) { RecordDriverIdentity("announcers-unreadable"); return Reached.Refused; }
+            if (announcers != 1) { RecordDriverIdentity("announcer-collision"); return Reached.Refused; }
+            lock (_gate) custody.Authenticated = true;
+            ReleaseWitness(custody);
+            return Reached.Established;
+        }
+
+        //◆ how far one identification step got: it established its own result, a later look could still
+        //◆  reach it, or it is refused for good.
+        private enum Reached { Established, Pending, Refused }
+
         //◆ polls for the one exclusive announcement within this call's own cut. A collision record means
         //◆  two participants announced, which is unresolved custody and never resolved by choosing one.
-        private bool AwaitAnnounce(string staged, MonotonicCut cut, CancellationToken cancellation, out int pid, out string secret)
+        private Reached AwaitAnnounce(string staged, MonotonicCut cut, CancellationToken cancellation, out int pid, out string secret)
         {
             pid = 0;
             secret = null;
             string announce = Path.Combine(staged, "announce.json");
             while (true)
             {
-                if (Admitted(cut, cancellation) != Ended.Completed) { RecordDriverIdentity("announce-not-admitted"); return false; }
+                if (Admitted(cut, cancellation) != Ended.Completed) { RecordDriverIdentity("announce-not-admitted"); return Reached.Pending; }
                 int announcers = Announcers(staged);
-                if (announcers == Unreadable) { RecordDriverIdentity("announcers-unreadable"); return false; }
-                if (announcers > 1) { RecordDriverIdentity("announcer-collision"); return false; }
-                if (ReadAnnounce(announce, out pid, out secret)) return true;
+                if (announcers == Unreadable) { RecordDriverIdentity("announcers-unreadable"); return Reached.Refused; }
+                if (announcers > 1) { RecordDriverIdentity("announcer-collision"); return Reached.Refused; }
+                if (ReadAnnounce(announce, out pid, out secret)) return Reached.Established;
                 CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
-                if (end != CutEnd.None) { RecordDriverIdentity(end == CutEnd.Expired ? "announce-expired" : "announce-withdrawn"); return false; }
+                if (end != CutEnd.None)
+                {
+                    RecordDriverIdentity(end == CutEnd.Expired ? "announce-expired" : "announce-withdrawn");
+                    return Reached.Pending;
+                }
                 Pause(WitnessPoll, cut, cancellation);
             }
         }
@@ -920,26 +1090,40 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         //◆ the answer only the announced holder of its own one-time secret can produce, over its exact
         //◆  pid, this request's nonce and this fresh post-pin challenge.
-        private bool AwaitResponse(string staged, int pid, string secret, string nonce, string challenge, MonotonicCut cut, CancellationToken cancellation)
+        private Reached AwaitResponse(string staged, int pid, string secret, string nonce, string challenge, MonotonicCut cut, CancellationToken cancellation)
         {
-            string response = Path.Combine(staged, "response.json");
             while (true)
             {
-                if (Admitted(cut, cancellation) != Ended.Completed) { RecordDriverIdentity("response-not-admitted"); return false; }
-                string text = null;
-                try { if (File.Exists(response)) text = File.ReadAllText(response); }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
+                if (Admitted(cut, cancellation) != Ended.Completed) { RecordDriverIdentity("response-not-admitted"); return Reached.Pending; }
+                string text = ResponseText(staged);
                 if (!string.IsNullOrEmpty(text))
                 {
-                    if (Verified(text, pid, secret, nonce, challenge)) return true;
+                    if (Verified(text, pid, secret, nonce, challenge)) return Reached.Established;
                     RecordDriverIdentity("response-unverified");
-                    return false;
+                    return Reached.Refused;
                 }
                 CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
-                if (end != CutEnd.None) { RecordDriverIdentity(end == CutEnd.Expired ? "response-expired" : "response-withdrawn"); return false; }
+                if (end != CutEnd.None)
+                {
+                    RecordDriverIdentity(end == CutEnd.Expired ? "response-expired" : "response-withdrawn");
+                    return Reached.Pending;
+                }
                 Pause(WitnessPoll, cut, cancellation);
             }
+        }
+
+        //◆ the answer written into the channel, or null when none is readable yet. An unreadable channel is
+        //◆  not an absent answer and is never read as one: it answers null and leaves the question open.
+        private static string ResponseText(string staged)
+        {
+            try
+            {
+                string response = Path.Combine(staged, "response.json");
+                return File.Exists(response) ? File.ReadAllText(response) : null;
+            }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+            catch (ArgumentException) { return null; }
         }
 
         private bool Verified(string text, int pid, string secret, string nonce, string challenge)
@@ -1124,7 +1308,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         }
 
         //◆ a fresh exclusive directory for one identification, under this process's own temporary root,
-        //◆  removed on every path. Only a directory this call created is used; an existing one is never adopted.
+        //◆  removed by its owner. Only a directory this call created is used; an existing one is never adopted.
         private static string StageWitnessDirectory()
         {
             try
@@ -1151,9 +1335,152 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             lock (_gate) { if (_driverIdentity == null) _driverIdentity = outcome; }
         }
 
+        //◆ the one started driver's retained start custody, phase by phase: the channel that start staged,
+        //◆  then the pin it opened for the exact announced identifier, then the one-shot handshake values it
+        //◆  issued for it, then its authentication. It begins as the channel alone, because that is all a start
+        //◆  whose cut ended inside CreateAsync ever has, and that channel is exactly what a later pass needs.
+        //◆ Each value is written once, by the one pass holding this custody, and never rewritten: the
+        //◆  subject answers one challenge and then releases its own watch, so a second nonce or challenge would
+        //◆  void the only answer it will ever give.
+        //◆ Authenticated says the verified answer and the single announcer were already established, so the
+        //◆  pin is this provider's own driver's. Until then the pin names an announcer and nothing more, and no
+        //◆  answer about that process may be read as this driver's.
+        private sealed class DriverCustody
+        {
+            internal DriverCustody(string witness)
+            {
+                Witness = witness;
+            }
+
+            internal string Witness;
+            internal IntPtr Pin;
+            internal int Pid;
+            internal DateTimeOffset Birth;
+            internal string Secret;
+            internal string Nonce;
+            internal string Challenge;
+            internal bool Authenticated;
+            //◆ the one cleanup lease: the first admitted retirement pass's own cut, copied exactly and never
+            //◆  re-stamped, extended or replaced, as the whole window in which this custody may still be
+            //◆  identified. When it ends the custody is released and the driver's disposal proceeds.
+            internal MonotonicCut Lease;
+            internal bool Leased;
+        }
+
+        //◆ Publishes that custody once, as the one serialized handoff from the start that owns the handshake
+        //◆  to the cleanup that may finish it. Only one start of a provider ever runs, so a second record cannot
+        //◆  arrive; if one somehow did, the newcomer is released here rather than silently replacing a holder
+        //◆  whose channel and pin nobody would then release.
+        private void Retain(DriverCustody custody)
+        {
+            bool taken;
+            lock (_gate) { taken = _custody == null; if (taken) _custody = custody; }
+            if (taken) return;
+            RemoveStagedWitness(custody.Witness);
+            if (custody.Pin != IntPtr.Zero) CloseHandle(custody.Pin);
+        }
+
+        //◆ Removes the staged channel unless the retained custody still owns that exact directory, which it
+        //◆  does on every path where this start kept one: the subject may still announce into it or answer into it,
+        //◆  and one later pass is what it is kept for. The custody removes it itself. This is the other side of
+        //◆  that one ownership, for a directory no custody took or one whose custody already ended.
+        private void ReleaseStagedWitness(string staged)
+        {
+            if (staged == null) return;
+            lock (_gate)
+            {
+                if (_custody != null && string.Equals(_custody.Witness, staged, StringComparison.Ordinal)) return;
+            }
+            RemoveStagedWitness(staged);
+        }
+
+        //◆ Ends the channel's own life: the answer can no longer arrive or has already been read. The
+        //◆  directory is taken out of the record under the gate and removed by the taker, so it is removed once.
+        private void ReleaseWitness(DriverCustody custody)
+        {
+            string witness;
+            lock (_gate) { witness = custody.Witness; custody.Witness = null; }
+            RemoveStagedWitness(witness);
+        }
+
+        //◆ Ends the whole retained custody: the channel, then the pin. Each is taken out of the record
+        //◆  under the gate before it is released, so neither is released twice and neither is left held. The record
+        //◆  itself stays, with no pin, because it is the phase this retirement reports.
+        private void ReleaseCustody(DriverCustody custody)
+        {
+            IntPtr pin;
+            lock (_gate) { pin = custody.Pin; custody.Pin = IntPtr.Zero; }
+            ReleaseWitness(custody);
+            if (pin != IntPtr.Zero) CloseHandle(pin);
+        }
+
+        //◆ cleanup identification of a driver that already exists: no SDK call, no process, no registration
+        //◆  and no scope touch, so a closed B1 admission is not in its way. It runs before the disposal that would
+        //◆  end the subject, and the look itself only while the caller's own setup is quiescent and no other pass
+        //◆  holds this custody, so it never races that start.
+        //◆ Two bounds, both required: this pass's own cut admits the look, and one lease — the first
+        //◆  admitted pass's cut, copied as it stands — is the whole window. An unadmitted pass never looked, so it
+        //◆  neither opens nor spends the lease; no number of later passes extends it.
+        //◆ The bound is opened by that first admitted cut whether or not the look can follow it, because
+        //◆  everything that waits for this custody waits on the lease: a precondition that postponed the bound
+        //◆  as well would leave the driver's deferred disposal with nothing to end it.
+        //◆ Each look is one step from the phase reached, never a restart and never a second challenge: the
+        //◆  subject answers once, so a fresh nonce would void the only answer it will ever give.
+        //◆ Established keeps the pin, Refused and an ended lease release the custody whole so the driver's
+        //◆  disposal stops waiting on it, and Pending is kept as it stands and stays honestly owed.
+        private void ResumeDriverHandshake(MonotonicCut cut, CancellationToken cancellation)
+        {
+            DriverCustody custody;
+            lock (_gate)
+            {
+                custody = _custody;
+                if (custody == null || custody.Authenticated || custody.Witness == null) return;
+            }
+            if (Admitted(cut, cancellation) != Ended.Completed) { RecordDriverResume("not-admitted"); return; }
+            bool leased;
+            MonotonicCut lease;
+            lock (_gate)
+            {
+                if (!ReferenceEquals(_custody, custody) || custody.Authenticated || custody.Witness == null) return;
+                //◆ the bound opens here, on this first admitted cut itself, above the look's own
+                //◆  preconditions: each of those postpones a look only, and must never postpone the bound, or a
+                //◆  setup that never quiesces would leave this driver's disposal deferred by nothing at all.
+                leased = custody.Leased;
+                if (!leased) { custody.Lease = cut; custody.Leased = true; }
+                lease = custody.Lease;
+                if (_opens != 0) { _driverResume = "setup-acting"; return; }
+                if (_custodyBusy) { _driverResume = "custody-busy"; return; }
+                _custodyBusy = true;
+            }
+            try
+            {
+                if (leased && Admitted(lease, CancellationToken.None) != Ended.Completed)
+                {
+                    RecordDriverResume("lease-ended");
+                    ReleaseCustody(custody);
+                    return;
+                }
+                Reached reached = IdentifyStep(custody);
+                RecordDriverResume(reached.ToString());
+                if (reached == Reached.Refused) ReleaseCustody(custody);
+            }
+            finally
+            {
+                lock (_gate) _custodyBusy = false;
+            }
+        }
+
+        //◆ diagnostic only: how far the last look reached, or what postponed it. It decides nothing and no
+        //◆  caller may read it as an identity or an exit.
+        private void RecordDriverResume(string outcome)
+        {
+            lock (_gate) _driverResume = outcome;
+        }
+
         //◆ Done only when this provider started no driver, or the exact registered driver's exit was
-        //◆  observed, by either of ScopeRetiredTheDriver's two routes. The observation is latched, so a later
-        //◆  retry does not turn an established exit back into an unknown one.
+        //◆  observed, by either of ScopeRetiredTheDriver's two routes, or — for a driver this provider
+        //◆  authenticated and B1 did not adopt — by its own retained pin below. The observation is latched, so a
+        //◆  later retry does not turn an established exit back into an unknown one.
         //◆ The relayed fact is read before this provider's own pin release because the two are the same
         //◆  observation reported by two owners, and only one of them still holds a handle by then: once the scope's
         //◆  own retirement has released that pin, this provider's release can only answer NoPin, which establishes
@@ -1165,7 +1492,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             bool observed;
             lock (_gate) { driver = _driverProcess; created = _driverCreated; observed = _driverExitObserved; }
             if (!created || observed) return ProviderStatus.Done;
-            if (driver == null) return ProviderStatus.Unknown;
+            if (driver == null) return DriverExitedByOwnPin(cut, cancellation);
             if (ScopeRetiredTheDriver(driver, retiredScope, retired))
             {
                 lock (_gate) _driverExitObserved = true;
@@ -1187,6 +1514,76 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
             RecordDriverStanding(driver, cut, cancellation);
             return released == ExitPinRelease.Expired ? ProviderStatus.Expired : ProviderStatus.Unknown;
+        }
+
+        //◆ the only evidence for a driver this provider started and no owner adopted: the pin that start
+        //◆  opened for the announced identifier before issuing its challenge, so that identifier cannot have been
+        //◆  recycled under it, and the verified answer is what makes the handle this driver's, not an announcer's.
+        //◆ Exit is that process object's own signal, read instantly and never waited on, because a process
+        //◆  object signals on termination and at no other time. One read per admitted pass: this call shares its
+        //◆  cut with the retirement's other steps and its owner re-asks, so a later signal is a later pass's
+        //◆  answer, and a spent cut reads nothing rather than answering from a stale look. Unsignalled is a live
+        //◆  driver, anything else a failed query; those, an unauthenticated or absent pin and a custody another
+        //◆  pass holds all stay owed and named. Nothing here terminates, re-opens, adopts or registers.
+        //◆ An unauthenticated custody whose lease has ended is released first, whichever cut this pass
+        //◆  carries, because owned cleanup outlives a cut: that is what lets the deferred disposal proceed, and
+        //◆  the driver stays unknown. The SDK disposal's own return is still never read as the exit.
+        private ProviderStatus DriverExitedByOwnPin(MonotonicCut cut, CancellationToken cancellation)
+        {
+            DriverCustody custody;
+            bool expired;
+            lock (_gate)
+            {
+                custody = _custody;
+                if (custody == null) { _driverRelease = "no-custody"; return ProviderStatus.Unknown; }
+                if (_custodyBusy) { _driverRelease = "custody-busy"; return ProviderStatus.Unknown; }
+                expired = !custody.Authenticated && custody.Leased && custody.Witness != null
+                    && custody.Lease.End(_time.GetElapsedTime(custody.Lease.EntryTimestamp), false) != CutEnd.None;
+                if (!expired)
+                {
+                    if (custody.Pin == IntPtr.Zero)
+                    {
+                        _driverRelease = custody.Witness == null ? "custody-released" : "custody-unpinned";
+                        return ProviderStatus.Unknown;
+                    }
+                    if (!custody.Authenticated) { _driverRelease = "pin-unauthenticated"; return ProviderStatus.Unknown; }
+                }
+                _custodyBusy = true;
+            }
+            try
+            {
+                if (expired)
+                {
+                    RecordDriverRelease("lease-ended");
+                    ReleaseCustody(custody);
+                    return ProviderStatus.Unknown;
+                }
+                Ended admitted = Admitted(cut, cancellation);
+                if (admitted != Ended.Completed)
+                {
+                    RecordDriverRelease("pin-not-polled:" + admitted.ToString());
+                    return admitted == Ended.Expired ? ProviderStatus.Expired : ProviderStatus.Unknown;
+                }
+                uint signalled = WaitForSingleObject(custody.Pin, 0);
+                if (signalled == ObjectSignalled)
+                {
+                    lock (_gate) _driverExitObserved = true;
+                    RecordDriverRelease("pin-exit-observed");
+                    ReleaseCustody(custody);
+                    return ProviderStatus.Done;
+                }
+                if (signalled != ObjectUnsignalled)
+                {
+                    RecordDriverRelease("pin-query-refused:" + Marshal.GetLastWin32Error().ToString(CultureInfo.InvariantCulture));
+                    return ProviderStatus.Unknown;
+                }
+                RecordDriverRelease("pin-alive");
+                return ProviderStatus.Unknown;
+            }
+            finally
+            {
+                lock (_gate) _custodyBusy = false;
+            }
         }
 
         //◆ Whether a relayed owned-process retirement establishes this exact registered driver's exit. Every
@@ -1260,9 +1657,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             lock (_gate) _driverStanding = standing;
         }
 
-        //◆ the driver identity this provider established, its exact adopted pid and birth, and the fixed
-        //◆  categories of its last pin release and last read-only standing: for the retirement activity's
-        //◆  disclosure, never a cleanup claim and never an exit.
+        //◆ the driver identity this provider established, its exact adopted pid and birth, the fixed
+        //◆  categories of its last pin release and last read-only standing, and the phase its retained start
+        //◆  custody is in: for the retirement activity's disclosure, never a cleanup claim and never an exit.
+        //◆ The custody phase is what makes a refused retirement readable: none is a start that staged no
+        //◆  channel at all, channel is one that never read an announce, pinned is an issued challenge still
+        //◆  unanswered, authenticated is this provider's own proved identity awaiting its exit, and released is a
+        //◆  custody whose channel and pin are both gone, whether after an observed exit or after a refusal.
         //◆ The adoption secret is deliberately absent. It authenticates one handshake and nothing is
         //◆  served by disclosing it; the birth is the part that identifies the process.
         internal string ReadDriverIdentity()
@@ -1272,11 +1673,17 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 string adopted = _driverProcess == null
                     ? "none"
                     : _driverProcess.Pid.ToString(CultureInfo.InvariantCulture) + "@" + _driverProcess.StartTime.UtcDateTime.ToString("o", CultureInfo.InvariantCulture);
+                string custody = _custody == null ? "none"
+                    : _custody.Pin == IntPtr.Zero && _custody.Witness == null ? "released"
+                    : _custody.Authenticated ? "authenticated"
+                    : _custody.Pin != IntPtr.Zero ? "pinned" : "channel";
                 return (_driverIdentity ?? "none")
                     + "; adopted " + adopted
                     + "; release " + (_driverRelease ?? "not-asked")
                     + "; standing " + (_driverStanding ?? "not-observed")
-                    + "; exitObserved " + (_driverExitObserved ? "true" : "false");
+                    + "; exitObserved " + (_driverExitObserved ? "true" : "false")
+                    + "; custody " + custody
+                    + "; resume " + (_driverResume ?? "not-asked");
             }
         }
 
@@ -1398,25 +1805,50 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆ One cut attempt runs at a time (CutAttempts); a later call starts another for an object the last
         //◆  one did not cover, or again after an attempt that threw. A browser stop (B1's kill) that closes the
         //◆  connection before this cut does is not this file's own close and is recorded as a loss.
+        //◆ The driver argument alone waits while an unauthenticated custody still holds its channel, because
+        //◆  that subprocess is the only thing that can answer it and the stop fan-out's zero cut runs before any
+        //◆  pass could look. Connections are still asked to close on that same pass, and the wait ends by itself:
+        //◆  authentication, refusal, an ended lease or a released custody all let the next call dispose.
+        //◆ An object a previous attempt already submitted a close for is not asked again unless that attempt
+        //◆  threw, so a second close cannot fault the later attempt the deferred driver needs.
         private void DisconnectOwned()
         {
             Task cutting;
             lock (_gate)
             {
                 IBrowser late = _connecting != null && _connecting.Status == TaskStatus.RanToCompletion && _connecting.Result != null && !ReferenceEquals(_connecting.Result, _browser) ? _connecting.Result : null;
-                IPlaywright lateDriver = _driver ?? (_startingDriver != null && _startingDriver.Status == TaskStatus.RanToCompletion ? _startingDriver.Result : null);
+                IPlaywright acquired = _driver ?? (_startingDriver != null && _startingDriver.Status == TaskStatus.RanToCompletion ? _startingDriver.Result : null);
+                IPlaywright lateDriver = acquired != null && DeferringDriverLocked() ? null : acquired;
                 //◆ With no acquired SDK object there is no disposal task to schedule; synchronous setup
-                //◆  remains a separate quiet predicate, never a fabricated callback count.
+                //◆  remains a separate quiet predicate, never a fabricated callback count. A driver whose disposal
+                //◆  waits is the same case: nothing is scheduled now and the next call schedules it.
                 if (_browser == null && late == null && lateDriver == null) return;
                 bool fresh = !ReferenceEquals(_browser, _cutBrowser) || !ReferenceEquals(late, _cutLate) || !ReferenceEquals(lateDriver, _cutDriver);
+                bool threw = _cut.Faulted;
                 if (!_cut.TryBegin(fresh)) return;
                 IBrowser browser = _browser;
+                IBrowser askBrowser = threw || !ReferenceEquals(browser, _cutBrowser) ? browser : null;
+                IBrowser askLate = threw || !ReferenceEquals(late, _cutLate) ? late : null;
+                IPlaywright askDriver = threw || !ReferenceEquals(lateDriver, _cutDriver) ? lateDriver : null;
                 _cutBrowser = browser;
                 _cutLate = late;
                 _cutDriver = lateDriver;
-                cutting = Task.Run(() => Attempt(browser, late, lateDriver));
+                cutting = Task.Run(() => Attempt(askBrowser, askLate, askDriver));
             }
             Own(cutting);
+        }
+
+        //◆ Whether the disposal still waits for the answer only that subprocess can give. Called under the
+        //◆  gate. True only while an unauthenticated custody holds its channel, and the lease answers for itself
+        //◆  here, so no pass has to return for the wait to end. Unleased means no admitted retirement cut has
+        //◆  arrived yet — the stop fan-out's own zero-cut window — and the first one that does opens the bound
+        //◆  even when its look is postponed. No deferral can make Retire answer Done: that needs the exact exit.
+        private bool DeferringDriverLocked()
+        {
+            DriverCustody custody = _custody;
+            if (custody == null || custody.Authenticated || custody.Witness == null) return false;
+            if (!custody.Leased) return true;
+            return custody.Lease.End(_time.GetElapsedTime(custody.Lease.EntryTimestamp), false) == CutEnd.None;
         }
 
         //◆ one held cut attempt; its outcome reaches CutAttempts before the task completes, so the ledger

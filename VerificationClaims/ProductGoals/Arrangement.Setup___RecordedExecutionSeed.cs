@@ -153,6 +153,14 @@ namespace Mega.Tests.ProductGoals
             return offer.Work.RecordArtifact(artifact, Cut(), CancellationToken.None);
         }
 
+        //◆ One literal ResourceSample appended through the real public Evidence capture port; every field
+        //◆ value and Disposition is the caller's own, including the ObservationTime pairing — this seed
+        //◆ licenses no fabricated nonzero SourceTick for an unknown source and asserts no scenario truth.
+        internal FactWriteAnswer RecordSample(ResourceSample sample)
+        {
+            return offer.Capture.RecordSample(sample, Cut(), CancellationToken.None);
+        }
+
         private static string Hex(byte[] hash)
         {
             const string Digits = "0123456789abcdef";

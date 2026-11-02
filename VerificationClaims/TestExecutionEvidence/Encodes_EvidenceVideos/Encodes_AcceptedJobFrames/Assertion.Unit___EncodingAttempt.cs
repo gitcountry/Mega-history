@@ -256,7 +256,19 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 Request(binding, Job("job-9"), windows, specification, capture, terms, "attempt-9",
                     "\\\\host\\share\\mega-scratch\\attempt-9.mp4", cut), CancellationToken.None);
             Assert.Equal(VideoProcessingStatus.Pending, unc.Status);
-            Assert.Equal("\\\\host\\share\\mega-scratch\\attempt-9.mp4", host.SampledRoot);
+            Assert.Equal("\\\\host\\share\\mega-scratch\\", host.SampledRoot);
+
+            string[] files = { "C:\\attempt-root.mp4", "\\\\host\\share\\attempt-root.mp4", "C:/folder/mixed\\attempt.mp4" };
+            string[] directories = { "C:\\", "\\\\host\\share\\", "C:/folder/mixed\\" };
+            for (int i = 0; i < files.Length; i++)
+            {
+                host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
+                admission.WillDecide(Defer(VideoPendingReason.Unknown));
+                Assert.Equal(VideoProcessingStatus.Pending, subject.ProcessVideo(
+                    Request(binding, Job("job-root"), windows, specification, capture, terms, "attempt-root",
+                        files[i], cut), CancellationToken.None).Status);
+                Assert.Equal(directories[i], host.SampledRoot);
+            }
         }
 
         //◆ Expired and withdrawn calls submit no new native work; an independent healthy request can progress.
@@ -314,7 +326,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Same(unreadableCpu, admission.DecidedSample);
             Assert.Equal(MaxVideoBytes, admission.DecidedMaxOutputBytes);
             Assert.False(admission.DecidedRunning);
-            Assert.Equal(Scratch, host.SampledRoot);
+            Assert.Equal("C:\\mega-scratch\\exec\\", host.SampledRoot);
             Assert.True(host.SampledOwnProcessesPresent);
             Assert.Equal(0, host.SampledOwnProcessCount);
             //◇ Nothing started, so the one slot is free again and no deferral is registered anywhere.
@@ -575,7 +587,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(VideoProcessingStatus.Verified,
                 subject.ProcessVideo(switched, CancellationToken.None).Status);
             Assert.Equal(Scratch, port.DecodedTarget.Locator);
-            Assert.Equal(Scratch, host.SampledRoot);
+            Assert.Equal("C:\\mega-scratch\\exec\\", host.SampledRoot);
             Assert.Equal(1, port.DecodedExpectedFrames);
             Assert.Equal(1, port.BeginCalls);
             Assert.Equal(1, admission.AcquireCalls);
@@ -1010,12 +1022,17 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(1, port.DecodeCalls);
         }
 
-        //◆ A competing replacement or truncation cannot make hashing observe file A and decoding observe file B.
-        [Fact]
-        public void VerifyExisting_HashParseAndDecodeShareOneWriteDeleteDeniedFile()
-        { throw new System.NotImplementedException(); }
-
         //◆ Return Pending/Unknown honestly, then a healthy exact-file observation can verify without reencoding.
+        //◆ Scope of this unit's verification custody, which is what a scripted port can establish: ONE
+        //◆  admitted request submits exactly one decode of one candidate tuple and judges only that answer,
+        //◆  keeping the exact attempt while it may still act and never promoting an earlier digest.
+        //◆ The PHYSICAL guarantee that one held read binds hashing, parsing and counting to one content, with
+        //◆  write and delete denied - declared here until this freeze as
+        //◆  VerifyExisting_HashParseAndDecodeShareOneWriteDeleteDeniedFile - is owned by the component that
+        //◆  actually holds the file, and is now proved at its home as
+        //◆  MediaFoundationEncoderUnitTest.DecodeBack_HeldReadDeniesRemovalAndReplacementThenPermitsThemAfterItsAnswer.
+        //◇ A test-held lock in this unit could only prove a lock this test took, never the product's own, so
+        //◇  the claim is not restated here as a second body.
         [Fact]
         public void VerifyExisting_UnavailableDecodeNeverPromotesPriorDigestToVerified()
         {

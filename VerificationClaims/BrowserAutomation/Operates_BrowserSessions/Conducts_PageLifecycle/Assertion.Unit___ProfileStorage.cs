@@ -61,23 +61,41 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             });
         }
 
+        //◆ Two distinct latches, proved separately. The Lifetime's own terminal is cached once retired and
+        //◆  never asks the Mechanism again, which the second `storage.Retire()` shows but cannot prove the
+        //◆  Mechanism's own per-leaf latch with, since that call never reaches it. The direct
+        //◆  `provider.RemoveOwnedProfiles()` after the handle closes does: the leaf is now free, yet the same
+        //◆  settled (non-Pending) fact is returned unchanged, because a settled leaf is never reattempted.
         [Fact]
         public void Profile_RetainsTheLeafAfterSharingRefusal_WithoutRetryAfterTheHandleCloses()
         {
             ProfileStorage.With(storage =>
             {
                 storage.Open();
+                string leafId = storage.Provider.ReadProfiles()[0].LeafId;
                 string file = Path.Combine(storage.Leaf, "held.txt");
                 File.WriteAllText(file, "held profile bytes");
+                string firstReason;
                 using (var held = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
                     BrowserRetireAnswer retired = storage.Retire();
                     Assert.Equal(BrowserRetireStatus.Retired, retired.Status);
                     Assert.Equal(BrowserProfileCleanupStatus.Retained, Assert.Single(retired.Profiles).Status);
-                    Assert.Equal("filesystem-refused", retired.Profiles[0].Reason);
+                    Assert.Equal("filesystem-refused:io:0x80070020", retired.Profiles[0].Reason);
                     Assert.True(File.Exists(file));
+                    firstReason = retired.Profiles[0].Reason;
                 }
+
+                //◆ the Lifetime's cached terminal: unchanged scope, kept as-is.
                 Assert.Equal(BrowserProfileCleanupStatus.Retained, Assert.Single(storage.Retire().Profiles).Status);
+
+                //◆ the real latch proof: the handle is closed and the leaf is free, but the Mechanism's own
+                //◆  settled fact is returned unchanged rather than reattempted.
+                BrowserProfileCleanup settled = Assert.Single(storage.Provider.RemoveOwnedProfiles());
+                Assert.Equal(leafId, settled.LeafId);
+                Assert.Equal(BrowserProfileCleanupStatus.Retained, settled.Status);
+                Assert.Equal(firstReason, settled.Reason);
+                Assert.True(Directory.Exists(storage.Leaf));
                 Assert.Equal("held profile bytes", File.ReadAllText(file));
             });
         }

@@ -78,6 +78,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private int _launches;
         private int _observations;
         private int _registrations;
+        private int _registrationAsked;
         private int _releases;
         private ProcessContainment? _containment;
 
@@ -115,6 +116,16 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
         internal ProcessContainment? Containment { get { lock (_gate) return _containment; } }
+
+        //◆ when set, this arrangement adopts no driver identity and answers the refusal the production port
+        //◆  itself gives once its scope has been retired. Nothing else changes: the provider's own handshake still
+        //◆  runs and completes, so the case that sets it reaches the real state of an authenticated driver that no
+        //◆  owner adopted. It is inert unless a case sets it, and it fabricates no success anywhere.
+        internal bool RefusesDriverRegistration { get; set; }
+        //◆ the identifier this arrangement was last asked to adopt, whatever it answered, so a case can
+        //◆  reach the exact process the provider authenticated instead of searching for one. It is the request's own
+        //◆  value and is no evidence at all about that process.
+        internal int RegistrationAsked { get { lock (_gate) return _registrationAsked; } }
 
         //◆ when set, the observation with this ordinal and every later one first waits SlowObservation
         //◆  (real time, outside the gate), so a case can tell whether a provider call waits for its observation.
@@ -275,6 +286,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             //◆  identity was ever established.
             if (request == null || request.Scope == null || string.IsNullOrEmpty(request.Scope.ScopeId) || request.Pid <= 0
                 || request.ExpectedStartTime.UtcTicks < FileTimeEpochTicks) return new RegisterResult(RegisterStatus.Refused, null, OwnedRefusal.Invalid);
+            lock (_gate) _registrationAsked = request.Pid;
+            //◆ the scope-closed refusal, before any native call and before anything is held: no pin, no
+            //◆  identity and no accounting of a registration that did not happen.
+            if (RefusesDriverRegistration) return new RegisterResult(RegisterStatus.Refused, null, OwnedRefusal.RetiredScope);
             CutEnd before = request.Cut.End(TimeProvider.System.GetElapsedTime(request.Cut.EntryTimestamp), cancellation.IsCancellationRequested);
             if (before != CutEnd.None) return new RegisterResult(before == CutEnd.Expired ? RegisterStatus.Expired : RegisterStatus.Cancelled, null, OwnedRefusal.None);
             lock (_gate)

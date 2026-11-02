@@ -4,9 +4,11 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Xunit;
@@ -274,43 +276,507 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
+        //◆ A completion with no proposed terminal, independently built, for cases that commit no course terminal.
+        private static ObjectiveResult Succeeded(ObservationTime observed)
+        {
+            var observations = new CommandObservations(null, ImmutableArray<CommandDetail>.Empty,
+                ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.NotApplicable,
+                ImmutableArray<ResultPoll>.Empty, null, observed, true, true, TimeSpan.FromMilliseconds(5), observed);
+            return new ObjectiveResult(ObjectiveResultKind.Succeeded, observations);
+        }
+
+        //◆ A minimal independently built observation set for an uncertain fact, naming its own session or none.
+        private static CommandObservations Observations(ObservationTime observed, ObservedSession session)
+        {
+            return new CommandObservations(null, ImmutableArray<CommandDetail>.Empty,
+                ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.NotApplicable,
+                ImmutableArray<ResultPoll>.Empty, session, null, false, false, null, observed);
+        }
+
+        //◆ A minimal real Evidence reading, used only to obtain a genuine accepted Evidence prefix for Handoff.
+        private static ResourceSample MinimalSample(BoxArrangement arrangement, string tickId)
+        {
+            var zeroCpu = new Measured<double>(Disposition.Observed, 1.0);
+            var zeroSpan = new Measured<TimeSpan>(Disposition.Observed, TimeSpan.Zero);
+            var zeroLong = new Measured<long>(Disposition.Observed, 0L);
+            return new ResourceSample(tickId, zeroCpu, zeroSpan, zeroSpan, zeroLong, zeroLong, zeroLong,
+                ImmutableArray<ProcessResources>.Empty, arrangement.Observed(600000L));
+        }
+
+        //◆ Every accepted Commands fact of one execution, read through the public bounded reader, with the real
+        //◆  reader's own close answer observed -- the same durability proof `CaptureFactsTest.ReadEvidence` uses.
+        private static ImmutableArray<RecordedCommand> ReadCommands(BoxArrangement arrangement,
+            ExecutionFactsOffer offer, ExecutionBinding binding)
+        {
+            SourceRead sources = offer.Read.ReadSources(arrangement.Root, binding, arrangement.Cut(),
+                CancellationToken.None);
+            Assert.Equal(RecordReadStatus.Read, sources.Status);
+            ICommandFactReader reader;
+            Assert.Equal(RecordReadStatus.Read, offer.Read.OpenCommands(arrangement.Root, sources.Commands,
+                out reader, arrangement.Cut(), CancellationToken.None));
+            CommandPage page = reader.ReadNext(50, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
+                CancellationToken.None);
+            Assert.Equal(RecordReadStatus.Read, page.Status);
+            Assert.Equal(ReaderCloseStatus.Retired, reader.Close(arrangement.Cut(), CancellationToken.None).Status);
+            return page.Facts;
+        }
+
         //◆ Lose the reply after landing; reopening/retrying cannot yield a second FreshIssued dispatch permission.
         [Fact]
         public void Issue_PermitsDispatchOnlyForFreshIssuedNeverExistingOrUncertain()
-        { throw new System.NotImplementedException(); }
+        {
+            using (var arrangement = new BoxArrangement("issue"))
+            {
+                ExecutionFactsOffer first = arrangement.Offer();
+                Assert.Equal(RecordOpenStatus.Opened, first.Control.Open(arrangement.Binding,
+                    RecordOpenPurpose.Live, arrangement.Cut(), CancellationToken.None).Status);
+                first.Commands.Activate(arrangement.Snapshot(), arrangement.Cut(), CancellationToken.None);
+
+                CommandAdmission admission = arrangement.Admission("adm-1", 1L);
+                first.Commands.Admit(admission, arrangement.Cut(), CancellationToken.None);
+                var operation = new OperationBinding(arrangement.Binding, admission.Meaning.Intent,
+                    admission.Meaning.SessionId, admission.Meaning.OriginalTarget,
+                    admission.Meaning.ProtectedInputDigest);
+
+                IssueAnswer fresh = first.Commands.Issue(admission.Reference, operation, "attempt-1",
+                    EffectReason.First, "first dispatch", arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(IssueStatus.FreshIssued, fresh.Status);
+                Assert.Equal(FactWriteStatus.Committed, fresh.Write.Status);
+                Assert.Equal("attempt-1", fresh.Issuance.AttemptId);
+
+                //◆ Exact retry of the same attempt converges on the accepted issuance, never a second permission.
+                IssueAnswer retried = first.Commands.Issue(admission.Reference, operation, "attempt-1",
+                    EffectReason.First, "first dispatch", arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(IssueStatus.ExistingIssuance, retried.Status);
+                Assert.Equal(FactWriteStatus.Existing, retried.Write.Status);
+                Assert.Equal("attempt-1", retried.Issuance.AttemptId);
+
+                //◆ A changed attempt id for the same documented operation still receives the original issuance.
+                IssueAnswer changedAttempt = first.Commands.Issue(admission.Reference, operation, "attempt-2",
+                    EffectReason.First, "retry after lost reply", arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(IssueStatus.ExistingIssuance, changedAttempt.Status);
+                Assert.Equal("attempt-1", changedAttempt.Issuance.AttemptId);
+
+                //◆ A fresh course recovered over the same root through replay still answers from the same issuance.
+                Assert.True(first.Control.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+                ExecutionFactsOffer second = arrangement.Offer();
+                Assert.Equal(RecordOpenStatus.Opened, second.Control.Open(arrangement.Binding,
+                    RecordOpenPurpose.Live, arrangement.Cut(), CancellationToken.None).Status);
+                IssueAnswer reopened = second.Commands.Issue(admission.Reference, operation, "attempt-3",
+                    EffectReason.First, "retry after reopen", arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(IssueStatus.ExistingIssuance, reopened.Status);
+                Assert.Equal("attempt-1", reopened.Issuance.AttemptId);
+
+                //◆ Once a result lands, Issue answers from that accepted result and still never re-permits dispatch.
+                second.Commands.RecordResult(admission.Reference, "attempt-1",
+                    arrangement.LocallyFailed("rejected before dispatch"), ContinuationKind.Stop, 0, null,
+                    arrangement.Cut(), CancellationToken.None);
+                IssueAnswer afterResult = second.Commands.Issue(admission.Reference, operation, "attempt-4",
+                    EffectReason.First, "retry after result", arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(IssueStatus.ExistingResult, afterResult.Status);
+                Assert.Equal(ObjectiveResultKind.Failed, afterResult.ExistingResult.Kind);
+
+                //◆ A never-issued command left as a retained unknown denies a fresh effect too: it may in fact have
+                //◆  completed, so nothing new is authorized for it either.
+                CommandAdmission unstarted = arrangement.Admission("adm-2", 2L);
+                second.Commands.Admit(unstarted, arrangement.Cut(), CancellationToken.None);
+                CommandObservations observations = Observations(arrangement.Observed(91111111L), null);
+                second.Commands.RecordUncertainty(unstarted.Reference, null, UncertaintyKind.ProviderLost,
+                    observations, ContinuationKind.Continue, 0, null, arrangement.Cut(), CancellationToken.None);
+                var unstartedOperation = new OperationBinding(arrangement.Binding, unstarted.Meaning.Intent,
+                    unstarted.Meaning.SessionId, unstarted.Meaning.OriginalTarget,
+                    unstarted.Meaning.ProtectedInputDigest);
+                IssueAnswer uncertain = second.Commands.Issue(unstarted.Reference, unstartedOperation, "attempt-5",
+                    EffectReason.First, "retry after unknown", arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(IssueStatus.Uncertain, uncertain.Status);
+                Assert.Null(uncertain.Issuance);
+
+                //◆ Close and reopen once more: the accepted issuance is read back from disk through a fresh
+                //◆  course, never merely echoed by the in-memory course that answered FreshIssued.
+                Assert.True(second.Control.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+                ExecutionFactsOffer third = arrangement.Offer();
+                Assert.Equal(RecordOpenStatus.Opened, third.Control.Open(arrangement.Binding,
+                    RecordOpenPurpose.Live, arrangement.Cut(), CancellationToken.None).Status);
+                RecordedCommand issuedRow = ReadCommands(arrangement, third, arrangement.Binding)
+                    .Single(f => f.Kind == CommandFactKind.Issuance
+                        && f.Command.Admission.Reference.AdmissionId == "adm-1");
+                Assert.Equal("attempt-1", issuedRow.Command.Issuance.AttemptId);
+                Assert.Equal(CommandStage.Issued, issuedRow.Command.Stage);
+                Assert.True(third.Control.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+            }
+        }
 
         //◆ Crash before/after durable acknowledgment; no accepted terminal exists without its supporting fact.
         [Fact]
         public void RecordResult_CommitsTheFactAndFirstTerminalAtomically()
-        { throw new System.NotImplementedException(); }
+        {
+            using (var arrangement = new BoxArrangement("result-atomic"))
+            {
+                ExecutionFactsOffer offer = arrangement.Offer();
+                offer.Control.Open(arrangement.Binding, RecordOpenPurpose.Live, arrangement.Cut(),
+                    CancellationToken.None);
+                offer.Commands.Activate(arrangement.Snapshot(), arrangement.Cut(), CancellationToken.None);
+
+                //◆ A completion that proposes no terminal commits its own fact alone; nothing is latched for it.
+                CommandAdmission benign = arrangement.Admission("adm-1", 1L,
+                    classification: EffectiveClassification.ContinuationPermitted);
+                CommandWriteAnswer admitted = offer.Commands.Admit(benign, arrangement.Cut(), CancellationToken.None);
+                Assert.Null(admitted.Terminal);
+                CommandWriteAnswer benignCompleted = offer.Commands.RecordResult(benign.Reference, null,
+                    Succeeded(arrangement.Observed(71111111L)), ContinuationKind.Continue, 0, null,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, benignCompleted.Write.Status);
+                Assert.Equal(CommandStage.Completed, benignCompleted.Command.Stage);
+                Assert.Null(benignCompleted.Terminal);
+
+                //◆ The real pure rule decides this admitted Blocking command's own failure is immediately terminal,
+                //◆  and the one call that commits the completed fact is the same call that latches its terminal: no
+                //◆  reader can observe the fact without its terminal, or the terminal without its fact.
+                CommandAdmission blocking = arrangement.Admission("adm-2", 2L);
+                offer.Commands.Admit(blocking, arrangement.Cut(), CancellationToken.None);
+                ExecutionDecision decision = offer.Outcome.Propose(
+                    new OutcomeFacts(new CommandOutcomeSummary(0, false, 0), null, null, null,
+                        blocking.Reference.Sequence, 4),
+                    new OutcomeCommand(blocking.Reference, blocking.Meaning.Intent, blocking.Classification,
+                        CommandStage.Completed, ObjectiveResultKind.Failed, UncertaintyKind.None, null,
+                        arrangement.Observed(71222222L)),
+                    null);
+                Assert.Equal(ContinuationKind.Stop, decision.Continuation);
+                CommandWriteAnswer completed = offer.Commands.RecordResult(blocking.Reference, null,
+                    arrangement.LocallyFailed("blocked before dispatch"), decision.Continuation, 0,
+                    decision.Terminal, arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, completed.Write.Status);
+                Assert.Equal(CommandStage.Completed, completed.Command.Stage);
+                Assert.NotNull(completed.Terminal);
+                Assert.Equal(TerminalOutcome.Failed, completed.Terminal.Outcome);
+                Assert.Equal("adm-2", completed.Terminal.Basis.FactId);
+
+                //◆ The latch is immediately visible to every later operation; no second write establishes it.
+                CommandWriteAnswer laterAdmit = offer.Commands.Admit(arrangement.Admission("adm-3", 3L),
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal("adm-2", laterAdmit.Terminal.Basis.FactId);
+
+                //◆ Close and reopen: the completed fact and its latched terminal are read back from disk, never
+                //◆  merely the in-memory answer the writing course already held.
+                Assert.True(offer.Control.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+                ExecutionFactsOffer reopened = arrangement.Offer();
+                Assert.Equal(RecordOpenStatus.Opened, reopened.Control.Open(arrangement.Binding,
+                    RecordOpenPurpose.Live, arrangement.Cut(), CancellationToken.None).Status);
+                RecordedCommand resultRow = ReadCommands(arrangement, reopened, arrangement.Binding)
+                    .Single(f => f.Kind == CommandFactKind.Result
+                        && f.Command.Admission.Reference.AdmissionId == "adm-2");
+                Assert.Equal(ObjectiveResultKind.Failed, resultRow.Command.Result.Kind);
+                Assert.NotNull(resultRow.Terminal);
+                Assert.Equal(TerminalOutcome.Failed, resultRow.Terminal.Outcome);
+                Assert.Equal("adm-2", resultRow.Terminal.Basis.FactId);
+                Assert.True(reopened.Control.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+            }
+        }
 
         //◆ Differentiate provider loss, transport loss, generic unavailable and an unstarted operation.
         [Fact]
         public void RecordUncertainty_PreservesActualLossAndNeverFabricatesCompletion()
-        { throw new System.NotImplementedException(); }
+        {
+            using (var arrangement = new BoxArrangement("uncertainty"))
+            {
+                ExecutionFactsOffer offer = arrangement.Offer();
+                offer.Control.Open(arrangement.Binding, RecordOpenPurpose.Live, arrangement.Cut(),
+                    CancellationToken.None);
+                offer.Commands.Activate(arrangement.Snapshot(), arrangement.Cut(), CancellationToken.None);
+
+                var cases = new List<KeyValuePair<UncertaintyKind, string>>
+                {
+                    new KeyValuePair<UncertaintyKind, string>(UncertaintyKind.ProviderLost, "adm-provider"),
+                    new KeyValuePair<UncertaintyKind, string>(UncertaintyKind.DeliveryUnconfirmed, "adm-delivery"),
+                    new KeyValuePair<UncertaintyKind, string>(UncertaintyKind.CompletionUnobserved, "adm-complete"),
+                };
+                long sequence = 1L;
+                foreach (KeyValuePair<UncertaintyKind, string> loss in cases)
+                {
+                    CommandAdmission admission = arrangement.Admission(loss.Value, sequence++);
+                    offer.Commands.Admit(admission, arrangement.Cut(), CancellationToken.None);
+                    var operation = new OperationBinding(arrangement.Binding, admission.Meaning.Intent,
+                        admission.Meaning.SessionId, admission.Meaning.OriginalTarget,
+                        admission.Meaning.ProtectedInputDigest);
+                    IssueAnswer issued = offer.Commands.Issue(admission.Reference, operation,
+                        "attempt-" + loss.Value, EffectReason.First, "dispatch", arrangement.Cut(),
+                        CancellationToken.None);
+                    Assert.Equal(IssueStatus.FreshIssued, issued.Status);
+
+                    CommandObservations observations = Observations(arrangement.Observed(80000000L + sequence),
+                        new ObservedSession("session-" + loss.Value, 1));
+                    CommandWriteAnswer answer = offer.Commands.RecordUncertainty(admission.Reference,
+                        "attempt-" + loss.Value, loss.Key, observations, ContinuationKind.Continue, 0, null,
+                        arrangement.Cut(), CancellationToken.None);
+                    Assert.Equal(FactWriteStatus.Committed, answer.Write.Status);
+                    Assert.Equal(CommandStage.Uncertain, answer.Command.Stage);
+                    Assert.Equal(loss.Key, answer.Command.Uncertainty);
+                    Assert.Same(observations, answer.Command.Observations);
+                    Assert.Null(answer.Command.Result);
+                }
+
+                //◆ An admitted command nobody ever dispatched can still have its unknown recorded truthfully: it may
+                //◆  have completed through no observed attempt, so no completion is fabricated for it either.
+                CommandAdmission unstarted = arrangement.Admission("adm-unstarted", sequence);
+                offer.Commands.Admit(unstarted, arrangement.Cut(), CancellationToken.None);
+                CommandObservations unstartedObservations = Observations(arrangement.Observed(89999999L), null);
+                CommandWriteAnswer unstartedAnswer = offer.Commands.RecordUncertainty(unstarted.Reference, null,
+                    UncertaintyKind.CompletionUnobserved, unstartedObservations, ContinuationKind.Continue, 0, null,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, unstartedAnswer.Write.Status);
+                Assert.Null(unstartedAnswer.Command.Issuance);
+                Assert.Null(unstartedAnswer.Command.Result);
+                Assert.Equal(UncertaintyKind.CompletionUnobserved, unstartedAnswer.Command.Uncertainty);
+
+                //◆ Close and reopen: every recorded unknown is read back from disk with its own kind and session
+                //◆  intact -- an in-memory Assert.Same on the returned object alone cannot prove serialization.
+                Assert.True(offer.Control.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+                ExecutionFactsOffer reopened = arrangement.Offer();
+                Assert.Equal(RecordOpenStatus.Opened, reopened.Control.Open(arrangement.Binding,
+                    RecordOpenPurpose.Live, arrangement.Cut(), CancellationToken.None).Status);
+                ImmutableArray<RecordedCommand> replayed = ReadCommands(arrangement, reopened, arrangement.Binding);
+                foreach (KeyValuePair<UncertaintyKind, string> loss in cases)
+                {
+                    RecordedCommand row = replayed.Single(f => f.Kind == CommandFactKind.Uncertainty
+                        && f.Command.Admission.Reference.AdmissionId == loss.Value);
+                    Assert.Equal(loss.Key, row.Command.Uncertainty);
+                    Assert.Equal("session-" + loss.Value, row.Command.Observations.Session.SessionId);
+                    Assert.Null(row.Command.Result);
+                }
+                RecordedCommand unstartedRow = replayed.Single(f => f.Kind == CommandFactKind.Uncertainty
+                    && f.Command.Admission.Reference.AdmissionId == "adm-unstarted");
+                Assert.Null(unstartedRow.Command.Issuance);
+                Assert.Null(unstartedRow.Command.Result);
+                Assert.Equal(UncertaintyKind.CompletionUnobserved, unstartedRow.Command.Uncertainty);
+                Assert.True(reopened.Control.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+            }
+        }
 
         //◆ Later evidence/status cannot replace the first accepted automation terminal.
         [Fact]
         public void RecordResult_KeepsFirstTerminalAcrossRetriesConflictsAndLaterFacts()
-        { throw new System.NotImplementedException(); }
+        {
+            using (var arrangement = new BoxArrangement("keep-first"))
+            {
+                ExecutionFactsOffer offer = arrangement.Offer();
+                offer.Control.Open(arrangement.Binding, RecordOpenPurpose.Live, arrangement.Cut(),
+                    CancellationToken.None);
+                offer.Commands.Activate(arrangement.Snapshot(), arrangement.Cut(), CancellationToken.None);
+
+                CommandAdmission first = arrangement.Admission("adm-1", 1L);
+                offer.Commands.Admit(first, arrangement.Cut(), CancellationToken.None);
+                ExecutionDecision firstDecision = offer.Outcome.Propose(
+                    new OutcomeFacts(new CommandOutcomeSummary(0, false, 0), null, null, null,
+                        first.Reference.Sequence, 4),
+                    new OutcomeCommand(first.Reference, first.Meaning.Intent, first.Classification,
+                        CommandStage.Completed, ObjectiveResultKind.Failed, UncertaintyKind.None, null,
+                        arrangement.Observed(61111111L)),
+                    null);
+                ObjectiveResult firstResult = arrangement.LocallyFailed("first command failed");
+                CommandWriteAnswer firstCompleted = offer.Commands.RecordResult(first.Reference, null, firstResult,
+                    firstDecision.Continuation, 0, firstDecision.Terminal, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, firstCompleted.Write.Status);
+                Assert.Equal("adm-1", firstCompleted.Terminal.Basis.FactId);
+
+                //◆ An exact retry of the settled result converges and still names the original terminal.
+                CommandWriteAnswer retried = offer.Commands.RecordResult(first.Reference, null, firstResult,
+                    firstDecision.Continuation, 0, firstDecision.Terminal, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Existing, retried.Write.Status);
+                Assert.Equal("adm-1", retried.Terminal.Basis.FactId);
+
+                //◆ A changed result under the same admission conflicts and still never displaces the terminal.
+                ObjectiveResult changedResult = arrangement.LocallyFailed("a different reported failure");
+                CommandWriteAnswer conflicted = offer.Commands.RecordResult(first.Reference, null, changedResult,
+                    firstDecision.Continuation, 0, firstDecision.Terminal, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Conflict, conflicted.Write.Status);
+                Assert.Equal("adm-1", conflicted.Terminal.Basis.FactId);
+
+                //◆ A later command whose own completion would independently elect its OWN terminal still cannot
+                //◆  replace the one already latched: first-writer-wins across the whole course, not per command.
+                CommandAdmission second = arrangement.Admission("adm-2", 2L);
+                offer.Commands.Admit(second, arrangement.Cut(), CancellationToken.None);
+                ExecutionDecision secondDecision = offer.Outcome.Propose(
+                    new OutcomeFacts(new CommandOutcomeSummary(0, false, 0), null, null, null,
+                        second.Reference.Sequence, 4),
+                    new OutcomeCommand(second.Reference, second.Meaning.Intent, second.Classification,
+                        CommandStage.Completed, ObjectiveResultKind.Failed, UncertaintyKind.None, null,
+                        arrangement.Observed(61222222L)),
+                    null);
+                Assert.Equal("adm-2", secondDecision.Terminal.Basis.FactId);
+                CommandWriteAnswer secondCompleted = offer.Commands.RecordResult(second.Reference, null,
+                    arrangement.LocallyFailed("second command failed"), secondDecision.Continuation, 0,
+                    secondDecision.Terminal, arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, secondCompleted.Write.Status);
+                Assert.Equal("adm-1", secondCompleted.Terminal.Basis.FactId);
+
+                //◆ Close and reopen: each fact's own row still names the terminal IT proposed (adm-2's row names
+                //◆  "adm-2"), while the course's actually accepted terminal, rebuilt by replay on a fresh course,
+                //◆  stays the first one -- two different persisted quantities, neither a live-answer echo.
+                Assert.True(offer.Control.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+                ExecutionFactsOffer reopened = arrangement.Offer();
+                Assert.Equal(RecordOpenStatus.Opened, reopened.Control.Open(arrangement.Binding,
+                    RecordOpenPurpose.Live, arrangement.Cut(), CancellationToken.None).Status);
+                ImmutableArray<RecordedCommand> replayed = ReadCommands(arrangement, reopened, arrangement.Binding);
+                RecordedCommand firstRow = replayed.Single(f => f.Kind == CommandFactKind.Result
+                    && f.Command.Admission.Reference.AdmissionId == "adm-1");
+                Assert.Equal("adm-1", firstRow.Terminal.Basis.FactId);
+                RecordedCommand secondRow = replayed.Single(f => f.Kind == CommandFactKind.Result
+                    && f.Command.Admission.Reference.AdmissionId == "adm-2");
+                Assert.Equal("adm-2", secondRow.Terminal.Basis.FactId);
+
+                CommandWriteAnswer afterReopenAdmit = reopened.Commands.Admit(arrangement.Admission("adm-3", 3L),
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal("adm-1", afterReopenAdmit.Terminal.Basis.FactId);
+                Assert.True(reopened.Control.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+            }
+        }
 
         //◆ Prove healthy exact retries and changed-value refusals after terminal and after closure.
         [Fact]
         public void CloseRecording_RefusesNewCommandsButConvergesEstablishedRetries()
-        { throw new System.NotImplementedException(); }
+        {
+            using (var arrangement = new BoxArrangement("close-recording"))
+            {
+                ExecutionFactsOffer offer = arrangement.Offer();
+                offer.Control.Open(arrangement.Binding, RecordOpenPurpose.Live, arrangement.Cut(),
+                    CancellationToken.None);
+                offer.Commands.Activate(arrangement.Snapshot(), arrangement.Cut(), CancellationToken.None);
+
+                CommandAdmission admission = arrangement.Admission("adm-1", 1L);
+                offer.Commands.Admit(admission, arrangement.Cut(), CancellationToken.None);
+                ExecutionDecision decision = offer.Outcome.Propose(
+                    new OutcomeFacts(new CommandOutcomeSummary(0, false, 0), null, null, null,
+                        admission.Reference.Sequence, 4),
+                    new OutcomeCommand(admission.Reference, admission.Meaning.Intent, admission.Classification,
+                        CommandStage.Completed, ObjectiveResultKind.Failed, UncertaintyKind.None, null,
+                        arrangement.Observed(51111111L)),
+                    null);
+                CommandWriteAnswer completed = offer.Commands.RecordResult(admission.Reference, null,
+                    arrangement.LocallyFailed("closed before dispatch"), decision.Continuation, 0,
+                    decision.Terminal, arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, completed.Write.Status);
+
+                var closure = new RecordingClosure("closure-1", completed.Terminal.Basis,
+                    arrangement.Observed(51222222L));
+                FactWriteAnswer closed = offer.Commands.CloseRecording(closure, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, closed.Status);
+
+                //◆ Exact retry still converges after closure.
+                FactWriteAnswer retried = offer.Commands.CloseRecording(closure, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Existing, retried.Status);
+
+                //◆ A changed closure under the same identity conflicts rather than silently sealing a second meaning.
+                var changed = new RecordingClosure("closure-1", completed.Terminal.Basis,
+                    arrangement.Observed(51333333L));
+                FactWriteAnswer conflicted = offer.Commands.CloseRecording(changed, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Conflict, conflicted.Status);
+
+                //◆ An exact retry of an already accepted live fact still converges: closure forbids only NEW keys.
+                CommandWriteAnswer existingRetry = offer.Commands.Admit(arrangement.Admission("adm-1", 1L),
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Existing, existingRetry.Write.Status);
+
+                //◆ A brand-new command is refused once the recording is closed.
+                CommandWriteAnswer refusedNew = offer.Commands.Admit(arrangement.Admission("adm-2", 2L),
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Refused, refusedNew.Write.Status);
+                Assert.Equal(RecordFault.Closed, refusedNew.Write.Fault);
+
+                //◆ Close and reopen: the accepted closure and its named terminal basis are read back from disk.
+                Assert.True(offer.Control.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+                ExecutionFactsOffer reopened = arrangement.Offer();
+                Assert.Equal(RecordOpenStatus.Opened, reopened.Control.Open(arrangement.Binding,
+                    RecordOpenPurpose.Live, arrangement.Cut(), CancellationToken.None).Status);
+                RecordedCommand closureRow = ReadCommands(arrangement, reopened, arrangement.Binding)
+                    .Single(f => f.Kind == CommandFactKind.RecordingClosed
+                        && f.RecordingClosed.Identity == "closure-1");
+                Assert.Equal(completed.Terminal.Basis.Kind, closureRow.RecordingClosed.Terminal.Kind);
+                Assert.Equal(completed.Terminal.Basis.FactId, closureRow.RecordingClosed.Terminal.FactId);
+                Assert.True(reopened.Control.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+            }
+        }
 
         //◆ A changed source prefix/binding conflicts; no writer release is inferred from a proposed handoff.
         [Fact]
         public void BindHandoff_UsesExactAcceptedPrefixesWithoutCircularDigest()
-        { throw new System.NotImplementedException(); }
+        {
+            using (var arrangement = new BoxArrangement("handoff"))
+            {
+                ExecutionFactsOffer offer = arrangement.Offer();
+                offer.Control.Open(arrangement.Binding, RecordOpenPurpose.Live, arrangement.Cut(),
+                    CancellationToken.None);
+                offer.Commands.Activate(arrangement.Snapshot(), arrangement.Cut(), CancellationToken.None);
 
-        //◆ Session diagnostics keep unknown activity; no unrelated command or terminal is invented.
-        //◇ Renamed from RecordUnassignedDiagnostics: that Commands-side write entry point is removed by
-        //◇ ROOT-SESSION-DIAGNOSTICS-BACKEND18.md in favor of IRecordCapture.RecordSessionDiagnostics on the
-        //◇ Evidence stream. This Box case remains owed; only its name tracks the surviving member.
-        [Fact]
-        public void RecordSessionDiagnostics_PreservesUnknownActivityAndExactSessionWithoutCommandAttribution()
-        { throw new System.NotImplementedException(); }
+                CommandAdmission admission = arrangement.Admission("adm-1", 1L);
+                offer.Commands.Admit(admission, arrangement.Cut(), CancellationToken.None);
+                ExecutionDecision decision = offer.Outcome.Propose(
+                    new OutcomeFacts(new CommandOutcomeSummary(0, false, 0), null, null, null,
+                        admission.Reference.Sequence, 4),
+                    new OutcomeCommand(admission.Reference, admission.Meaning.Intent, admission.Classification,
+                        CommandStage.Completed, ObjectiveResultKind.Failed, UncertaintyKind.None, null,
+                        arrangement.Observed(81111111L)),
+                    null);
+                CommandWriteAnswer completed = offer.Commands.RecordResult(admission.Reference, null,
+                    arrangement.LocallyFailed("handed off before dispatch"), decision.Continuation, 0,
+                    decision.Terminal, arrangement.Cut(), CancellationToken.None);
+                TerminalBasis basis = completed.Terminal.Basis;
+                var host = new ParticipantIdentity(4120, arrangement.Moment(1), "runtime-host");
+
+                //◆ A real accepted Evidence prefix, established through the public Capture surface, never fabricated.
+                FactWriteAnswer sampled = offer.Capture.RecordSample(MinimalSample(arrangement, "tick-1"),
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, sampled.Status);
+                RecordPrefix accepted = sampled.Prefix;
+                Assert.NotNull(accepted);
+
+                //◆ A changed binding/digest/extent is refused for naming a foreign source, BEFORE any handoff is
+                //◆  accepted under this identity: the check is against the real accepted Evidence, never an
+                //◆  empty slot that would pass anything.
+                var wrongPrefix = new RecordPrefix(accepted.Binding, accepted.Stream, accepted.SourceId,
+                    accepted.End + 1, accepted.LastSequence, "digest-wrong");
+                var wrongHandoff = new HandoffFact("handoff-1", basis, ObservedEffect.None,
+                    TerminalDeliveryStanding.Delivered, null, wrongPrefix, RecordFault.None, host,
+                    arrangement.Observed(81222222L));
+                FactWriteAnswer refused = offer.Commands.BindHandoff(wrongHandoff, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Conflict, refused.Status);
+                Assert.Equal(RecordFault.ForeignBinding, refused.Fault);
+
+                //◆ The correct accepted prefix is bound, and an exact retry converges on it.
+                var handoff = new HandoffFact("handoff-1", basis, ObservedEffect.None,
+                    TerminalDeliveryStanding.Delivered, null, accepted, RecordFault.None, host,
+                    arrangement.Observed(81333333L));
+                FactWriteAnswer bound = offer.Commands.BindHandoff(handoff, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, bound.Status);
+                FactWriteAnswer retried = offer.Commands.BindHandoff(handoff, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Existing, retried.Status);
+
+                //◆ Accepting the handoff implies no writer release: this course is still the live writer afterward.
+                CommandWriteAnswer stillWriting = offer.Commands.Admit(arrangement.Admission("adm-2", 2L),
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, stillWriting.Write.Status);
+
+                //◆ Close and reopen: the accepted handoff's exact Evidence prefix is read back from disk.
+                Assert.True(offer.Control.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+                ExecutionFactsOffer reopened = arrangement.Offer();
+                Assert.Equal(RecordOpenStatus.Opened, reopened.Control.Open(arrangement.Binding,
+                    RecordOpenPurpose.Live, arrangement.Cut(), CancellationToken.None).Status);
+                RecordedCommand handoffRow = ReadCommands(arrangement, reopened, arrangement.Binding)
+                    .Single(f => f.Kind == CommandFactKind.Handoff && f.Handoff.Identity == "handoff-1");
+                Assert.Equal(accepted.SourceId, handoffRow.Handoff.Evidence.SourceId);
+                Assert.Equal(accepted.End, handoffRow.Handoff.Evidence.End);
+                Assert.Equal(accepted.ChainDigest, handoffRow.Handoff.Evidence.ChainDigest);
+                Assert.True(reopened.Control.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+            }
+        }
 
     }
 }

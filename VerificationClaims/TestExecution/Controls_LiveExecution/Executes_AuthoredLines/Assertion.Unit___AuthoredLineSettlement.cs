@@ -46,9 +46,16 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             //◆ owner must not be replaced by it.
             internal LineAnswer Run(string requestId, AuthoredLine line, ILineFactRecording sink)
             {
+                return Run(requestId, line, sink, System.Threading.CancellationToken.None);
+            }
+
+            //◆ A request whose caller carries its own withdrawable token, so a case can withdraw it mid-line.
+            internal LineAnswer Run(string requestId, AuthoredLine line, ILineFactRecording sink,
+                System.Threading.CancellationToken cancellation)
+            {
                 long timestamp = Clock.GetTimestamp();
                 return Subject.Run(Binding, requestId, line, new ClockReading(timestamp, At(timestamp)),
-                    ExecutionCut, sink, System.Threading.CancellationToken.None);
+                    ExecutionCut, sink, cancellation);
             }
         }
 
@@ -58,9 +65,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             world.Read = new ScriptedRecordRead();
             world.Sessions = new ScriptedBrowserSessions();
             world.Effects = new ScriptedBrowserEffects();
-            world.Capture = new ScriptedCaptureControl();
             world.Clock = new UndeliveredTimerClock();
             world.Clock.SetUtcNow(new DateTimeOffset(2026, 10, 31, 18, 0, 0, TimeSpan.Zero));
+            //◆ The capture port answers elapsed-first on this same clock, so a boundary ordered under an ended cut
+            //◆ is answered Expired or Cancelled and promises nothing, exactly as the real owner answers it.
+            world.Capture = new ScriptedCaptureControl(world.Clock);
             //◆ The fact sink answers elapsed-first on this same clock, so a submission under a lapsed cut is
             //◆ refused here exactly as the real append port would refuse it.
             world.Facts = new ScriptedLineFactRecording(world.Clock);
@@ -1189,8 +1198,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //◆ execution budget, never on the provider budget the operation just consumed. A verification expiry is
         //◆ also the failure its classification describes, so its capture window requests footage; only a standalone
         //◆ neutral wait is neutral.
-        //◇ The sink answers elapsed-first on the supplied cut, so submitting under the lapsed line cut would be
-        //◇ refused Expired and the row would degrade to Unestablished.
+        //◆ The requested failure footage is part of that recording duty, not a separate courtesy: the ending is
+        //◆ notified on the same received execution budget, so the evidence owner can still act on it.
+        //◇ The sink and the capture port both answer elapsed-first on the supplied cut, so submitting or notifying
+        //◇ under the lapsed line cut would be refused Expired: the row would degrade to Unestablished and the
+        //◇ ending would reach no window at all. An ending carried on the consumed provider cut passed every
+        //◇ assertion of this case before the window promise below was asserted.
         [Fact]
         public void Run_SettlesAnExpiredVerificationOnTheExecutionBudgetAndCapturesItsFailure()
         {
@@ -1223,6 +1236,16 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.True(boundaries[2].Verification);
             Assert.Equal(BoundaryPhase.EndFailed, boundaries[3].Phase);
             Assert.Equal(TriggerClass.ContinuedFailure, boundaries[3].TriggerClass);
+            //◆ And that window was actually obtained, which is the whole point of the ending: the evidence owner
+            //◆ was reached on the received execution cut, unrestamped, while the provider cut it had just
+            //◆ consumed is lapsed. Its own protection still stands on that frozen provider cut.
+            Assert.Equal(world.ExecutionCut.EntryTimestamp, boundaries[3].Cut.EntryTimestamp);
+            Assert.Equal(TimeSpan.FromMinutes(20), boundaries[3].Cut.Bound);
+            Assert.Equal(TimeSpan.FromSeconds(10), boundaries[2].Cut.Bound);
+            Assert.Equal(TimeSpan.FromSeconds(10), boundaries[3].LineTimeout);
+            Assert.Single(world.Capture.PromisedFailureWindows());
+            Assert.Same(boundaries[3], world.Capture.PromisedFailureWindows()[0]);
+            Assert.Equal("r-2", world.Capture.PromisedFailureWindows()[0].Command.AdmissionId);
 
             //◆ A standalone neutral wait's expiry is the one neutral case: it elects nothing and asks for no
             //◆ footage, even though the very same result kind was a failure above.
@@ -1241,6 +1264,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(LineStatus.Neutral, standalone.Status);
             Assert.Equal(BoundaryPhase.EndSucceeded, neutral.Capture.Boundaries()[3].Phase);
             Assert.Null(neutral.Capture.Boundaries()[3].TriggerClass);
+            //◇ A live persistence cut is therefore not what obtains footage on its own: this ending rides the same
+            //◇ one and asks for none, so the promise above came from the requested class, not from the cut.
+            Assert.Empty(neutral.Capture.PromisedFailureWindows());
 
             //◆ Healthy following work once the expiry's own fact is acknowledged.
             world.Effects.Script(Concluded(ObjectiveResultKind.Succeeded, true));
@@ -1248,6 +1274,72 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 command: "Navigate", target: "https://next.example"));
             Assert.Equal(LineStatus.Passed, healthy.Status);
             Assert.Equal(3, world.Facts.Admissions().Length);
+        }
+
+        //◆ The received execution cut is a persistence budget, never a fresh one: when that original cut has itself
+        //◆ lapsed, or its caller has withdrawn, the ending reaches the evidence owner on exactly that ended value
+        //◆ and obtains no footage, and nothing is restamped, extended or dispatched a second time.
+        //◇ The expiry case cannot discriminate this: it establishes only that a LIVE persistence cut reaches the
+        //◇ ending, and would pass just as well for an owner that stamped a fresh cut from this ending's own clock
+        //◇ reading or dropped the caller's withdrawal to obtain footage anyway.
+        [Fact]
+        public void Run_NeverExtendsOrUnwithdrawsTheEndingBeyondTheReceivedExecutionCut()
+        {
+            //◆ A 20 s execution budget this line's own provider work outlives, so BOTH cuts are ended at the
+            //◆ ending: its lapse is the execution's own, so the line is owed rather than recorded.
+            World lapsed = NewWorld(TimeSpan.FromSeconds(20));
+            GiveSession(lapsed, "S1", 1);
+            lapsed.Effects.ElapseOnPerform(lapsed.Clock, TimeSpan.FromSeconds(25));
+            lapsed.Effects.Script(ConcludedRead(ObjectiveResultKind.Failed));
+            LineAnswer unrecorded = lapsed.Run("r-2", Line(CommandIntent.VerifyProperty, authoredId: "2", row: 2,
+                command: "VerifyProperty", target: "#name", protectedValue: "text",
+                expectedValues: ImmutableArray.Create("Ada"),
+                readSelection: new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                    ImmutableArray<string>.Empty)));
+
+            //◆ The ending was ordered, with the failure class it really had, on the original execution cut itself:
+            //◆ the same entry timestamp and the same bound this caller supplied, so no later reading replaced it.
+            RecordedBoundary[] ended = lapsed.Capture.Boundaries();
+            Assert.Equal(4, ended.Length);
+            Assert.Equal(BoundaryPhase.EndFailed, ended[3].Phase);
+            Assert.Equal(TriggerClass.ContinuedFailure, ended[3].TriggerClass);
+            Assert.Equal(lapsed.ExecutionCut.EntryTimestamp, ended[3].Cut.EntryTimestamp);
+            Assert.Equal(TimeSpan.FromSeconds(20), ended[3].Cut.Bound);
+            //◆ That cut was already ended, so this expired execution bought no footage and no further work.
+            Assert.Empty(lapsed.Capture.PromisedFailureWindows());
+            Assert.Single(lapsed.Effects.Requests());
+            Assert.Equal(TimeSpan.FromSeconds(10), lapsed.Effects.Requests()[0].Cut.Bound);
+            //◆ Its own fact was submitted on that same ended budget and refused, so the line stays honestly owed
+            //◆ instead of reporting a failure the record never accepted.
+            Assert.Equal(LineStatus.Unestablished, unrecorded.Status);
+            Assert.Equal(2, lapsed.Facts.Results().Length);
+            Assert.Equal(TimeSpan.FromSeconds(20), lapsed.Facts.Results()[1].Cut.Bound);
+            Assert.Equal(OwedLineFacts.Owed, lapsed.Subject.SettleOwed(lapsed.ExecutionCut,
+                System.Threading.CancellationToken.None));
+
+            //◆ A caller that withdrew mid-line stays withdrawn: the ending reaches the owner on the original cut,
+            //◆ which is still live, carrying that withdrawal, so the requested class alone obtains nothing.
+            World withdrawn = NewWorld();
+            GiveSession(withdrawn, "S1", 1);
+            System.Threading.CancellationTokenSource caller = new System.Threading.CancellationTokenSource();
+            withdrawn.Effects.CancelOnPerform(caller);
+            withdrawn.Effects.Script(ConcludedRead(ObjectiveResultKind.Failed));
+            withdrawn.Run("r-2", Line(CommandIntent.VerifyProperty, authoredId: "2", row: 2,
+                command: "VerifyProperty", target: "#name", protectedValue: "text",
+                expectedValues: ImmutableArray.Create("Ada"),
+                readSelection: new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                    ImmutableArray<string>.Empty)), withdrawn.Facts, caller.Token);
+
+            RecordedBoundary[] cancelled = withdrawn.Capture.Boundaries();
+            Assert.Equal(4, cancelled.Length);
+            Assert.Equal(BoundaryPhase.EndFailed, cancelled[3].Phase);
+            Assert.Equal(TriggerClass.ContinuedFailure, cancelled[3].TriggerClass);
+            Assert.Equal(withdrawn.ExecutionCut.EntryTimestamp, cancelled[3].Cut.EntryTimestamp);
+            Assert.Equal(TimeSpan.FromMinutes(20), cancelled[3].Cut.Bound);
+            //◇ This cut is NOT lapsed and the class IS requested, so an empty promise here can only come from the
+            //◇ caller's own withdrawal reaching the owner: substituting an unwithdrawn token would promise a window.
+            Assert.Empty(withdrawn.Capture.PromisedFailureWindows());
+            Assert.Single(withdrawn.Effects.Requests());
         }
 
         //◆ A provably unaccepted admission must not wedge the execution: a definitive refusal is this request's own

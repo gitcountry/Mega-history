@@ -3,11 +3,13 @@
 //◇ Minimal sufficiency: One exact selected source pair avoids cached republished bundles.
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.Json;
 using Xunit;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.Tests.ProductGoals
@@ -261,6 +263,252 @@ namespace Mega.Tests.ProductGoals
                     seed.Binding.ActivationId, "--format", "json", "--max-items", "50", "--max-bytes", "1048576");
                 Assert.Equal(0, failures.Launch.ExitCode);
                 AssertSameEstablishedSource(failures.Output, overviewSourceId);
+            });
+        }
+
+        //◆ One field far past the configured output buffer whose trailing lone surrogate makes the whole
+        //◆ field ill-formed, so the raw UTF16 fallback carries all of it over several bounded chunk flushes.
+        //◆ The oracle decodes those bytes itself, so normalization, truncation or a reordered chunk fails.
+        [Fact]
+        public void OfflineReview_RowsPreservesLongMixedUtf16FieldAcrossBufferChunks()
+        {
+            string longField = LongMixedUtf16Field();
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                var seed = new RecordedExecutionSeed(command.DataRoot, "invocation-long-utf16-seed");
+                Assert.Equal(RecordOpenStatus.Opened, seed.Open().Status);
+                Assert.Equal(FactWriteStatus.Committed, seed.Activate().Status);
+                seed.AdmitAndFail("admission-long-utf16", longField, "short-target", 90000000000L);
+                RecordCloseAnswer closed = seed.Close();
+                Assert.True(closed.CommandsClosed && closed.EvidenceClosed, "course did not close cleanly");
+
+                Dictionary<string, string> environment = command.CompleteEnvironment();
+                int bufferBytes = int.Parse(environment["MEGA_REVIEW_OUTPUT_BUFFER_BYTES"],
+                    CultureInfo.InvariantCulture);
+                Assert.True(longField.Length > bufferBytes,
+                    "the literal field must exceed the configured output buffer to force multiple chunk flushes");
+
+                List<JsonElement> timeline = new List<JsonElement>();
+                string after = null;
+                string status = "Partial";
+                int page = 0;
+                while (status == "Partial")
+                {
+                    page++;
+                    Assert.True(page <= 10, "rows pagination did not reach a complete page within 10 requests");
+                    List<string> arguments = new List<string> { "--mega-review", "rows", "--execution",
+                        seed.Binding.ExecutionId, "--activation", seed.Binding.ActivationId, "--format", "json",
+                        "--max-items", "50", "--max-bytes", "1048576" };
+                    if (after != null) { arguments.Add("--after"); arguments.Add(after); }
+                    CommandRun run = command.Run(environment, 30000, arguments.ToArray());
+                    Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
+                    Assert.Equal(0, run.Launch.ExitCode);
+                    using (JsonDocument document = JsonDocument.Parse(run.Output))
+                    {
+                        JsonElement answer = document.RootElement.GetProperty("answer");
+                        status = answer.GetProperty("status").GetString();
+                        JsonElement afterElement = answer.GetProperty("after");
+                        after = afterElement.ValueKind == JsonValueKind.Null ? null : afterElement.GetString();
+                        foreach (JsonElement entry in answer.GetProperty("timeline").EnumerateArray())
+                            timeline.Add(entry.Clone());
+                    }
+                }
+
+                JsonElement row = FindByAdmissionId(timeline, "admission-long-utf16");
+                JsonElement original = row.GetProperty("command").GetProperty("admission").GetProperty("meaning")
+                    .GetProperty("originalCommand");
+                Assert.Equal(JsonValueKind.Object, original.ValueKind);
+                Assert.Equal("utf16le-base64", original.GetProperty("encoding").GetString());
+                AssertExactUtf16Roundtrip(longField, original.GetProperty("data").GetString());
+            });
+        }
+
+        //◆ Repeated ASCII plus two control units, then one supplementary pair and one unpaired high surrogate.
+        private static string LongMixedUtf16Field()
+        {
+            var text = new StringBuilder();
+            for (int i = 0; i < 700; i++) text.Append("Alfa-Report_").Append((char)1).Append((char)9);
+            text.Append('\uD83D').Append('\uDE00');
+            text.Append('\uD800');
+            return text.ToString();
+        }
+
+        //◆ Compares every original code unit, by ordinal, against the raw little-endian bytes actually carried.
+        private static void AssertExactUtf16Roundtrip(string original, string base64)
+        {
+            byte[] bytes = Convert.FromBase64String(base64);
+            Assert.Equal(original.Length * 2, bytes.Length);
+            for (int i = 0; i < original.Length; i++)
+            {
+                char decoded = (char)(bytes[i * 2] | (bytes[i * 2 + 1] << 8));
+                Assert.True(decoded == original[i], "code unit " + i + " differs: expected U+"
+                    + ((int)original[i]).ToString("X4", CultureInfo.InvariantCulture) + " got U+"
+                    + ((int)decoded).ToString("X4", CultureInfo.InvariantCulture));
+            }
+        }
+
+        //◆ Observed zero and Unavailable zero share one literal recordedValue, so conflating them fails; a
+        //◆ third field is Absent. The unknown source keeps SourceTick 0 beside a known receipt above 2^53,
+        //◆ read back as exact decimal text, never a Double. Controlled typed input, not measured resources.
+        [Fact]
+        public void OfflineReview_SeriesPreservesLiteralDispositionsAndSourceCoordinatesAbove2Pow53()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                var seed = new RecordedExecutionSeed(command.DataRoot, "invocation-series-literal-seed");
+                Assert.Equal(RecordOpenStatus.Opened, seed.Open().Status);
+                Assert.Equal(FactWriteStatus.Committed, seed.Activate().Status);
+
+                const long receiptTick = 9007199254740993L;
+                ObservationTime observed = new ObservationTime("series-seed-clock-literal", false, 0L, receiptTick,
+                    Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point,
+                    TimeSpan.FromTicks(1));
+                ResourceSample sample = new ResourceSample("tick-series-literal-1",
+                    new Measured<double>(Disposition.Unavailable, 0.0),
+                    new Measured<TimeSpan>(Disposition.Absent, TimeSpan.Zero),
+                    new Measured<TimeSpan>(Disposition.Observed, TimeSpan.FromTicks(100000000)),
+                    new Measured<long>(Disposition.Observed, 123456789L),
+                    new Measured<long>(Disposition.Observed, 0L),
+                    new Measured<long>(Disposition.Unavailable, 0L),
+                    ImmutableArray<ProcessResources>.Empty, observed);
+                Assert.Equal(FactWriteStatus.Committed, seed.RecordSample(sample).Status);
+                RecordCloseAnswer closed = seed.Close();
+                Assert.True(closed.CommandsClosed && closed.EvidenceClosed, "course did not close cleanly");
+
+                Dictionary<string, string> environment = command.CompleteEnvironment();
+                CommandRun series = command.Run(environment, 30000,
+                    "--mega-review", "series", "--execution", seed.Binding.ExecutionId, "--activation",
+                    seed.Binding.ActivationId, "--format", "json", "--max-items", "50", "--max-bytes", "1048576");
+                Assert.True(series.Launch.NormalCompletion && series.Launch.SingleProcess, series.Describe());
+                Assert.Equal(0, series.Launch.ExitCode);
+                using (JsonDocument document = JsonDocument.Parse(series.Output))
+                {
+                    JsonElement answer = document.RootElement.GetProperty("answer");
+                    string status = answer.GetProperty("status").GetString();
+                    Assert.True(status == "Found" || status == "Partial", "series status: " + status);
+                    JsonElement found = default(JsonElement);
+                    bool located = false;
+                    foreach (JsonElement candidate in answer.GetProperty("samples").EnumerateArray())
+                    {
+                        if (candidate.GetProperty("tickId").GetString() != "tick-series-literal-1") continue;
+                        found = candidate;
+                        located = true;
+                        break;
+                    }
+                    Assert.True(located, "no series sample named tick-series-literal-1");
+
+                    JsonElement cpuPercent = found.GetProperty("cpuPercent");
+                    Assert.Equal("Unavailable", cpuPercent.GetProperty("disposition").GetString());
+                    Assert.Equal("percent-of-machine", cpuPercent.GetProperty("unit").GetString());
+                    Assert.Equal("0", cpuPercent.GetProperty("recordedValue").GetString());
+
+                    JsonElement cpuBusyTime = found.GetProperty("cpuBusyTime");
+                    Assert.Equal("Absent", cpuBusyTime.GetProperty("disposition").GetString());
+                    Assert.Equal("0", cpuBusyTime.GetProperty("recordedValue").GetString());
+
+                    JsonElement memoryAvailable = found.GetProperty("memoryAvailableBytes");
+                    Assert.Equal("Observed", memoryAvailable.GetProperty("disposition").GetString());
+                    Assert.Equal("0", memoryAvailable.GetProperty("recordedValue").GetString());
+
+                    JsonElement freeDisk = found.GetProperty("freeDiskBytes");
+                    Assert.Equal("Unavailable", freeDisk.GetProperty("disposition").GetString());
+                    Assert.Equal("0", freeDisk.GetProperty("recordedValue").GetString());
+
+                    JsonElement memoryInUse = found.GetProperty("memoryInUseBytes");
+                    Assert.Equal("Observed", memoryInUse.GetProperty("disposition").GetString());
+                    Assert.Equal("123456789", memoryInUse.GetProperty("recordedValue").GetString());
+
+                    JsonElement observedTime = found.GetProperty("observed");
+                    Assert.Equal("series-seed-clock-literal", observedTime.GetProperty("clockDomain").GetString());
+                    Assert.False(observedTime.GetProperty("sourceKnown").GetBoolean());
+                    Assert.Equal("0", observedTime.GetProperty("sourceTick").GetString());
+                    Assert.Equal("9007199254740993", observedTime.GetProperty("receiptTick").GetString());
+                    Assert.Equal("Unavailable", observedTime.GetProperty("utcDisposition").GetString());
+                }
+            });
+        }
+
+        //◆ A real create prohibition on the one directory this root stages into; TEMP stays an existing,
+        //◆ readable leaf, so startup admits it. Attribution rests on the setup's own positive create probe
+        //◆ plus the restored run repeating the same command on the same leaf, not on exit 2/empty stdout
+        //◆ alone (that same pair also fits an output-budget expiry after a Written payload).
+        [Fact]
+        public void OfflineReview_FailedStageCreationPreservesParentAndAllowsHealthyFollowup()
+        {
+            byte[] payload = MinimalJpegBytes();
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                var seed = new RecordedExecutionSeed(command.DataRoot, "invocation-stage-fault-seed");
+                Assert.Equal(RecordOpenStatus.Opened, seed.Open().Status);
+                Assert.Equal(FactWriteStatus.Committed, seed.Activate().Status);
+                QualifiedArtifact artifact;
+                Assert.Equal(FactWriteStatus.Committed,
+                    seed.DefineArtifact("artifact-stage-fault", "stills\\stage-fault.jpg", payload,
+                        out artifact).Status);
+                RecordCloseAnswer closed = seed.Close();
+                Assert.True(closed.CommandsClosed && closed.EvidenceClosed, "course did not close cleanly");
+
+                //◆ The seeded record bytes live outside the denied leaf and must survive both runs untouched.
+                string source = Path.Combine(command.DataRoot, seed.Binding.ExecutionId.ToLowerInvariant(),
+                    "stills\\stage-fault.jpg");
+                byte[] sentinel = File.ReadAllBytes(source);
+                string length = payload.Length.ToString(CultureInfo.InvariantCulture);
+                string maxBytes = (payload.Length + 1).ToString(CultureInfo.InvariantCulture);
+                string deniedOut = Path.Combine(command.Root, "extracted-under-denial.jpg");
+                string healthyOut = Path.Combine(command.Root, "extracted-after-restore.jpg");
+                string stageRoot = null;
+
+                command.WithCreateDeniedLeaf(leaf =>
+                {
+                    stageRoot = leaf;
+                    Dictionary<string, string> environment = command.CompleteEnvironment();
+                    environment["TEMP"] = leaf;
+                    environment["TMP"] = leaf;
+                    Assert.True(Directory.Exists(leaf), "the stage root must exist for startup to admit it");
+
+                    CommandRun denied = command.Run(environment, 30000,
+                        "--mega-review", "evidence", "--execution", seed.Binding.ExecutionId, "--activation",
+                        seed.Binding.ActivationId, "--artifact", "artifact-stage-fault", "--role",
+                        "AdmittedStill", "--representation", artifact.Representation, "--rule",
+                        artifact.QualificationRule, "--length", length, "--sha256", artifact.Content.Sha256,
+                        "--offset", "0", "--max-bytes", maxBytes, "--out-file", deniedOut, "--format", "json");
+                    Assert.True(denied.Launch.NormalCompletion && denied.Launch.SingleProcess,
+                        denied.Describe());
+                    //◆ Everything before the stage actually succeeded, in this very process.
+                    Assert.True(File.Exists(deniedOut), "the evidence extraction never reached its destination");
+                    Assert.Equal(payload, File.ReadAllBytes(deniedOut));
+                    Assert.Equal(2, denied.Launch.ExitCode);
+                    Assert.Equal("", denied.Output);
+                    //◆ The stage's own parent survives, holding no orphan stage file.
+                    Assert.True(Directory.Exists(leaf), "the refusal must not remove its own stage parent");
+                    string[] leftover = Directory.GetFileSystemEntries(leaf);
+                    Assert.True(leftover.Length == 0, "the refused stage left " + string.Join(", ", leftover));
+                });
+
+                //◆ Same leaf, permissions restored: a fresh destination, since CreateNew would answer
+                //◆ AlreadyExists on the deniedOut name already present — a separate, untested path.
+                Dictionary<string, string> healthy = command.CompleteEnvironment();
+                healthy["TEMP"] = stageRoot;
+                healthy["TMP"] = stageRoot;
+                CommandRun served = command.Run(healthy, 30000,
+                    "--mega-review", "evidence", "--execution", seed.Binding.ExecutionId, "--activation",
+                    seed.Binding.ActivationId, "--artifact", "artifact-stage-fault", "--role", "AdmittedStill",
+                    "--representation", artifact.Representation, "--rule", artifact.QualificationRule,
+                    "--length", length, "--sha256", artifact.Content.Sha256, "--offset", "0",
+                    "--max-bytes", maxBytes, "--out-file", healthyOut, "--format", "json");
+                Assert.True(served.Launch.NormalCompletion && served.Launch.SingleProcess, served.Describe());
+                Assert.Equal(0, served.Launch.ExitCode);
+                Assert.True(File.Exists(healthyOut), "the healthy extraction did not publish its destination");
+                Assert.Equal(payload, File.ReadAllBytes(healthyOut));
+                using (JsonDocument document = JsonDocument.Parse(served.Output))
+                {
+                    JsonElement answer = document.RootElement.GetProperty("answer");
+                    Assert.Equal("Read", answer.GetProperty("status").GetString());
+                    Assert.True(answer.GetProperty("wholeDigestMatched").GetBoolean());
+                    Assert.Equal(length, answer.GetProperty("content").GetProperty("length").GetString());
+                    Assert.Equal("Written", answer.GetProperty("output").GetProperty("writeStatus").GetString());
+                }
+                Assert.Equal(sentinel, File.ReadAllBytes(source));
             });
         }
 

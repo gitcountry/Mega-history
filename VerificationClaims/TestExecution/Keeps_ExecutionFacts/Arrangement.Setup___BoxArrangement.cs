@@ -8,6 +8,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Threading;
+using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
@@ -54,6 +55,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
 
         private readonly List<IRecordControl> _courses = new List<IRecordControl>();
         private readonly List<ICommandFactReader> _commandReaders = new List<ICommandFactReader>();
+        private readonly List<IEvidenceFactReader> _evidenceReaders = new List<IEvidenceFactReader>();
         private readonly string _base;
         private bool _retainOwnedInputs;
         private string _holderControl;
@@ -88,9 +90,13 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         }
 
         //◆ One independent course composed only through the public Box factory; construction opens nothing.
-        internal ExecutionFactsOffer Offer()
+        internal ExecutionFactsOffer Offer() { return Offer(MaximumRowBytes); }
+
+        //◆ The same public factory under a caller-chosen row bound, for a case that must locate its own exact
+        //◆  configured capacity rather than inherit this arrangement's ordinary one.
+        internal ExecutionFactsOffer Offer(long maximumRowBytes)
         {
-            ExecutionFactsOffer offer = ExecutionFactsBox.Create(Clock, MaximumRowBytes);
+            ExecutionFactsOffer offer = ExecutionFactsBox.Create(Clock, maximumRowBytes);
             _courses.Add(offer.Control);
             return offer;
         }
@@ -98,6 +104,12 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         internal ICommandFactReader Retain(ICommandFactReader reader)
         {
             if (reader != null) _commandReaders.Add(reader);
+            return reader;
+        }
+
+        internal IEvidenceFactReader Retain(IEvidenceFactReader reader)
+        {
+            if (reader != null) _evidenceReaders.Add(reader);
             return reader;
         }
 
@@ -176,6 +188,114 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             return new CommandAdmission(
                 new CommandReference((binding ?? Binding).ExecutionId, admissionId, sequence), meaning,
                 classification, started ?? Observed(22345678L), revision);
+        }
+
+        //◆ Exactly frameCount independently authored frames -- each its own fixed-width identity, path, content
+        //◆  digest, session, both times and sequence, every field varying by index -- bound into one window. No
+        //◆  field here is a native-captured JPEG or job claim; it is this case's own authored literal set, shaped
+        //◆  so a per-frame array-copy, reused-content or last-element defect in the production codec cannot hide
+        //◆  behind identical literals shared across frames.
+        //◆ The first seven frames each carry a genuinely distinct ObservationTime shape for Source/Represented:
+        //◆  a raw source clock domain distinct from the represented host/window domain, a known-zero versus an
+        //◆  unknown-zero SourceTick, a SourceTick past 2^53, a receipt far from its own source, an explicit
+        //◆  Unavailable UTC bracket, and an Interval shape with a materially nonzero precision -- so the one
+        //◆  shared ObservationTime codec (PutTime/TakeTime, identical for every fact kind) has real content to
+        //◆  round-trip beyond a bare tick number. Remaining frames keep the simple per-index Observed() shape.
+        internal WindowFact Window(string windowId, int frameCount)
+        {
+            var frames = new FrameReference[frameCount];
+            for (int i = 0; i < frameCount; i++)
+            {
+                string suffix = i.ToString("D4");
+                ObservationTime source;
+                ObservationTime represented;
+                switch (i)
+                {
+                    case 0:
+                        source = RawTime("clock-domain-source-raw", true, 500000L, 500050L, Disposition.Observed,
+                            Moment(11), Moment(11), TimeShape.Point, TimeSpan.FromMilliseconds(1));
+                        represented = RawTime("clock-domain-window-host", true, 500100L, 500150L,
+                            Disposition.Observed, Moment(12), Moment(12), TimeShape.Point,
+                            TimeSpan.FromMilliseconds(1));
+                        break;
+                    case 1:
+                        //◆ A literal known zero: SourceKnown true, SourceTick genuinely zero.
+                        source = RawTime("clock-domain-source-raw", true, 0L, 60L, Disposition.Observed,
+                            Moment(13), Moment(13), TimeShape.Point, TimeSpan.FromMilliseconds(1));
+                        represented = RawTime("clock-domain-window-host", true, 100L, 160L, Disposition.Observed,
+                            Moment(14), Moment(14), TimeShape.Point, TimeSpan.FromMilliseconds(1));
+                        break;
+                    case 2:
+                        //◆ The opposite zero: SourceKnown false, with a zero SourceTick that is honestly unmeaning.
+                        source = RawTime("clock-domain-source-raw", false, 0L, 70L, Disposition.Observed,
+                            Moment(15), Moment(15), TimeShape.Point, TimeSpan.FromMilliseconds(1));
+                        represented = RawTime("clock-domain-window-host", true, 110L, 170L, Disposition.Observed,
+                            Moment(16), Moment(16), TimeShape.Point, TimeSpan.FromMilliseconds(1));
+                        break;
+                    case 3:
+                        //◆ A known raw SourceTick past 2^53.
+                        source = RawTime("clock-domain-source-raw", true, 9007199254741007L, 9007199254741107L,
+                            Disposition.Observed, Moment(17), Moment(17), TimeShape.Point,
+                            TimeSpan.FromMilliseconds(1));
+                        represented = RawTime("clock-domain-window-host", true, 120L, 180L, Disposition.Observed,
+                            Moment(18), Moment(18), TimeShape.Point, TimeSpan.FromMilliseconds(1));
+                        break;
+                    case 4:
+                        //◆ A receipt far from its own source -- a genuine delayed-receipt shape, not merely +5.
+                        source = RawTime("clock-domain-source-raw", true, 700000L, 1700000L, Disposition.Observed,
+                            Moment(19), Moment(19), TimeShape.Point, TimeSpan.FromMilliseconds(1));
+                        represented = RawTime("clock-domain-window-host", true, 130L, 190L, Disposition.Observed,
+                            Moment(20), Moment(20), TimeShape.Point, TimeSpan.FromMilliseconds(1));
+                        break;
+                    case 5:
+                        //◆ An explicit Unavailable UTC bracket (UtcBefore/UtcAfter genuinely apart), beside the
+                        //◆  ordinary Observed shape every other frame uses.
+                        source = RawTime("clock-domain-source-raw", true, 800000L, 800500L, Disposition.Unavailable,
+                            Moment(1), Moment(23), TimeShape.Interval, TimeSpan.FromSeconds(5));
+                        represented = RawTime("clock-domain-window-host", true, 140L, 200L, Disposition.Observed,
+                            Moment(10), Moment(10), TimeShape.Point, TimeSpan.FromMilliseconds(1));
+                        break;
+                    case 6:
+                        //◆ Interval shape with a materially nonzero precision, contrasted with the Point-shaped
+                        //◆  1ms precision every other frame uses.
+                        source = RawTime("clock-domain-source-raw", true, 900000L, 900900L, Disposition.Observed,
+                            Moment(8), Moment(9), TimeShape.Interval, TimeSpan.FromSeconds(1));
+                        represented = RawTime("clock-domain-window-host", true, 150L, 210L, Disposition.Observed,
+                            Moment(6), Moment(7), TimeShape.Interval, TimeSpan.FromMilliseconds(250));
+                        break;
+                    default:
+                        source = Observed(2000000L + i);
+                        represented = Observed(3000000L + i);
+                        break;
+                }
+                frames[i] = new FrameReference("frame-" + suffix, "frames/frame-" + suffix + ".jpg",
+                    new ContentBinding(1000L + i, suffix + new string('a', 60)),
+                    new ObservedSession("session-" + suffix, i), source, represented, FrameRepresentation.Observed,
+                    i);
+            }
+            return new WindowFact(windowId, null, TriggerClass.BlockingFailure,
+                new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
+                    TriggerClass.BlockingFailure),
+                "profile-digest-window-max",
+                RawTime("clock-domain-window-span", true, 1000000L, 1000010L, Disposition.Observed, Moment(5),
+                    Moment(5), TimeShape.Point, TimeSpan.FromMilliseconds(1)),
+                RawTime("clock-domain-window-span", true, 1000000L + frameCount, 1000000L + frameCount + 20,
+                    Disposition.Observed, Moment(6), Moment(6), TimeShape.Interval, TimeSpan.FromSeconds(1)),
+                false,
+                RawTime("clock-domain-window-span", true, 1000000L, 1000015L, Disposition.Unavailable, Moment(2),
+                    Moment(9), TimeShape.Point, TimeSpan.FromSeconds(10)),
+                ImmutableArray.Create(frames), ImmutableArray<MissingExtent>.Empty, "lifecycle-window-max");
+        }
+
+        //◆ A raw ObservationTime exposing every one of its own nine persisted fields explicitly, so a case can
+        //◆  state a source clock domain, known/unknown tick, disposition, UTC bracket, shape and precision
+        //◆  independently of this arrangement's own uniform Observed() helper.
+        internal ObservationTime RawTime(string clockDomain, bool sourceKnown, long sourceTick, long receiptTick,
+            Disposition utcDisposition, DateTimeOffset utcBefore, DateTimeOffset utcAfter, TimeShape shape,
+            TimeSpan precision)
+        {
+            return new ObservationTime(clockDomain, sourceKnown, sourceTick, receiptTick, utcDisposition, utcBefore,
+                utcAfter, shape, precision);
         }
 
         //◆ A definite local failure decided before any provider was reached: no provider code, nothing observed and
@@ -335,6 +455,12 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 if (answer.Status != ReaderCloseStatus.Retired)
                     failures.Add("command reader close " + answer.Status + "/" + answer.Fault);
             }
+            foreach (IEvidenceFactReader reader in _evidenceReaders)
+            {
+                ReaderCloseAnswer answer = reader.Close(cut, CancellationToken.None);
+                if (answer.Status != ReaderCloseStatus.Retired)
+                    failures.Add("evidence reader close " + answer.Status + "/" + answer.Fault);
+            }
             foreach (IRecordControl course in _courses)
             {
                 RecordCloseAnswer answer = course.Close(cut, CancellationToken.None);
@@ -343,6 +469,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                         + " EvidenceClosed=" + answer.EvidenceClosed + " fault=" + answer.Fault);
             }
             _commandReaders.Clear();
+            _evidenceReaders.Clear();
             _courses.Clear();
             //◆ Only a case that reached its end with cleanup confirmed removes its own GUID root. Anything else keeps
             //◆  the child's output, the control files and the record bytes, which are the only raw diagnostics for a

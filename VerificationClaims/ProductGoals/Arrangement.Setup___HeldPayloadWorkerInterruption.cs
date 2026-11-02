@@ -1,6 +1,6 @@
-//◆ Holds one promised-frame read and ends exactly the owned worker blocked on it.
+//◆ Holds one produced frame open and, once a break arrives, ends exactly this child's own owned worker.
 //◆ Best-known arts: positive native-I/O rendezvous; birth-checked owned process intervention.
-//◇ Minimal sufficiency: One reached frame read replaces polling and retired inventory payload-path parsing.
+//◇ Minimal sufficiency: One held open under the actual frame layout replaces polling and payload-path parsing.
 using System;
 using System.Globalization;
 using System.IO;
@@ -11,21 +11,24 @@ using Mega.Tests.TestFacilities.Controls_FileOplocks;
 
 namespace Mega.Tests.ProductGoals
 {
-    //◆ Holds the actual promised frame the encoder must read, by taking a read-write-handle oplock on it
-    //◆  and never acknowledging the break. The break notification is the positive witness that a real
-    //◆  native read arrived and is held inside CreateFile; nothing is inferred from timing or absence.
+    //◆ Holds one frame this execution actually produced, by taking a read-write-handle oplock on it and never
+    //◆  acknowledging the break. A break is an unattributed conflicting open: it establishes that some real
+    //◆  native open arrived and is held inside CreateFile, never which thread or component requested it.
     //◆ The frame comes from this child's own configured data root, so only product-produced files are held.
     //◆ Each phase writes one line to its own owned report, which the run owner reads while the child runs.
     //◆ No break means no interruption: the worker is ended only after that break actually arrived, and Dispose
     //◆  releases this arrangement's own oplock on every path so no product read stays blocked by it.
     //◇ The worker is named by its own mode argument and this child's subject root, never by image alone: the
     //◇ runtime host runs that same image. The kill itself stays with the owner of that discipline and handles.
-    //◇ One frame is held, so this assumes the encoder opens that frame within the break bound; if it opens a
-    //◇ different one first the phase is an honest break none, never a false interruption.
+    //◇ One frame is held, so this assumes a product read opens that frame within the break bound; if another is
+    //◇ opened first the phase is an honest break none, never a false interruption.
     internal sealed class HeldPayloadWorkerInterruption : IDisposable
     {
-        private const string FramesFolder = ".frames";
-        private const string FramePattern = "*.jpg";
+        //◆ The product's own frame layout: TemporaryFrames writes
+        //◆  <data root>\<execution id, lower case>\frames\frame-<sequence>.jpg, so the subject folder is exactly
+        //◆  one level under this child's configured root and the flat root holds no produced frame at all.
+        private const string FramesFolder = "frames";
+        private const string FramePattern = "frame-*.jpg";
         private static readonly TimeSpan BreakWait = TimeSpan.FromSeconds(60);
         private static readonly TimeSpan AppearStep = TimeSpan.FromMilliseconds(50);
 
@@ -36,6 +39,7 @@ namespace Mega.Tests.ProductGoals
         private readonly Func<string, string, string, string> _interrupt;
         private FileOpenOplock _hold;
         private string _frame;
+        private string _subject;
         private bool _broken;
         private bool _disposed;
 
@@ -62,17 +66,25 @@ namespace Mega.Tests.ProductGoals
             _interrupt = interrupt;
         }
 
-        //◆ Take the hold on the first promised frame this execution actually produced, then return so the
-        //◆  script continues: the break arrives later, when the encoder opens that frame.
+        //◆ Take the hold on the latest frame this execution has produced so far, then return so the script
+        //◆  continues: the break arrives later, when some product open reaches that frame.
+        //◆ Latest, not earliest, and armed before the failing operation rather than after it: a failure
+        //◆  window reaches back one configured lead-in from that operation's start and never past its end, so
+        //◆  the newest already-produced frame is inside the window by its own age, while the earliest file on
+        //◆  disk can lie before the lead-in and be removed as unpromised instead, and a frame written after
+        //◆  the operation ended would be outside it. The caller owns that placement; the run owner still
+        //◆  proves this exact frame's membership in the accepted job from the published rows.
+        //◆ The report names the exact held path and the execution folder it was found under, so the run owner
+        //◆  binds both to that execution's own public identity. The run, test and attempt fields are this
+        //◆  scenario's own labels, recorded as metadata: they are no grant, holder or job identity.
         internal void Hold(string reportPath, string run, string test, string attempt)
         {
             Require(reportPath, "an owned report path");
             if (_hold != null) throw new InvalidOperationException("this interruption already holds a frame");
-            string frames = Path.Combine(Root(), FramesFolder);
-            _frame = Appeared(frames);
+            Appeared();
             _hold = FileOpenOplock.Open(_frame);
-            Write(reportPath, "held " + Encoded(_frame) + " run " + Encoded(run) + " test " + Encoded(test)
-                + " attempt " + Encoded(attempt));
+            Write(reportPath, "held " + Encoded(_frame) + " execution " + Encoded(_subject) + " run "
+                + Encoded(run) + " test " + Encoded(test) + " attempt " + Encoded(attempt));
             _report.Invoke("held-frame " + ChildText.Encode(_frame));
         }
 
@@ -108,8 +120,8 @@ namespace Mega.Tests.ProductGoals
             _report.Invoke("held-interrupt " + Number(ended.Pid));
         }
 
-        //◆ Closing the oplock handle completes the break and releases the held read, so the encoder's own
-        //◆  open proceeds and nothing stays blocked by this arrangement.
+        //◆ Closing the oplock handle completes the break and releases the held open, so the product's own read
+        //◆  proceeds and nothing stays blocked by this arrangement.
         public void Dispose()
         {
             if (_disposed) return;
@@ -117,8 +129,8 @@ namespace Mega.Tests.ProductGoals
             if (_hold != null) _hold.Close();
         }
 
-        //◆ This child's own configured read root, which is where every promised frame of this execution is and
-        //◆  which the owned worker carries as its own subject root argument.
+        //◆ This child's own configured read root: the parent of every execution's own frame folder, and the
+        //◆  exact subject root argument the owned worker carries.
         private static string Root()
         {
             return Configured("MEGA_DATA_ROOT");
@@ -138,25 +150,52 @@ namespace Mega.Tests.ProductGoals
             return value;
         }
 
-        //◆ The first frame this execution actually produced, waited for within the remaining budget. A frame
-        //◆  that never appears is a setup failure, never a silently skipped hold.
-        private string Appeared(string frames)
+        //◆ The latest frame of the one execution folder under this child's own root that actually holds
+        //◆  produced frames, waited for within the remaining budget. A frame that never appears is a setup
+        //◆  failure, never a silently skipped hold, and two folders holding frames are an ambiguous subject
+        //◆  that refuses rather than guesses an identity. Only this root's own first level is read.
+        private void Appeared()
         {
             while (true)
             {
-                string[] produced;
-                try { produced = Directory.Exists(frames) ? Directory.GetFiles(frames, FramePattern) : new string[0]; }
-                catch (IOException) { produced = new string[0]; }
-                catch (UnauthorizedAccessException) { produced = new string[0]; }
-                if (produced.Length > 0)
-                {
-                    Array.Sort(produced, StringComparer.OrdinalIgnoreCase);
-                    return produced[0];
-                }
+                if (Carrying()) return;
                 if (_remaining.Invoke() <= 0)
-                    throw new InvalidOperationException("no promised frame appeared under " + frames);
+                    throw new InvalidOperationException("no produced frame appeared under one execution folder of "
+                        + Root());
                 Thread.Sleep(AppearStep);
             }
+        }
+
+        //◆ True once exactly one execution folder holds at least one produced frame, with the latest of them
+        //◆  retained by name order: the frame name carries capture's own zero-padded admission sequence, so
+        //◆  ordinal name order is that sequence's order. An unreadable listing answers false and is read again.
+        private bool Carrying()
+        {
+            string[] folders;
+            try { folders = Directory.GetDirectories(Root()); }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+            string subject = null;
+            string frame = null;
+            foreach (string folder in folders)
+            {
+                string inside = Path.Combine(folder, FramesFolder);
+                string[] produced;
+                try { produced = Directory.Exists(inside) ? Directory.GetFiles(inside, FramePattern) : new string[0]; }
+                catch (IOException) { return false; }
+                catch (UnauthorizedAccessException) { return false; }
+                if (produced.Length == 0) continue;
+                if (subject != null)
+                    throw new InvalidOperationException("two execution folders of " + Root()
+                        + " hold produced frames, so this child's own subject is not established");
+                Array.Sort(produced, StringComparer.OrdinalIgnoreCase);
+                subject = Path.GetFileName(folder);
+                frame = produced[produced.Length - 1];
+            }
+            if (subject == null) return false;
+            _subject = subject;
+            _frame = frame;
+            return true;
         }
 
         //◆ Never longer than this child's own remaining budget, so one bound governs the whole course.
