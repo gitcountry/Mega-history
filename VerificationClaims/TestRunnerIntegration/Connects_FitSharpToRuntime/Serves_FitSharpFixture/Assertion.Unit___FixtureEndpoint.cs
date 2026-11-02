@@ -971,6 +971,23 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         [Fact]
+        public void EndExecution_WhenReleaseFinishesAfterAnEndWithoutATerminal_OpensTheGateWithoutInventingAnOutcome()
+        {
+            var c = new Case();
+            c.Activated();
+            c.Answer(new EndAnswer(EndStatus.Owed, null, true, ImmutableArray<ReleaseBlocker>.Empty, null));
+            c.Answer(new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty, null));
+            ScriptEndAnswer answer = c.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
+            Assert.Equal(ScriptEndStatus.Released, answer.Status);
+            Assert.False(answer.OutcomeKnown);
+            Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.End, ChannelFrameKind.AwaitRelease }, c.Kinds());
+            Assert.Null(c.Codec.DecodeAwaitRelease(c.Channel.Sent[2].Payload, c.Channel.SendCuts[2]).TerminalIdentity);
+            Assert.Equal(PredecessorStanding.None, c.Gate.Read().Standing);
+            Assert.Equal(c.Channel.Sent.Count, c.Channel.SentBeforeFirstClose);
+            Assert.Equal(1, c.Launch.RetireCalls);
+        }
+
+        [Fact]
         public void EndExecution_WhoseReleaseStaysOwed_StopsAskingAtTheBudgetsEnd_SendsOneRetireFrame_AndNamesTheBlockers()
         {
             var c = new Case();
