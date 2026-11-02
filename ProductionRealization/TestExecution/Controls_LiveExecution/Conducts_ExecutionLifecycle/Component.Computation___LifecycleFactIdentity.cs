@@ -49,12 +49,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return ValueDigest.Of(ImmutableArray.Create(parts));
         }
 
-        //◆ One identity per exact span of session diagnostics: the execution it belongs to and the producer
-        //◆ sequence range the batch carries, first through last. The same span always derives the same identity,
-        //◆ so an exact retry of a batch whose answer was unknown converges on that one Evidence row instead of
-        //◆ appending the same console events twice.
-        //◇ It is a retry identity over a range, not a catalog of the events: no per-event identifier is minted,
-        //◇ and the events keep the producer's own sequence as their only identity.
+        //◆ One identity per session-diagnostics span: the execution and the producer sequence range, first
+        //◆ through last. Same span yields the same identity, so an exact retry of an unknown-answered batch
+        //◆ converges on its row instead of duplicating the console events.
+        //◇ A retry identity over a range, not a catalog: no per-event identifier is minted, and events keep the
+        //◇ producer's own sequence as their only identity.
         internal static string OfSessionDiagnosticsRange(string executionId, long firstSequence,
             long lastSequence)
         {
@@ -68,14 +67,12 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return ValueDigest.Of(ImmutableArray.Create(parts));
         }
 
-        //◆ One identity per exact counter-only coverage disclosure: its own domain, this execution, the cursor
-        //◆ the disclosure was observed at, and the six bounded coverage values it states. It is deliberately a
-        //◆ different domain from OfSessionDiagnosticsRange above, so a coverage row and an event row can never
-        //◆ collide on one identity even when both describe the same reading.
-        //◆ The same unchanged disclosure always derives the same identity, so an exact retry of an uncertain
-        //◆ coverage row converges on that one Evidence row rather than appending a second.
-        //◇ A plain invariant string, not a digest: every part is already bounded and small, and the readable
-        //◇ form keeps the row's own identity legible in the payload grammar without a second index.
+        //◆ One identity per counter-only coverage disclosure: its own domain, this execution, the cursor and the
+        //◆ six bounded coverage values, kept in a domain distinct from OfSessionDiagnosticsRange so a coverage
+        //◆ row and an event row never collide even describing the same reading. Same disclosure yields the same
+        //◆ identity, so an exact retry converges on its row.
+        //◇ A plain invariant string, not a digest: every part is already small and bounded, which keeps the
+        //◇ identity legible in the payload grammar without a second index.
         internal static string OfSessionDiagnosticsCoverage(string executionId, long cursor,
             DiagnosticsCollection collection, long received, long dropped, long droppedBytes, bool countsExact,
             int callbacksActing)

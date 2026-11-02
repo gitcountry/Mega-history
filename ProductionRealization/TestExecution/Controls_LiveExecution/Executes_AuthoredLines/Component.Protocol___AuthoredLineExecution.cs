@@ -42,9 +42,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             internal string Note;
         }
 
-        //◆ What the one bounded probe established about this exact command from one complete prefix: Observed with
-        //◆ its stored facts, Absent only after a complete read without it, Unavailable for any failed, changed or
-        //◆ partial reading. The issued attempt is whatever issuance the record actually stored, absent when none.
+        //◆ What the one bounded probe established about this command from one complete prefix: Observed with its
+        //◆ stored facts, Absent only after a complete read without it, Unavailable for any failed, changed or
+        //◆ partial reading. The issued attempt is the issuance the record stored, absent when none.
         private sealed class NamedCommand
         {
             internal Disposition Standing;
@@ -53,10 +53,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             internal TerminalSnapshot Terminal;
         }
 
-        //◇ REQ-021 requires verification and wait observations to repeat at a bounded polling interval and names no
-        //◇ value, so this owner declares one: below the 100 ms minimum accepted operation timeout, so even the
-        //◇ shortest accepted budget admits more than one observation, and at the provider poll pace already used in
-        //◇ this repository. It is this owner's design value, never a product default or an authored setting.
+        //◇ REQ-021 names no polling interval; 50ms is this owner's own design value, not a product default, kept
+        //◇ under the 100ms minimum timeout so even the shortest budget admits more than one observation.
         private static readonly TimeSpan VerificationPollInterval = TimeSpan.FromMilliseconds(50);
         //◆ REQ-036 permits one attempt per admitted state-changing command, so its name is derived from the
         //◆ admission and is stable: an exact re-ask converges on Issue instead of minting a second attempt.

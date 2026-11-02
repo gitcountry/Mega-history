@@ -847,16 +847,15 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             List<string> expectedGaps = new List<string> { "gap-0", "gap-1", "gap-2" };
             List<string> expectedTriggers = new List<string> { "E:0", "E:1", "E:2" };
 
-            //◆ An exact multiple of the source page: every ask of the replay used to debit the whole allowance, so
-            //◆ the page reached its resume point with nothing left and handed its own input back unchanged.
+            //◆ An exact-multiple source page must advance its resume point without returning unchanged input.
             List<string> divisible = Course(read, binding, ReviewFacts.Unconstrained(), 64, 2048, cut);
             Assert.Equal(15, divisible.Count);
             Assert.Equal(expectedTimeline, Only(divisible, "T:"));
             Assert.Equal(expectedGaps, Only(divisible, "G:"));
             Assert.Equal(expectedTriggers, Only(divisible, "X:"));
 
-            //◆ Not a multiple: the remainder ask was below one recorded fact, which used to be reported as the
-            //◆ configured source page failing to hold a fact, with every group discarded and no continuation.
+            //◆ A remainder smaller than one fact must preserve groups and continuation, not be mistaken for
+            //◆ a configured source page too small to hold one fact.
             List<string> remainder = Course(read, binding, ReviewFacts.Unconstrained(), 64, 2300, cut);
             Assert.Equal(divisible, remainder);
 

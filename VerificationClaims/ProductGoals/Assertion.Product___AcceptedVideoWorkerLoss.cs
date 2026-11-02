@@ -19,27 +19,23 @@ namespace Mega.Tests.ProductGoals
         private const string CoursePage = "AcceptedVideoWorkerLoss";
         private const string CourseGroup = "Loss";
         private const string SlimException = "__EXCEPTION__:";
-        //◆ The original course's own external references, passed to BeginExecution and recorded again as the
-        //◆  held-payload report's labels. They are caller labels only: the binding this case verifies is the
-        //◆  execution identity the fixture answers and the activation the record itself holds.
+        //◆ Caller labels only, distinct per root (worker-loss/host-loss, original/next); the actual
+        //◆  binding is the execution identity the fixture answers and the activation the record holds.
         private const string Run = "wl-runner-1";
         private const string Test = "wl-script-1";
         private const string Attempt = "wl-attempt-a";
-        //◆ The healthy next execution's own distinct references, so the later owner's work is never confused
-        //◆  with a second attempt of the original.
         private const string NextRun = "wl-runner-2";
         private const string NextTest = "wl-script-2";
         private const string NextAttempt = "wl-attempt-b";
-        //◆ The host-loss case's own references, distinct from every worker-loss one above, so neither case's
-        //◆  rows can be read as the other's even though both own separate roots.
         private const string HostRun = "hl-runner-1";
         private const string HostTest = "hl-script-1";
         private const string HostAttempt = "hl-attempt-a";
         private const string HostNextRun = "hl-runner-2";
         private const string HostNextTest = "hl-script-2";
         private const string HostNextAttempt = "hl-attempt-b";
-        //◆ SlimSteps' own chosen termination code for an owned member it ends, so an observed exit of exactly
-        //◆  this value is proof of this stimulus's own kill rather than an unrelated death.
+        //◆ SlimSteps' own chosen termination code for an owned member it ends. The revalidated pid and
+        //◆  birth below establish WHICH process died; this exact code then rules out a coincidental
+        //◆  unrelated death of that same already-identified process, not causality by itself.
         private const int KilledExitCode = 9;
         //◆ The exact role text every producer of a participant row names for these two boundaries, so one
         //◆  process reads the same whoever recorded it (ExecutionRecovery's own SubjectOf).
@@ -51,25 +47,19 @@ namespace Mega.Tests.ProductGoals
         private const string ExitObserved = "ProcessExitObserved";
         private const string NotPresent = "ProcessNotPresent";
 
-        //◆ One real blocking-free course makes an actual continued failure on this case's own page, so the
-        //◆ FailureVideo its trigger class names is owed and its frames are promised. One produced frame is held
-        //◆ open; the break is the positive witness that some real native open arrived and is held, and only
-        //◆ then is this child's own shared worker ended by image, mode, subject root and revalidated pid/birth.
-        //◆ Recovery is then the product's own ordinary route: one healthy next stock-runner execution on the
-        //◆ same data root releases normally, its own release kick launches a worker under the frozen zero idle
-        //◆ bound, and that worker's dispatch pass sweeps the root and resumes the original retained job. The
-        //◆ original job completes exactly once with a supported MediaFoundation output qualified under the
-        //◆ declared Mp4 rule, readiness reaches Published with nothing pending, the original authored results
-        //◆ and effect attempt are unchanged, and the held source frame is reclaimed only after that output.
-        //◇ The named condition is exactly what the evidence carries: the exact owned worker dies while this
-        //◇ execution's promised source frames are held open. An oplock break attributes no opener, so no death
-        //◇ inside the worker's own frame read, and no attribution of that open at all, is claimed here.
-        //◇ Expected values are this case's own: the rows, page, references and killed exit code are authored
-        //◇ here, and the held-read phases come from this arrangement's own owned report. The record is only
-        //◇ observed - no accepted job, grant, progress row or artifact is ever seeded.
-        //◇ Reached-consumer bound, stated not hidden: SlimSteps ends a child only once its Job holds nothing
-        //◇ but itself, within its own 60 s drain, so the whole recovery must complete inside that bound; a
-        //◇ slower host answers drained false rather than passing on an unfinished recovery.
+        //◆ One continued failure makes the promised FailureVideo owed; one produced frame is held open,
+        //◆ whose break is the positive witness of a real native hold, and only then is the shared worker
+        //◆ ended by validated image/mode/subject-root/pid-birth identity, never by exit code alone.
+        //◆ The ordinary next-execution recovery route then completes this same retained job exactly once,
+        //◆ with its original authored results and effect attempt unchanged and its held frame reclaimed
+        //◆ only after that output; each outcome's own detail is asserted at its own site below.
+        //◇ The named condition is exactly what the evidence carries: the worker dies while this
+        //◇ execution's own promised frames are held. An oplock break attributes no opener, so nothing
+        //◇ here claims the open happened inside the worker's own frame read.
+        //◇ Expected values (rows, page, references, killed exit code) are this case's own; the record is
+        //◇ only observed, nothing is ever seeded.
+        //◇ SlimSteps ends a child only once its Job holds nothing but itself within its own 60s drain, so
+        //◇ this whole recovery must complete inside that bound; a slower host answers drained false, not a pass.
         [Fact]
         public void AcceptedVideoWorkerLoss_RecoversTheRetainedJobExactlyOnce_WhenItsExactOwnedWorkerDiesWhileItsPromisedSourceFramesAreHeld()
         {
@@ -234,8 +224,7 @@ namespace Mega.Tests.ProductGoals
                 JsonElement answer = document.RootElement.GetProperty("answer");
                 Assert.Equal("Found", answer.GetProperty("status").GetString());
                 JsonElement readiness = answer.GetProperty("readiness");
-                //◆ Readiness is the typed object JReadiness declares, never a bare status string: the terminal
-                //◆  is reached with nothing owed, no job pending and no work reason outstanding.
+                //◆ The terminal is reached with nothing owed, no job pending and no work reason outstanding.
                 Assert.Equal("Published", readiness.GetProperty("kind").GetString());
                 Assert.Equal(0, readiness.GetProperty("pending").GetArrayLength());
                 Assert.Equal(0, readiness.GetProperty("pendingJobs").GetArrayLength());
@@ -362,25 +351,20 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(0, again.Launch.ExitCode);
         }
 
-        //◆ The exact live runtime host of one healthy execution is ended while that execution is still open,
-        //◆ after its activation and one positively completed authored row stand durably. Nothing records a
-        //◆ cause: a host killed outright writes no ending fact and no later process can observe how it went,
-        //◆ so this execution's own cause stays unknown by construction and this case keeps it that way.
-        //◆ Recovery is the product's own ordinary route, the same one the worker-loss case above uses: one
-        //◆ healthy next execution on the same data root releases normally, its release kicks a worker, and
-        //◆ that worker's bounded dispatch pass sweeps the root by folder and reaches this orphaned record.
-        //◆ It then records its own identity and answers truthfully about the host the activation names.
-        //◇ The named condition is exactly what the evidence carries: the exact activated host dies while its
-        //◇ execution is open. This claims NO terminal, NO publication and NO readiness: the honest outcome of
-        //◇ an unobserved host death is an unelected terminal, and asserting one would invent the cause the
-        //◇ product deliberately refuses to guess. A Published claim here would be a false healthy case.
-        //◇ Expected values are this case's own: the page, references, rows and killed exit code are authored
-        //◇ here. The record is only observed; no job, grant, progress row or artifact is ever seeded.
-        //◇ Reached-consumer bound, stated not hidden: SlimSteps ends a child only once its Job holds nothing
-        //◇ but itself, within its own drain, so a slower host answers drained false rather than passing.
-        //◇ Asymmetry disclosed: unlike the worker-loss case this asserts no RunnerExit for the first child.
-        //◇ A runner exit code after its own host was killed under it is promised nowhere, so claiming one
-        //◇ would be this case inventing a contract; its drain is asserted instead.
+        //◆ The exact live runtime host of a healthy, still-open execution is ended outright after its
+        //◆ activation and one authored row stand durably; a host killed this way writes no ending fact,
+        //◆ so the cause stays unknown by construction and this case keeps it that way.
+        //◆ The same ordinary next-execution recovery route as the worker-loss case above then reaches
+        //◆ this orphaned record, records its own identity and answers truthfully about the host the
+        //◆ activation names.
+        //◇ This claims NO terminal, NO publication and NO readiness: an unobserved host death elects no
+        //◇ terminal, and asserting one would invent the cause the product deliberately refuses to guess.
+        //◇ Expected values (page, references, rows, killed exit code) are this case's own; the record is
+        //◇ only observed, nothing is ever seeded.
+        //◇ SlimSteps ends a child only once its Job holds nothing but itself within its own drain, so a
+        //◇ slower host answers drained false, not a pass.
+        //◇ Asymmetry disclosed: unlike the worker-loss case, no RunnerExit is asserted for the first
+        //◇ child — a runner exit code after its own host was killed under it is promised nowhere.
         [Fact]
         public void AcceptedVideoHostLoss_RecordsATruthfulHostObservationWithoutElectingACause_WhenItsExactActivatedRuntimeHostDiesWhileTheExecutionIsOpen()
         {

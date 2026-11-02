@@ -106,8 +106,8 @@ namespace Mega.Tests.ProductGoals
             Assert.True(File.Exists(report), "the final-wait report was never written");
 
             //◆ No FailureVideo/VerificationStills obligation is declared for this case's settings, so a
-            //◇  completed publication never claims an MP4 here; readiness alone names the selected profile's actual
-            //◇  expected output as ready, and Verified binds this exact execution/activation, not merely a path.
+            //◆  completed publication never claims an MP4 here; readiness alone names the selected profile's
+            //◆  actual expected output as ready, and Verified binds this exact execution/activation, not just a path.
             CommandRun overview = runnerCase.Command(environment, "--mega-review", "overview", "--execution",
                 executionId, "--activation", activationId, "--format", "json");
             Assert.True(overview.Launch.NormalCompletion && overview.Launch.SingleProcess, overview.Describe());
@@ -116,8 +116,6 @@ namespace Mega.Tests.ProductGoals
             {
                 JsonElement answer = document.RootElement.GetProperty("answer");
                 Assert.Equal("Found", answer.GetProperty("status").GetString());
-                //◆ Readiness is the typed object FORMAT-JSON-V2.md and JReadiness declare, never a bare
-                //◆  status string: its own Kind carries the published standing.
                 Assert.Equal("Published", answer.GetProperty("readiness").GetProperty("kind").GetString());
                 JsonElement overviewBody = answer.GetProperty("overview");
                 JsonElement local = overviewBody.GetProperty("localPublication");

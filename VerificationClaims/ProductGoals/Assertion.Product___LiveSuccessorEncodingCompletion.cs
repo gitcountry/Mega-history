@@ -54,20 +54,10 @@ namespace Mega.Tests.ProductGoals
         //◇ The owed intent asked for a Processing witness. No worker records a Pending or Processing standing in
         //◇ this product: between accepting a job and its outcome the record carries no progress row at all, so a
         //◇ held conflicting open plus that absent row is what this case can and does establish.
-        //◆ One real stock runner carries two fixture executions in same-runner next-test order: the original
-        //◆ activates and runs one authored verification wrong on purpose, so a FailureVideo of its own
-        //◆ ContinuedFailure trigger class is owed. While that verification is still outstanding this case takes
-        //◆ a real oplock on a frame produced during it, then releases the original at an existing nonce barrier
-        //◆ only once that hold stands. The original then releases and retires, so the
-        //◆ successor's own activation is admitted, and its EstablishSession - a real authored command - is held
-        //◆ outstanding by a case-local loopback response that first proves, by its own nonce request, that the
-        //◆ command reached the network.
-        //◆ Only then is the frame hold released. The original's own job is observed, through the shipping read
-        //◆ surface alone, as terminal-with-work-pending while that frame's open is held, and as Published
-        //◆ afterwards while the navigation is still outstanding: so the original native work finished naturally,
-        //◆ before the successor's command was released and without any recovery, kill or teardown.
-        //◆ The response is answered last, and only then may the successor's command pass and its execution
-        //◆ release with the owned Job's own observed cleanup.
+        //◆ One stock runner carries two same-runner executions: the original's own FailureVideo job finishes
+        //◆ naturally - observed terminal-with-work-pending, then Published, through the shipping read surface
+        //◆ alone - while the successor's EstablishSession is held outstanding behind a loopback barrier that
+        //◆ only releases after that completion; each step's own detail is asserted at its own site below.
         //◇ Expected values are this case's own: the page, group, attempt labels, the wrong expectation, both
         //◇ authored budgets and the two nonces are authored here. The record is only observed - no accepted job,
         //◇ grant, process event or artifact is ever seeded.

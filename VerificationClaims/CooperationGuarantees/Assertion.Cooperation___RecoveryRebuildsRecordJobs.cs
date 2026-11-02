@@ -439,10 +439,9 @@ namespace Mega.Tests.CooperationGuarantees
         private static IRecovery Spine(ReadSelectionRecordCourse course, ExecutionFactsOffer facts,
             IVideoProcessing encoder)
         {
-            //◆ The configured destination is this case's own SHORT publication root, not a directory beside the
-            //◆  record bytes: a staged publication path carries this execution's 64-character id twice, so the
-            //◆  supported configured destination is bounded near 44 characters and the owned root cannot host
-            //◆  it. That is the supported profile, stated rather than worked around by shortening an id.
+            //◆ The configured destination is this case's own short publication root (ReadSelectionRecordCourse's
+            //◆  own field, not a directory beside the record bytes); see its own declaration for why it must be
+            //◆  short and separate.
             var options = new WorkerOptions(course.Root, course.RootPath, TimeSpan.FromSeconds(30), 16,
                 TimeSpan.FromSeconds(1), course.PublicationRoot, course.Clock);
             WorkerObligationsOffer worker = ExecutionObligationsBox.CreateWorker(options, facts.Courses,

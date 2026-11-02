@@ -437,14 +437,12 @@ namespace Mega.Tests.ProductGoals
         private const string PassedRow = "Passed: ";
 
         //◆ The healthy course this startup owner is responsible for, end to end through real processes: the
-        //◆ pinned stock FitSharp runner starts the real fixture, the fixture starts this shipping EXE as the
-        //◆ private live host, the host's authenticated server serves that exact runner, and the course runs
-        //◆ activate, authored rows against the case's own local page, end with its foreground release, and then
-        //◆ a second test on the same runner. The two activations must carry different execution identities, so
-        //◆ the next test is a new execution rather than an adopted one, every authored row answers Passed with
-        //◆ no detail, and both ends must actually answer Released. Dispose answers void per its documented
-        //◆ idempotent-retire contract, so cleanup is required explicitly rather than inferred from a clean exit
-        //◆ code. The runner exits normally and the owned Job drains, so no host, browser or worker is left.
+        //◆ pinned stock FitSharp runner starts the real fixture, which starts this shipping EXE as the
+        //◆ private live host whose authenticated server serves that exact runner, across activation,
+        //◆ authored rows and a foreground release, then a second test on the same runner as a new
+        //◆ execution, not an adopted one. Dispose answers void per its documented idempotent-retire
+        //◆ contract, so cleanup is required explicitly rather than inferred from a clean exit code; the
+        //◆ runner exits normally and the owned Job drains, so no host, browser or worker is left.
         //◇ Every value asserted here is independent of the product: the identities and positions come from this
         //◇ case's own authored steps, and the page's own text is this case's own file, so nothing is read back
         //◇ from what the runtime chose to report.

@@ -561,18 +561,15 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return true;
         }
 
-        //◆ Persist one canonical job definition, verbatim in all six of its fields, after the capture it unions has
-        //◆  actually closed. The persisted definition is what makes the background video owed: no separate pending
-        //◆  marker is written, because the absence of a terminal progress fact already says the work is outstanding.
-        //◆ The definition follows the accepted capture closure, and every canonical window identity it names must be
-        //◆  a window this record accepted, read from the Evidence stream's own row keys. A window of another
-        //◆  execution is simply not among them, which is also how a foreign scope is refused.
-        //◇ Record validates required shape and this record's own relationships, and nothing else. The canonical
-        //◇ identity, which windows belong together, the single clock domain and profile the merge was made under,
-        //◇ and the tick extent are all established by IWindowUnion.Merge, a pure rule this unit does not own. Record
-        //◇ therefore does not revalidate the profile digest, the clock domain, the tick bracket or the grouping: a
-        //◇ second opinion that could disagree with the producer would be worse than none. It forms no frame
-        //◇ catalogue, keeps no frame copy, regroups nothing and generates no identity of its own.
+        //◆ Persist one canonical job definition verbatim, after the capture it unions has closed: the persisted
+        //◆  definition itself is what makes the background video owed, so no separate pending marker is written.
+        //◆  Every canonical window identity it names must be a window this record accepted (read from the
+        //◆  Evidence stream's own row keys); a window of another execution is simply not among them, which is
+        //◆  how a foreign scope is refused.
+        //◇ Record validates required shape and its own relationships only. Canonical identity, grouping, clock
+        //◇  domain, profile and tick extent are IWindowUnion.Merge's own pure decision, never revalidated here
+        //◇  -- a second opinion that could disagree with the producer would be worse than none -- and Record
+        //◇  forms no frame catalogue, copy or identity of its own.
         public FactWriteAnswer DefineJob(VideoJob job, MonotonicCut cut, CancellationToken cancellation)
         {
             if (job == null || string.IsNullOrEmpty(job.JobId))
@@ -810,19 +807,16 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return recovering ?? BindHandoff(handoff, cut, cancellation);
         }
 
-        //◆ Bind this record's own stable Evidence prefix and close the Evidence stream against every later append, so
-        //◆  the extent a finalized fact names stays that stream's end. The answer's own Prefix is this stream's
-        //◆  acknowledgement of the submission, not the stable boundary: on first acceptance that is the same post-
-        //◆  append extent the finalized row landed at, but an exact retry's Existing answer carries whatever
-        //◆  Commands has grown to by then (a later Publication row moves it). The stable finalized boundary a
-        //◆  reader must bind to is never read from this answer; it is ReadSources().FinalizedCommands.
-        //◆ Finalizing proposes no terminal: the accepted automation outcome is whatever the facts already elected,
-        //◆  and this row names that basis rather than restating it. Evidence completeness is a separate quantity
-        //◆  from automation failure, so a Degraded or Owed finalization leaves the accepted terminal exactly as it
-        //◆  stands and a Complete one never makes a failed execution succeed.
-        //◆ Both slots are taken, as closing and staging already do, because this operation reads and seals the
-        //◆  Evidence stream while appending to Commands: no concurrent Evidence append can extend the prefix it is
-        //◆  binding, and the seal is written where it is also read.
+        //◆ Bind this record's own stable Evidence prefix and close the Evidence stream against every later append,
+        //◆  so the extent a finalized fact names stays that stream's end. The answer's own Prefix is the
+        //◆  submission's acknowledgement, not necessarily the stable boundary (an exact retry's Existing answer
+        //◆  may carry a later Publication-grown Commands extent); a reader binds to ReadSources().FinalizedCommands
+        //◆  instead.
+        //◆ Finalizing proposes no terminal: the accepted outcome is whatever the facts already elected, and this
+        //◆  row only names that basis. Evidence completeness is separate from automation failure, so Degraded/Owed
+        //◆  leaves the accepted terminal untouched and Complete never retroactively succeeds a failed execution.
+        //◆ Both slots are taken because this operation reads and seals Evidence while appending to Commands: no
+        //◆  concurrent Evidence append can extend the prefix being bound, and the seal is written where it is read.
         public FactWriteAnswer Finalize(FinalizedFact finalized, MonotonicCut cut, CancellationToken cancellation)
         {
             if (finalized == null || string.IsNullOrEmpty(finalized.Identity) || finalized.Terminal == null
@@ -865,20 +859,15 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             finally { _state.EndOperation(RecordStream.Commands); }
         }
 
-        //◆ What this record itself can actually prove before it accepts a finalization. The live recording must be
-        //◆  closed, an accepted terminal must exist and this fact must name that exact basis, and the Evidence
-        //◆  prefix supplied must be the one this course accepted: a changed extent is a conflict rather than a new
-        //◆  boundary. A course that holds no Evidence prefix by the time this runs has accepted none, exactly as the
-        //◆  handoff law states, so a supplied one conflicts there and only an absent one is admitted: an execution
-        //◆  that recorded no Evidence binds no Evidence boundary, and saying so is the truthful answer rather than
-        //◆  an invented empty source. A fresh course that never wrote an existing stream reaches that prefix by the
-        //◆  read-only seal above instead, which brings no stream into being and creates nothing when the file is
-        //◆  absent.
-        //◆ Complete is refused unless this record actually holds an Evidence prefix and an accepted capture closure.
-        //◇ That is not the completeness rule: which obligations a policy required, and whether they were met, is
-        //◇ decided by the pure IEvidenceCompleteness owner and is never recomputed here. This refuses only the one
-        //◇ claim the record's own bytes contradict — Complete over a stream that does not exist, or over promises
-        //◇ their own producer never sealed. Owed and Degraded are stored exactly as the caller stated them.
+        //◆ What this record can prove before accepting a finalization: the live recording is closed, an accepted
+        //◆  terminal exists and this fact names that exact basis; the supplied Evidence prefix matches the one this
+        //◆  course accepted -- a changed extent conflicts, and a course holding no Evidence prefix admits only an
+        //◆  absent supplied one (an execution that recorded no Evidence binds no boundary; a fresh course instead
+        //◆  reaches that prefix through the read-only seal below). Complete is refused unless an Evidence prefix
+        //◆  and an accepted capture closure both exist.
+        //◇ Not the completeness rule itself: which obligations a policy required and whether they were met is
+        //◇  IEvidenceCompleteness's own pure decision. This refuses only what the record's own bytes contradict --
+        //◇  Complete over a nonexistent stream, or over promises never sealed; Owed/Degraded pass through unchanged.
         private FactWriteAnswer Finalizable(FinalizedFact finalized)
         {
             //◆ One finalized boundary per record. An exact retry never reaches here, so this is a second DIFFERING
@@ -902,20 +891,18 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return null;
         }
 
-        //◆ A fresh course may have to seal an Evidence stream it never wrote: the previous owner recorded every
-        //◆  Evidence fact and released it, so this course has no reason to append one and establishing the stream to
-        //◆  find out is exactly what it may not do. The supplied boundary is therefore READ, never written: one
-        //◆  drained acquisition of the origin's own file denying writers, one bounded authenticating walk that
-        //◆  accepts this stream's own rows and prefix, and an immediate release on every path. Null when there is
-        //◆  nothing to bind this way, which leaves every existing answer exactly as it was.
-        //◆ The supplied extent must be this stream's WHOLE current physical extent before the walk runs. A bounded
-        //◆  walk of a longer file would authenticate a prefix and seal it while later committed Evidence stood
-        //◆  beyond the boundary the finalized answer names, so a shorter or longer file is a conflict rather than a
-        //◆  new boundary. That is a fresh seal's own latest-extent law, not the historical prefix a handoff read may
-        //◆  legitimately bind. Nothing is created and nothing is repaired: a read-only handle may not truncate, a
-        //◆  torn tail stays torn, and an absent file is this answer's own refusal rather than an invented empty one.
-        //◇ A close request is not an ended custody, so a release that did not retire blocks the seal; Release
-        //◇ retains that handle owed and the next attempt's own drain must observe its end before acquiring again.
+        //◆ A fresh course may have to seal an Evidence stream it never wrote (a previous owner released it, so
+        //◆  there is no reason to append, and establishing one just to find out is forbidden). The boundary is
+        //◆  therefore READ, never written: one drained acquisition denying writers, one bounded authenticating
+        //◆  walk accepting this stream's own rows and prefix, immediate release on every path, and null when
+        //◆  there is nothing to bind this way (every existing answer stands).
+        //◆ The supplied extent must be the stream's WHOLE current physical extent before the walk runs -- a
+        //◆  shorter or longer file conflicts rather than sealing a prefix short of later committed Evidence.
+        //◆  This is a fresh seal's own latest-extent law, distinct from a handoff read's historical prefix.
+        //◆  Nothing is created or repaired: no truncate, a torn tail stays torn, an absent file is this
+        //◆  answer's own refusal rather than an invented empty one.
+        //◇ A close request is not an ended custody: a release that did not retire blocks the seal, keeping the
+        //◇  handle owed until the next attempt's own drain observes its end.
         private FactWriteAnswer SealExistingEvidence(RecordPrefix supplied, MonotonicCut cut,
             CancellationToken cancellation)
         {
@@ -1636,17 +1623,15 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         //◆ What an accepted capture closure actually seals: new frame-producing promises, and the closure's own
         //◆  immutable value. Nothing else.
-        //◇ The resource series and the gap family are deliberately absent. A gap is generic — its source is a plain
-        //◇ string and its command and window are nullable — so it also carries a missing resource sample, which
-        //◇ REQ-016/O75 requires to stay an explicit gap while this writer is live. Sealing the whole family would
-        //◇ silently suppress that, and telling capture gaps from resource gaps would need a source classifier this
-        //◇ unit must not invent. A later gap therefore does not amend the accepted closure's own GapIds snapshot:
-        //◇ that set is exactly what its producer declared at closure, and required-evidence completeness is a
-        //◇ separate obligation that no closure marker here infers.
-        //◇ The job family is absent for the opposite reason: a definition is required to follow the closure, so the
-        //◇ seal admits it rather than blocking it.
-        //◇ Session diagnostics is absent for the same reason as the resource series: it carries no window and no
-        //◇ frame, so a capture closure has no promise of its own to seal there.
+        //◇ Resource series and gap are deliberately absent: a gap is generic (plain-string source, nullable
+        //◇  command/window) so it also carries a missing resource sample, which REQ-016/O75 requires to stay an
+        //◇  explicit gap while this writer is live -- sealing the family would suppress that, and telling
+        //◇  capture gaps from resource gaps needs a classifier this unit must not invent. A later gap therefore
+        //◇  never amends the closure's own GapIds snapshot; required-evidence completeness is a separate
+        //◇  obligation no closure marker here infers.
+        //◇ Job is absent for the opposite reason: a definition is required to FOLLOW the closure, so the seal
+        //◇  admits it rather than blocking it. Session diagnostics is absent like the resource series: it
+        //◇  carries no window and no frame, so a capture closure has no promise of its own to seal there.
         private static bool Captured(EvidenceFactKind kind)
         {
             return kind == EvidenceFactKind.Window || kind == EvidenceFactKind.Still

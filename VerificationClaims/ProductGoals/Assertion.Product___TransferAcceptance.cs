@@ -107,7 +107,6 @@ namespace Mega.Tests.ProductGoals
                 JsonElement answer = document.RootElement.GetProperty("answer");
                 Assert.Equal("Found", answer.GetProperty("status").GetString());
                 JsonElement readiness = answer.GetProperty("readiness");
-                //◆ Readiness is the typed object the writer declares, never a bare status text.
                 Assert.Equal("Published", readiness.GetProperty("kind").GetString());
                 Assert.Equal(0, readiness.GetProperty("pending").GetArrayLength());
                 Assert.Equal(0, readiness.GetProperty("pendingJobs").GetArrayLength());
