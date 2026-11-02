@@ -50,7 +50,7 @@ $campaign='campaign-'+[Guid]::NewGuid().ToString('N');$controller='controller-'+
 $green='green-'+[Guid]::NewGuid().ToString('N');$red='red-'+[Guid]::NewGuid().ToString('N')
 $controllerHome=Join-Path $owned ('home-'+[Guid]::NewGuid().ToString('N'))
 if(Test-Path -LiteralPath $controllerHome){throw 'controller home collision'}
-$workspaceTemplate=Join-Path (Join-Path $owned 'workspaces') '${CourseRunId}'
+$workspaceTemplate=Join-Path (Join-Path $owned 'workspaces') $(if($Course -eq 'Giga'){'${BUILD_NUMBER}'}else{'${CourseRunId}'})
 function Xml([string]$t){[Security.SecurityElement]::Escape($t)}
 function Groovy([string]$t){"'"+$t.Replace('\','/').Replace("'","\'")+"'"}
 function Save([string]$leaf,[string]$text){[IO.File]::WriteAllText((Join-Path $out $leaf),$text,[Text.UTF8Encoding]::new($false))}

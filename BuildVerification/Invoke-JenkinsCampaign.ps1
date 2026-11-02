@@ -56,7 +56,7 @@ if($Course -eq 'LocalHttp'){
 }
 if(-not(Test-Path -LiteralPath $oracle -PathType Leaf)){throw ('declared oracle source absent: '+$oracle)}
 $workspacePath=[IO.Path]::GetFullPath($Workspace).TrimEnd('\')
-$expectedWorkspace=Join-Path (Join-Path $owned 'workspaces') $RunId
+$expectedWorkspace=Join-Path (Join-Path $owned 'workspaces') $(if($Course -eq 'Giga'){$env:BUILD_NUMBER}else{$RunId})
 if(-not [string]::Equals($workspacePath,$expectedWorkspace,[StringComparison]::OrdinalIgnoreCase)){throw 'Jenkins must expand the per-run custom workspace exactly; foreign or reused workspace refused'}
 Plain $workspacePath
 foreach($reserved in @('mega-run.json','mega-index.html',(Join-Path 'run' $RunId))){if(Test-Path -LiteralPath (Join-Path $workspacePath $reserved)){throw 'reserved outputs already exist; refusing reuse'}}
