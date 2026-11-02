@@ -6,7 +6,19 @@
     <ProjectReference Include="..\..\..\ProductionRealization\SharedPrimitives\SharedPrimitives.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Controls_LiveExecution\Controls_LiveExecution.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Keeps_ExecutionFacts\Keeps_ExecutionFacts.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Keeps_ExecutionFacts\Keeps_ExecutionFacts.Composition.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Controls_LiveExecution\Controls_LiveExecution.Composition.csproj" />
+    <!-- Mirrors Controls_LiveExecution.Composition.csproj's own non-transitive references: LiveExecutionBox.Create's
+         exact narrow ports are these boxes' public surfaces, which this box test substitutes directly. -->
+    <ProjectReference Include="..\..\..\ProductionRealization\BrowserAutomation\Operates_BrowserSessions\Operates_BrowserSessions.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionEvidence\Collects_BrowserFramesAndResourceSamples\Collects_BrowserFramesAndResourceSamples.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionEvidence\Resolves_EvidenceSettings\Resolves_EvidenceSettings.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Controls_OwnedProcesses\Controls_OwnedProcesses.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Observes_HostMachine\Observes_HostMachine.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Settles_ExecutionObligations\Settles_ExecutionObligations.csproj" />
+    <!-- The existing neutral time facility: the ending case owns timer delivery through the clock the box
+         already takes, so it needs UndeliveredTimerClock. No Mega production or other test assembly. -->
+    <ProjectReference Include="..\..\TestFacilities\Controls_TestTime\Controls_TestTime.Tests.csproj" />
   </ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
 </Project>

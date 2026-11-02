@@ -9,6 +9,11 @@
     <ProjectReference Include="..\..\..\BrowserAutomation\Operates_BrowserSessions\Operates_BrowserSessions.csproj" />
     <ProjectReference Include="..\..\..\TestExecutionEvidence\Collects_BrowserFramesAndResourceSamples\Collects_BrowserFramesAndResourceSamples.csproj" />
     <ProjectReference Include="..\..\Observes_HostMachine\Observes_HostMachine.csproj" />
+    <!-- Type closure of the received ports: OwnedScope/ProcessRef for IBrowserSessions' session requests and loss
+         identity, TriggerClass for ICaptureControl's command boundary. Both are box APIs already in this box's
+         sibling closure; no new box edge and no process-control port is composed here (Root line-Q01). -->
+    <ProjectReference Include="..\..\Controls_OwnedProcesses\Controls_OwnedProcesses.csproj" />
+    <ProjectReference Include="..\..\..\TestExecutionEvidence\Resolves_EvidenceSettings\Resolves_EvidenceSettings.csproj" />
   </ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
 </Project>

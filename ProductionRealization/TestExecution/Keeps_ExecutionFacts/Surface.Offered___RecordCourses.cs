@@ -5,8 +5,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
 {
     public interface IRecordCourseFactory
     {
-        //◆ Construction opens nothing; only that course's explicit Open acquires files, and Close retires its actual
-        //◆ custody.
+        //◆ Construction opens nothing; only that course's explicit Open acquires Commands, its first actual Evidence
+        //◆ operation acquires Evidence, and Close retires whichever custody it actually holds.
         void Create(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
             out IRecordWork work);
     }

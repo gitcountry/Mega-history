@@ -12,8 +12,14 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
 {
     public static class UnitFactory
     {
+        //◆ One folder owner per unit: the discovery and its retirement are the same instance, so closing admission
+        //◆ and joining that owner's native enumeration cannot drift apart.
         public static void Create(StorageRoot readRoot, IRecordRead record, IReviewRead review, ReviewReadLimits limits, TimeProvider time,
             out ILocateExecutions locate, out IReviewRetirement retirement)
-        { throw new NotImplementedException(); }
+        {
+            ExecutionDiscovery discovery = new ExecutionDiscovery(readRoot, new ExecutionFolders(time), record, review, limits);
+            locate = discovery;
+            retirement = discovery;
+        }
     }
 }

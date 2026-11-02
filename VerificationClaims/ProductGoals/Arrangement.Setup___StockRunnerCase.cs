@@ -166,6 +166,10 @@ namespace Mega.Tests.ProductGoals
             {
                 { "SystemRoot", System.Environment.GetEnvironmentVariable("SystemRoot") },
                 { "windir", System.Environment.GetEnvironmentVariable("windir") },
+                //◆ SystemDrive is what resolves CommonApplicationData in a hermetic child: without it the
+                //◆ answer is empty text and a producing mode refuses before constructing anything
+                //◆ (ROOT-WORKER-COMMONDATA-CONTROL39C.json). It was already named here; it stays named, and
+                //◆ the isolation of naming only these platform values is unchanged.
                 { "SystemDrive", System.Environment.GetEnvironmentVariable("SystemDrive") },
                 { "TEMP", temp },
                 { "TMP", temp },
@@ -185,10 +189,15 @@ namespace Mega.Tests.ProductGoals
                 { "MEGA_EXCHANGE_TIMEOUT_MS", "30000" },
                 { "MEGA_WORKER_LAUNCH_TIMEOUT_MS", "30000" },
                 { "MEGA_RECONCILIATION_TIMEOUT_MS", "30000" },
-                { "MEGA_WORKER_WAITER_TIMEOUT_MS", "30000" },
                 { "MEGA_RETIRE_ATTEMPT_TIMEOUT_MS", "10000" },
                 { "MEGA_OPERATOR_READ_TIMEOUT_MS", "30000" },
                 { "MEGA_REPORT_WRITE_TIMEOUT_MS", "30000" },
+                //◆ Required by every RuntimeDeployment mode, the live host this case's runner starts included:
+                //◆ without it the host refuses before admitting a root, so the course would never begin.
+                { "MEGA_RECORD_MAX_ROW_BYTES", "1048576" },
+                //◆ Required by SharedWorker, which this case's own release path launches: one bounded forward
+                //◆ folder page per dispatch pass.
+                { "MEGA_DISPATCH_WINDOW_ITEMS", "64" },
             };
         }
 

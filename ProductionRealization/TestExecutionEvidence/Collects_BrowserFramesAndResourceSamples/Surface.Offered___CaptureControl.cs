@@ -20,6 +20,20 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         CaptureAnswer RecordCommandBoundary(CommandReference command, BoundaryPhase phase, TriggerClass? triggerClass,
             bool verification, TimeSpan lineTimeout, ObservationTime observed, MonotonicCut cut,
             CancellationToken cancellation);
+        //◆ Record the evidence window of an execution-level boundary that belongs to no authored command: a
+        //◆ recorded deadline or an actually observed original boundary loss. It records a WINDOW, never the
+        //◆ lifecycle fact itself, and references that fact's own already-owned Identity rather than minting a
+        //◆ cause or fabricating a command. The observed time is the cause's own, so there is no second
+        //◆ parameter that could disagree with it.
+        //◆ Caller obligation (Lifecycle owns this ordering): request the nonblocking source stop first for a
+        //◆ deadline, then this, then retirement. A stopped-but-unretired capture still admits this window; a
+        //◆ retired or never-started capture refuses truthfully rather than recording late footage.
+        //◆ Repeating ONE cause while the capture runs is safe for a caller whose own acknowledgement was lost:
+        //◆ that cause's window is answered from what it already is, Owed while unsettled and Recorded once
+        //◆ accepted, and no repeat rebuilds its extent, re-borrows frames or appends a second time. This is
+        //◆ idempotence while the capture runs only: after retirement the refusal above governs, because a
+        //◆ closed capture is not reopened to re-answer anything.
+        CaptureAnswer RecordExecutionBoundary(LifecycleFact cause, MonotonicCut cut, CancellationToken cancellation);
         //◆ Request-only and nonblocking; no record I/O, collaborator join, expired cut or cancellation can postpone
         //◆ stop.
         CaptureAnswer StopCaptureSources(ObservationTime sourceCutoff);

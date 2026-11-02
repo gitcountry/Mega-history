@@ -31,7 +31,7 @@ Numbers are plain decimal digits: no sign, exponent, separator or unit. `-ms` ke
 | `sample-cadence-ms` | resource sample interval (optional, 1000 when absent) | at least 1 |
 | `max-owed-records` | still, gap and sample records held at once | at least 1 |
 | `video-width`, `video-height`, `video-fps`, `video-target-bits-per-second` | MP4 encoding | at least 1 |
-| `max-video-bytes`, `video-queue-frames`, `video-queue-bytes`, `max-video-jobs` | video bounds | at least 1 |
+| `max-video-bytes` | video bounds | at least 1 |
 | `admission-start-below-cpu-percent`, `admission-pause-at-cpu-percent` | background encoding admission | 0 to 100, start at most pause |
 | `admission-exclusion-scope` | encoder exclusion scope | text |
 | `admission-worker-idle-bound-ms` | how long the background worker lingers after finding nothing owed, before it checks once more and exits | at least 0 (0: no linger) |
@@ -73,9 +73,6 @@ video-height=600
 video-fps=4
 video-target-bits-per-second=700000
 max-video-bytes=100663296
-video-queue-frames=60
-video-queue-bytes=11796480
-max-video-jobs=4
 admission-start-below-cpu-percent=60
 admission-pause-at-cpu-percent=85
 admission-exclusion-scope=machine

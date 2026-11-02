@@ -27,7 +27,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         {
             var world = World();
             var received = world.Host.Now();
-            var entry = new DiagnosticEntry("console.log", "partial setup", 3, received);
+            var entry = new DiagnosticEntry("mega.http.response.v1", "partial setup", 3, received);
             world.Chrome.OnOpen = (cut, token) => ProviderStatus.Failed;
             world.Chrome.OpenDiagnostics = new ProviderDiagnostics(ImmutableArray.Create(entry), DiagnosticsCollection.Interrupted);
             SessionAnswer failed = world.Pages.EstablishSession(world.Establish(Budget), CancellationToken.None);
@@ -271,7 +271,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             world.Chrome.Prepare(page);
             SessionRef session = world.Established();
             var idle = new DiagnosticEntry("mega.http.collection.v1", "idle-window", 0, world.Host.Now());
-            var tail = new DiagnosticEntry("mega.diagnostics.omitted.v1", "final-window-omissions", 0, null);
+            var tail = new DiagnosticEntry("mega.http.collection.v1", "final-window-sealed", 0, null);
             page.Prefix = ImmutableArray.Create(idle);
             page.OnEndSpan = () => new ProviderDiagnostics(ImmutableArray.Create(tail), DiagnosticsCollection.Observed);
             EffectFacts facts = world.Pages.Perform(world.Action(session, CommandIntent.EnterText, "#field", "value", "carry", Budget), CancellationToken.None);
@@ -311,13 +311,76 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.NotEqual(session.SessionId, next.Session.SessionId);
         }
 
+        //◆ The public reading's own guards and order, independent of any command. A foreign or invalid
+        //◆  binding, an expired cut and a withdrawn token each refuse with the cursor unmoved and the events
+        //◆  unestablished (default), not empty: an empty list would read as "nothing happened", which a refusal
+        //◆  never establishes. A healthy read passes the caller's cursor straight to the provider's own retention
+        //◆  and returns its standing untouched, so this box invents no collection claim of its own.
+        [Fact]
+        public void PageLifecycle_ReadsSessionDiagnosticsBehindItsGuards_WithoutInventingCoverage()
+        {
+            var world = World();
+            SessionRef session = world.Established();
+            var received = world.Host.Now();
+            world.Chrome.SessionDiagnostics.Add(new SessionDiagnosticEvent(4, session, "console.warn", "idle line", 2, received));
+            world.Chrome.SessionDiagnostics.Add(new SessionDiagnosticEvent(5, session, "pageerror", "boom", 0, null));
+            world.Chrome.SessionDiagnosticsReceived = 9;
+            world.Chrome.SessionDiagnosticsDropped = 3;
+            world.Chrome.SessionDiagnosticsDroppedBytes = 48;
+            world.Chrome.SessionDiagnosticsCountsExact = false;
+            world.Chrome.SessionDiagnosticsCallbacksActing = 1;
+
+            SessionDiagnosticsReading read = world.Pages.ReadSessionDiagnostics(
+                new ReadSessionDiagnosticsRequest(world.Binding, 3, world.Cut(Budget)), CancellationToken.None);
+            Assert.Equal(SessionDiagnosticsReadingStatus.Read, read.Status);
+            Assert.Equal(2, read.Events.Length);
+            Assert.Equal(4, read.Events[0].Sequence);
+            Assert.Equal("console.warn", read.Events[0].Kind);
+            Assert.Same(received, read.Events[0].Observed);
+            Assert.Same(session, read.Events[0].Session);
+            //◆ an unobtained clock reading stays absent rather than becoming an invented time.
+            Assert.Null(read.Events[1].Observed);
+            Assert.Equal(5, read.LastSequence);
+            //◆ the drop accounting and the acting-callback tail are disclosed, not summarised away.
+            Assert.Equal(9, read.Received);
+            Assert.Equal(3, read.Dropped);
+            Assert.Equal(48, read.DroppedBytes);
+            Assert.False(read.CountsExact);
+            Assert.Equal(1, read.CallbacksActing);
+            //◆ the caller's cursor reached the provider unchanged.
+            Assert.Equal(3, Assert.Single(world.Chrome.SessionDiagnosticsCursors));
+
+            //◆ every refusal: cursor unmoved, events unestablished, no coverage asserted.
+            SessionDiagnosticsReading foreign = world.Pages.ReadSessionDiagnostics(
+                new ReadSessionDiagnosticsRequest(new ExecutionBinding(new StorageRoot("root-1"), "exec-2", "activation-1"),
+                    7, world.Cut(Budget)), CancellationToken.None);
+            Assert.Equal(SessionDiagnosticsReadingStatus.Unavailable, foreign.Status);
+            Assert.True(foreign.Events.IsDefault);
+            Assert.Equal(7, foreign.LastSequence);
+            Assert.Equal(DiagnosticsCollection.NotApplicable, foreign.Collection);
+            SessionDiagnosticsReading expired = world.Pages.ReadSessionDiagnostics(
+                new ReadSessionDiagnosticsRequest(world.Binding, 7, world.Cut(TimeSpan.Zero)), CancellationToken.None);
+            Assert.Equal(SessionDiagnosticsReadingStatus.Expired, expired.Status);
+            Assert.True(expired.Events.IsDefault);
+            using (var withdrawn = new CancellationTokenSource())
+            {
+                withdrawn.Cancel();
+                SessionDiagnosticsReading cancelled = world.Pages.ReadSessionDiagnostics(
+                    new ReadSessionDiagnosticsRequest(world.Binding, 7, world.Cut(Budget)), withdrawn.Token);
+                Assert.Equal(SessionDiagnosticsReadingStatus.Cancelled, cancelled.Status);
+                Assert.True(cancelled.Events.IsDefault);
+            }
+            //◆ no refusal reached the provider's retention at all.
+            Assert.Equal(1, world.Chrome.SessionDiagnosticsCursors.Count);
+        }
+
         [Fact]
         public void PageLifecycle_EstablishCarriesActualDiagnostics_WithoutInferringCompleteCollection()
         {
             var world = World();
             var page = new ScriptedPage(world.Log, "page1");
             var received = world.Host.Now();
-            var first = new DiagnosticEntry("console.log", "login-observed", 7, received);
+            var first = new DiagnosticEntry("mega.http.response.v1", "login-observed", 7, received);
             var entries = ImmutableArray.Create(first, null, new DiagnosticEntry(null, "", 0, null));
             page.OnExecute = call => new ProviderOperationOutcome(ProviderOperationStatus.Completed, true, "login", entries, DiagnosticsCollection.Interrupted);
             world.Chrome.Prepare(page);
@@ -581,10 +644,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         //◇ Its twin with Exact membership is the case above.
         [Fact]
-        public void PageLifecycle_RetireStaysOwed_WhenProcessMembershipIsPartial()
+        public void PageLifecycle_RetireStaysOwed_WhenBrowserLaunchContainmentIsPartial()
         {
             var world = World();
-            world.Chrome.Membership = ProcessMembership.Partial;
+            world.Chrome.Containment = BrowserLaunchContainment.Partial;
             world.Chrome.Members = ImmutableArray.Create(Member(world, 4242));
             world.Established();
             BrowserRetireAnswer answer = world.Pages.RetireBrowser(world.Retire(Budget), CancellationToken.None);

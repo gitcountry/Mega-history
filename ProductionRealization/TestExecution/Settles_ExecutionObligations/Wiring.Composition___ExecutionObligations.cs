@@ -55,21 +55,46 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
     }
     public sealed class WorkerObligationsOffer
     {
-        public WorkerObligationsOffer(IRecovery recovery, IWorkDispatch dispatch)
-        { Recovery = recovery; Dispatch = dispatch; }
+        public WorkerObligationsOffer(IRecovery recovery, IWorkDispatch dispatch,
+            IWorkDispatchRetirement dispatchRetirement)
+        { Recovery = recovery; Dispatch = dispatch; DispatchRetirement = dispatchRetirement; }
         public IRecovery Recovery { get; }
         public IWorkDispatch Dispatch { get; }
+        //◆ The dispatcher's own native exclusion retirement, separate from Recovery's course retirement: a
+        //◆  process root that reaches the dispatcher must retire both, or its Run and Waiter handles outlive it.
+        public IWorkDispatchRetirement DispatchRetirement { get; }
     }
     public static class ExecutionObligationsBox
     {
+        //◆ The foreground offer: a read-only release observer and the one kick with its retirement. No recovery,
+        //◆  dispatch, media or publication owner is constructed or reachable from here.
         public static LiveObligationsOffer CreateLive(WorkerOptions options, IRecordRead read,
             IHostObservation observation, IIndependentLaunch launch)
-        { throw new System.NotImplementedException(); }
+        {
+            IWorkKick kick;
+            IKickRetirement kickRetirement;
+            Dispatches_OwedWork.UnitFactory.CreateKick(launch, options.LaunchBudget, options.Time, out kick,
+                out kickRetirement);
+            return new LiveObligationsOffer(Observes_LiveRelease.UnitFactory.Create(read, observation), kick,
+                kickRetirement);
+        }
+        //◆ The background offer: the real later-writer recovery and the real bounded dispatcher, over the
+        //◆  same received root/time/bounds this box was given. Neither owner's native work starts here.
         public static WorkerObligationsOffer CreateWorker(WorkerOptions options, IRecordCourseFactory courses,
             IRecordRead read, IExecutionOutcomeRules outcomes, IWindowUnion union, ITemporaryFrameCleanup cleanup,
             IVideoProcessing video, IVideoRetirement videoRetirement, IRepresentationQualification qualifier,
             IQualificationRetirement qualificationRetirement, IEvidenceCompleteness completeness,
             IOwnedProcessControl processes, IOwnedProcessRead processRead, IHostObservation observation)
-        { throw new System.NotImplementedException(); }
+        {
+            IRecovery recovery = Reconciles_ExecutionsAsLaterWriter.UnitFactory.Create(options.Root, courses, read,
+                outcomes, union, cleanup, video, videoRetirement, qualifier, qualificationRetirement, completeness,
+                processes, processRead, observation, options.PublicationDestination, options.Time);
+            IWorkDispatch dispatch;
+            IWorkDispatchRetirement dispatchRetirement;
+            Dispatches_OwedWork.UnitFactory.CreateDispatch(options.Root, recovery, read,
+                options.ExclusionDirectory, options.FolderPageItems, options.IdleBound, options.Time,
+                out dispatch, out dispatchRetirement);
+            return new WorkerObligationsOffer(recovery, dispatch, dispatchRetirement);
+        }
     }
 }

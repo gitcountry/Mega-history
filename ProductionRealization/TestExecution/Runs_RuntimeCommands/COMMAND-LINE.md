@@ -15,6 +15,11 @@ these examples are not execution receipts or permission to start native work.
   ROOT must equal the configured canonical origin root before dispatch.
   A present finite nonnegative IDLE_MS is the frozen kick value; absence uses the
   product operational60-second idle default. No pending-job expiry follows.
+  IDLE_MS is an inactivity clock, not a lifetime: it is measured only across whole
+  traversals of the root that were positively complete and trustworthy and reached
+  nothing still owed, it restarts whenever such a census differs from the previous
+  one, and reached pending work, an untrusted read or holding the queued successor
+  place all close it. Zero means census once more and stop.
   A missing kicked target or extra argument is refusal, not census-only fallback.
 - Exact recovery request: `--mega-recover EXECUTION ACTIVATION`.
   This requests one independent worker launch through IWorkKick. Admitted never
@@ -48,8 +53,15 @@ Bounded metadata views accept `--max-items N`, `--max-bytes N` and `--after TOKE
 Defaults are the selected positive read profile, initially20items and23,592,960
 bytes for the inspected rehearsal. These are resource allowances, not an
 unsupported-data or test-length cap. The token retains exact source/filter/
-position. Locate's token retains ordinal folder position plus clean-so-far.
-No token authorizes writes or requests a future source.
+position. No token authorizes writes or requests a future source.
+
+Locate's `--after` token is exactly `1:AFTERFOLDER` (clean so far) or
+`0:AFTERFOLDER` (not clean so far), split after the first two code units only;
+AFTERFOLDER is kept exactly, code-unit for code-unit, including a non-ASCII or
+colon character. Any other prefix, or an empty AFTERFOLDER, refuses with exit2
+before any read; CleanSoFar is never forced to either value. Locate's own
+printed `after:` line is this same copyable token; JSON's `after` object keeps
+its existing two typed fields unchanged.
 
 Rows additionally accept `--from-sequence`, `--to-sequence`, repeated `--role`,
 `--gaps-only`, repeated `--availability`, `--window`, `--trigger`, `--session`,
@@ -105,7 +117,7 @@ Fields unused by a mode are not mandatory and never become invented defaults.
 | MEGA_BROWSER_EXECUTABLE, MEGA_BROWSER_VIEWPORT_WIDTH/HEIGHT, MEGA_EVIDENCE_SETTINGS | Live |
 | MEGA_CHANNEL_MAX_FRAME_BYTES, MEGA_EXCHANGE_TIMEOUT_MS | Live; frame bytes1..65,536 matching FitSharp |
 | MEGA_WORKER_LAUNCH_TIMEOUT_MS | Live/Recovery |
-| MEGA_RECONCILIATION_TIMEOUT_MS, MEGA_WORKER_WAITER_TIMEOUT_MS | SharedWorker |
+| MEGA_RECONCILIATION_TIMEOUT_MS | SharedWorker; bounds one dispatch pass, never a job |
 | MEGA_RETIRE_ATTEMPT_TIMEOUT_MS | each root owning native/activity work |
 | MEGA_OPERATOR_READ_TIMEOUT_MS | Review |
 | MEGA_REPORT_WRITE_TIMEOUT_MS | Review/FinalWait when output is requested |
@@ -115,6 +127,12 @@ Fields unused by a mode are not mandatory and never become invented defaults.
 | MEGA_REVIEW_SOURCE_PAGE_FACTS, MEGA_REVIEW_SOURCE_PAGE_BYTES | read roots |
 | MEGA_DISPATCH_WINDOW_ITEMS | SharedWorker; bounds one traversal window, never total job membership |
 | MEGA_REVIEW_OUTPUT_BUFFER_BYTES, MEGA_REVIEW_MAX_OUTPUT_BYTES | Review/FinalWait output |
+
+MEGA_WORKER_WAITER_TIMEOUT_MS is retired and read by no mode. The queued worker
+keeps its one successor place until it actually takes Run, so that role has no
+duration: a bound on it would strand work accepted after the holder's last sweep.
+An external environment may still set the name; it is ignored, not aliased,
+translated or repurposed as another budget, and no mode requires it.
 
 The new record/page/count capacities replace ER/EI/SRB scan/census, retained-graph
 charging, unsettled binding, publication-run and encoder-memory-ledger settings.

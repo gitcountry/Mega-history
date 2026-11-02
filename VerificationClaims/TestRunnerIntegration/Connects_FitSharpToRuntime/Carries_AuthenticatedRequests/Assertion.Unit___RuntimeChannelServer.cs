@@ -230,6 +230,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             h.Run.ActivateAnswer = new RunActivationAnswer(RunActivationStatus.Activated, null, null, RefusalExplanation.None);
             h.Clock.Advance(TimeSpan.FromSeconds(30));
             long receipt = h.Clock.GetTimestamp() - TimeSpan.FromSeconds(20).Ticks;
+            long stamped = h.Clock.GetTimestamp();
             QueuedReply reply = h.Receive(Frame(ChannelFrameKind.Activate, "r1", PayloadVectors.ActivateAcknowledged), receipt);
             Assert.Single(h.Run.Activations);
             RunActivationRequest dispatched = h.Run.Activations[0];
@@ -241,7 +242,12 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(ChannelReplyStatus.Answered, reply.Reply.Status);
             Assert.Equal("r1", reply.Reply.RequestId);
             Assert.Equal(PayloadVectors.ActivationPolicyAbsent, reply.Reply.Payload.ToArray());
-            Assert.Equal(receipt, reply.Cut.EntryTimestamp);
+            //◆ the DISPATCH kept the receipt cut above; the reply's own cut is stamped fresh once the answer
+            //◆  is ready, because RunnerConnection hands exactly this cut to Transport.Write as the write
+            //◆  deadline. A receipt-stamped reply cut would spend the dispatch's elapsed time before the writer
+            //◆  ever saw it, so an answer to a slow call would die undelivered through no fault of the peer.
+            Assert.Equal(stamped, reply.Cut.EntryTimestamp);
+            Assert.NotEqual(receipt, reply.Cut.EntryTimestamp);
             Assert.Equal(ExchangeBudget, reply.Cut.Bound);
             Assert.Equal(1, h.Connection.Notified);
         }
@@ -393,6 +399,47 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(1, h.Connection.Notified);
         }
 
+        //◆ The reason the write cut is stamped after the answer and not at receipt. The dispatch is held past
+        //◆  the whole exchange budget on the run controller's own gate, so when it returns a receipt-stamped cut
+        //◆  would already have lapsed; RunnerConnection passes exactly this cut to Transport.Write, so that answer
+        //◆  would be written against a spent deadline and die undelivered though the peer did nothing wrong.
+        //◆ The dispatch's own budget is untouched by this: nothing here extends an operation to buy delivery,
+        //◆  and the request keeps the single answer it already won.
+        //◇ Held on the existing ExecuteGate/ExecuteEntered rendezvous and a controlled clock; no sleep, no
+        //◇  wall-clock timing and no new test hook.
+        [Fact]
+        public void ALateCompletedDispatch_GetsAFreshWriteBudget_SoItsAnswerDoesNotReachTheWriterAlreadySpent()
+        {
+            var h = new Harness();
+            h.Serve();
+            long receipt = h.Clock.GetTimestamp();
+            h.Run.ExecuteGate.Reset();
+            var receiving = new Thread(() => h.Deliver(Frame(ChannelFrameKind.Execute, "r2", PayloadVectors.ExecuteTimeout), receipt));
+            receiving.Start();
+            try
+            {
+                Assert.True(h.Run.ExecuteEntered.Wait(ScriptedTransport.Watchdog));
+                h.Clock.Advance(ExchangeBudget + TimeSpan.FromSeconds(1));
+            }
+            finally
+            {
+                h.Run.ExecuteGate.Set();
+                Assert.True(receiving.Join(ScriptedTransport.Watchdog));
+            }
+            long ready = h.Clock.GetTimestamp();
+            QueuedReply reply;
+            Assert.True(h.Requests.TryDequeueSend(out reply));
+            Assert.Equal(ChannelReplyStatus.Answered, reply.Reply.Status);
+            Assert.Equal("r2", reply.Reply.RequestId);
+            Assert.Equal(ready, reply.Cut.EntryTimestamp);
+            Assert.Equal(ExchangeBudget, reply.Cut.Bound);
+            //◆ the fresh cut still has its whole budget for the writer; the receipt cut it replaced is spent.
+            Assert.False(reply.Cut.Lapsed(h.Clock.GetElapsedTime(reply.Cut.EntryTimestamp)));
+            Assert.True(new MonotonicCut(receipt, ExchangeBudget).Lapsed(h.Clock.GetElapsedTime(receipt)));
+            Assert.Single(h.Run.Lines);
+            Assert.Equal(1, h.Connection.Notified);
+        }
+
         [Fact]
         public void Loss_IsReportedOnceWithTheRelayedInvocationTheNamedBindingThePeerAndTheClockReading_ThenClosesAdmission()
         {
@@ -444,7 +491,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(ExchangeBudget, release.Cut.Bound);
             Assert.Equal(ChannelReplyStatus.Answered, reply.Reply.Status);
             Assert.Equal(PayloadVectors.ReleasedEmpty, reply.Reply.Payload.ToArray());
-            Assert.Equal(88, reply.Cut.EntryTimestamp);
+            //◆ the dispatch kept the receipt cut (88) above; the reply's write cut is stamped fresh.
+            Assert.Equal(h.Clock.GetTimestamp(), reply.Cut.EntryTimestamp);
+            Assert.NotEqual(88, reply.Cut.EntryTimestamp);
             var truncated = new Harness();
             truncated.Serve();
             ReleaseAnswer refused = new PayloadCodec(4096).DecodeReleaseAnswer(truncated.Receive(Frame(ChannelFrameKind.AwaitRelease, "r6", Cut(PayloadVectors.AwaitReleaseT, PayloadVectors.AwaitReleaseTerminalIdentityOffset + 4)), 88).Reply.Payload);

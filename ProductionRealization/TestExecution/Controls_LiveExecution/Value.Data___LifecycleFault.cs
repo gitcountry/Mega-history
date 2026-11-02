@@ -19,7 +19,8 @@ namespace Mega.TestExecution.Controls_LiveExecution
             DeadlineRetirement,
             RecordClose,
             ProgressRetirement,
-            Kick }
+            Kick,
+            CaptureBoundary }
     public sealed class LifecycleFaultObservation
     {
         public LifecycleFaultObservation(LifecycleFaultCategory category,

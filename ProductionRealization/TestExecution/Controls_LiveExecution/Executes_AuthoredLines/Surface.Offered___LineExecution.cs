@@ -23,6 +23,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //◆ values.
         //◆ Only an equal binding and complete authored value reuses its answer; changed payload under its ID conflicts.
         //◆ An exact re-ask makes no new proposal; any current terminal makes returned control Stop.
+        //◆ Lifetime: the supplied recording sink is retained past this call, until that request's own proposal and
+        //◆ facts are settled, so one fact owner receives them; a later caller's sink does not replace it meanwhile.
+        //◆ Scope: exactly one current request and one last answer are retained, so only the most recent request can
+        //◆ be re-asked exactly; an older request id is not replayable from here.
         LineAnswer Run(ExecutionBinding binding,
             string requestId,
             AuthoredLine line,
@@ -30,6 +34,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             MonotonicCut executionCut,
             ILineFactRecording facts, CancellationToken cancellation);
         OwedLineFacts SettleOwed(MonotonicCut cut, CancellationToken cancellation);
+        //◆ The command this owner has positively established as the owner of that exact loss sequence, from that
+        //◆ command's own provider answer naming it. Null means no such association is established in this owner's
+        //◆ current bounded knowledge; it never asserts that no command was involved.
+        //◆ Nonblocking and side-effect-free, so it is safe to ask from inside a call this owner made, and the
+        //◆ returned sequence/command pair is always coherent. One established pair is retained, so an older
+        //◆ sequence answers null once a later command's own answer names its own loss.
+        //◆ An exception from here is an unknown-call fault, never a normal "unattributed" answer.
         CommandReference AttributedCommand(long lossSequence);
     }
 }

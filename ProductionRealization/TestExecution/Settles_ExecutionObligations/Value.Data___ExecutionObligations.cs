@@ -36,7 +36,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
 
     public enum KickRetireStatus { Retired, Owed, Expired, Cancelled }
 
-    public enum DispatchStanding { Idle, Pending, Unavailable, Expired, Cancelled }
+    public enum DispatchStanding { Idle, Pending, Unavailable, Expired, Cancelled, Coalesced }
 
     public sealed class SettlementRequest
     {
@@ -108,17 +108,16 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         public string Reason { get; }
     }
 
+    //◆ The exact execution whose owed work is handed over. The attempt carries no caller cut: the kick is a
+    //◆  separately named independent operation that stamps its own configured launch budget.
     public sealed class KickRequest
     {
         public KickRequest(
-            ExecutionBinding binding,
-            MonotonicCut cut)
+            ExecutionBinding binding)
         {
             Binding = binding;
-            Cut = cut;
         }
         public ExecutionBinding Binding { get; }
-        public MonotonicCut Cut { get; }
     }
 
     public sealed class KickAnswer

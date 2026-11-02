@@ -32,6 +32,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆ After native submission, a lapsed caller may leave I/O acting; that exact file retains custody until it
         //◆ ends.
         FileWriteAnswer Append(ImmutableArray<byte> completeFrame, MonotonicCut cut, CancellationToken cancellation);
+        //◆ Two duties on one operation, decided by whether this file has admitted bytes awaiting durability. Those
+        //◆ bytes' flush is owned completion: it runs after a lapsed cut and never answers Expired. A flush with
+        //◆ nothing admitted is an ordinary submission and is refused once the cut has ended.
         FileWriteAnswer FlushThrough(long observedEnd, MonotonicCut cut, CancellationToken cancellation);
         //◆ Only the exclusive recovery course may truncate a proven incomplete tail, never a complete corrupt frame.
         FileWriteAnswer TruncateIncomplete(long observedLength, long retainedEnd, MonotonicCut cut,

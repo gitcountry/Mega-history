@@ -22,6 +22,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
             ImmutableArray<WindowFact> windows,
             VideoSpecification specification,
             CaptureTerms capture,
+            AdmissionTerms admission,
             string attemptId,
             string scratchLocator,
             MonotonicCut cut)
@@ -31,6 +32,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
             Windows = windows;
             Specification = specification;
             Capture = capture;
+            Admission = admission;
             AttemptId = attemptId;
             ScratchLocator = scratchLocator;
             Cut = cut;
@@ -40,6 +42,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
         public ImmutableArray<WindowFact> Windows { get; }
         public VideoSpecification Specification { get; }
         public CaptureTerms Capture { get; }
+        //◆ this exact execution's frozen PolicyTerms.Admission, carried unchanged: the thresholds and the
+        //◆  exclusion scope encoding admission decides by. Absent stays unknown through the admission contract,
+        //◆  never a default and never another execution's settings.
+        public AdmissionTerms Admission { get; }
         public string AttemptId { get; }
         public string ScratchLocator { get; }
         public MonotonicCut Cut { get; }

@@ -24,7 +24,20 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
     {
         //◆ The row bound is derived from frozen legal fact fields, including diagnostics, never just window frame
         //◆ count.
+        //◆ The record ports and the pure outcome rule come from their own units' factories; this box adds no
+        //◆  behaviour of its own and opens no file.
         public static ExecutionFactsOffer Create(TimeProvider time, long maximumRowBytes)
-        { throw new System.NotImplementedException(); }
+        {
+            IRecordControl control;
+            IRecordCommands commands;
+            IRecordCapture capture;
+            IRecordWork work;
+            IRecordRead read;
+            Stores_ExecutionFacts.UnitFactory.Create(time, maximumRowBytes, out control, out commands, out capture,
+                out work, out read);
+            return new ExecutionFactsOffer(control, commands, capture, work, read,
+                Decides_ExecutionOutcome.UnitFactory.Create(),
+                Stores_ExecutionFacts.UnitFactory.CreateCourseFactory(time, maximumRowBytes));
+        }
     }
 }

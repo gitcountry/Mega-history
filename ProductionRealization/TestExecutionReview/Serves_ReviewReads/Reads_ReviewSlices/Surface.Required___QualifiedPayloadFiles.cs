@@ -19,10 +19,21 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
     internal sealed class PayloadRead
     {
         public PayloadRead(PayloadReadStatus status, byte[] bytes, ContentBinding actual, bool? wholeDigestMatched)
-        { throw new NotImplementedException(); }
+        {
+            Status = status;
+            Bytes = bytes;
+            Actual = actual;
+            WholeDigestMatched = wholeDigestMatched;
+        }
         public PayloadReadStatus Status { get; }
+        //◆ The exact bytes this range read, borrowed by the caller for its own answer; null is no byte array at
+        //◆ all, which is distinct from an established empty range.
         public byte[] Bytes { get; }
+        //◆ What this read actually observed of the file, never the accepted binding echoed back; null leaves the
+        //◆ observation unestablished.
         public ContentBinding Actual { get; }
+        //◆ Actual whole-file knowledge only: true or false when this call hashed the entire file, null when it
+        //◆ read a part of it. A range is not a new artifact, so null is the honest answer and never a defect.
         public bool? WholeDigestMatched { get; }
     }
 }

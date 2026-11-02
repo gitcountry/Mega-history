@@ -99,9 +99,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         public void Dispose()
         {
             Chrome.OnRetire = null;
-            Chrome.OnReadMembership = null;
+            Chrome.OnReadBrowserLaunchContainment = null;
             Chrome.RetireOutcome = new ProviderCloseOutcome(ProviderStatus.Done, 0);
-            Chrome.Membership = ProcessMembership.Contained;
+            Chrome.Containment = BrowserLaunchContainment.Contained;
             Processes.OnRetire = null;
             Host.ThrowOnRead = false;
             Host.Unreadable = null;

@@ -7,6 +7,7 @@
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Keeps_ExecutionFacts\Keeps_ExecutionFacts.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecutionReview\Serves_ReviewReads\Serves_ReviewReads.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecutionReview\Serves_ReviewReads\Derives_ExecutionReadiness\Derives_ExecutionReadiness.csproj" />
+    <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecutionEvidence\Resolves_EvidenceSettings\Resolves_EvidenceSettings.csproj" />
   </ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
 </Project>

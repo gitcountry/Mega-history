@@ -7,6 +7,14 @@
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecutionEvidence\Collects_BrowserFramesAndResourceSamples\Collects_BrowserFramesAndResourceSamples.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Keeps_ExecutionFacts\Keeps_ExecutionFacts.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecutionEvidence\Collects_BrowserFramesAndResourceSamples\BuffersAndProtects_TemporaryFrames\BuffersAndProtects_TemporaryFrames.csproj" />
+    <!-- The cases offer real frames, read the frozen capture terms and supply the JPEG framing port, so they
+         compile against the same three box APIs the unit under test declares; transitive project references are
+         off by design. Controls_FileOplocks is the existing neutral facility whose real held open makes the
+         native retirement case a genuine OS stall. -->
+    <ProjectReference Include="..\..\..\..\ProductionRealization\BrowserAutomation\Operates_BrowserSessions\Operates_BrowserSessions.csproj" />
+    <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecutionEvidence\Qualifies_EvidenceBytes\Qualifies_EvidenceBytes.csproj" />
+    <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecutionEvidence\Resolves_EvidenceSettings\Resolves_EvidenceSettings.csproj" />
+    <ProjectReference Include="..\..\..\TestFacilities\Controls_FileOplocks\Controls_FileOplocks.Tests.csproj" />
   </ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
 </Project>

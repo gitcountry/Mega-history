@@ -69,6 +69,8 @@ Production catalogue/effect rules, plus the shared runtime/native declaration pr
 
 Enforced in every compilation by ComponentGuard (MEGA012 target, MEGA013 shape, MEGA016 capability). This is a type-level capability language over resolved symbols. It is not instance provenance, a runtime alias solver or an external-effect inference.
 
+The analyzer judges authored C# only. It does not read, parse or grant anything to the one packaged JavaScript asset named in CONVENTIONS: that asset's integrity is established instead by its `MegaPinnedSha256` build refusal and the shipping stage's byte equality, and its behaviour only by review and by real-effect cases at its owning Mechanism.
+
 | Rule | Enforced claim |
 |---|---|
 | Trusted framework anchor | corlib and every other reference assembly count as trusted framework only when their metadata file lies under the pinned .NET Framework 4.7.2 targeting-pack directory. Package identities (Bcl.TimeProvider, AsyncInterfaces, Tasks.Extensions) are checked by exact assembly identity |

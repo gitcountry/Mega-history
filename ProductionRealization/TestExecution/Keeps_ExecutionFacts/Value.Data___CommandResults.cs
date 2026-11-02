@@ -168,6 +168,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         public long Revision { get; }
     }
 
+    //◆ Collection describes this batch's own attachment/loss, never omitted-callback coverage. Received/
+    //◆  Dropped/DroppedBytes are the observer's own cumulative EXECUTION-wide totals at this exact reading --
+    //◆  never this batch's own Session, never summed across rows by this unit. CountsExact qualifies those
+    //◆  three; CallbacksActing is a live gauge at this reading, not a cumulative total. A reading may carry
+    //◆  zero events and a null Session while all five still report real, durable coverage.
     public sealed class UnassignedDiagnostics
     {
         public UnassignedDiagnostics(
@@ -175,18 +180,36 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             ObservedSession session,
             ImmutableArray<ResultDiagnostic> diagnostics,
             DiagnosticsCollection collection,
+            long received,
+            long dropped,
+            long droppedBytes,
+            //◆ Whether Received/Dropped/DroppedBytes above are the observer's own exact totals or a
+            //◆  saturated/inexact reading; the raw source's own inexactness is preserved verbatim, never
+            //◆  rounded to a false zero.
+            bool countsExact,
+            int callbacksActing,
             ObservationTime observed)
         {
             Identity = identity;
             Session = session;
             Diagnostics = diagnostics;
             Collection = collection;
+            Received = received;
+            Dropped = dropped;
+            DroppedBytes = droppedBytes;
+            CountsExact = countsExact;
+            CallbacksActing = callbacksActing;
             Observed = observed;
         }
         public string Identity { get; }
         public ObservedSession Session { get; }
         public ImmutableArray<ResultDiagnostic> Diagnostics { get; }
         public DiagnosticsCollection Collection { get; }
+        public long Received { get; }
+        public long Dropped { get; }
+        public long DroppedBytes { get; }
+        public bool CountsExact { get; }
+        public int CallbacksActing { get; }
         public ObservationTime Observed { get; }
     }
 }

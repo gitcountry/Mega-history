@@ -4,6 +4,8 @@
 using System;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Observes_HostMachine;
+using Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHostCapacity;
+using Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
@@ -26,8 +28,18 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
     }
     public static class EvidenceVideosBox
     {
+        //◆ One admission unit and one attempt unit, each already its own owner's factory; this adds no
+        //◆  wrapper, policy or settings of its own, only the wiring their existing constructors already require.
         public static EvidenceVideosOffer Create(EvidenceVideosOptions options, IHostObservation observation,
             IJpegFramingRules jpeg)
-        { throw new System.NotImplementedException(); }
+        {
+            IEncodingAdmission admission = Admits_EncodingByHostCapacity.UnitFactory.Create(
+                options.ExclusionDirectory, options.Time);
+            IVideoProcessing processing;
+            IVideoRetirement retirement;
+            Encodes_AcceptedJobFrames.UnitFactory.Create(options.SourceRoot, admission, observation,
+                options.ScratchRoot, jpeg, options.Time, out processing, out retirement);
+            return new EvidenceVideosOffer(processing, retirement);
+        }
     }
 }

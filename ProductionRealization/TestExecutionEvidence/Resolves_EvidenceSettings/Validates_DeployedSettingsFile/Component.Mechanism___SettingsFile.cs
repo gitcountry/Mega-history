@@ -28,9 +28,52 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
         //◆ Require an absolute path. Read-only sharing holds one version; conflicting holders mean Unavailable.
         //◆ Missing file means Absent only in an existing directory; other failed queries mean Unavailable.
         //◆ Admit open, each read and EOF against the original cut/token; final expiry precedes withdrawal.
-        //◆ Close the handle after every answer. Admitted storage may return late; no further work starts after lapse.
+        //◆ After every owned native call and the handle's own close, one centralized final answer is taken
+        //◆  against the SAME cut/token: a native call that finishes late never hands back bytes, Absent or
+        //◆  any other outcome the cut's own final word overrides. Close the handle on every path.
         public SettingsSnapshot Read(MonotonicCut cut, CancellationToken cancellation)
-        { throw new System.NotImplementedException(); }
+        {
+            if (!Qualified(_location)) return Answer(SettingsReadStatus.Unavailable);
+            SettingsSnapshot admission = Admit(cut, cancellation);
+            if (admission != null) return admission;
+            FileStream stream;
+            try
+            {
+                stream = new FileStream(_location, FileMode.Open, FileAccess.Read, FileShare.Read);
+            }
+            catch (FileNotFoundException)
+            {
+                return FinalAnswer(Answer(SettingsReadStatus.Absent), cut, cancellation);
+            }
+            catch (Exception e) when (Unreadable(e))
+            {
+                return FinalAnswer(Answer(SettingsReadStatus.Unavailable), cut, cancellation);
+            }
+            SettingsSnapshot outcome;
+            try
+            {
+                outcome = Whole(stream, cut, cancellation);
+            }
+            catch (Exception e) when (Unreadable(e))
+            {
+                outcome = Answer(SettingsReadStatus.Unavailable);
+            }
+            finally
+            {
+                stream.Dispose();
+            }
+            return FinalAnswer(outcome, cut, cancellation);
+        }
+
+        //◆ The one centralized final answer, taken after every owned native call and the handle's own close,
+        //◆  against the SAME cut/token Admit already used: Expired outranks everything decided earlier, so a
+        //◆  native call that finished late never hands back bytes, Absent or any other outcome this cut's own
+        //◆  final word overrides. No further native work happens here: only the clock and the token are read.
+        private SettingsSnapshot FinalAnswer(SettingsSnapshot outcome, MonotonicCut cut, CancellationToken cancellation)
+        {
+            SettingsSnapshot last = Admit(cut, cancellation);
+            return last ?? outcome;
+        }
 
         //◆ Check open-handle length before allocation; over CeilingBytes is Unavailable without reading.
         //◆ Short or excess bytes mean TornReplacement; bytes must belong to the one held version.

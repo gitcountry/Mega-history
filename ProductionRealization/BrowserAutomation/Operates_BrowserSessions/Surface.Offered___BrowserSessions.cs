@@ -43,6 +43,21 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆  order even after retirement.
         BrowserBoundaryReading ReadBoundary(ReadBoundaryRequest request, CancellationToken cancellation);
 
+        //◆ ReadSessionDiagnostics: Return each console and page-error callback this box received once, in
+        //◆  first-observed order after the caller's sequence, with the receipt time of the observer that took it and
+        //◆  the exact session (id and occurrence) whose page produced it. These are asynchronous observations of the
+        //◆  browser, not answers of any authored command: no command owns them, none is reassigned to the nearest
+        //◆  command, and no cause is inferred. The caller's sequence is its acknowledgement that everything at or
+        //◆  below it is durable, and only that releases retention and its byte budget, so an event read but not yet
+        //◆  persisted is never dropped; a new command alone never releases anything.
+        //◆ This read cannot be replaced by a command answer: the callback may arrive while no command acts,
+        //◆  across two commands, or after the last one. An empty Events never establishes that nothing happened;
+        //◆  the reading's Collection, CallbacksActing and drop counts say what it covers, an exhausted budget is a
+        //◆  disclosed omission, and an unobtained clock reading stays an absent time rather than an invented one.
+        //◆  Retention outlives RetireBrowser, which clears nothing, so a reading after retirement is still a
+        //◆  reading. Its order is its own and is never merged with the boundary-loss order.
+        SessionDiagnosticsReading ReadSessionDiagnostics(ReadSessionDiagnosticsRequest request, CancellationToken cancellation);
+
         //◆ RetireBrowser [REQ-023, REQ-014]: Without an authored permission (ending cleanup, not an
         //◆  authored effect), first close page and operation registration/provider-start admission. Drive bounded
         //◆  provider/page and owned-Chrome cleanup alongside the pending operation/cancellation/setup/disposal joins

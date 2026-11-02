@@ -13,6 +13,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
     //◆ Real decode/system time: calibrate warm stall duration, use a quarter as cut and grow only to the named ceiling.
     //◆ Failure to reach MinimumCut fails setup; Unfinished/Busy/Owed do not prove a native call was in flight at
     //◆ expiry.
+    //◆ Not asserted anywhere below, for want of a seam rather than by choice: the window in which a work waits
+    //◆ queued before its owner first runs, and a native release that answers failure on a healthy host.
     public sealed class DecodedImageUnitTest
     {
         private static readonly TimeSpan Ample = TimeSpan.FromSeconds(30);
@@ -118,6 +120,42 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
         }
 
+        //◆ Every retirement of a started decoder answers its own budget, elapsed first - withdrawn is
+        //◆  Owed and still closes admission, spent is Expired, live is Retired - and that holds just the same
+        //◆  after the owner thread has actually joined. The join is kept, so the repeats cost no second
+        //◆  release, but it is never a terminal that outranks the budget of the call asking.
+        [Fact]
+        public void Retire_AnswersEveryCallFromItsOwnBudget_IncludingAfterTheOwnerJoined()
+        {
+            var decoder = new DecodedImage(TimeProvider.System);
+            try
+            {
+                Assert.Equal(ImageDecodeStatus.Decoded, decoder.Decode(ImageSamples.Jpeg(16, 12), Cut(Ample), CancellationToken.None).Status);
+                using (var withdrawn = new CancellationTokenSource())
+                {
+                    withdrawn.Cancel();
+                    Assert.Equal(DecodeRetirement.Owed, decoder.Retire(Cut(Ample), withdrawn.Token));
+                }
+                Assert.Equal(ImageDecodeStatus.Unavailable, decoder.Decode(ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
+
+                //◇ a budget that can wait observes the real join and the established cleanup.
+                Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
+
+                //◇ and the join being established changes neither of these answers.
+                Assert.Equal(DecodeRetirement.Expired, decoder.Retire(Cut(TimeSpan.Zero), CancellationToken.None));
+                using (var later = new CancellationTokenSource())
+                {
+                    later.Cancel();
+                    Assert.Equal(DecodeRetirement.Owed, decoder.Retire(Cut(Ample), later.Token));
+                }
+            }
+            finally
+            {
+                //◇ a fresh live budget still answers Retired, with nothing released a second time.
+                Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
+            }
+        }
+
         [Fact]
         public void Decode_SubmitsNothing_WhenTheCutLapsedOrTheCallerWithdrew()
         {
@@ -144,7 +182,15 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal(ImageDecodeStatus.Unfinished, first.Status);
             Assert.True(answered < measured, "Unfinished came after " + answered.TotalMilliseconds + " ms, not before the " + measured.TotalMilliseconds + " ms decode");
             Assert.Equal(ImageDecodeStatus.Busy, decoder.Decode(ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
-            Assert.Equal(DecodeRetirement.Owed, decoder.Retire(Cut(quarter), CancellationToken.None));
+
+            //◇ Busy proves this decode is unfinished, so the owner is still owned and Owed below is that
+            //◇  fact. The same Owed through a merely lapsed cut needs a native call still in flight, which no
+            //◇  work is extended into past its own budget, so that route is not asserted here.
+            using (var withdrawn = new CancellationTokenSource())
+            {
+                withdrawn.Cancel();
+                Assert.Equal(DecodeRetirement.Owed, decoder.Retire(Cut(Ample), withdrawn.Token));
+            }
             Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
             Assert.Equal(ImageDecodeStatus.Unavailable, decoder.Decode(ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
         }
@@ -167,9 +213,13 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                     Thread.Sleep(20);
                     next = decoder.Decode(small, Cut(Ample), CancellationToken.None);
                 }
+                //◇ Also the healthy following case for a work abandoned past its own budget: what that
+                //◇  decode had acquired came back on a real platform, so this one measures the whole truth on
+                //◇  the same owner thread and the Retired below leaves no release unanswered.
                 Assert.Equal(ImageDecodeStatus.Decoded, next.Status);
                 Assert.Equal(64, next.Width);
                 Assert.Equal(40, next.Height);
+                Assert.Equal("jpeg", next.Format);
             }
             finally
             {

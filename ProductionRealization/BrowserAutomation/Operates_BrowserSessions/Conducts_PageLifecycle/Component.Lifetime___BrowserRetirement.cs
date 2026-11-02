@@ -256,13 +256,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             int outstanding = 1;
             try { owned = _processes.Retire(new RetireOwnedRequest(scope, cut), CancellationToken.None); }
             catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.OwnedProcessRetirement, fault, true); }
-            try { provider = _chrome.Retire(cut, CancellationToken.None); }
+            //◆ relays the owned-process answer and its exact scope into the provider's retirement (see
+            //◆  DriverEnded for why this order matters). The provider decides for itself whether it bears on its
+            //◆  driver; the Provider prerequisite below is unchanged and still requires its whole SDK join.
+            //◇ Retiring this scope after the provider instead would leave the scope's owned cleanup waiting on
+            //◇  a provider pass that is still pending, which is the obstruction the relay avoids.
+            try { provider = _chrome.Retire(scope, owned, cut, CancellationToken.None); }
             catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.ProviderRetirement, fault, true); }
             try { operations = _operations.Retire(binding, cut, CancellationToken.None, out outstanding); }
             catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.OperationsRetirement, fault, true); }
             ClosePages(cut);
-            ProcessMembership membership;
-            try { membership = _chrome.ReadMembership(); }
+            BrowserLaunchContainment containment;
+            try { containment = _chrome.ReadBrowserLaunchContainment(); }
             catch (Exception fault)
             {
                 ObserveFault(BrowserRetirementFaultStep.MembershipRead, fault, true);
@@ -279,12 +284,20 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     _outstanding = outstanding;
                 }
             }
+            //◆ Every prerequisite is required together; none of them alone is the whole browser's end.
+            //◆  The Provider prerequisite carries the whole SDK-driver duty: ProviderCloseOutcome.Done requires that
+            //◆  provider's setup, SDK operations, callbacks, disposal and the exact registered driver's observed exit
+            //◆  by either of IChromeProvider.Retire's two evidence routes, neither of which excuses any other part of
+            //◆  this prerequisite — so a missing, unauthenticated or unjoined driver stops here and is never green.
+            //◆  The browser-launch containment prerequisite carries the launched Chrome tree only, and for the
+            //◆  current provider it answers None or Contained, so a reader must look at Provider, not at it, for the
+            //◆  driver.
             BrowserRetirementPrerequisite first = provider == null || provider.Status != ProviderStatus.Done || provider.CallbacksStillRunning != 0 ? BrowserRetirementPrerequisite.Provider
                 : owned == null || owned.Status != RetireOwnedStatus.Retired || owned.StillOwned.IsDefault || owned.StillOwned.Length != 0 ? BrowserRetirementPrerequisite.OwnedProcesses
                 : operations != BrowserRetireStatus.Retired ? BrowserRetirementPrerequisite.OutstandingOperations
                 : uses != 0 ? BrowserRetirementPrerequisite.PageUses
                 : !clockQuiet ? BrowserRetirementPrerequisite.RetirementClock
-                : membership != ProcessMembership.None && membership != ProcessMembership.Contained ? BrowserRetirementPrerequisite.Membership
+                : containment != BrowserLaunchContainment.None && containment != BrowserLaunchContainment.Contained ? BrowserRetirementPrerequisite.Membership
                 : BrowserRetirementPrerequisite.Profiles;
             lock (_gate) _currentPrerequisite = new BrowserRetirementObservation(first);
             return first == BrowserRetirementPrerequisite.Profiles;
@@ -296,7 +309,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.StopOperations, fault, true); }
             var request = new MonotonicCut(_time.GetTimestamp(), TimeSpan.Zero);
             ClosePages(request);
-            try { _chrome.Retire(request, CancellationToken.None); }
+            //◆ the stop fan-out runs before any scope retirement, so there is no owned-process answer to
+            //◆  relay and none is invented: this pass asks for stops only, on a zero cut, and the driver's exit
+            //◆  stays unestablished here.
+            try { _chrome.Retire(null, null, request, CancellationToken.None); }
             catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.ProviderRetirement, fault, true); }
         }
 

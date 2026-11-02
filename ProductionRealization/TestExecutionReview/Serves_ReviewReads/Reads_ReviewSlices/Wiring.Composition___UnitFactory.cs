@@ -14,6 +14,14 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
     {
         public static void Create(StorageRoot readRoot, IRecordRead record, IEvidenceCompleteness completeness, IReadinessRules readiness,
             ReviewReadLimits limits, TimeProvider time, out IReviewRead review, out IReviewRetirement retirement)
-        { throw new NotImplementedException(); }
+        {
+            //◆ One payload owner and one admission owner per unit: the read and its retirement are the same instance,
+            //◆ so closing admission and joining the retained custody cannot drift apart. The admission owner reads
+            //◆ its own concurrency term; wiring calls no operation and weighs no limit.
+            ReviewRetrieval retrieval = new ReviewRetrieval(readRoot, record, new QualifiedPayloadFiles(time),
+                new ReadAdmission(limits), completeness, readiness, limits);
+            review = retrieval;
+            retirement = retrieval;
+        }
     }
 }

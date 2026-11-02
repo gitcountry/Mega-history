@@ -1,4 +1,4 @@
-//◆ Adapts owned Chrome pages and transport to PuppeteerSharp CDP operations.
+//◆ Adapts owned Chrome pages to Playwright CDP operations over a connection this file does not own.
 //◆ Best-known arts: adapter pattern; explicit native resource custody.
 //◇ Minimal sufficiency: one provider adapter; SDK objects remain private.
 using System;
@@ -7,7 +7,6 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Net.WebSockets;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
@@ -19,34 +18,44 @@ using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Observes_HostMachine;
-using PuppeteerSharp;
-using PuppeteerSharp.Transport;
+using Microsoft.Playwright;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    //◆ One provider, one browser, one control connection. The first Open launches the image through the
-    //◆  received IOwnedProcessControl only (inheritance disabled, a fresh nondefault profile under ProfileRoot,
-    //◆  loopback port 0, about:blank, headless) and reads the endpoint only from that profile's DevToolsActivePort;
-    //◆  then ConnectAsync over this file's own transport. Each Open gets its own browser context and page. Never
-    //◆  LaunchAsync, BrowserFetcher, Node, BrowserURL discovery, reflection or a second CDP engine.
+    //◆ One provider, one browser, one control connection, one SDK driver. The first Open launches the image
+    //◆  through the received IOwnedProcessControl only (inheritance disabled, a fresh nondefault profile under
+    //◆  ProfileRoot, loopback port 0, about:blank, headless) and reads the endpoint only from that profile's
+    //◆  DevToolsActivePort; then ConnectOverCDPAsync to that exact loopback endpoint. Each Open gets its own browser
+    //◆  context and page. Never LaunchAsync, BrowserFetcher, BrowserURL discovery, reflection or a second CDP engine.
+    //◆ Driver custody: Playwright.CreateAsync starts one node driver subprocess per provider. The SDK's
+    //◆  whole public entry is that parameterless call, so the driver is not launched through B1 and is therefore
+    //◆  outside both the scope's OwnedJob and ReadBrowserLaunchContainment, which answers over launches only. Its
+    //◆  custody is this provider's own: it is identified by the authenticated startup witness, adopted by B1 as an
+    //◆  exact owned process, and Retire answers Done only once that exact registered identity's exit was observed.
+    //◆  An unidentified or unjoined driver leaves Retire not Done, never green.
+    //◇ The old no-Node restriction was this file's own SDK-specific rule, not a product guarantee; Root's
+    //◇  Playwright choice supersedes it, and the driver is named here instead of being dropped.
     //◆ One launch attempt per provider: once a launch was submitted, whatever its outcome (refused, failed,
     //◆  expired, unknown, or a browser later lost), no later Open launches again; those Opens answer Failed
     //◆  (browser-not-connected) or Closed (browser-lost). A new browser needs a new provider.
-    //◆ Lifetime: every SDK task this provider starts (connect, sends, page calls, closes, acks) is held in
-    //◆  one ledger until it actually completes, however late; a result arriving after its call answered is never
-    //◆  published. The transport's receive task is the scheduler's own task, held and joined; the socket is the one
-    //◆  this file created and disposed. Every SDK callback enters and leaves a counted section; Retire answers Done
-    //◆  only when the ledger is empty, no callback runs, the receive task ended, the transport was disposed and every
-    //◆  subscription ended. Disconnect, StopReading or Dispose returning is never taken as that join.
-    //◆ Owed (not proved): that no SDK event reaches a handler after the receive task ended. PuppeteerSharp
-    //◆  20.2.5 dispatches received messages through its own queue, and the handlers are never detached, so an event
-    //◆  queued before the disconnect may still enter a handler after Retire counted zero. Such a late callback only
-    //◆  records into retired state: the cast handler is detached and its closed flag stops any enqueue. Proving the
-    //◆  join is left to the Pair.
+    //◆ Lifetime: every SDK task this provider starts (driver start, connect, sends, page calls, closes,
+    //◆  acks) is held in one ledger until it actually completes, however late; a result arriving after its call
+    //◆  answered is never published. The transport is the SDK's own and is not this file's to own or dispose: the
+    //◆  connection ends through the browser's CloseAsync and the driver through IPlaywright.Dispose, each on a held
+    //◆  task of this file's own, never on a caller's thread. Every SDK callback enters and leaves a counted section;
+    //◆  Retire answers Done only when the ledger is empty, no callback runs, the cut attempt did not throw and every
+    //◆  subscription ended. CloseAsync returning, or Dispose returning, is never taken as that join.
+    //◇ Playwright 1.61.0's StdIOTransport.Close shuts the driver's stdin and then waits for its exit with no
+    //◇  bound, and its IsClosed can be set before another close's wait finishes, so neither return is a join.
+    //◆ Owed (not proved): that no SDK event reaches a handler after the connection ended, and that the
+    //◆  driver process actually exited. The driver's exit needs an exact identity this file cannot obtain, so it is
+    //◆  reported as unestablished. A late callback only records into retired state: the cast handler is detached and
+    //◆  its closed flag stops any enqueue. Proving both joins is left to the Pair.
     //◆ Containment course (a): the root is launched into the scope's own B1 OwnedJob (no breakaway, a
-    //◆  member before it runs, never uncontained), so once a launch was submitted ReadMembership answers Contained and
-    //◆  B1's Retire of the scope is the whole browser's end under the supported launch profile (limit at the
-    //◆  Protocol's coverage specification). Open's members are only the B1-launched root. The browser's children are
+    //◆  member before it runs, never uncontained), so B1's Retire of the scope is the whole browser tree's end under
+    //◆  the supported launch profile (limit at the Protocol's coverage specification), and the whole-browser promise
+    //◆  is never weakened to the known root. The SDK driver is outside that Job and is answered for separately, by
+    //◆  Retire's registered-exit requirement. Open's members are only the B1-launched root. The browser's children are
     //◆  pinned only by B1, through ObserveContainedMembers on a held task started after each Open and each completed
     //◆  Navigate, as the scope's exact members for its samplers and retirement; they are never this provider's
     //◆  session members, so a child's routine exit (a renderer swap, a page close) is not a boundary loss here.
@@ -61,7 +70,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     internal sealed class ChromeProvider : IChromeProvider
     {
         private const int DiagnosticCharacters = 2048;
+        private const int ProcessQueryLimitedInformation = 0x1000;
+        private const string NodeOptionsVariable = "NODE_OPTIONS";
+        private const string WitnessVariable = "MEGA_PW_WITNESS";
+        //◇ the derived margin of the one watch bound pair: the subject's watcher must outlast this
+        //◇  provider's identification budget, never be an independently configured timer.
+        private const int WitnessBoundMarginMilliseconds = 5000;
         private static readonly TimeSpan EndpointPoll = TimeSpan.FromMilliseconds(50);
+        private static readonly TimeSpan WitnessPoll = TimeSpan.FromMilliseconds(25);
         private static readonly TimeSpan ObservationBudget = TimeSpan.FromSeconds(2);
 
         private readonly IOwnedProcessControl _processes;
@@ -77,20 +93,47 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private bool _removingProfiles;
         private bool _retired;
         private bool _launched;
-        private int _disconnectingThread;
+        private bool _driverCreated;
         private IBrowser _browser;
         private Task<IBrowser> _connecting;
-        private ClientWebSocket _socket;
-        private OwnedTransport _transport;
-        private Task _receive;
+        private IPlaywright _driver;
+        private Task<IPlaywright> _startingDriver;
+        private ProcessRef _driverProcess;
+        private string _driverIdentity;
+        //◆ diagnostic only, and deliberately not first-only: the last answer this provider's own pin
+        //◆  release actually gave, and the last read-only standing of the exact registered identity. The adoption
+        //◆  category above stays first-only because it names how the identity was established; these two must not
+        //◆  be masked by it, because the cause of a refused retirement arrives after adoption succeeded.
+        private string _driverRelease;
+        private string _driverStanding;
+        private bool _driverExitObserved;
         private readonly CutAttempts _cut = new CutAttempts();
         private IBrowser _cutBrowser;
         private IBrowser _cutLate;
-        private OwnedTransport _cutTransport;
-        private ClientWebSocket _cutSocket;
+        private IPlaywright _cutDriver;
         private ProviderDisconnect _disconnect = new ProviderDisconnect(false, null);
         private int _callbacks;
         private int _losses;
+        //◆ the console and page-error callbacks of every page of this provider, in one first-observed order
+        //◆  stamped under the one gate below, retained until a reader acknowledges them by cursor and never cleared
+        //◆  by an operation boundary or by retirement. The budget is a second BrowserDiagnosticWindow used for its
+        //◆  console side only: that type already accounts exactly these entries, bytes, drops and exactness, so no
+        //◆  further counter is introduced, and its HTTP side is deliberately unused here because the per-page window
+        //◆  keeps owning HTTP. It is renewed only when acknowledgement has released every retained event, never by
+        //◆  a new command.
+        private readonly List<SessionDiagnosticEvent> _sessionDiagnostics = new List<SessionDiagnosticEvent>();
+        private readonly BrowserDiagnosticWindow _consoleWindow = new BrowserDiagnosticWindow();
+        private long _diagnosticSequence;
+        private int _consoleActing;
+        private bool _consoleEverAttached;
+        //◆ the accounting of every console window this provider has already renewed, folded in before the
+        //◆  renewal. Without it a reader that drained and acknowledged everything would see a renewed window's
+        //◆  zeros and read a past overflow as though it had never happened, which would turn a disclosed omission
+        //◆  back into silence.
+        private long _consoleReceivedFolded;
+        private long _consoleDroppedFolded;
+        private long _consoleDroppedBytesFolded;
+        private bool _consoleCountsExactFolded = true;
         private ProcessRef _root;
         private OwnedScope _scope;
         private Task _observing;
@@ -173,7 +216,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  lapsed cut cuts it at once. It never asks the browser to close itself (Browser.close): the process exit is
         //◆  B1's.
         //◇ A browser-side close would end the connection in a way this file cannot tell from a crash.
-        public ProviderCloseOutcome Retire(MonotonicCut cut, CancellationToken cancellation)
+        //◆ retiredScope and retired are the caller's relayed owned-process answer, or null — see this
+        //◆  interface's own Retire for the two evidence routes and their refused substitutes. They change
+        //◆  nothing below: every SDK stop, disconnect, quiet join and callback count is reached exactly as it
+        //◆  is without them.
+        public ProviderCloseOutcome Retire(OwnedScope retiredScope, RetireOwnedResult retired, MonotonicCut cut, CancellationToken cancellation)
         {
             SdkPage[] pages;
             bool first;
@@ -199,7 +246,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             DisconnectOwned();
             Ended ended = AwaitQuiet(cut, cancellation);
             int running = Acting();
-            if (ended == Ended.Completed && running == 0) return new ProviderCloseOutcome(ProviderStatus.Done, 0);
+            //◆ the exact registered driver's own exit is part of this join: a provider that started a
+            //◆  driver it could not identify, or whose registered identity has not been observed exited by either
+            //◆  of its two evidence routes, never answers Done however quiet its own ledger is.
+            ProviderStatus drained = DriverEnded(retiredScope, retired, cut, cancellation);
+            if (ended == Ended.Completed && running == 0 && drained == ProviderStatus.Done) return new ProviderCloseOutcome(ProviderStatus.Done, 0);
+            if (ended == Ended.Completed && running == 0) return new ProviderCloseOutcome(drained, running);
             if (ended == Ended.Cancelled) return new ProviderCloseOutcome(ProviderStatus.Unknown, running);
             return new ProviderCloseOutcome(ProviderStatus.Expired, running);
         }
@@ -209,9 +261,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             lock (_gate) return _disconnect;
         }
 
-        public ProcessMembership ReadMembership()
+        //◆ over this provider's browser launches only: None until one is submitted, then Contained,
+        //◆  because every launch it submits asks B1 for the scope's own OwnedJob. The SDK driver is a caused process
+        //◆  and not a launch, so it is deliberately absent from this answer; its exit is required by Retire instead.
+        public BrowserLaunchContainment ReadBrowserLaunchContainment()
         {
-            lock (_gate) return _launched ? ProcessMembership.Contained : ProcessMembership.None;
+            lock (_gate) return _launched ? BrowserLaunchContainment.Contained : BrowserLaunchContainment.None;
         }
 
         //◆ asks B1 to pin what the scope's OwnedJob holds now, so the browser's children become the scope's
@@ -313,6 +368,68 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             ProviderStatus found = ReadEndpoint(profile, result.Process, cut, cancellation, out endpoint, out providerCode);
             if (found != ProviderStatus.Done) return found;
             return Connect(endpoint, cut, cancellation, out browser, out providerCode);
+        }
+
+        //◆ The retained console and page-error observations after afterSequence, in this provider's own
+        //◆  first-observed order over all of its pages, with the standing that qualifies them. Presenting a cursor
+        //◆  acknowledges everything at or below it and is the only thing that releases retention: a read alone
+        //◆  releases nothing, so an event read but not yet made durable is handed out again rather than lost.
+        //◆ The console budget is renewed only once acknowledgement has released every retained event, never
+        //◆  at an operation boundary. A partly drained retention keeps its budget charged, which can refuse a new
+        //◆  callback that a per-entry release would have admitted; refusing is counted as a disclosed drop, and
+        //◆  the conservative direction is the honest one because the existing window type offers one renewal and
+        //◆  no per-entry release, and inventing one would be a new mechanism for no evidence gained.
+        //◆ Retirement clears nothing here, so a reading after it is still a reading, marked Retired.
+        public SessionDiagnosticsReading ReadSessionDiagnostics(long afterSequence)
+        {
+            lock (_gate)
+            {
+                if (afterSequence > 0)
+                {
+                    int released = 0;
+                    while (released < _sessionDiagnostics.Count && _sessionDiagnostics[released].Sequence <= afterSequence) released++;
+                    if (released != 0) _sessionDiagnostics.RemoveRange(0, released);
+                    if (_sessionDiagnostics.Count == 0 && released != 0) RenewConsoleWindow();
+                }
+                var kept = new List<SessionDiagnosticEvent>();
+                foreach (SessionDiagnosticEvent each in _sessionDiagnostics)
+                {
+                    if (each.Sequence > afterSequence) kept.Add(each);
+                }
+                ConsoleWindowCounts counts = _consoleWindow.ReadConsole();
+                //◆ Interrupted on an observed loss or disconnect; NotCollected only when no console callback
+                //◆  was ever taken. A drop is an omission inside a collected span, not a failure to collect.
+                DiagnosticsCollection collection = !_consoleEverAttached ? DiagnosticsCollection.NotCollected
+                    : _losses != 0 || _disconnect.Disconnected ? DiagnosticsCollection.Interrupted
+                    : DiagnosticsCollection.Observed;
+                long last = kept.Count == 0 ? afterSequence : kept[kept.Count - 1].Sequence;
+                return new SessionDiagnosticsReading(SessionDiagnosticsReadingStatus.Read,
+                    ImmutableArray.CreateRange(kept), last, collection,
+                    Total(_consoleReceivedFolded, counts.Received),
+                    Total(_consoleDroppedFolded, counts.Dropped),
+                    Total(_consoleDroppedBytesFolded, counts.DroppedBoundedBytes),
+                    _consoleCountsExactFolded && counts.Exact && _consoleActing == 0,
+                    _consoleActing, _retired);
+            }
+        }
+
+        //◆ Folds the window's accounting into this provider's totals before renewing it, so no past
+        //◆  omission is forgotten by the renewal. Called under the gate.
+        private void RenewConsoleWindow()
+        {
+            ConsoleWindowCounts counts = _consoleWindow.ReadConsole();
+            _consoleReceivedFolded = Total(_consoleReceivedFolded, counts.Received);
+            _consoleDroppedFolded = Total(_consoleDroppedFolded, counts.Dropped);
+            _consoleDroppedBytesFolded = Total(_consoleDroppedBytesFolded, counts.DroppedBoundedBytes);
+            if (!counts.Exact) _consoleCountsExactFolded = false;
+            _consoleWindow.Reset();
+        }
+
+        //◆ a saturating sum: a count that cannot be represented stops being exact rather than wrapping.
+        private long Total(long folded, long window)
+        {
+            if (folded > long.MaxValue - window) { _consoleCountsExactFolded = false; return long.MaxValue; }
+            return folded + window;
         }
 
         public ImmutableArray<BrowserProfileCleanup> ReadProfiles()
@@ -460,6 +577,21 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         [DllImport("kernel32.dll", EntryPoint = "CreateDirectoryW", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern bool CreateDirectory(string pathName, IntPtr securityAttributes);
 
+        //◆ the provisional process handle and its creation time: the same operating-system reads the
+        //◆  owned-process box uses for its own pins, taken here only to hold the announced identifier against reuse
+        //◆  while this provider authenticates it, and closed on every path.
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr OpenProcess(int desiredAccess, bool inheritHandle, int processId);
+
+        [DllImport("kernel32.dll", EntryPoint = "GetProcessTimes", SetLastError = true)]
+        private static extern bool GetProcessTimes(IntPtr process, out long creation, out long exit, out long kernel, out long user);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool CloseHandle(IntPtr handle);
+
+        [DllImport("kernel32.dll")]
+        private static extern int GetCurrentProcessId();
+
         private static ImmutableArray<string> Arguments(BrowserLaunchTerms launch, string profile)
         {
             return ImmutableArray.Create(
@@ -552,8 +684,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             providerCode = null;
             Ended admitted = Admitted(cut, cancellation);
             if (admitted != Ended.Completed) return Unsettled(admitted, "connect-not-admitted", ref providerCode);
-            var options = new ConnectOptions { BrowserWSEndpoint = endpoint, TransportFactory = CreateTransport, DefaultViewport = null };
-            Task<IBrowser> connect = Run(() => Puppeteer.ConnectAsync(options, null));
+            IPlaywright driver;
+            ProviderStatus started = StartDriver(cut, cancellation, out driver, out providerCode);
+            if (started != ProviderStatus.Done) return started;
+            admitted = Admitted(cut, cancellation);
+            if (admitted != Ended.Completed) return Unsettled(admitted, "connect-not-admitted", ref providerCode);
+            int timeout = Milliseconds(cut);
+            Task<IBrowser> connect = Run(() => driver.Chromium.ConnectOverCDPAsync(endpoint, new BrowserTypeConnectOverCDPOptions { Timeout = timeout }));
             lock (_gate) _connecting = connect;
             Ended ended = Await(connect, cut, cancellation);
             lock (_gate)
@@ -581,6 +718,577 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return ProviderStatus.Done;
         }
 
+        //◆ the one SDK driver of this provider, started before the first connection and held for the
+        //◆  provider's life. The flag is raised before the submission, so a driver whose start failed, lapsed or
+        //◆  never published still makes Retire require an observed exit: a node subprocess may exist either way and
+        //◆  this file cannot establish that none does. A driver that completes after its Open answered is never
+        //◆  published and is disposed by the cut.
+        //◆ The driver is identified while its own start is still pending, never after it: a start that
+        //◆  wedges or never returns would otherwise strand a running driver this provider could not name. The
+        //◆  admission values are restored and the staged directory removed on every path, including every failure.
+        //◇ Start is already the provider's one serialized create phase (_startingBrowser), so no second gate
+        //◇  is introduced for it.
+        private ProviderStatus StartDriver(MonotonicCut cut, CancellationToken cancellation, out IPlaywright driver, out string providerCode)
+        {
+            driver = null;
+            providerCode = null;
+            OwnedScope scope;
+            lock (_gate)
+            {
+                if (_retired) { providerCode = "provider-retired"; return ProviderStatus.Failed; }
+                driver = _driver;
+                if (driver != null) return ProviderStatus.Done;
+                scope = _scope;
+                _driverCreated = true;
+            }
+            Task<IPlaywright> starting;
+            string staged = null;
+            string priorOptions = null;
+            string priorAdmission = null;
+            bool admissionSet = false;
+            try
+            {
+                string asset = WitnessAsset();
+                staged = asset == null ? null : StageWitnessDirectory();
+                if (staged == null)
+                {
+                    RecordDriverIdentity(asset == null ? "witness-asset-absent" : "witness-stage-refused");
+                    starting = Run(() => Playwright.CreateAsync());
+                    lock (_gate) _startingDriver = starting;
+                }
+                else
+                {
+                    priorOptions = Environment.GetEnvironmentVariable(NodeOptionsVariable);
+                    priorAdmission = Environment.GetEnvironmentVariable(WitnessVariable);
+                    Environment.SetEnvironmentVariable(WitnessVariable, Admission(staged, asset, priorOptions, cut));
+                    Environment.SetEnvironmentVariable(NodeOptionsVariable, Required(priorOptions, asset));
+                    admissionSet = true;
+                    starting = Run(() => Playwright.CreateAsync());
+                    lock (_gate) _startingDriver = starting;
+                    Identify(staged, scope, cut, cancellation);
+                }
+            }
+            finally
+            {
+                if (admissionSet)
+                {
+                    Environment.SetEnvironmentVariable(NodeOptionsVariable, priorOptions);
+                    Environment.SetEnvironmentVariable(WitnessVariable, priorAdmission);
+                }
+                RemoveStagedWitness(staged);
+            }
+            Ended ended = Await(starting, cut, cancellation);
+            if (ended != Ended.Completed) return Unsettled(ended, "driver", ref providerCode);
+            if (starting.Status != TaskStatus.RanToCompletion || starting.Result == null)
+            {
+                providerCode = "driver:" + Describe(starting.Exception);
+                return ProviderStatus.Failed;
+            }
+            lock (_gate)
+            {
+                if (_retired) { providerCode = "provider-retired"; return ProviderStatus.Failed; }
+                _driver = starting.Result;
+                _startingDriver = null;
+            }
+            driver = starting.Result;
+            return ProviderStatus.Done;
+        }
+
+        //◆ the one driver this provider's own CreateAsync started, authenticated and then adopted by B1 as
+        //◆  an exact owned process of the scope. Nothing here adopts by pid, image, parentage or nearby time: the
+        //◆  announced pid is a candidate only, and only an answer no other holder could produce admits it.
+        //◆ Order is the custody: the subject announces, this provider pins that pid so the operating system
+        //◆  cannot recycle it, and only then issues a fresh challenge. A challenge before the pin would leave a
+        //◆  window in which the announced process exits and its pid is reused by another.
+        //◆ Every exit is fail closed. A missing hook, a failed purpose check, a lost announce, a second
+        //◆  announcer, an unverified answer, a refused registration or a lapse leaves the driver unidentified: no
+        //◆  registration, no kill of any pid, and retirement cannot answer Done for it. Nothing foreign is ever
+        //◆  stopped, and a candidate that was never registered is never acted on.
+        private void Identify(string staged, OwnedScope scope, MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (scope == null) { RecordDriverIdentity("scope-unknown"); return; }
+            int pid;
+            string secret;
+            if (!AwaitAnnounce(staged, cut, cancellation, out pid, out secret)) return;
+            IntPtr candidate = OpenProcess(ProcessQueryLimitedInformation, false, pid);
+            if (candidate == IntPtr.Zero)
+            {
+                RecordDriverIdentity("pin-refused:" + Marshal.GetLastWin32Error().ToString(CultureInfo.InvariantCulture));
+                return;
+            }
+            try
+            {
+                long creation;
+                long exited;
+                long kernel;
+                long user;
+                if (!GetProcessTimes(candidate, out creation, out exited, out kernel, out user))
+                {
+                    RecordDriverIdentity("birth-unread:" + Marshal.GetLastWin32Error().ToString(CultureInfo.InvariantCulture));
+                    return;
+                }
+                //◆ the same creation FILETIME in UTC, exact to 100 ns, that the owned-process box reads for
+                //◆  its own pins; never a local-kind or clock-derived start time.
+                var birth = new DateTimeOffset(DateTime.FromFileTimeUtc(creation), TimeSpan.Zero);
+                string nonce = Unguessable();
+                string challenge = Unguessable();
+                if (nonce == null || challenge == null) { RecordDriverIdentity("challenge-unavailable"); return; }
+                try { File.WriteAllText(Path.Combine(staged, "challenge.json"), ChallengeDocument(nonce, challenge)); }
+                catch (Exception failure) { RecordDriverIdentity("challenge:" + Describe(failure)); return; }
+                if (!AwaitResponse(staged, pid, secret, nonce, challenge, cut, cancellation)) return;
+                int announcers = Announcers(staged);
+                if (announcers == Unreadable) { RecordDriverIdentity("announcers-unreadable"); return; }
+                if (announcers != 1) { RecordDriverIdentity("announcer-collision"); return; }
+                if (Admitted(cut, cancellation) != Ended.Completed) { RecordDriverIdentity("register-not-admitted"); return; }
+                RegisterResult adopted;
+                try { adopted = _processes.Register(new RegisterRequest(scope, pid, birth, cut), cancellation); }
+                catch (Exception failure) { RecordDriverIdentity("register:" + Describe(failure)); return; }
+                if (adopted == null || adopted.Status != RegisterStatus.Registered || adopted.Process == null)
+                {
+                    RecordDriverIdentity("register:" + (adopted == null ? "none" : adopted.Status.ToString()));
+                    return;
+                }
+                lock (_gate) _driverProcess = adopted.Process;
+                RecordDriverIdentity("registered");
+            }
+            finally
+            {
+                //◆ this provider's own provisional handle, released on every path: after B1 took its own
+                //◆  separate pin on success, and without any adoption on failure. It is never kept and never used to
+                //◆  stop anything.
+                CloseHandle(candidate);
+            }
+        }
+
+        //◆ polls for the one exclusive announcement within this call's own cut. A collision record means
+        //◆  two participants announced, which is unresolved custody and never resolved by choosing one.
+        private bool AwaitAnnounce(string staged, MonotonicCut cut, CancellationToken cancellation, out int pid, out string secret)
+        {
+            pid = 0;
+            secret = null;
+            string announce = Path.Combine(staged, "announce.json");
+            while (true)
+            {
+                if (Admitted(cut, cancellation) != Ended.Completed) { RecordDriverIdentity("announce-not-admitted"); return false; }
+                int announcers = Announcers(staged);
+                if (announcers == Unreadable) { RecordDriverIdentity("announcers-unreadable"); return false; }
+                if (announcers > 1) { RecordDriverIdentity("announcer-collision"); return false; }
+                if (ReadAnnounce(announce, out pid, out secret)) return true;
+                CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+                if (end != CutEnd.None) { RecordDriverIdentity(end == CutEnd.Expired ? "announce-expired" : "announce-withdrawn"); return false; }
+                Pause(WitnessPoll, cut, cancellation);
+            }
+        }
+
+        //◆ the announcement is a candidate, not an identity: its parent must be this process and its
+        //◆  interpreter must be the driver image staged beside this assembly. Both are necessary conditions on an
+        //◆  authenticated answer, never adoption authority by themselves.
+        private bool ReadAnnounce(string announce, out int pid, out string secret)
+        {
+            pid = 0;
+            secret = null;
+            string text;
+            try { text = File.Exists(announce) ? File.ReadAllText(announce) : null; }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+            if (string.IsNullOrEmpty(text)) return false;
+            try
+            {
+                using (JsonDocument document = JsonDocument.Parse(text))
+                {
+                    JsonElement root = document.RootElement;
+                    JsonElement announced;
+                    JsonElement parent;
+                    JsonElement image;
+                    JsonElement key;
+                    if (root.ValueKind != JsonValueKind.Object
+                        || !root.TryGetProperty("pid", out announced) || !announced.TryGetInt32(out pid) || pid <= 0
+                        || !root.TryGetProperty("ppid", out parent) || parent.ValueKind != JsonValueKind.Number
+                        || !root.TryGetProperty("execPath", out image) || image.ValueKind != JsonValueKind.String
+                        || !root.TryGetProperty("secret", out key) || key.ValueKind != JsonValueKind.String) return false;
+                    int announcedParent;
+                    if (!parent.TryGetInt32(out announcedParent) || announcedParent != OwnProcessId()) return false;
+                    string interpreter = DriverInterpreter();
+                    if (interpreter == null || !string.Equals(Path.GetFullPath(image.GetString()), interpreter, StringComparison.OrdinalIgnoreCase)) return false;
+                    secret = key.GetString();
+                    return !string.IsNullOrEmpty(secret);
+                }
+            }
+            catch (JsonException) { return false; }
+            catch (ArgumentException) { return false; }
+        }
+
+        //◆ the answer only the announced holder of its own one-time secret can produce, over its exact
+        //◆  pid, this request's nonce and this fresh post-pin challenge.
+        private bool AwaitResponse(string staged, int pid, string secret, string nonce, string challenge, MonotonicCut cut, CancellationToken cancellation)
+        {
+            string response = Path.Combine(staged, "response.json");
+            while (true)
+            {
+                if (Admitted(cut, cancellation) != Ended.Completed) { RecordDriverIdentity("response-not-admitted"); return false; }
+                string text = null;
+                try { if (File.Exists(response)) text = File.ReadAllText(response); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+                if (!string.IsNullOrEmpty(text))
+                {
+                    if (Verified(text, pid, secret, nonce, challenge)) return true;
+                    RecordDriverIdentity("response-unverified");
+                    return false;
+                }
+                CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+                if (end != CutEnd.None) { RecordDriverIdentity(end == CutEnd.Expired ? "response-expired" : "response-withdrawn"); return false; }
+                Pause(WitnessPoll, cut, cancellation);
+            }
+        }
+
+        private bool Verified(string text, int pid, string secret, string nonce, string challenge)
+        {
+            try
+            {
+                using (JsonDocument document = JsonDocument.Parse(text))
+                {
+                    JsonElement root = document.RootElement;
+                    JsonElement answered;
+                    JsonElement proof;
+                    int responder;
+                    if (root.ValueKind != JsonValueKind.Object
+                        || !root.TryGetProperty("pid", out answered) || !answered.TryGetInt32(out responder) || responder != pid
+                        || !root.TryGetProperty("mac", out proof) || proof.ValueKind != JsonValueKind.String) return false;
+                    return Equal(proof.GetString(), Authentication(secret, pid, nonce, challenge));
+                }
+            }
+            catch (JsonException) { return false; }
+            catch (ArgumentException) { return false; }
+        }
+
+        private static string Authentication(string secret, int pid, string nonce, string challenge)
+        {
+            byte[] key = Encoding.UTF8.GetBytes(secret);
+            byte[] message = Encoding.UTF8.GetBytes(pid.ToString(CultureInfo.InvariantCulture) + "|" + nonce + "|" + challenge);
+            using (var authentication = new System.Security.Cryptography.HMACSHA256(key))
+            {
+                return Hexadecimal(authentication.ComputeHash(message));
+            }
+        }
+
+        //◆ length-independent comparison of two equal-length hexadecimal digests.
+        private static bool Equal(string answered, string expected)
+        {
+            if (answered == null || expected == null || answered.Length != expected.Length) return false;
+            int difference = 0;
+            for (int at = 0; at < expected.Length; at++) difference |= answered[at] ^ expected[at];
+            return difference == 0;
+        }
+
+        private static string Hexadecimal(byte[] bytes)
+        {
+            var text = new StringBuilder(bytes.Length * 2);
+            foreach (byte each in bytes) text.Append(each.ToString("x2", CultureInfo.InvariantCulture));
+            return text.ToString();
+        }
+
+        private static string Unguessable()
+        {
+            try
+            {
+                var bytes = new byte[32];
+                using (var source = new System.Security.Cryptography.RNGCryptoServiceProvider())
+                {
+                    source.GetBytes(bytes);
+                }
+                return Hexadecimal(bytes);
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        //◆ how many participants announced: one is the expected driver, more than one is unresolved
+        //◆  custody. A lost exclusive create leaves a collision record, so a second announcer is visible rather
+        //◆  than silently discarded. A directory it cannot read answers Unreadable, never a count, because an
+        //◆  invented zero or one would admit or dismiss a participant on no evidence.
+        //◆ It never throws: this runs inside the identification of a driver that may already exist, and an
+        //◆  escaping failure would leave Open answering through an exception instead of a status, stranding a
+        //◆  driver this provider had not yet published.
+        private const int Unreadable = -1;
+
+        private static int Announcers(string staged)
+        {
+            try
+            {
+                int announced = File.Exists(Path.Combine(staged, "announce.json")) ? 1 : 0;
+                foreach (string collision in Directory.EnumerateFiles(staged, "collision-*.json")) announced++;
+                return announced;
+            }
+            catch (Exception)
+            {
+                return Unreadable;
+            }
+        }
+
+        //◆ the admission this provider hands its own expected driver: where to answer, which parent and
+        //◆  interpreter entry prove the role, the prior options to restore for its own descendants, and the one
+        //◆  watch bound derived from this call's identification budget.
+        private string Admission(string staged, string asset, string priorOptions, MonotonicCut cut)
+        {
+            string interpreterEntry = DriverEntry();
+            using (var bytes = new MemoryStream())
+            {
+                using (var writer = new Utf8JsonWriter(bytes))
+                {
+                    writer.WriteStartObject();
+                    writer.WriteString("dir", staged);
+                    writer.WriteString("cli", interpreterEntry);
+                    writer.WriteNumber("ppid", OwnProcessId());
+                    writer.WriteNumber("boundMs", WatchBound(cut));
+                    if (priorOptions == null) writer.WriteNull("priorNodeOptions");
+                    else writer.WriteString("priorNodeOptions", priorOptions);
+                    writer.WriteEndObject();
+                    writer.Flush();
+                }
+                return Encoding.UTF8.GetString(bytes.ToArray());
+            }
+        }
+
+        //◆ one pair derived from one calculation: the subject's watch outlasts the budget this provider
+        //◆  will spend identifying it, so a slow but healthy driver start lapses as unidentified on this call's own
+        //◆  cut instead of being degraded by a watcher that closed first. There is no separate setting or clock.
+        private int WatchBound(MonotonicCut cut)
+        {
+            int identification = Milliseconds(cut);
+            return identification > int.MaxValue - WitnessBoundMarginMilliseconds ? int.MaxValue : identification + WitnessBoundMarginMilliseconds;
+        }
+
+        private static string ChallengeDocument(string nonce, string challenge)
+        {
+            using (var bytes = new MemoryStream())
+            {
+                using (var writer = new Utf8JsonWriter(bytes))
+                {
+                    writer.WriteStartObject();
+                    writer.WriteString("nonce", nonce);
+                    writer.WriteString("value", challenge);
+                    writer.WriteEndObject();
+                    writer.Flush();
+                }
+                return Encoding.UTF8.GetString(bytes.ToArray());
+            }
+        }
+
+        private static string Required(string priorOptions, string asset)
+        {
+            string requirement = "--require \"" + asset.Replace('\\', '/') + "\"";
+            return string.IsNullOrEmpty(priorOptions) ? requirement : priorOptions + " " + requirement;
+        }
+
+        //◆ the pinned witness asset staged beside this assembly, or null when it is absent. The SDK
+        //◆  resolves its own driver from the same directory, so an arrangement that moved one moved both and the
+        //◆  absence is reported rather than guessed around.
+        private static string WitnessAsset()
+        {
+            return Beside("MegaAssets", "DriverStartupWitness.js");
+        }
+
+        private static string DriverEntry()
+        {
+            return Beside(".playwright", "package", "cli.js");
+        }
+
+        private static string DriverInterpreter()
+        {
+            return Beside(".playwright", "node", "win32_x64", "node.exe");
+        }
+
+        private static string Beside(params string[] parts)
+        {
+            try
+            {
+                string root = AppContext.BaseDirectory;
+                if (string.IsNullOrEmpty(root)) return null;
+                string path = root;
+                foreach (string part in parts) path = Path.Combine(path, part);
+                string full = Path.GetFullPath(path);
+                return File.Exists(full) ? full : null;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        private static int OwnProcessId()
+        {
+            return GetCurrentProcessId();
+        }
+
+        //◆ a fresh exclusive directory for one identification, under this process's own temporary root,
+        //◆  removed on every path. Only a directory this call created is used; an existing one is never adopted.
+        private static string StageWitnessDirectory()
+        {
+            try
+            {
+                string staged = Path.Combine(Path.GetTempPath(), "mega-driver-witness-" + Guid.NewGuid().ToString("N"));
+                return CreateDirectory(staged, IntPtr.Zero) ? staged : null;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        private static void RemoveStagedWitness(string staged)
+        {
+            if (staged == null) return;
+            try { if (Directory.Exists(staged)) Directory.Delete(staged, true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        private void RecordDriverIdentity(string outcome)
+        {
+            lock (_gate) { if (_driverIdentity == null) _driverIdentity = outcome; }
+        }
+
+        //◆ Done only when this provider started no driver, or the exact registered driver's exit was
+        //◆  observed, by either of ScopeRetiredTheDriver's two routes. The observation is latched, so a later
+        //◆  retry does not turn an established exit back into an unknown one.
+        //◆ The relayed fact is read before this provider's own pin release because the two are the same
+        //◆  observation reported by two owners, and only one of them still holds a handle by then: once the scope's
+        //◆  own retirement has released that pin, this provider's release can only answer NoPin, which establishes
+        //◆  nothing. When no fact is relayed the pin route is unchanged and is the only route.
+        private ProviderStatus DriverEnded(OwnedScope retiredScope, RetireOwnedResult retired, MonotonicCut cut, CancellationToken cancellation)
+        {
+            ProcessRef driver;
+            bool created;
+            bool observed;
+            lock (_gate) { driver = _driverProcess; created = _driverCreated; observed = _driverExitObserved; }
+            if (!created || observed) return ProviderStatus.Done;
+            if (driver == null) return ProviderStatus.Unknown;
+            if (ScopeRetiredTheDriver(driver, retiredScope, retired))
+            {
+                lock (_gate) _driverExitObserved = true;
+                RecordDriverRelease("scope-retired:" + Named(driver.Scope));
+                return ProviderStatus.Done;
+            }
+            ExitPinRelease released;
+            try { released = _processes.ReleaseExited(driver, cut, cancellation); }
+            catch (Exception failure)
+            {
+                RecordDriverRelease("threw:" + Describe(failure));
+                return ProviderStatus.Unknown;
+            }
+            RecordDriverRelease(released.ToString());
+            if (released == ExitPinRelease.Released)
+            {
+                lock (_gate) _driverExitObserved = true;
+                return ProviderStatus.Done;
+            }
+            RecordDriverStanding(driver, cut, cancellation);
+            return released == ExitPinRelease.Expired ? ProviderStatus.Expired : ProviderStatus.Unknown;
+        }
+
+        //◆ Whether a relayed owned-process retirement establishes this exact registered driver's exit. Every
+        //◆  one of these must hold: this provider successfully registered a driver (so it holds that exact adopted
+        //◆  reference and the scope its owner admitted it into); the relayed scope is that same scope, matched on
+        //◆  kind and on exact identity the way that box matches its own, never on a diagnostic string; the relayed
+        //◆  status is Retired; and StillOwned is an established empty list.
+        //◆ Only all four together are the fact, because that box answers Retired for a scope only when no
+        //◆  entry of it remains, and an admitted entry leaves a scope only after that exact process was observed
+        //◆  exited and its pin released. So Retired with nothing still owned says this driver exited and was
+        //◆  released, by the owner that still held its handle. It is the same observation this provider's own pin
+        //◆  release would have reported, not a weaker one.
+        //◆ Each refusal below is load-bearing. Another scope says nothing about this driver. Owed never
+        //◆  settles a scope whatever its list, and an empty list with Owed least of all. A default StillOwned is an
+        //◆  unestablished list, not an empty one, and Retired is this enumeration's zero value, so a default or
+        //◆  unset result would otherwise read as the strongest possible fact.
+        private static bool ScopeRetiredTheDriver(ProcessRef driver, OwnedScope retiredScope, RetireOwnedResult retired)
+        {
+            if (driver == null || driver.Scope == null || retiredScope == null || retired == null) return false;
+            if (driver.Scope.Kind != retiredScope.Kind) return false;
+            if (!string.Equals(driver.Scope.ScopeId, retiredScope.ScopeId, StringComparison.Ordinal)) return false;
+            if (retired.Status != RetireOwnedStatus.Retired) return false;
+            return !retired.StillOwned.IsDefault && retired.StillOwned.Length == 0;
+        }
+
+        //◆ a scope's kind and identity for the diagnostic line only; it decides nothing.
+        private static string Named(OwnedScope scope)
+        {
+            return scope == null ? "none" : scope.Kind.ToString() + "/" + scope.ScopeId;
+        }
+
+        //◆ diagnostic only: the answer this provider's own pin release actually gave, or the relayed
+        //◆  owned-scope fact that established the exit instead, recorded on every pass. It decides nothing and no
+        //◆  caller may read it as an exit.
+        private void RecordDriverRelease(string outcome)
+        {
+            lock (_gate) _driverRelease = outcome;
+        }
+
+        //◆ diagnostic only: one read-only observation of the exact registered driver identity, taken when
+        //◆  its own pin no longer answers Released, so a receipt can say whether that identity then reads Exited,
+        //◆  NotPresent, Alive or Unknown instead of leaving the cause to be guessed.
+        //◆ It is never read as the exit itself and decides no status here. Its own contract forbids that
+        //◆  for NotPresent in terms: "it is never an exit, a death or a cause, and a caller that needs an observed
+        //◆  exit may not read it as one." The call is the read-only host observation this provider already
+        //◆  receives; it grants no process authority and stops nothing.
+        //◇ It answers under this call's own original cut and token, elapsed first, so it extends no wait; any
+        //◇  failure of the observation itself stays a recorded category and never changes the outcome.
+        private void RecordDriverStanding(ProcessRef driver, MonotonicCut cut, CancellationToken cancellation)
+        {
+            string standing = "unread";
+            try
+            {
+                ObserveProcessesResult observed = _observation.ObserveProcesses(new ObserveProcessesRequest(ImmutableArray.Create(driver), cut), cancellation);
+                if (observed == null) standing = "none";
+                else if (observed.Status != ReadingStatus.Found) standing = "reading:" + observed.Status.ToString();
+                else if (observed.Standings.IsDefault) standing = "unestablished";
+                else
+                {
+                    standing = "absent-from-reading";
+                    foreach (ProcessStanding each in observed.Standings)
+                    {
+                        if (each != null) standing = each.State.ToString();
+                    }
+                }
+            }
+            catch (Exception failure)
+            {
+                standing = "threw:" + Describe(failure);
+            }
+            lock (_gate) _driverStanding = standing;
+        }
+
+        //◆ the driver identity this provider established, its exact adopted pid and birth, and the fixed
+        //◆  categories of its last pin release and last read-only standing: for the retirement activity's
+        //◆  disclosure, never a cleanup claim and never an exit.
+        //◆ The adoption secret is deliberately absent. It authenticates one handshake and nothing is
+        //◆  served by disclosing it; the birth is the part that identifies the process.
+        internal string ReadDriverIdentity()
+        {
+            lock (_gate)
+            {
+                string adopted = _driverProcess == null
+                    ? "none"
+                    : _driverProcess.Pid.ToString(CultureInfo.InvariantCulture) + "@" + _driverProcess.StartTime.UtcDateTime.ToString("o", CultureInfo.InvariantCulture);
+                return (_driverIdentity ?? "none")
+                    + "; adopted " + adopted
+                    + "; release " + (_driverRelease ?? "not-asked")
+                    + "; standing " + (_driverStanding ?? "not-observed")
+                    + "; exitObserved " + (_driverExitObserved ? "true" : "false");
+            }
+        }
+
+        //◆ the call's own remaining budget as whole milliseconds, at least one: every SDK operation is
+        //◆  bounded by this cut and never by the SDK's own default timeout.
+        private int Milliseconds(MonotonicCut cut)
+        {
+            double remaining = cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp)).TotalMilliseconds;
+            if (remaining < 1) return 1;
+            return remaining > int.MaxValue ? int.MaxValue : (int)remaining;
+        }
+
         //◆ an Open that does not answer Done leaves nothing open behind it: a context it created is closed
         //◆  (at once, or when its late creation completes), and a page it already holds is listed and closed through
         //◆  its own close request, so Retire joins it.
@@ -590,7 +1298,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             page = null;
             Ended ended = Admitted(cut, cancellation);
             if (ended != Ended.Completed) return Unsettled(ended, "context-not-admitted", ref providerCode);
-            Task<IBrowserContext> context = Run(() => browser.CreateBrowserContextAsync(null));
+            Task<IBrowserContext> context = Run(() => browser.NewContextAsync(new BrowserNewContextOptions { ViewportSize = new ViewportSize { Width = launch.ViewportWidth, Height = launch.ViewportHeight } }));
             ended = Await(context, cut, cancellation);
             if (ended != Ended.Completed)
             {
@@ -637,7 +1345,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             if (retired) return Withdrawn(opened, "provider-retired", ProviderStatus.Failed, ref providerCode, out diagnostics);
             ended = Admitted(cut, cancellation);
             if (ended != Ended.Completed) return Withdrawn(opened, "viewport-not-admitted:" + ended.ToString(), ended == Ended.Expired ? ProviderStatus.Expired : ProviderStatus.Unknown, ref providerCode, out diagnostics);
-            Task viewport = Run(() => created.Result.SetViewportAsync(new ViewPortOptions { Width = launch.ViewportWidth, Height = launch.ViewportHeight }));
+            Task viewport = Run(() => created.Result.SetViewportSizeAsync(launch.ViewportWidth, launch.ViewportHeight));
             ended = Await(viewport, cut, cancellation);
             lock (_gate) retired = _retired;
             if (retired) return Withdrawn(opened, "provider-retired", ProviderStatus.Failed, ref providerCode, out diagnostics);
@@ -682,69 +1390,42 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return ended == Ended.Expired ? ProviderStatus.Expired : ProviderStatus.Unknown;
         }
 
-        private Task<IConnectionTransport> CreateTransport(Uri url, IConnectionOptions options, CancellationToken cancellation)
-        {
-            return Run(() => CreateTransportAsync(url, options, cancellation));
-        }
-
-        //◆ the socket is created and held here before it connects, so a late or failed connect still
-        //◆  leaves it owned for disposal; the receive loop is started through Schedule and held.
-        private async Task<IConnectionTransport> CreateTransportAsync(Uri url, IConnectionOptions options, CancellationToken cancellation)
-        {
-            var socket = new ClientWebSocket();
-            socket.Options.KeepAliveInterval = TimeSpan.Zero;
-            lock (_gate) _socket = socket;
-            await socket.ConnectAsync(url, cancellation).ConfigureAwait(false);
-            var transport = new OwnedTransport(socket, Schedule, options == null || options.EnqueueTransportMessages);
-            lock (_gate) _transport = transport;
-            return transport;
-        }
-
-        private void Schedule(Func<CancellationToken, Task> receive, CancellationToken cancellation)
-        {
-            Task loop = Task.Run(() => receive(cancellation));
-            lock (_gate) _receive = loop;
-            Own(loop);
-        }
-
-        //◆ the browser disconnects its connection; the transport this file created is then disposed
-        //◆  too, so the socket's own disposal is this file's act. The cut runs on a held task of its own, never on the
-        //◆  caller's thread: Retire stays bounded by its cut and counts the cut as acting.
-        //◇ PuppeteerSharp 20.2.5's own disposal waits without bound for the message handler or socket send it is
-        //◇  running (TaskQueue.Dispose).
+        //◆ the connection ends through the browser's own CloseAsync and the driver through the SDK's
+        //◆  Dispose; the transport is the SDK's and is never disposed by this file. The cut runs on a held task of
+        //◆  its own, never on the caller's thread: Retire stays bounded by its cut and counts the cut as acting.
+        //◇ Playwright 1.61.0's transport close waits for the driver's exit without bound, so neither call may run
+        //◇  on a caller's thread.
         //◆ One cut attempt runs at a time (CutAttempts); a later call starts another for an object the last
         //◆  one did not cover, or again after an attempt that threw. A browser stop (B1's kill) that closes the
-        //◆  connection before this cut does is not this file's own disconnect and is recorded as a loss.
+        //◆  connection before this cut does is not this file's own close and is recorded as a loss.
         private void DisconnectOwned()
         {
             Task cutting;
             lock (_gate)
             {
                 IBrowser late = _connecting != null && _connecting.Status == TaskStatus.RanToCompletion && _connecting.Result != null && !ReferenceEquals(_connecting.Result, _browser) ? _connecting.Result : null;
-                //◆ With no acquired SDK/transport object there is no disposal task to schedule;
-                //◆  synchronous setup remains a separate quiet predicate, never a fabricated callback count.
-                if (_browser == null && late == null && _transport == null && _socket == null) return;
-                bool fresh = !ReferenceEquals(_browser, _cutBrowser) || !ReferenceEquals(late, _cutLate) || !ReferenceEquals(_transport, _cutTransport) || !ReferenceEquals(_socket, _cutSocket);
+                IPlaywright lateDriver = _driver ?? (_startingDriver != null && _startingDriver.Status == TaskStatus.RanToCompletion ? _startingDriver.Result : null);
+                //◆ With no acquired SDK object there is no disposal task to schedule; synchronous setup
+                //◆  remains a separate quiet predicate, never a fabricated callback count.
+                if (_browser == null && late == null && lateDriver == null) return;
+                bool fresh = !ReferenceEquals(_browser, _cutBrowser) || !ReferenceEquals(late, _cutLate) || !ReferenceEquals(lateDriver, _cutDriver);
                 if (!_cut.TryBegin(fresh)) return;
                 IBrowser browser = _browser;
-                OwnedTransport transport = _transport;
-                ClientWebSocket socket = _socket;
                 _cutBrowser = browser;
                 _cutLate = late;
-                _cutTransport = transport;
-                _cutSocket = socket;
-                cutting = Task.Run(() => Attempt(browser, late, transport, socket));
+                _cutDriver = lateDriver;
+                cutting = Task.Run(() => Attempt(browser, late, lateDriver));
             }
             Own(cutting);
         }
 
         //◆ one held cut attempt; its outcome reaches CutAttempts before the task completes, so the ledger
         //◆  never empties ahead of a recorded throw.
-        private void Attempt(IBrowser browser, IBrowser late, OwnedTransport transport, ClientWebSocket socket)
+        private void Attempt(IBrowser browser, IBrowser late, IPlaywright driver)
         {
             try
             {
-                Cut(browser, late, transport, socket);
+                Cut(browser, late, driver);
             }
             catch (Exception failure)
             {
@@ -754,20 +1435,20 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             _cut.Ended(null);
         }
 
-        //◆ every step runs even when an earlier one threw; the first failure is then thrown.
-        private void Cut(IBrowser browser, IBrowser late, OwnedTransport transport, ClientWebSocket socket)
+        //◆ every step runs even when an earlier one threw; the first failure is then thrown. The driver is
+        //◆  disposed last, after both connections were asked to close, and its return is never read as its exit.
+        private void Cut(IBrowser browser, IBrowser late, IPlaywright driver)
         {
             Exception failure = null;
             if (late != null) failure = Quietly(late);
             if (browser != null)
             {
-                Exception disconnect = Quietly(browser);
-                failure = failure ?? disconnect;
+                Exception closed = Quietly(browser);
+                failure = failure ?? closed;
             }
             try
             {
-                if (transport != null) transport.Dispose();
-                else if (socket != null) socket.Dispose();
+                if (driver != null) driver.Dispose();
             }
             catch (Exception thrown)
             {
@@ -776,45 +1457,39 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             if (failure != null) throw failure;
         }
 
-        //◆ this provider's own disconnect request: only an event raised on this thread while this call runs is this
-        //◆  file's own. Answers what Disconnect threw, or null when it returned.
-        //◇ PuppeteerSharp 20.2.5 raises the browser's Disconnected synchronously inside Disconnect when that call is
-        //◇  the one that closes the connection (and no Browser.close is pending).
+        //◆ this provider's own close request: the handler is detached first, so the disconnect this close
+        //◆  raises reaches nobody and is not a loss, while every disconnect before the detach was already recorded.
+        //◆  Answers what CloseAsync faulted with, or null when it completed.
+        //◇ Playwright has no Disconnect: CloseAsync is the only public end of a connection, and the measured D3
+        //◇  course showed it raises Disconnected while the separately owned Chrome root stays Alive, so it is this
+        //◇  file's own cut and not a browser stop.
+        //◆ Residual: a genuine loss falling between the detach and the close cannot be told from this own
+        //◆  close by any means this file has, so it is not recorded.
         private Exception Quietly(IBrowser browser)
         {
-            int thread = Environment.CurrentManagedThreadId;
-            lock (_gate) _disconnectingThread = thread;
             try
             {
-                browser.Disconnect();
+                browser.Disconnected -= OnDisconnected;
+                browser.CloseAsync(new BrowserCloseOptions { Reason = "mega-provider-retire" }).GetAwaiter().GetResult();
                 return null;
             }
             catch (Exception failure)
             {
                 return failure;
             }
-            finally
-            {
-                lock (_gate)
-                {
-                    if (_disconnectingThread == thread) _disconnectingThread = 0;
-                }
-            }
         }
 
-        //◆ quiet: the ledger is empty, no callback runs, the receive task ended, the transport (or an
-        //◆  unconnected socket) was disposed, the last cut attempt did not throw, and a connection still being made
-        //◆  has completed.
+        //◆ quiet: the ledger is empty, no callback runs, the last cut attempt did not throw, and neither a
+        //◆  connection nor a driver still being acquired is in flight. The SDK's transport is not this file's to
+        //◆  observe, so no socket or receive-task term appears here; the driver's own exit stays owed.
         private int Acting()
         {
             lock (_gate)
             {
                 int acting = _pending.Count + _callbacks;
                 if (_cut.Faulted) acting++;
-                if (_receive != null && !_receive.IsCompleted) acting++;
-                if (_transport != null && !_transport.Disposed) acting++;
-                if (_transport == null && _socket != null && _socket.State != WebSocketState.Closed && _socket.State != WebSocketState.Aborted && _socket.State != WebSocketState.None) acting++;
                 if (_connecting != null && !_connecting.IsCompleted) acting++;
+                if (_startingDriver != null && !_startingDriver.IsCompleted) acting++;
                 foreach (SdkPage page in _pages) acting += page.ActingLocked();
                 return acting;
             }
@@ -948,18 +1623,16 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             lock (_gate) return _disconnect.Disconnected;
         }
 
-        //◆ Only the disconnect this provider's own Disconnect call actually raised (on its thread, inside
-        //◆  that call) is known as its own and is not a loss. Every other disconnect is recorded, whenever it arrives,
-        //◆  Retire included: a crash, a kill or a broken socket after retirement began, an event raised on another
-        //◆  thread, or one whose cause cannot be told; never "no loss" because Retire was acting.
-        private void OnDisconnected(object sender, EventArgs args)
+        //◆ Every disconnect that reaches this handler is a loss, whenever it arrives, Retire included: a
+        //◆  crash, a kill, a lost driver or one whose cause cannot be told; never "no loss" because Retire was
+        //◆  acting. This provider's own close detaches the handler before closing, so its own cut never arrives
+        //◆  here, and no thread or time window decides the attribution.
+        private void OnDisconnected(object sender, IBrowser browser)
         {
             if (!EnterCallback()) return;
             try
             {
-                bool own;
-                lock (_gate) own = _disconnectingThread != 0 && _disconnectingThread == Environment.CurrentManagedThreadId;
-                if (!own) RecordDisconnect();
+                RecordDisconnect();
             }
             finally
             {
@@ -998,21 +1671,22 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         }
 
         //◆ a fixed category for a provider code, never free text from the SDK or the page.
+        //◇ Verified of Playwright 1.61.0: PlaywrightException is public, TargetClosedException is internal, no
+        //◇  Microsoft.Playwright.TimeoutException exists, and an elapsed operation budget arrives as the framework
+        //◇  System.TimeoutException. These are the resolved types this file categorizes by; it never reads the
+        //◇  SDK's message text, and no category here decides an outcome.
         private static string Describe(Exception failure)
         {
             Exception inner = Unwrap(failure);
             if (inner == null) return "unknown";
-            if (inner is TargetClosedException) return "target-closed";
-            if (inner is NavigationException) return "navigation";
-            if (inner is SelectorException) return "selector";
-            if (inner is EvaluationFailedException) return "evaluation";
-            if (inner is TimeoutException) return "timeout";
-            if (inner is WebSocketException) return "websocket";
             if (inner is OperationCanceledException) return "cancelled";
             if (inner is ObjectDisposedException) return "disposed";
+            //◇ The SDK reports an elapsed operation budget as the framework TimeoutException; this names that
+            //◇  resolved type as a diagnostic category only and decides no status.
+            if (inner is TimeoutException) return "timeout";
             if (inner is IOException) return "io";
             if (inner is UnauthorizedAccessException) return "access";
-            if (inner is PuppeteerException) return "puppeteer";
+            if (inner is PlaywrightException) return "playwright";
             return "other";
         }
 
@@ -1095,25 +1769,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         private enum Ended { Completed, Expired, Cancelled }
 
-        //◆ the protected transport constructor with this file's scheduler: the socket and receive task
-        //◆  stay held by the provider; Disposed records that this transport's own disposal actually ran.
-        private sealed class OwnedTransport : WebSocketTransport
-        {
-            private int _disposed;
-
-            internal OwnedTransport(WebSocket socket, TransportTaskScheduler scheduler, bool queueRequests) : base(socket, scheduler, queueRequests)
-            {
-            }
-
-            internal bool Disposed { get { return Volatile.Read(ref _disposed) != 0; } }
-
-            protected override void Dispose(bool disposing)
-            {
-                base.Dispose(disposing);
-                Interlocked.Exchange(ref _disposed, 1);
-            }
-        }
-
         //◆ Holds the SDK context and page objects for one session. Its callbacks only record (console and
         //◆  page-error and actual server-error response entries, the page's closure, each with its receipt reading) or
         //◆  enqueue into ingress; the screencast callback also submits that frame's ack, held in the ledger. None calls
@@ -1155,10 +1810,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             private bool _httpAttached;
             private bool _windowAttachedAtStart;
             private bool _identityExact = true;
+            private const string ScreencastFrameEvent = "Page.screencastFrame";
             private const string HttpResponseKind = "mega.http.response.v1";
             private const string HttpCollectionKind = "mega.http.collection.v1";
-            private const string ConsoleOmissionKind = "mega.diagnostics.omitted.v1";
             private bool _attached = true;
+            private bool _contextClosed;
             private ProviderPageClosure _closure = new ProviderPageClosure(false, null);
             private bool _closing;
             private bool _closureDuringOwnClose;
@@ -1189,7 +1845,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 page.Console += OnConsole;
                 page.PageError += OnPageError;
                 page.Close += OnClose;
-                page.Error += OnCrash;
+                page.Crash += OnCrash;
+                context.Close += OnContextClosed;
                 _httpAttached = true;
                 _operationEverAttached = true;
                 _spanLosses = owner.Losses();
@@ -1206,27 +1863,36 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (previous != ProviderOperationStatus.Completed) return Outcome(previous, false, "previous-call-acting");
                 ProviderOperationStatus admitted = Admitted(cut, cancellation);
                 if (admitted != ProviderOperationStatus.Completed) return Outcome(admitted, false, "not-admitted");
+                int timeout = _owner.Milliseconds(cut);
                 Task call;
                 switch (intent)
                 {
                     case CommandIntent.Navigate:
-                        int timeout = Milliseconds(cut);
-                        call = _owner.Run(() => _page.GoToAsync(authoredTarget, new NavigationOptions { Timeout = timeout, WaitUntil = new[] { WaitUntilNavigation.Load } }));
+                        call = _owner.Run(() => _page.GotoAsync(authoredTarget, new PageGotoOptions { Timeout = timeout, WaitUntil = WaitUntilState.Load }));
                         break;
                     case CommandIntent.ActivateTarget:
-                        call = _owner.Run(() => _page.ClickAsync(authoredTarget, null));
-                        break;
                     case CommandIntent.EnterText:
-                        call = _owner.Run(() => _page.TypeAsync(authoredTarget, value ?? "", null));
-                        break;
                     case CommandIntent.SelectOption:
-                        call = _owner.Run(() => _page.SelectAsync(authoredTarget, new[] { value ?? "" }));
+                        //◆ The resolution is a read that costs a round trip, so this call is re-admitted on
+                        //◆  its own original cut and token afterwards and its remaining budget is read again before
+                        //◆  anything is dispatched. A lapse or withdrawal in that round trip dispatches nothing and is
+                        //◆  never reported as the page's settled negative.
+                        ProviderOperationStatus resolved = Resolved(authoredTarget, cut, cancellation);
+                        if (resolved != ProviderOperationStatus.Completed) return Outcome(resolved, false, resolved == ProviderOperationStatus.Failed ? "target-missing" : "target-unresolved");
+                        ProviderOperationStatus readmitted = Admitted(cut, cancellation);
+                        if (readmitted != ProviderOperationStatus.Completed) return Outcome(readmitted, false, "not-admitted-after-resolve");
+                        ProviderOperationStatus stillHeld = Lost();
+                        if (stillHeld != ProviderOperationStatus.Completed) return Outcome(stillHeld, false, "lost-after-resolve");
+                        timeout = _owner.Milliseconds(cut);
+                        if (intent == CommandIntent.ActivateTarget) call = _owner.Run(() => _page.ClickAsync(authoredTarget, new PageClickOptions { Timeout = timeout }));
+                        else if (intent == CommandIntent.EnterText) call = _owner.Run(() => _page.Locator(authoredTarget, null).PressSequentiallyAsync(value ?? "", new LocatorPressSequentiallyOptions { Timeout = timeout }));
+                        else call = _owner.Run(() => _page.SelectOptionAsync(authoredTarget, new[] { value ?? "" }, new PageSelectOptionOptions { Timeout = timeout }));
                         break;
                     case CommandIntent.ConfigureViewport:
                         int width;
                         int height;
                         if (!Viewport(value, out width, out height)) return Outcome(ProviderOperationStatus.Failed, false, "viewport:invalid");
-                        call = _owner.Run(() => _page.SetViewportAsync(new ViewPortOptions { Width = width, Height = height }));
+                        call = _owner.Run(() => _page.SetViewportSizeAsync(width, height));
                         break;
                     default:
                         return Outcome(ProviderOperationStatus.Failed, false, "unsupported:" + intent.ToString());
@@ -1259,7 +1925,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (previous != ProviderOperationStatus.Completed) return Observation(previous, ImmutableArray<CommandDetail>.Empty);
                 ProviderOperationStatus admitted = Admitted(cut, cancellation);
                 if (admitted != ProviderOperationStatus.Completed) return Observation(admitted, ImmutableArray<CommandDetail>.Empty);
-                const string script = @"(target, kind, keyColumn, rowKey, columns) => {
+                const string script = @"({target, kind, keyColumn, rowKey, columns}) => {
                     const answer = (Code, Row = -1, Values = []) => ({Code, Row, Values});
                     const text = cell => { const value = cell.textContent; if (typeof value !== 'string') throw new Error('unreadable'); return value; };
                     try {
@@ -1314,7 +1980,17 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         return answer('observed', ordinal, indices.map(index => text(matched[index])));
                     } catch (_) { return answer('query-unreadable'); }
                 }";
-                Task<JsonElement> read = _owner.Run(() => _page.EvaluateFunctionAsync<JsonElement>(script, authoredTarget, (int)selection.Kind, selection.KeyColumn, selection.RowKey, selection.Columns.ToArray()));
+                //◆ Playwright passes one argument, so the five inputs travel as one object the script
+                //◆  destructures; the read's own contract, its outcome codes and its scoping are unchanged.
+                var inputs = new Dictionary<string, object>
+                {
+                    { "target", authoredTarget },
+                    { "kind", (int)selection.Kind },
+                    { "keyColumn", selection.KeyColumn },
+                    { "rowKey", selection.RowKey },
+                    { "columns", selection.Columns.ToArray() }
+                };
+                Task<JsonElement> read = _owner.Run(() => _page.EvaluateAsync<JsonElement>(script, inputs));
                 Ended ended = _owner.Await(read, cut, cancellation);
                 if (ended != Ended.Completed) Unsettled(read);
                 if (ended == Ended.Expired) return Observation(ProviderOperationStatus.Expired, ImmutableArray<CommandDetail>.Empty);
@@ -1386,7 +2062,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆  stop. Each later submission is re-admitted on the call's cut and token.
             private ScreencastOutcome Subscribing(FrameBounds bounds, MonotonicCut cut, CancellationToken cancellation)
             {
-                Task<ICDPSession> create = _owner.Run(() => _page.CreateCDPSessionAsync());
+                Task<ICDPSession> create = _owner.Run(() => _context.NewCDPSessionAsync(_page));
                 Ended ended = _owner.Await(create, cut, cancellation);
                 if (ended != Ended.Completed) return new ScreencastOutcome(ended == Ended.Expired ? ProviderStatus.Expired : ProviderStatus.Unknown, "cast-session:" + ended.ToString());
                 if (create.Status != TaskStatus.RanToCompletion || create.Result == null) return new ScreencastOutcome(_owner.Disconnected() ? ProviderStatus.Closed : ProviderStatus.Failed, "cast-session:" + Describe(create.Exception));
@@ -1412,14 +2088,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     _owner.Run(() => cast.DetachAsync());
                     return new ScreencastOutcome(ProviderStatus.Unknown, "cast:closed-during-setup");
                 }
-                cast.MessageReceived += OnCastMessage;
+                cast.Event(ScreencastFrameEvent).OnEvent += OnCastFrame;
                 bool stopped;
                 lock (_owner._gate) stopped = _castClosed;
                 Task started = null;
                 if (!stopped)
                 {
                     var start = new Dictionary<string, object> { { "format", "jpeg" }, { "quality", bounds.JpegQuality }, { "maxWidth", bounds.MaxWidth }, { "maxHeight", bounds.MaxHeight }, { "everyNthFrame", 1 } };
-                    started = _owner.Run(() => cast.SendAsync("Page.startScreencast", start, true, null));
+                    started = _owner.Run(() => cast.SendAsync("Page.startScreencast", start));
                 }
                 lock (_owner._gate)
                 {
@@ -1503,7 +2179,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 Ended ended = close == null ? Ended.Completed : _owner.Await(close, cut, cancellation);
                 Ended cast = AwaitCast(cut, cancellation);
                 int running = CastActing();
-                bool done = ended == Ended.Completed && cast == Ended.Completed && running == 0 && (close == null || close.Status == TaskStatus.RanToCompletion || _context.IsClosed);
+                    bool closedContext;
+                lock (_owner._gate) closedContext = _contextClosed;
+                bool done = ended == Ended.Completed && cast == Ended.Completed && running == 0 && (close == null || close.Status == TaskStatus.RanToCompletion || closedContext);
                 lock (_owner._gate)
                 {
                     if (done && _closureDuringOwnClose && !_crashed) _closure = new ProviderPageClosure(false, null);
@@ -1571,8 +2249,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
             private void EndCast(ICDPSession cast)
             {
-                cast.MessageReceived -= OnCastMessage;
-                Task stop = _owner.Run(() => cast.SendAsync("Page.stopScreencast", null, true, null));
+                cast.Event(ScreencastFrameEvent).OnEvent -= OnCastFrame;
+                Task stop = _owner.Run(() => cast.SendAsync("Page.stopScreencast", null));
                 Task detach = _owner.Run(() => cast.DetachAsync());
                 lock (_owner._gate)
                 {
@@ -1615,6 +2293,29 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 lock (_owner._gate) _unsettled = call;
             }
 
+            //◆ the settled negative this provider establishes itself, for an acting intent only: Failed
+            //◆  only when the page answered that the selector resolves no node, so nothing was dispatched and the
+            //◆  negative is this provider's own observation. A present or ambiguous count is Completed and the act
+            //◆  follows; any failure of the count itself is CompletionUnknown and nothing is dispatched.
+            //◇ A thrown failure cannot carry this fact. An elapsed budget arrives as the framework
+            //◇  System.TimeoutException, and that an act timed out proves neither that no element matched nor that
+            //◇  nothing was dispatched: an action can begin and not settle. So without this one read before
+            //◇  dispatch, ProviderOperationStatus.Failed would have no truthful source for an acting intent.
+            //◆ It is one count before one act. It never retries, never re-reads after the act, never
+            //◆  inspects SDK message text, and is not performed for Navigate or ConfigureViewport.
+            private ProviderOperationStatus Resolved(string authoredTarget, MonotonicCut cut, CancellationToken cancellation)
+            {
+                Task<int> count = _owner.Run(() => _page.Locator(authoredTarget, null).CountAsync());
+                Ended ended = _owner.Await(count, cut, cancellation);
+                if (ended != Ended.Completed)
+                {
+                    Unsettled(count);
+                    return ended == Ended.Expired ? ProviderOperationStatus.Expired : ProviderOperationStatus.CompletionUnknown;
+                }
+                if (count.Status != TaskStatus.RanToCompletion) return Classify(count.Exception, cut) == ProviderOperationStatus.Expired ? ProviderOperationStatus.Expired : ProviderOperationStatus.CompletionUnknown;
+                return count.Result == 0 ? ProviderOperationStatus.Failed : ProviderOperationStatus.Completed;
+            }
+
             //◆ Completed when no earlier unsettled call of this page still acts; otherwise this call's own
             //◆  lapse (Expired) or withdrawal (CompletionUnknown), with nothing dispatched.
             private ProviderOperationStatus AwaitPrevious(MonotonicCut cut, CancellationToken cancellation)
@@ -1642,9 +2343,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆  trailing, not a loss. Residuals: a report that ingress itself throws on cannot be delivered by any
             //◆  course this callback has; and a message too malformed to carry its sessionId cannot be acknowledged, so
             //◆  Chrome sends no further frames for it. The callback never throws into the SDK's receive loop.
-            private void OnCastMessage(object sender, MessageEventArgs message)
+            //◇ Playwright subscribes per CDP event name, so the event's own name replaces the message
+            //◇  filter, and the acknowledgement has no fire-and-forget overload: its task is held in the ledger.
+            private void OnCastFrame(object sender, JsonElement? message)
             {
-                if (message == null || message.MessageID != "Page.screencastFrame") return;
+                if (message == null) return;
                 _owner.EnterCallback();
                 bool open;
                 SessionRef session;
@@ -1660,13 +2363,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 try
                 {
                     if (!open) return;
-                    JsonElement data = message.MessageData;
+                    JsonElement data = message.Value;
                     int frameSession;
                     JsonElement id;
                     if (data.TryGetProperty("sessionId", out id) && id.TryGetInt32(out frameSession) && cast != null)
                     {
                         var ack = new Dictionary<string, object> { { "sessionId", frameSession } };
-                        _owner.Run(() => cast.SendAsync("Page.screencastFrameAck", ack, false, null));
+                        _owner.Run(() => cast.SendAsync("Page.screencastFrameAck", ack));
                     }
                     ClockReading reading = _owner._observation.ReadClock();
                     JsonElement encoded;
@@ -1737,19 +2440,22 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
             //◆ actual SDK response metadata only; no body, headers or asynchronous callback work.
             //◆  A callback crossing a snapshot is admitted to the subsequent window; the earlier cut discloses it.
-            private void OnResponse(object sender, ResponseCreatedEventArgs args)
+            //◆ requestId stays in the persisted shape and is written as an explicit null: Playwright
+            //◆  publishes no request identity, and no correlation key is invented in its place. The field, its
+            //◆  omitted-byte companion and the message version are unchanged for the readers of that form.
+            private void OnResponse(object sender, IResponse args)
             {
                 lock (_owner._gate) { _owner.EnterCallback(); _httpCallbacks++; }
                 bool accounted = false;
                 try
                 {
-                    IResponse response = args == null ? null : args.Response;
+                    IResponse response = args;
                     string url = response == null ? null : response.Url;
-                    int status = response == null ? 0 : (int)response.Status;
+                    int status = response == null ? 0 : response.Status;
                     IRequest request = response == null ? null : response.Request;
                     string method = request == null ? null : Convert.ToString(request.Method, CultureInfo.InvariantCulture);
                     string resource = request == null ? null : Convert.ToString(request.ResourceType, CultureInfo.InvariantCulture);
-                    string requestId = request == null ? null : request.Id;
+                    string requestId = null;
                     Uri address;
                     bool parsed = url != null && Uri.TryCreate(url, UriKind.Absolute, out address);
                     address = parsed ? new Uri(url, UriKind.Absolute) : null;
@@ -1800,10 +2506,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 _entries.Add(new DiagnosticEntry(HttpCollectionKind, CollectionMessage(false, "attached", observed), 0, observed));
             }
 
+            //◆ The HTTP window's own seal only. Console omission is no longer reported here: console and
+            //◆  page-error observations and their drop accounting left this page's operation entries for the
+            //◆  provider's session-scoped retention, and ReadSessionDiagnostics discloses them once, there. Writing
+            //◆  them in both places would duplicate one omission into two routes with two different owners.
             private void SealDiagnosticWindow(ObservationTime observed, string reason)
             {
-                ConsoleWindowCounts console = _diagnosticWindow.ReadConsole();
-                if (console.Dropped != 0 || _consoleCallbacks != 0) _entries.Add(new DiagnosticEntry(ConsoleOmissionKind, ConsoleOmissionMessage(console, observed), 0, observed));
                 _entries.Add(new DiagnosticEntry(HttpCollectionKind, CollectionMessage(true, reason, observed), 0, observed));
             }
 
@@ -1875,29 +2583,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
             }
 
-            private string ConsoleOmissionMessage(ConsoleWindowCounts counts, ObservationTime observed)
-            {
-                using (var bytes = new MemoryStream())
-                {
-                    using (var writer = new Utf8JsonWriter(bytes))
-                    {
-                        writer.WriteStartObject(); Identity(writer);
-                        writer.WriteNumber("received", counts.Received); writer.WriteNumber("retained", counts.Retained);
-                        writer.WriteNumber("dropped", counts.Dropped); if (counts.Exact && _consoleCallbacks == 0) writer.WriteNumber("droppedBoundedBytes", counts.DroppedBoundedBytes);
-                        else writer.WriteNull("droppedBoundedBytes");
-                        writer.WriteString("byteUnit", "utf16-code-unit-bytes");
-                        writer.WriteNumber("retainedBytes", counts.RetainedBytes);
-                        writer.WriteNumber("limitEntries", BrowserDiagnosticWindow.MaximumConsoleEntries);
-                        writer.WriteNumber("limitBytes", BrowserDiagnosticWindow.MaximumConsoleBytes);
-                        writer.WriteBoolean("countsExact", counts.Exact && _consoleCallbacks == 0);
-                        writer.WriteNumber("pendingCallbacks", _consoleCallbacks);
-                        writer.WriteBoolean("timeKnown", observed != null); writer.WriteBoolean("finalSnapshot", _consoleCallbacks == 0);
-                        writer.WriteEndObject(); writer.Flush();
-                    }
-                    if (bytes.Length > DiagnosticCharacters) throw new InvalidOperationException("diagnostic omission exceeds reserved payload");
-                    return Encoding.UTF8.GetString(bytes.ToArray());
-                }
-            }
 
             private static string HttpField(string text, int limit, out int omittedBytes)
             {
@@ -1908,56 +2593,84 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 return text.Substring(0, limit);
             }
 
-            private void OnConsole(object sender, ConsoleEventArgs args)
+            //◇ Playwright reports the console kind as text rather than an enum, so the existing lowercase
+            //◇  invariant Kind spelling is preserved by lowering that text instead of an enum name.
+            private void OnConsole(object sender, IConsoleMessage args)
             {
-                if (args == null || args.Message == null) return;
-                Record("console." + args.Message.Type.ToString().ToLowerInvariant(), args.Message.Text);
+                if (args == null || args.Type == null) return;
+                Record("console." + args.Type.ToLowerInvariant(), args.Text);
             }
 
-            private void OnPageError(object sender, PageErrorEventArgs args)
+            private void OnPageError(object sender, string args)
             {
                 if (args == null) return;
-                Record("pageerror", args.Message);
+                Record("pageerror", args);
             }
 
+            //◆ An asynchronous observation of the browser, kept in the provider's own session-scoped
+            //◆  retention and never in this page's operation entries: it may arrive while no operation acts, across
+            //◆  two of them, or after the last, so no operation answer can own it truthfully. The sequence and the
+            //◆  admission are taken under the provider's one gate, so two pages cannot share a number, and the
+            //◆  session recorded is this page's own established session.
+            //◇ Its budget is the provider's console window rather than this page's, because this page's window
+            //◇  is renewed at every operation boundary and renewing an unacknowledged event's budget would drop it.
             private void Record(string kind, string text)
             {
-                lock (_owner._gate) { _owner.EnterCallback(); _consoleCallbacks++; }
+                lock (_owner._gate) { _owner.EnterCallback(); _consoleCallbacks++; _owner._consoleActing++; _owner._consoleEverAttached = true; }
                 bool accounted = false;
                 try
                 {
                     int omitted;
                     string kept = Bounded(text, out omitted);
                     ClockReading reading = _owner._observation.ReadClock();
-                    var entry = new DiagnosticEntry(kind, kept, omitted, reading == null ? null : reading.Observed);
                     int bytes = 2 * (kind.Length + (kept == null ? 0 : kept.Length));
                     lock (_owner._gate)
                     {
-                        bool keep = _diagnosticWindow.AdmitConsole(bytes);
+                        bool keep = _owner._consoleWindow.AdmitConsole(bytes);
                         accounted = true;
-                        if (keep) _entries.Add(entry);
+                        if (keep)
+                            _owner._sessionDiagnostics.Add(new SessionDiagnosticEvent(++_owner._diagnosticSequence,
+                                _diagnosticSession, kind, kept, omitted, reading == null ? null : reading.Observed));
                     }
                 }
                 catch (Exception)
                 {
                     lock (_owner._gate)
                     {
-                        if (accounted) _diagnosticWindow.MarkUncertain();
-                        else _diagnosticWindow.ConsoleUnprocessed();
+                        if (accounted) _owner._consoleWindow.MarkUncertain();
+                        else _owner._consoleWindow.ConsoleUnprocessed();
                     }
                 }
                 finally
                 {
-                    lock (_owner._gate) { _consoleCallbacks--; _owner.ExitCallback(); }
+                    lock (_owner._gate) { _consoleCallbacks--; _owner._consoleActing--; _owner.ExitCallback(); }
                 }
             }
 
-            private void OnClose(object sender, EventArgs args)
+            //◆ the closure of the exact browser context this page owns, recorded only. A page closing is
+            //◆  not this fact: Playwright closes a page on its own crash while its context stays open, so Close
+            //◆  answers Done from this observation and never from the page's own closed state.
+            //◇ IBrowserContext publishes no closed state to poll, so its one closure event is the observation,
+            //◇  and it is counted like every other SDK callback so retirement joins it.
+            private void OnContextClosed(object sender, IBrowserContext args)
+            {
+                _owner.EnterCallback();
+                try
+                {
+                    lock (_owner._gate) _contextClosed = true;
+                }
+                finally
+                {
+                    _owner.ExitCallback();
+                }
+            }
+
+            private void OnClose(object sender, IPage args)
             {
                 Closed(false);
             }
 
-            private void OnCrash(object sender, PuppeteerSharp.ErrorEventArgs args)
+            private void OnCrash(object sender, IPage args)
             {
                 Closed(true);
             }
@@ -1995,17 +2708,20 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
             }
 
-            //◆ Failed only for the SDK's settled negatives (no node for the selector, the page's own
-            //◆  evaluation error, a navigation the browser refused); any other PuppeteerException, which may follow
-            //◆  input already dispatched, and every other failure is CompletionUnknown.
+            //◆ Never Failed from a thrown SDK failure: Playwright publishes one exception type only, so a
+            //◆  settled negative cannot be told from a call whose input may already have been dispatched. A loss or
+            //◆  closure answers first, a lapsed cut answers Expired, and every remaining failure is
+            //◆  CompletionUnknown. The settled negative an acting intent can still report comes from Resolved,
+            //◆  which is this provider's own observation before anything is dispatched.
+            //◆ Expired comes from the received clock against this call's own original cut, never from a
+            //◆  thrown timeout. A framework System.TimeoutException proves only that the SDK's own timer elapsed:
+            //◆  it establishes neither that the effect never started nor that the target was absent, so while this
+            //◆  cut is still open it stays CompletionUnknown. No exception text is ever read.
             private ProviderOperationStatus Classify(Exception failure, MonotonicCut cut)
             {
-                Exception inner = Unwrap(failure);
                 ProviderOperationStatus lost = Lost();
                 if (lost != ProviderOperationStatus.Completed) return lost;
-                if (inner is TargetClosedException) return _owner.Disconnected() ? ProviderOperationStatus.ConnectionLost : ProviderOperationStatus.CompletionUnknown;
                 if (cut.Lapsed(_owner._time.GetElapsedTime(cut.EntryTimestamp))) return ProviderOperationStatus.Expired;
-                if (inner is SelectorException || inner is EvaluationFailedException || inner is NavigationException) return ProviderOperationStatus.Failed;
                 return ProviderOperationStatus.CompletionUnknown;
             }
 
@@ -2044,13 +2760,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     _spanLosses = _owner._losses;
                     return ImmutableArray.Create(taken);
                 }
-            }
-
-            private int Milliseconds(MonotonicCut cut)
-            {
-                double remaining = cut.Remaining(_owner._time.GetElapsedTime(cut.EntryTimestamp)).TotalMilliseconds;
-                if (remaining < 1) return 1;
-                return remaining > int.MaxValue ? int.MaxValue : (int)remaining;
             }
 
             private static bool Viewport(string value, out int width, out int height)

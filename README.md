@@ -1,9 +1,21 @@
 # Mega
 
-> Pre-implementation replacement baseline: affected production bodies and tests are explicitly owed. This branch is not a running replacement or a laptop-readiness claim.
+> Development implementation — published milestone A, November 2, 2026. Not release or laptop-ready acceptance.
 
-Mega is a Windows browser automation and evidence system for supported Chrome test instructions. [PRODUCT.md](PRODUCT.md) is the approved behavior.
+Mega is a Windows browser automation and evidence system. It uses Playwright for browser control, per-execution Commands/Evidence streams, queued background videos and source-bound review. [PRODUCT.md](PRODUCT.md) defines the promised behavior.
 
-**Current state: bounded replacement baseline, before body implementation.** The current source declares the necessary owners, contracts, composition and test intents; affected production bodies and tests remain explicitly owed. Guarded compilation establishes structural consistency, not passing behavior. Source/design review and implementation authorization are separate from runtime, performance, release and laptop acceptance. The current assignment and its exact source-bound evidence identify the actual freeze, permissions and remaining proof. [ORIGIN.md](ORIGIN.md) records historical provenance.
+## Current status
 
-Start at [DevelopmentPractice/START.md](DevelopmentPractice/START.md). The task in hand supplies the authorization, writable root and exact freeze; nothing in this repository starts implementation by itself.
+The first real shipping path is implemented: stock runner, private runtime host, Playwright browser operations, release and next-test admission. Two Product cases passed on this checkpoint (28.0 s and 28.7 s), including a real predecessor-unsettled refusal followed by healthy successor progress.
+
+This is a development milestone. Background media, broader fault recovery, workload cost, Jenkins and laptop acceptance are not established by these two cases.
+
+## Build, tests and engineering rules
+
+Start with [DevelopmentPractice/START.md](DevelopmentPractice/START.md) and [the actual command route](DevelopmentPractice/COMMAND-ROUTE.md). Source roles and contracts govern ownership and dependency direction; applicable headers state purpose, established engineering and minimal sufficiency. Tests belong to their actual Unit, Box or join scope and must retain meaningful failure controls and owned cleanup. Compilation, executed behavior, whole-candidate acceptance and receiving checks are separate claims.
+
+## Publication provenance
+
+This milestone assembles the exact source checkpoint 6a174182b960fe8d550b4b6e7651fcb08ca4e1d2, with only this README updated to describe its actual status. Publication commits group real development checkpoints at publication time; they do not invent historical intermediate passes. Detailed authoring history, independent reviews, failed runs and source-bound local receipts are retained outside this publication history. The command route provides reproduction instructions; the local results above are not claimed as GitHub CI results.
+
+The original seed and earlier published history are preserved. Main publication is authorized; release acceptance remains open.

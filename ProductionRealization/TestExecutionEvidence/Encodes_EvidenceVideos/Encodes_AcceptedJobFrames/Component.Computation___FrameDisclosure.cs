@@ -17,10 +17,57 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆  transition carries the blue boundary band. Separate cyan marks unestablished image selection; it never
         //◆  claims a temporal boundary. No text and no fabricated image.
         internal static Disclosures For(TimelineInterval interval, WindowFact window, bool firstOfWindow)
-        { throw new System.NotImplementedException(); }
+        {
+            return Shown(interval, Missing(interval, window), firstOfWindow);
+        }
 
         internal static Disclosures For(TimelineInterval interval, ImmutableArray<WindowFact> windows, bool firstOfWindow)
-        { throw new System.NotImplementedException(); }
+        {
+            bool missing = false;
+            if (!windows.IsDefault && !interval.Contributors.IsDefault)
+                for (int i = 0; i < interval.Contributors.Length; i++)
+                {
+                    int at = interval.Contributors[i].Window;
+                    if (at < 0 || at >= windows.Length) continue;
+                    if (Missing(interval, windows[at])) missing = true;
+                }
+            return Shown(interval, missing, firstOfWindow);
+        }
+
+        //◆ One mapping from the interval's own facts and that one Missing answer, so both overloads
+        //◆  disclose the same thing for the same interval: only the covering windows they are given differ.
+        private static Disclosures Shown(TimelineInterval interval, bool missing, bool firstOfWindow)
+        {
+            DisclosureBoundary unestablished = interval.UnestablishedBoundary
+                ? DisclosureBoundary.Unestablished : DisclosureBoundary.None;
+            if (interval.Segment == TimelineSegment.Between)
+                return new Disclosures(DisclosureCard.Between, false, false, unestablished, interval.UnestablishedSelection);
+            return new Disclosures(interval.Segment == TimelineSegment.Gap ? DisclosureCard.Gap : DisclosureCard.None,
+                interval.Segment == TimelineSegment.Frame && interval.Held, missing,
+                interval.UnestablishedBoundary ? DisclosureBoundary.Unestablished
+                    : firstOfWindow ? DisclosureBoundary.Window : DisclosureBoundary.None,
+                interval.UnestablishedSelection);
+        }
+
+        //◆ A known extent of this window overlaps the interval when the interval begins at or before the
+        //◆  extent's last covered ReceiptTick and ends after its first; an extent this window cannot establish
+        //◆  (absent, not SourceKnown, another clock domain) or missing extents cover the whole window instead.
+        private static bool Missing(TimelineInterval interval, WindowFact window)
+        {
+            if (window == null) return true;
+            if (window.Missing.IsDefault) return true;
+            string domain = window.From == null ? null : window.From.ClockDomain;
+            for (int i = 0; i < window.Missing.Length; i++)
+            {
+                MissingExtent extent = window.Missing[i];
+                if (extent == null || extent.From == null || extent.To == null) return true;
+                if (!extent.From.SourceKnown || !extent.To.SourceKnown) return true;
+                if (!string.Equals(extent.From.ClockDomain, domain)) return true;
+                if (!string.Equals(extent.To.ClockDomain, domain)) return true;
+                if (interval.Start <= extent.To.ReceiptTick && interval.End > extent.From.ReceiptTick) return true;
+            }
+            return false;
+        }
 
         //◆ For each interval: whether it is the first Frame or Gap of its window after a transition (a
         //◆  different covering-window membership, or a Between, precedes it); never the timeline's first interval.

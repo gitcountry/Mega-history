@@ -43,7 +43,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             foreach (ObservationTime observed in new[] { null, actual, unknown })
             for (int category = 0; category <= (int)LifecycleFaultCategory.Unexpected; category++)
             for (int phase = -1; phase <= (int)LifecycleFaultPhase.Released; phase++)
-            for (int step = -1; step <= (int)LifecycleFaultStep.Kick; step++)
+            for (int step = -1; step <= (int)LifecycleFaultStep.CaptureBoundary; step++)
             {
                 var fault = new LifecycleFaultObservation((LifecycleFaultCategory)category,
                     phase < 0 ? (LifecycleFaultPhase?)null : (LifecycleFaultPhase)phase,
@@ -82,13 +82,15 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.True(new PayloadCodec(vector.Length - 1).EncodeReleaseAnswer(answer).IsDefault);
             Assert.Null(new PayloadCodec(vector.Length - 1).DecodeReleaseAnswer(ImmutableArray.Create(vector)));
 
+            //◇ Each enum sentinel is one past its last declared member, so appending a member moves it; a stale
+            //◇ sentinel would keep refusing a value that is now declared and stop guarding the top of the range.
             foreach (LifecycleFaultObservation invalid in new[] {
                 new LifecycleFaultObservation((LifecycleFaultCategory)(-1), null, null, null),
                 new LifecycleFaultObservation((LifecycleFaultCategory)4, null, null, null),
                 new LifecycleFaultObservation(LifecycleFaultCategory.Argument, (LifecycleFaultPhase)(-1), null, null),
                 new LifecycleFaultObservation(LifecycleFaultCategory.Argument, (LifecycleFaultPhase)5, null, null),
                 new LifecycleFaultObservation(LifecycleFaultCategory.Argument, null, (LifecycleFaultStep)(-1), null),
-                new LifecycleFaultObservation(LifecycleFaultCategory.Argument, null, (LifecycleFaultStep)15, null) })
+                new LifecycleFaultObservation(LifecycleFaultCategory.Argument, null, (LifecycleFaultStep)16, null) })
             {
                 Assert.True(Codec.EncodeEndAnswer(new EndAnswer(EndStatus.Owed, null, true, ImmutableArray<ReleaseBlocker>.Empty, invalid)).IsDefault);
                 Assert.True(Codec.EncodeReleaseAnswer(new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray<ReleaseBlocker>.Empty, invalid)).IsDefault);

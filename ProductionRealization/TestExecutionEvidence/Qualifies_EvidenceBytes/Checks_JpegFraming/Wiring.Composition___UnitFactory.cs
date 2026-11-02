@@ -6,6 +6,8 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_JpegFraming
     public static class UnitFactory
     {
         public static IJpegFramingRules Create()
-        { throw new System.NotImplementedException(); }
+        {
+            return new JpegFraming();
+        }
     }
 }

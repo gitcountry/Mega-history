@@ -30,7 +30,33 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  even if none returned a page. Done only when all setup, SDK objects, callbacks and disposal actually
         //◆  joined; otherwise unfinished work stays owned and visible. Each retry uses its own cut and never publishes
         //◆  late setup.
-        ProviderCloseOutcome Retire(MonotonicCut cut, CancellationToken cancellation);
+        //◆ retiredScope and retired relay the caller's own just-returned owned-process retirement answer for
+        //◆  the scope this provider was opened in. Both are null when the caller has no such answer to relay: the
+        //◆  first stop fan-out, which runs before any scope retirement, and every direct use that retires nothing.
+        //◆  They are evidence about the exact registered driver's exit and about nothing else. They never stand in
+        //◆  for, shorten or skip this provider's own SDK disposal, callback and profile joins, which Done still
+        //◆  requires in full and separately.
+        //◆ That exact-registered-driver duty has two evidence routes, of equal strength and no others. Either
+        //◆  this provider released its own pin on that driver, which its pin's owner returns only after observing
+        //◆  that exact process exit; or the caller relayed Retired with an established empty StillOwned for the exact
+        //◆  scope, matched on kind and identity, that this provider's driver was successfully registered into, which
+        //◆  by that box's own contract establishes the same observed exit of the same process by the owner that still
+        //◆  held its handle. Neither route is weaker than the other and neither is a status relaxation.
+        //◆ A different scope, Owed with any list, an unestablished (default) list, a non-empty list, NoPin,
+        //◆  NotPresent, a disconnect and a returned Dispose are none of them that fact, alone or together. An
+        //◆  established observation is latched, so a later retry never turns it back into an unknown one.
+        ProviderCloseOutcome Retire(OwnedScope retiredScope, RetireOwnedResult retired, MonotonicCut cut, CancellationToken cancellation);
+
+        //◆ Non-blocking: the console and page-error callbacks this provider retained after afterSequence,
+        //◆  in its own first-observed order across every page it owns, each with the session that produced it and
+        //◆  the receipt reading taken for it. The sequence is stamped under this provider's one gate, so two pages
+        //◆  cannot interleave into the same number, and it is the event's only identity.
+        //◆ Presenting afterSequence acknowledges everything at or below it: only that releases retention and
+        //◆  the console budget. A read alone releases nothing, and no operation boundary releases anything, so an
+        //◆  unacknowledged event cannot be dropped by a new command. The answer always carries its collection
+        //◆  standing, acting-callback count and drop accounting, because an empty list is not a coverage claim.
+        //◆  Retirement clears none of it.
+        SessionDiagnosticsReading ReadSessionDiagnostics(long afterSequence);
 
         //◆ Nonblocking reading of this provider's owned leaves, including failed/late setup. No path
         //◆  escapes. Successful exclusive creation alone grants ownership; refused existing candidates never do.
@@ -49,22 +75,34 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  is kept, including one arriving while Retire acts.
         ProviderDisconnect ReadDisconnect();
 
-        //◆ Non-blocking: how the processes this provider caused to exist are held (containment course (a)).
-        //◆  Contained only when every launch it submitted asked B1 for the scope's own OwnedJob; any other launch, or a
-        //◆  process it caused to exist outside that Job, makes it Partial, and a known root's exit never upgrades
-        //◆  Partial.
-        ProcessMembership ReadMembership();
+        //◆ Non-blocking: how the browser launches this provider submitted are contained (containment
+        //◆  course (a)). It answers over launches only: Contained when every launch it submitted asked B1 for the
+        //◆  scope's own OwnedJob, Partial when any launch did not, and a known root's exit never upgrades Partial.
+        //◆ It is not an answer about every process the provider caused to exist. The SDK driver is a caused
+        //◆  process and not a launch, and its duty is ProviderCloseOutcome.Done's exact registered-driver exit.
+        //◆  Retirement requires both answers; neither alone is the whole-browser end.
+        BrowserLaunchContainment ReadBrowserLaunchContainment();
     }
 
     //◆ None: no browser launch was ever submitted. Contained: every launch was submitted with
-    //◆  ProcessContainment.OwnedJob, so whatever it created, root and every descendant, is inside the scope's one
-    //◆  B1-owned, no-breakaway Job before it runs (or was never created); B1's Retire answering Retired for the scope
-    //◆  then establishes that all of it ended and was released, under the supported launch profile (limit at the
-    //◆  Protocol's coverage specification). Partial: some process is not so contained; it makes RetireBrowser answer
-    //◆  Owed whatever the known members' exits, so the whole-browser promise is never weakened to the known root.
-    //◇ Partial is currently unreachable: the ChromeProvider submits every launch with OwnedJob and so answers None or
-    //◇  Contained; the value stays for a provider that launches anything uncontained.
-    internal enum ProcessMembership { None, Contained, Partial }
+    //◆  ProcessContainment.OwnedJob, so whatever that launch created, root and every descendant, is inside the
+    //◆  scope's one B1-owned, no-breakaway Job before it runs (or was never created); B1's Retire answering Retired
+    //◆  for the scope then establishes that all of it ended and was released, under the supported launch profile
+    //◆  (limit at the Protocol's coverage specification). Partial: some launch is not so contained, which makes
+    //◆  RetireBrowser answer Owed whatever the known members' exits, so the whole-browser promise is never weakened
+    //◆  to the known root.
+    //◆ This is a birth-time property of a launch and nothing else: a later registration or an observed exit
+    //◆  never makes a process contained-from-birth, and Contained never means registered.
+    //◆ Scope, deliberately narrowed (ROOT-PLAYWRIGHT-RETIREMENT-CONTRACT01): this value no longer vetoes
+    //◆  every possible caused process. Two named populations are supported instead, the launched Chrome tree here
+    //◆  and one purpose-authenticated SDK driver in ProviderCloseOutcome.Done, and no coverage of arbitrary future
+    //◆  SDK descendants is claimed. A new process-producing route prices and proves its own custody first.
+    //◇ For the only current implementor every launch is submitted with OwnedJob, so it answers None or
+    //◇  Contained and Partial is unreachable through it; the value is kept because a provider that submits an
+    //◇  uncontained launch must have somewhere truthful to say so.
+    //◇ The driver's weight therefore does not sit on this value. In BrowserRetirement it sits entirely on
+    //◇  the Provider.Done prerequisite, which is where a reader must look for it.
+    internal enum BrowserLaunchContainment { None, Contained, Partial }
 
     //◆ One open page. Each call returns only after the provider call has settled or reports
     //◆  CompletionUnknown; Close reports callbacks still running rather than assuming they stopped. Unsubscribe, Close

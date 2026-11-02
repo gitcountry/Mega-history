@@ -6,16 +6,33 @@
   <ItemGroup>
     <Compile Include="*.cs" />
   </ItemGroup>
-  <!-- Root's selected browser SDK and its exact 19-library closure (compatibility-handback.md cfd3727b): the original four SDK pins
-       plus the explicit JSON-writer pin; TimeProvider, AsyncInterfaces and Immutable keep their shared compile pins. The closure's three
-       source generators (Logging, Options, Text.Json) are declined once, for every compilation, in Mega.Skeleton.targets. -->
+  <!-- Root's selected browser SDK and its exact 13-library closure: Microsoft.Playwright declares only AsyncInterfaces,
+       System.ComponentModel.Annotations and System.Text.Json, so the earlier Microsoft.Extensions.Logging closure is gone and only the
+       Text.Json source generator still needs the decline in Mega.Skeleton.targets. TimeProvider, AsyncInterfaces and Immutable keep
+       their shared compile pins; the existing System.Text.Json pin outranks the SDK's declared minimum and is unchanged.
+       PlaywrightPlatform is none because this unit never starts a driver: unset now resolves to the shared targets' central
+       win, about 100 MB of Windows driver assets that only the roots actually starting a driver need. -->
   <ItemGroup>
     <Reference Include="System.Net.Http" />
     <PackageReference Include="System.Text.Json" Version="8.0.5" />
-    <PackageReference Include="PuppeteerSharp" Version="20.2.5" />
+    <PackageReference Include="Microsoft.Playwright" Version="1.61.0" />
     <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" Version="9.0.20" />
     <PackageReference Include="Microsoft.Bcl.TimeProvider" Version="9.0.20" />
     <PackageReference Include="System.Collections.Immutable" Version="1.5.0" ExcludeAssets="compile" />
+  </ItemGroup>
+  <PropertyGroup>
+    <PlaywrightPlatform>none</PlaywrightPlatform>
+  </PropertyGroup>
+  <!-- The one byte-pinned driver-startup witness asset of this owner. It is not a component and receives no
+       Mega permission; MegaPinnedAssets refuses a missing or mutated file before any compilation, and the shipping
+       stage hashes it with the rest of the Entry folder. The Link is the stable relative path the Mechanism
+       resolves beside its own assembly, and it reaches every consumer's output through the ordinary Content flow. -->
+  <ItemGroup>
+    <Content Include="DriverStartupWitness.js">
+      <Link>MegaAssets\DriverStartupWitness.js</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <MegaPinnedSha256>9C670F838D8D19C45547DE3736978AFA01A87566F0B68830B92D0366F22A1E3E</MegaPinnedSha256>
+    </Content>
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\SharedPrimitives\SharedPrimitives.csproj" />

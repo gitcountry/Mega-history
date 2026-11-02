@@ -114,6 +114,30 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return _losses.Read(request.AfterSequence);
         }
 
+        //◆ The provider's own retained console and page-error observations, behind this box's binding and
+        //◆  cut guards only. Nothing is merged with the boundary-loss ledger and no cursor is shared with it: the
+        //◆  two orders are independent, so one reader's progress can never skip the other's unread observations.
+        //◆ The provider answers Read for its own retention even after retirement; this call never asks an
+        //◆  operation for the events and never attributes one to a command.
+        public SessionDiagnosticsReading ReadSessionDiagnostics(ReadSessionDiagnosticsRequest request, CancellationToken cancellation)
+        {
+            if (request == null) throw new ArgumentNullException(nameof(request));
+            BindingStanding standing = _operations.ReadBinding(request.Binding);
+            if (standing == BindingStanding.Invalid || standing == BindingStanding.Foreign) return Unread(SessionDiagnosticsReadingStatus.Unavailable, request.AfterSequence);
+            CutEnd end = request.Cut.End(_time.GetElapsedTime(request.Cut.EntryTimestamp), cancellation.IsCancellationRequested);
+            if (end == CutEnd.Expired) return Unread(SessionDiagnosticsReadingStatus.Expired, request.AfterSequence);
+            if (end == CutEnd.Withdrawn) return Unread(SessionDiagnosticsReadingStatus.Cancelled, request.AfterSequence);
+            return _chrome.ReadSessionDiagnostics(request.AfterSequence);
+        }
+
+        //◆ A refusal of this reading, not a coverage claim: the events stay unestablished (default) rather
+        //◆  than empty, the cursor is returned unmoved, and nothing about collection or drops is asserted.
+        private static SessionDiagnosticsReading Unread(SessionDiagnosticsReadingStatus status, long afterSequence)
+        {
+            return new SessionDiagnosticsReading(status, default(ImmutableArray<SessionDiagnosticEvent>), afterSequence,
+                DiagnosticsCollection.NotApplicable, 0, 0, 0, false, 0, false);
+        }
+
         public EffectFacts Perform(PerformRequest request, CancellationToken cancellation)
         {
             if (!Valid(request)) return RefusedEffect(new Course(false), BrowserRefusal.Invalid);

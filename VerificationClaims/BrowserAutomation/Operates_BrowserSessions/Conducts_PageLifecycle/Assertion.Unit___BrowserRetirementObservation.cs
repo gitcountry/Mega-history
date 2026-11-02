@@ -7,6 +7,7 @@ using System.Runtime.ExceptionServices;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle;
+using Mega.TestExecution.Controls_OwnedProcesses;
 using Xunit;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
@@ -28,7 +29,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     world.Established();
                     peer.Established();
                     world.Chrome.RetireOutcome = new ProviderCloseOutcome(ProviderStatus.Expired, 0);
-                    world.Chrome.Membership = ProcessMembership.Partial;
+                    world.Chrome.Containment = BrowserLaunchContainment.Partial;
                     world.Chrome.OnRemoveProfiles = () =>
                     {
                         Volatile.Write(ref activity, Thread.CurrentThread);
@@ -61,7 +62,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Assert.Null(membership.LastFault);
                     Assert.False(removed.IsSet);
 
-                    world.Chrome.Membership = ProcessMembership.Contained;
+                    world.Chrome.Containment = BrowserLaunchContainment.Contained;
                     world.Clock.Advance(TimeSpan.FromMilliseconds(100));
                     Assert.True(removed.Wait(ArmedTimerClock.Watchdog));
                     Thread retained = Volatile.Read(ref activity);
@@ -180,7 +181,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime atThrow = null;
                     int readingsAtThrow = 0;
                     world.Chrome.RetireOutcome = new ProviderCloseOutcome(ProviderStatus.Done, 0);
-                    world.Chrome.OnReadMembership = () =>
+                    world.Chrome.OnReadBrowserLaunchContainment = () =>
                     {
                         world.Clock.Advance(TimeSpan.FromSeconds(2));
                         atThrow = world.Host.Now();
@@ -201,7 +202,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Assert.True(incomplete.LastFault.Observed.ReceiptTick > before.ReceiptTick);
                     Assert.Equal(readingsAtThrow + 1, world.Host.Readings);
 
-                    world.Chrome.OnReadMembership = null;
+                    world.Chrome.OnReadBrowserLaunchContainment = null;
                     world.Chrome.OnRemoveProfiles = () =>
                     {
                         Volatile.Write(ref activity, Thread.CurrentThread);
@@ -225,6 +226,269 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 {
                     try { resources.Dispose(); }
                     catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("membership assertion and cleanup failed", failure, cleanup); }
+                }
+                if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+            }
+        }
+
+        //◆ The two retirement duties are separate and both required after the containment split: the
+        //◆  launched Chrome tree answers through BrowserLaunchContainment, and the SDK driver answers only through
+        //◆  ProviderCloseOutcome.Done. Neither value rescues the other.
+        //◇ These discriminate the split itself, so they script the provider's answer and the owned scope's
+        //◇  answer independently; the operations, page-use and clock joins keep their own cases above.
+        [Fact]
+        public void Retirement_PartialLaunchContainmentStaysOwed_EvenWhenTheProviderJoinedAndTheOwnedScopeRetiredEmpty()
+        {
+            var resources = new PageLifecycleCaseResources();
+            var world = resources.World();
+            using (var removed = new ManualResetEventSlim(false))
+            {
+                Thread activity = null;
+                Exception failure = null;
+                try
+                {
+                    world.Established();
+                    //◇ Everything except the launch containment is joined: the provider answers Done, which
+                    //◇ after the split already carries the registered driver's observed exit, and the owned scope
+                    //◇ answers Retired with nothing still owned, so every known process ended.
+                    world.Chrome.RetireOutcome = new ProviderCloseOutcome(ProviderStatus.Done, 0);
+                    world.Processes.RetireResult = new RetireOwnedResult(RetireOwnedStatus.Retired, ImmutableArray<ProcessRef>.Empty);
+                    world.Chrome.Containment = BrowserLaunchContainment.Partial;
+                    world.Chrome.OnRemoveProfiles = () =>
+                    {
+                        Volatile.Write(ref activity, Thread.CurrentThread);
+                        removed.Set();
+                        return ImmutableArray<BrowserProfileCleanup>.Empty;
+                    };
+                    long ticket = world.Cleanup.Request(world.Binding, world.Scope);
+                    //◆ this arming is the premise this leg does need: the pass is not ready, so the
+                    //◆  activity really does reach Pause, and waiting for it waits for one completed pass.
+                    world.Clock.AwaitArmed(TimeSpan.FromMilliseconds(100), 1);
+                    BrowserRetireAnswer owed = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None);
+                    Assert.Equal(BrowserRetireStatus.Owed, owed.Status);
+                    Assert.NotNull(owed.CurrentPrerequisite);
+                    Assert.Equal(BrowserRetirementPrerequisite.Membership, owed.CurrentPrerequisite.FirstUnmet);
+                    Assert.Empty(owed.StillOwned);
+                    Assert.Null(owed.LastFault);
+                    Assert.NotEmpty(world.Processes.Retires());
+
+                    world.Chrome.Containment = BrowserLaunchContainment.Contained;
+                    world.Clock.Advance(TimeSpan.FromMilliseconds(100));
+                    //◆ the next pass is ready, so it settles and the activity returns without ever
+                    //◆  reaching Pause again: no second arming exists to wait for, and waiting for one was a
+                    //◆  premise no healthy terminal pass can meet. The completion itself is what this leg waits
+                    //◆  on instead -- the removal the terminal pass actually performed, and the activity thread's
+                    //◆  own end -- after which Await reads the published terminal rather than racing it.
+                    Assert.True(removed.Wait(ArmedTimerClock.Watchdog), "the ready pass never reached its owned-profile removal");
+                    Thread retained = Volatile.Read(ref activity);
+                    Assert.NotNull(retained);
+                    Assert.True(retained.Join(ArmedTimerClock.Watchdog), "the retirement activity did not end after its terminal pass");
+                    BrowserRetireAnswer retired = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None);
+                    Assert.Equal(BrowserRetireStatus.Retired, retired.Status);
+                    Assert.NotNull(retired.CurrentPrerequisite);
+                    Assert.Equal(BrowserRetirementPrerequisite.None, retired.CurrentPrerequisite.FirstUnmet);
+                }
+                catch (Exception primary) { failure = primary; }
+                finally
+                {
+                    try { resources.Dispose(); }
+                    catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("partial containment assertion and cleanup failed", failure, cleanup); }
+                }
+                if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+            }
+        }
+
+        //◇ An unidentified or unjoined SDK driver is exactly what the provider reports as a non-Done close;
+        //◇ a contained launch and an emptied owned scope must not let retirement past it.
+        [Fact]
+        public void Retirement_UnjoinedDriverKeepsTheProviderPrerequisite_WhateverTheLaunchContainmentAndOwnedScopeSay()
+        {
+            foreach (ProviderStatus unjoined in new[] { ProviderStatus.Unknown, ProviderStatus.Expired })
+            {
+                var resources = new PageLifecycleCaseResources();
+                var world = resources.World();
+                using (var removed = new ManualResetEventSlim(false))
+                {
+                    Thread activity = null;
+                    Exception failure = null;
+                    try
+                    {
+                        world.Established();
+                        world.Chrome.Containment = BrowserLaunchContainment.Contained;
+                        world.Processes.RetireResult = new RetireOwnedResult(RetireOwnedStatus.Retired, ImmutableArray<ProcessRef>.Empty);
+                        world.Chrome.RetireOutcome = new ProviderCloseOutcome(unjoined, 0);
+                        world.Chrome.OnRemoveProfiles = () =>
+                        {
+                            Volatile.Write(ref activity, Thread.CurrentThread);
+                            removed.Set();
+                            return ImmutableArray<BrowserProfileCleanup>.Empty;
+                        };
+                        long ticket = world.Cleanup.Request(world.Binding, world.Scope);
+                        //◆ the unjoined-provider pass is not ready, so it really does reach Pause and
+                        //◆  this arming is the completed-pass premise this leg needs.
+                        world.Clock.AwaitArmed(TimeSpan.FromMilliseconds(100), 1);
+                        BrowserRetireAnswer owed = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None);
+                        Assert.Equal(BrowserRetireStatus.Owed, owed.Status);
+                        Assert.NotNull(owed.CurrentPrerequisite);
+                        Assert.Equal(BrowserRetirementPrerequisite.Provider, owed.CurrentPrerequisite.FirstUnmet);
+                        Assert.Null(owed.LastFault);
+
+                        world.Chrome.RetireOutcome = new ProviderCloseOutcome(ProviderStatus.Done, 0);
+                        world.Clock.Advance(TimeSpan.FromMilliseconds(100));
+                        //◆ once the provider joins, the next pass settles and the activity returns
+                        //◆  without reaching Pause again, so no second arming is ever made. This waits on the
+                        //◆  terminal pass's own removal and the activity's end instead of on a timer.
+                        Assert.True(removed.Wait(ArmedTimerClock.Watchdog), "the ready pass never reached its owned-profile removal");
+                        Thread retained = Volatile.Read(ref activity);
+                        Assert.NotNull(retained);
+                        Assert.True(retained.Join(ArmedTimerClock.Watchdog), "the retirement activity did not end after its terminal pass");
+                        BrowserRetireAnswer retired = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None);
+                        Assert.Equal(BrowserRetireStatus.Retired, retired.Status);
+                        Assert.Equal(BrowserRetirementPrerequisite.None, retired.CurrentPrerequisite.FirstUnmet);
+                    }
+                    catch (Exception primary) { failure = primary; }
+                    finally
+                    {
+                        try { resources.Dispose(); }
+                        catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("unjoined driver assertion and cleanup failed", failure, cleanup); }
+                    }
+                    if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+                }
+            }
+        }
+
+        //◆ The composition relays the owned-process retirement answer it actually received, together with
+        //◆  the exact scope it asked for, into the provider's own retirement. The provider is the party that
+        //◆  decides whether that answer bears on its driver, so what this case pins is only that the real typed
+        //◆  answer and the matching scope reach it unaltered, by reference and not by reconstruction.
+        //◆ The second leg is the one that matters for honesty: when the owned retirement throws there is no
+        //◆  answer, and a null must be relayed rather than an invented Retired. A composition that supplied a
+        //◆  cheerful default here would hand the provider the strongest fact there is at the exact moment it knows
+        //◆  least, and this case fails if it ever does.
+        [Fact]
+        public void Retirement_RelaysTheActualOwnedScopeAnswerAndItsScopeToTheProvider_AndNeverInventsOne()
+        {
+            var resources = new PageLifecycleCaseResources();
+            var world = resources.World();
+            Exception failure = null;
+            try
+            {
+                world.Established();
+                world.Chrome.Containment = BrowserLaunchContainment.Contained;
+                world.Chrome.RetireOutcome = new ProviderCloseOutcome(ProviderStatus.Done, 0);
+                var answered = new RetireOwnedResult(RetireOwnedStatus.Retired, ImmutableArray<ProcessRef>.Empty);
+                world.Processes.RetireResult = answered;
+                //◆ every prerequisite is already healthy, so the first pass settles and the activity
+                //◆  returns without ever calling Pause: no 100 ms timer is armed on this leg, and an AwaitArmed
+                //◆  premise here would be invalid, not merely unnecessary. Await itself is the genuine wait: it
+                //◆  blocks on the activity thread's own Join until _terminal is actually published, bounded by
+                //◆  the cut, which is the real completion signal and not a poll or a sleep.
+                long ticket = world.Cleanup.Request(world.Binding, world.Scope);
+                BrowserRetireAnswer retired = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None);
+                Assert.Equal(BrowserRetireStatus.Retired, retired.Status);
+                //◆ the provider was handed that exact answer object and that exact scope.
+                Assert.Same(answered, world.Chrome.LastRelayedResult);
+                Assert.Same(world.Scope, world.Chrome.LastRelayedScope);
+                //◆ and the stop fan-out, which runs before any scope retirement, was a retirement of its
+                //◆  own, so more than one was asked for and only the one with an answer carried it.
+                Assert.True(world.Chrome.Relays >= 2, "the stop fan-out and the pass retirement were expected as separate calls, saw " + world.Chrome.Relays);
+            }
+            catch (Exception primary) { failure = primary; }
+            finally
+            {
+                try { resources.Dispose(); }
+                catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("relay assertion and cleanup failed", failure, cleanup); }
+            }
+            if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+
+            var faulted = new PageLifecycleCaseResources();
+            var scopeless = faulted.World();
+            Exception second = null;
+            try
+            {
+                scopeless.Established();
+                scopeless.Chrome.Containment = BrowserLaunchContainment.Contained;
+                scopeless.Chrome.RetireOutcome = new ProviderCloseOutcome(ProviderStatus.Done, 0);
+                scopeless.Processes.OnRetire = (request, token) => { throw new InvalidOperationException("the owned scope could not be retired"); };
+                //◆ unlike the healthy leg above, this pass is not ready (OwnedProcesses stays unmet), so
+                //◆  Run() does call Pause before looping, and _attemptsFinished is incremented under the same
+                //◆  lock before Pause arms its timer. Waiting for that arming is therefore waiting for one
+                //◆  controlled completed pass, not a timing guess: it is the premise this leg actually needs
+                //◆  before Owed can mean anything, and it holds here unlike on the terminal-success leg.
+                long ticket = scopeless.Cleanup.Request(scopeless.Binding, scopeless.Scope);
+                scopeless.Clock.AwaitArmed(TimeSpan.FromMilliseconds(100), 1);
+                BrowserRetireAnswer owed = scopeless.Cleanup.Await(ticket, scopeless.Cut(PageLifecycleWorld.Budget), CancellationToken.None);
+                Assert.Equal(BrowserRetireStatus.Owed, owed.Status);
+                Assert.NotNull(owed.LastFault);
+                Assert.Equal(BrowserRetirementFaultStep.OwnedProcessRetirement, owed.LastFault.Step);
+                //◆ no answer existed, so none was relayed; the scope still was, because it is known.
+                Assert.Null(scopeless.Chrome.LastRelayedResult);
+                Assert.Same(scopeless.Scope, scopeless.Chrome.LastRelayedScope);
+            }
+            catch (Exception primary) { second = primary; }
+            finally
+            {
+                try { faulted.Dispose(); }
+                catch (Exception cleanup) { second = second == null ? cleanup : new AggregateException("faulted relay assertion and cleanup failed", second, cleanup); }
+            }
+            if (second != null) ExceptionDispatchInfo.Capture(second).Throw();
+        }
+
+        //◇ A provider Done after the split already means the registered driver's exit was observed; this
+        //◇ discriminates that it still buys no progress while another join is outstanding.
+        [Fact]
+        public void Retirement_JoinedDriverAndContainedLaunch_ProgressOnlyAfterTheOwnedScopeAlsoRetiredEmpty()
+        {
+            var resources = new PageLifecycleCaseResources();
+            var world = resources.World();
+            using (var removed = new ManualResetEventSlim(false))
+            {
+                Thread activity = null;
+                Exception failure = null;
+                try
+                {
+                    world.Established();
+                    var lingering = new ProcessRef(4321, DateTimeOffset.FromUnixTimeMilliseconds(1700000000000), world.Scope);
+                    world.Chrome.RetireOutcome = new ProviderCloseOutcome(ProviderStatus.Done, 0);
+                    world.Chrome.Containment = BrowserLaunchContainment.Contained;
+                    world.Processes.RetireResult = new RetireOwnedResult(RetireOwnedStatus.Owed, ImmutableArray.Create(lingering));
+                    world.Chrome.OnRemoveProfiles = () =>
+                    {
+                        Volatile.Write(ref activity, Thread.CurrentThread);
+                        removed.Set();
+                        return ImmutableArray<BrowserProfileCleanup>.Empty;
+                    };
+                    long ticket = world.Cleanup.Request(world.Binding, world.Scope);
+                    //◆ a scope that still owns a process keeps the pass unready, so it really does reach
+                    //◆  Pause and this arming is the completed-pass premise this leg needs.
+                    world.Clock.AwaitArmed(TimeSpan.FromMilliseconds(100), 1);
+                    BrowserRetireAnswer owed = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None);
+                    Assert.Equal(BrowserRetireStatus.Owed, owed.Status);
+                    Assert.NotNull(owed.CurrentPrerequisite);
+                    Assert.Equal(BrowserRetirementPrerequisite.OwnedProcesses, owed.CurrentPrerequisite.FirstUnmet);
+                    Assert.Same(lingering, Assert.Single(owed.StillOwned));
+                    Assert.Null(owed.LastFault);
+
+                    world.Processes.RetireResult = new RetireOwnedResult(RetireOwnedStatus.Retired, ImmutableArray<ProcessRef>.Empty);
+                    world.Clock.Advance(TimeSpan.FromMilliseconds(100));
+                    //◆ once the scope retires empty, the next pass settles and the activity returns
+                    //◆  without reaching Pause again, so no second arming is ever made. This waits on the
+                    //◆  terminal pass's own removal and the activity's end instead of on a timer.
+                    Assert.True(removed.Wait(ArmedTimerClock.Watchdog), "the ready pass never reached its owned-profile removal");
+                    Thread retained = Volatile.Read(ref activity);
+                    Assert.NotNull(retained);
+                    Assert.True(retained.Join(ArmedTimerClock.Watchdog), "the retirement activity did not end after its terminal pass");
+                    BrowserRetireAnswer retired = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None);
+                    Assert.Equal(BrowserRetireStatus.Retired, retired.Status);
+                    Assert.NotNull(retired.CurrentPrerequisite);
+                    Assert.Equal(BrowserRetirementPrerequisite.None, retired.CurrentPrerequisite.FirstUnmet);
+                    Assert.Empty(retired.StillOwned);
+                }
+                catch (Exception primary) { failure = primary; }
+                finally
+                {
+                    try { resources.Dispose(); }
+                    catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("joined driver assertion and cleanup failed", failure, cleanup); }
                 }
                 if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
             }

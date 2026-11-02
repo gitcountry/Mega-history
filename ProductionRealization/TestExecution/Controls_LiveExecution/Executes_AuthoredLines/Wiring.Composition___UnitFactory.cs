@@ -19,6 +19,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
     {
         public static ILineExecution Create(IRecordRead read,
             IBrowserSessions sessions, IBrowserEffects effects, ICaptureControl capture, TimeProvider time)
-        { throw new System.NotImplementedException(); }
+        {
+            return new AuthoredLineExecution(read, sessions, effects, capture, time);
+        }
     }
 }
