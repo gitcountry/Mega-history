@@ -24,12 +24,16 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     internal interface IStartupPaths
     {
         StartupPathAnswer Admit(string path, bool directory, MonotonicCut cut, CancellationToken cancellation);
+        //◆ The standard machine-wide CommonApplicationData location, admitted like any other configured path.
+        //◆ It is resolved here because only this port may ask the platform where that folder is; the caller
+        //◆ derives its own fixed child from the admitted answer and never creates or repairs either.
+        StartupPathAnswer AdmitCommonApplicationData(MonotonicCut cut, CancellationToken cancellation);
         OutputRetirement Retire(MonotonicCut cut, CancellationToken cancellation);
     }
     internal sealed class StartupPathAnswer
     {
         public StartupPathAnswer(bool admitted, string canonicalPath, string reason)
-        { throw new NotImplementedException(); }
+        { Admitted = admitted; CanonicalPath = canonicalPath; Reason = reason; }
         public bool Admitted { get; }
         public string CanonicalPath { get; }
         public string Reason { get; }

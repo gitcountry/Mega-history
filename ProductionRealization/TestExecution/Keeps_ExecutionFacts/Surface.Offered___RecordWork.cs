@@ -31,5 +31,16 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         FactWriteAnswer RecordPublication(PublicationFact publication,
             MonotonicCut cut,
             CancellationToken cancellation);
+        //◆ Copy exactly the supplied accepted prefixes, byte for byte over [0,End), into this binding's own two
+        //◆ stream files under a caller-owned stage, and answer with the pair re-validated from that copy. The
+        //◆ answer's prefixes keep the original Binding, SourceId, End, LastSequence and ChainDigest; only the read
+        //◆ root differs. A newer origin tail is not copied, and a legitimately older accepted prefix is not refused
+        //◆ because the live head grew. Null evidence stays absent: no empty file is created for it.
+        //◆ An existing stage file holding the exact COMPLETE prefix is idempotent; a failed or interrupted copy may
+        //◆ leave a partial stage file instead, which Record never adopts or overwrites. The owning caller must
+        //◆ clear its own stage before a fresh retry can succeed. This is the raw pair only, and it certifies no
+        //◆ configured publication.
+        SourceRead CopyStablePrefixes(RecordPrefix commands, RecordPrefix evidence, StorageRoot stage,
+            MonotonicCut cut, CancellationToken cancellation);
     }
 }

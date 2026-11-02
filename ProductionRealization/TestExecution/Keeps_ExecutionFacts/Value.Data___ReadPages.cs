@@ -61,7 +61,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             TailRepair,
             Finalized,
             Publication,
-            UnassignedDiagnostics,
             InputAbsence }
 
     public sealed class RecordedCommand
@@ -73,7 +72,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             CommandFact command,
             LifecycleFact lifecycle,
             TerminalSnapshot terminal,
-            UnassignedDiagnostics diagnostics,
             RecordingClosure recordingClosed,
             HandoffFact handoff,
             TailRepairFact tailRepair,
@@ -87,7 +85,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             Command = command;
             Lifecycle = lifecycle;
             Terminal = terminal;
-            Diagnostics = diagnostics;
             RecordingClosed = recordingClosed;
             Handoff = handoff;
             TailRepair = tailRepair;
@@ -101,7 +98,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         public CommandFact Command { get; }
         public LifecycleFact Lifecycle { get; }
         public TerminalSnapshot Terminal { get; }
-        public UnassignedDiagnostics Diagnostics { get; }
         public RecordingClosure RecordingClosed { get; }
         public HandoffFact Handoff { get; }
         public TailRepairFact TailRepair { get; }
@@ -124,7 +120,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             JobProgress jobProgress,
             QualifiedArtifact artifact,
             InputAbsence inputAbsence,
-            TailRepairFact tailRepair)
+            TailRepairFact tailRepair,
+            //◆ Trailing and optional so every existing positional caller, in and out of this owner, keeps
+            //◆  compiling unchanged; no adapter or second constructor was added for it.
+            UnassignedDiagnostics sessionDiagnostics = null)
         {
             Sequence = sequence;
             Kind = kind;
@@ -138,6 +137,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             Artifact = artifact;
             InputAbsence = inputAbsence;
             TailRepair = tailRepair;
+            SessionDiagnostics = sessionDiagnostics;
         }
         public long Sequence { get; }
         public EvidenceFactKind Kind { get; }
@@ -151,6 +151,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         public QualifiedArtifact Artifact { get; }
         public InputAbsence InputAbsence { get; }
         public TailRepairFact TailRepair { get; }
+        public UnassignedDiagnostics SessionDiagnostics { get; }
     }
 
     public sealed class CommandPage

@@ -190,7 +190,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ProviderStatus opened = ProviderStatus.Unknown;
                 try
                 {
-                    ProviderCloseOutcome pending = provider.Retire(new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1)), CancellationToken.None);
+                    ProviderCloseOutcome pending = provider.Retire(null, null, new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1)), CancellationToken.None);
                     Assert.Equal(ProviderStatus.Expired, pending.Status);
                     Assert.Equal(0, pending.CallbacksStillRunning);
                     Assert.False(open.Finished);
@@ -203,7 +203,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     try
                     {
                         opened = open.Result();
-                        Assert.Equal(ProviderStatus.Done, provider.Retire(new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(30)), CancellationToken.None).Status);
+                        Assert.Equal(ProviderStatus.Done, provider.Retire(null, null, new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(30)), CancellationToken.None).Status);
                     }
                     catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("setup assertion and cleanup failed", failure, cleanup); }
                 }

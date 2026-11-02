@@ -16,7 +16,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
 {
     public static class UnitFactory
     {
+        //◆ One series activity per execution, holding only the two observation surfaces and the one supplied clock.
+        //◆  Its sample sink arrives later, at Start, so this construction carries no capture lifecycle, frame or
+        //◆  Record back-reference and cannot be wired into one.
         public static ISeriesControl Create(IHostObservation observation, IOwnedProcessRead own, TimeProvider time)
-        { throw new System.NotImplementedException(); }
+        { return new ResourceSampling(observation, own, time); }
     }
 }

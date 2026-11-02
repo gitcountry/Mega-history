@@ -6,6 +6,10 @@
     <ProjectReference Include="..\..\..\ProductionRealization\SharedPrimitives\SharedPrimitives.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Keeps_ExecutionFacts\Keeps_ExecutionFacts.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Keeps_ExecutionFacts\Keeps_ExecutionFacts.Composition.csproj" />
+    <!-- The arrangement authors the frozen policy terms an activation snapshot carries through the box API. -->
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionEvidence\Resolves_EvidenceSettings\Resolves_EvidenceSettings.csproj" />
+    <!-- The arrangement launches the competing Commands-file holder as an owned Job with observed cleanup. -->
+    <ProjectReference Include="..\..\TestFacilities\Controls_TestProcesses\Controls_TestProcesses.Tests.csproj" />
   </ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
 </Project>

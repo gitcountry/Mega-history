@@ -80,6 +80,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private readonly Queue<ScriptedPage> _prepared = new Queue<ScriptedPage>();
         private readonly List<ScriptedPage> _opened = new List<ScriptedPage>();
         private readonly List<int> _retireThreads = new List<int>();
+        private OwnedScope _lastRelayedScope;
+        private RetireOwnedResult _lastRelayedResult;
+        private int _relays;
         private ProviderDisconnect _disconnect = new ProviderDisconnect(false, null);
 
         internal ScriptedChromeProvider(CallLog log)
@@ -87,7 +90,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Log = log;
             Members = ImmutableArray<ProcessRef>.Empty;
             RetireOutcome = new ProviderCloseOutcome(ProviderStatus.Done, 0);
-            Membership = ProcessMembership.Contained;
+            Containment = BrowserLaunchContainment.Contained;
         }
 
         internal CallLog Log { get; }
@@ -99,8 +102,14 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◆ when set, Retire answers through it (for example after waiting out its cut) instead of
         //◆  RetireOutcome.
         internal Func<MonotonicCut, CancellationToken, ProviderCloseOutcome> OnRetire { get; set; }
-        internal ProcessMembership Membership { get; set; }
-        internal Func<ProcessMembership> OnReadMembership { get; set; }
+        //◆ what the composition handed this provider's last retirement: the scope and the owned-process
+        //◆  answer, exactly as relayed, and how many retirements have been asked for. A case uses them to require
+        //◆  that the real answer and the matching scope reached the provider, instead of trusting that they did.
+        internal OwnedScope LastRelayedScope { get { lock (_gate) return _lastRelayedScope; } }
+        internal RetireOwnedResult LastRelayedResult { get { lock (_gate) return _lastRelayedResult; } }
+        internal int Relays { get { lock (_gate) return _relays; } }
+        internal BrowserLaunchContainment Containment { get; set; }
+        internal Func<BrowserLaunchContainment> OnReadBrowserLaunchContainment { get; set; }
         internal int RetiresOn(int thread)
         {
             int count = 0;
@@ -109,6 +118,38 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
         internal ImmutableArray<BrowserProfileCleanup> Profiles { get; set; } = ImmutableArray<BrowserProfileCleanup>.Empty;
         internal Func<ImmutableArray<BrowserProfileCleanup>> OnRemoveProfiles { get; set; }
+
+        //◆ the retained session diagnostics a case scripted, released by the caller's cursor exactly as the
+        //◆  real provider releases them, so a case can show that reading alone keeps an unacknowledged event and
+        //◆  that acknowledging it lets it go. Standing values are the case's own; nothing is inferred here.
+        internal List<SessionDiagnosticEvent> SessionDiagnostics { get; } = new List<SessionDiagnosticEvent>();
+        internal DiagnosticsCollection SessionDiagnosticsCollection { get; set; } = DiagnosticsCollection.Observed;
+        internal long SessionDiagnosticsReceived { get; set; }
+        internal long SessionDiagnosticsDropped { get; set; }
+        internal long SessionDiagnosticsDroppedBytes { get; set; }
+        internal bool SessionDiagnosticsCountsExact { get; set; } = true;
+        internal int SessionDiagnosticsCallbacksActing { get; set; }
+        internal bool SessionDiagnosticsRetired { get; set; }
+        internal List<long> SessionDiagnosticsCursors { get; } = new List<long>();
+
+        public SessionDiagnosticsReading ReadSessionDiagnostics(long afterSequence)
+        {
+            lock (_gate)
+            {
+                SessionDiagnosticsCursors.Add(afterSequence);
+                if (afterSequence > 0) SessionDiagnostics.RemoveAll(each => each.Sequence <= afterSequence);
+                var kept = new List<SessionDiagnosticEvent>();
+                foreach (SessionDiagnosticEvent each in SessionDiagnostics)
+                {
+                    if (each.Sequence > afterSequence) kept.Add(each);
+                }
+                long last = kept.Count == 0 ? afterSequence : kept[kept.Count - 1].Sequence;
+                return new SessionDiagnosticsReading(SessionDiagnosticsReadingStatus.Read, ImmutableArray.CreateRange(kept),
+                    last, SessionDiagnosticsCollection, SessionDiagnosticsReceived, SessionDiagnosticsDropped,
+                    SessionDiagnosticsDroppedBytes, SessionDiagnosticsCountsExact, SessionDiagnosticsCallbacksActing,
+                    SessionDiagnosticsRetired);
+            }
+        }
 
         public ImmutableArray<BrowserProfileCleanup> ReadProfiles() { return Profiles; }
         public ImmutableArray<BrowserProfileCleanup> RemoveOwnedProfiles()
@@ -151,10 +192,20 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return status;
         }
 
-        public ProviderCloseOutcome Retire(MonotonicCut cut, CancellationToken cancellation)
+        //◆ records exactly the scope and owned-process answer it was handed, by reference and without
+        //◆  substituting, defaulting or normalising either, so a case reads what the composition actually relayed
+        //◆  rather than what it meant to relay. A null is kept as a null, because "no fact was relayed" is one of
+        //◆  the values that has to be observable.
+        public ProviderCloseOutcome Retire(OwnedScope retiredScope, RetireOwnedResult retired, MonotonicCut cut, CancellationToken cancellation)
         {
             Log.Add("Retire");
-            lock (_gate) _retireThreads.Add(Thread.CurrentThread.ManagedThreadId);
+            lock (_gate)
+            {
+                _retireThreads.Add(Thread.CurrentThread.ManagedThreadId);
+                _relays++;
+                _lastRelayedScope = retiredScope;
+                _lastRelayedResult = retired;
+            }
             return OnRetire == null ? RetireOutcome : OnRetire(cut, cancellation);
         }
 
@@ -163,9 +214,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             lock (_gate) return _disconnect;
         }
 
-        public ProcessMembership ReadMembership()
+        public BrowserLaunchContainment ReadBrowserLaunchContainment()
         {
-            return OnReadMembership == null ? Membership : OnReadMembership();
+            return OnReadBrowserLaunchContainment == null ? Containment : OnReadBrowserLaunchContainment();
         }
     }
 
@@ -205,7 +256,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         internal static ProviderOperationOutcome Outcome(ProviderOperationStatus status, bool delivered)
         {
-            var diagnostic = new DiagnosticEntry("console", "log line", 0, null);
+            var diagnostic = new DiagnosticEntry("mega.http.response.v1", "log line", 0, null);
             return new ProviderOperationOutcome(status, delivered, "code:" + status, ImmutableArray.Create(diagnostic), DiagnosticsCollection.Observed);
         }
 

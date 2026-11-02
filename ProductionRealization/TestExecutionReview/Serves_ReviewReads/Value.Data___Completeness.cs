@@ -60,7 +60,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
             long? selectedFrames,
             long? missingFrames,
             bool? timingEstablished,
-            ImmutableArray<string> jobIds)
+            ImmutableArray<string> jobIds,
+            string lifecycleFactIdentity = null)
         {
             WindowId = windowId;
             Command = command;
@@ -69,6 +70,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
             MissingFrames = missingFrames;
             TimingEstablished = timingEstablished;
             JobIds = jobIds;
+            LifecycleFactIdentity = lifecycleFactIdentity;
         }
         public string WindowId { get; }
         public CommandReference Command { get; }
@@ -77,16 +79,40 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         public long? MissingFrames { get; }
         public bool? TimingEstablished { get; }
         public ImmutableArray<string> JobIds { get; }
+        //◆ The already-owned LifecycleFact.Identity this window's recorded cause was observed as, carried from
+        //◆ WindowFact unchanged, for a boundary window that belongs to no command. Null is honestly
+        //◆ unestablished and never means a match; a command window keeps its own Command instead.
+        public string LifecycleFactIdentity { get; }
     }
     public sealed class UnassignedDiagnosticCoverage
     {
+        //◆ Dropped/DroppedBytes/CountsExact/CallbacksActing are this row's own observer-wide scalars at the
+        //◆  reading it was recorded with, per ROOT-DIAGNOSTIC-COVERAGE-RULING30; EvidenceSequence is that same
+        //◆  row's own persisted Evidence sequence, never a newly authored ordinal, so a caller can find the
+        //◆  actually latest row without trusting array position.
         public UnassignedDiagnosticCoverage(ObservedSession session, ObservationTime observed,
-            DiagnosticsCollection collection, long? recordedDiagnostics)
-        { Session = session; Observed = observed; Collection = collection; RecordedDiagnostics = recordedDiagnostics; }
+            DiagnosticsCollection collection, long? recordedDiagnostics, long dropped, long droppedBytes,
+            bool countsExact, int callbacksActing, long evidenceSequence)
+        {
+            Session = session;
+            Observed = observed;
+            Collection = collection;
+            RecordedDiagnostics = recordedDiagnostics;
+            Dropped = dropped;
+            DroppedBytes = droppedBytes;
+            CountsExact = countsExact;
+            CallbacksActing = callbacksActing;
+            EvidenceSequence = evidenceSequence;
+        }
         public ObservedSession Session { get; }
         public ObservationTime Observed { get; }
         public DiagnosticsCollection Collection { get; }
         public long? RecordedDiagnostics { get; }
+        public long Dropped { get; }
+        public long DroppedBytes { get; }
+        public bool CountsExact { get; }
+        public int CallbacksActing { get; }
+        public long EvidenceSequence { get; }
     }
     public sealed class CompletenessFacts
     {
@@ -104,7 +130,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
             long? resourceSamples,
             bool? captureClosed,
             bool? sourcesComplete,
-            ObservedEffect cleanup)
+            ObservedEffect cleanup,
+            int? frozenSoftFailureMaximum)
         {
             Policy = policy;
             Commands = commands;
@@ -120,6 +147,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
             CaptureClosed = captureClosed;
             SourcesComplete = sourcesComplete;
             Cleanup = cleanup;
+            FrozenSoftFailureMaximum = frozenSoftFailureMaximum;
         }
         public FrozenPolicyResolution Policy { get; }
         public ImmutableArray<CommandCoverage> Commands { get; }
@@ -135,6 +163,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         public bool? CaptureClosed { get; }
         public bool? SourcesComplete { get; }
         public ObservedEffect Cleanup { get; }
+        //◆ The actual frozen per-run soft-failure allowance, carried from the activation that already holds
+        //◆ it; null is unknown and never an invented default threshold. Needed to tell a ContinuationPermitted
+        //◆ failure's ContinuedFailure from its ContinuationThreshold class, exactly as the reader already does.
+        public int? FrozenSoftFailureMaximum { get; }
     }
     //◆ One aggregate per frozen source/class/requirement, plus mandatory resources; no per-command overview carrier.
     public sealed class CoverageItem

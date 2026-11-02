@@ -100,6 +100,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         public TerminalDeliveryStanding Delivery { get; }
         public string ParticipantId { get; }
         public ParticipantIdentity Participant { get; }
+        //◆ The command positively established as this fact's own association, or null for NO ESTABLISHED
+        //◆  association. Null is unknown attribution, never a claim that no command ever owned the event, and
+        //◆  the fact's other observed facts stay valid either way. A later established cause is its own fact and
+        //◆  never retrofits this one.
         public CommandReference Command { get; }
         public ObservationTime Observed { get; }
         public ObservationTime Source { get; }
@@ -172,18 +176,15 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         public CommandOutcomeSummary(
             int softFailureCount,
             bool supportedFailure,
-            int unresolvedWithoutProviderLossCount,
-            int preventedCount)
+            int unresolvedWithoutProviderLossCount)
         {
             SoftFailureCount = softFailureCount;
             SupportedFailure = supportedFailure;
             UnresolvedWithoutProviderLossCount = unresolvedWithoutProviderLossCount;
-            PreventedCount = preventedCount;
         }
         public int SoftFailureCount { get; }
         public bool SupportedFailure { get; }
         public int UnresolvedWithoutProviderLossCount { get; }
-        public int PreventedCount { get; }
     }
 
     public sealed class OutcomeFacts

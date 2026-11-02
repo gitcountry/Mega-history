@@ -101,8 +101,23 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         //◆ with an empty undecodable payload. Preserve every typed predecessor and authored-line field exactly.
         //◆ First Activate Refused/Failed latches the exact answer: later activations are undispatched, never activated.
         //◆ Execute/End/AwaitRelease remain available for a failed binding's delivery exit; the latch activates nothing.
+        //◇ The reader owns the dispatch slot: RunnerConnection takes TryBeginDispatch before calling this and
+        //◇  FinishDispatch after it returns, so this body neither claims nor frees that slot and is reached only for a
+        //◇  request whose dispatch legitimately began. An answer that won first means it was never called at all.
         private void OnRequest(ChannelFrame frame, long receiptTimestamp)
-        { throw new System.NotImplementedException(); }
+        {
+            //◆ the operation's own budget, stamped from the frame's actual receipt: a control call keeps the
+            //◆  cut it was received under, and no dispatch budget is extended to make delivery more likely.
+            ImmutableArray<byte> payload = Answer(frame, new MonotonicCut(receiptTimestamp, _exchangeBudget));
+            //◆ one fresh write cut, stamped only now that the actual answer is ready, because this cut is the
+            //◆  writer's own deadline for this reply. Stamping it at receipt would hand the writer a cut a long
+            //◆  dispatch had already spent, and the answer would die undelivered through no fault of the peer.
+            AnswerAdmission admitted = _requests.TryAnswerFirst(frame.RequestId, Reply(frame.RequestId, payload),
+                new MonotonicCut(_time.GetTimestamp(), _exchangeBudget));
+            //◆ first answer still wins, and the writer is woken outside the State's gate. A lost race adds
+            //◆  nothing, replays no effect and introduces no second request.
+            if (admitted == AnswerAdmission.First) _connection.NotifyReplyQueued();
+        }
 
         //◆ Missing/unencodable payload or over-bound whole envelope becomes Undelivered, same id, no payload.
         //◆ Never truncate or fabricate a typed answer; OverBound remains the undispatched Busy refusal.

@@ -3,6 +3,7 @@
   <PropertyGroup><AssemblyName>Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness</AssemblyName></PropertyGroup>
   <ItemGroup><Compile Include="*.cs" /></ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\..\TestFacilities\Controls_TestTime\Controls_TestTime.Tests.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\SharedPrimitives\SharedPrimitives.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Keeps_ExecutionFacts\Keeps_ExecutionFacts.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecutionReview\Serves_ReviewReads\Serves_ReviewReads.csproj" />

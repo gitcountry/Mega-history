@@ -239,7 +239,12 @@ namespace Mega.Tests.CooperationGuarantees
         private static string BrowserCleanupFacts(BrowserRetireAnswer answer)
         {
             if (answer == null) return "browser retirement answer is unestablished";
+            //◆ the first unmet prerequisite and the last recorded fault are what name the cause: counts
+            //◆  that are all zero say only that those particular completions were not the obstacle, so without
+            //◆  the owner's own readiness answer a receipt cannot tell which one actually blocked it.
             var facts = new StringBuilder("browser retirement answered ").Append(answer.Status)
+                .Append("; firstUnmet=").Append(answer.CurrentPrerequisite == null ? "unestablished" : answer.CurrentPrerequisite.FirstUnmet.ToString())
+                .Append("; lastFault=").Append(answer.LastFault == null ? "none" : answer.LastFault.Step.ToString() + "/" + answer.LastFault.Category.ToString())
                 .Append("; pageUsesActing=").Append(answer.PageUsesActing)
                 .Append("; outstandingOperations=").Append(answer.OutstandingOperations).Append("; stillOwned=");
             if (answer.StillOwned.IsDefault) facts.Append("unestablished");
@@ -253,6 +258,17 @@ namespace Mega.Tests.CooperationGuarantees
                 }
                 facts.Append(']');
             }
+            //◆ the Provider prerequisite is the one that carries the SDK driver's duty, and the provider's
+            //◆  own driver disclosure is the only thing that names which branch of it was unmet. That disclosure
+            //◆  is internal to the browser unit and this composition holds no provider reference, so a receipt
+            //◆  from here can name the prerequisite but never read the branch; it says so rather than leaving a
+            //◆  reader to guess, and names the Unit course that does read it. No handshake secret is involved:
+            //◆  the provider's disclosure carries the adopted identity and its release, never the adoption secret.
+            if (answer.CurrentPrerequisite != null && answer.CurrentPrerequisite.FirstUnmet == BrowserRetirementPrerequisite.Provider)
+                facts.Append("; providerPrerequisite=the SDK driver duty (setup, SDK objects, callbacks, disposal,")
+                    .Append(" and the exact registered driver's exit by its own released pin or by a relayed Retired")
+                    .Append(" for its scope); the branch is in the provider's own driver disclosure, which is internal")
+                    .Append(" to its unit and readable only from the ChromeProviderUnitTest driver cases");
             return facts.ToString();
         }
 

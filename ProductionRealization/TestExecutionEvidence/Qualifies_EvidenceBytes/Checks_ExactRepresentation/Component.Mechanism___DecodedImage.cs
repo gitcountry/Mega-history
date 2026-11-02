@@ -15,6 +15,14 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
     //◆  by DecoderFailure, and the work is always finished. A width or height beyond Int32 is Undecodable. The facts
     //◆  established are format and dimensions only. GDI+ that cannot start, or a missing platform entry point, is
     //◆  Unavailable. Format names: JpegFacts.DecodedFormat for JPEG, "png", "gif", "bmp", otherwise "other".
+    //◆ Each submitted work carries the ORIGINAL cut and token of the call that was admitted, and the owner
+    //◆  thread reads them again, elapsed first, before EVERY new native submission it makes: the platform
+    //◆  startup, the memory stream, the image creation, each metadata read and the pixel lock. A work whose
+    //◆  budget ended while it was queued starts nothing at all; an admitted step that finishes late carries
+    //◆  nothing further; a caller still holding the slot authorizes none of it.
+    //◆ Admission gates only NEW submissions. Whatever was already acquired is this owner's own to give
+    //◆  back, and that release runs whatever the cut says. Each release's own returned status is read, and
+    //◆  what the provider refuses to give up is retained exactly as it was left - see _strandedToken.
     //◇ A decode also locks the image's pixels, so the decoder processes the image.
     //◇ GDI+ answers Decoded for truncated or corrupt entropy data inside an intact SOI/EOI frame, so JPEG integrity
     //◇  rests on JpegFacts' frame and the producer digest, not on this decode.
@@ -38,6 +46,16 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
         private Work _pending;
         private Work _held;
         private bool _retiring = false;
+        //◆ The owner thread's own observed termination. Kept so a later retirement needs no second join
+        //◆  or release; it does not answer for that call's own cut.
+        private bool _joined;
+        //◆ What one release actually refused to give up, retained exactly as the provider left it: the
+        //◆  startup token, and whatever image or stream still stands beneath it. While the token here is
+        //◆  nonzero no decode is admitted, GDI+ is not shut down, no retirement claims Retired, and nothing
+        //◆  uncertain is replayed. Only this process ending releases it.
+        private IntPtr _strandedImage;
+        private IntPtr _strandedStream;
+        private IntPtr _strandedToken;
 
         internal DecodedImage(TimeProvider time)
         {
@@ -49,7 +67,9 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             Work work;
             lock (_gate)
             {
-                if (_retiring) return Facts(ImageDecodeStatus.Unavailable);
+                //◆ Unresolved native custody refuses new work for the same reason it refuses shutdown:
+                //◆  nothing further is submitted over objects the provider would not give up.
+                if (_retiring || _strandedToken != IntPtr.Zero) return Facts(ImageDecodeStatus.Unavailable);
                 if (_held != null)
                 {
                     if (!_held.Done) return Facts(ImageDecodeStatus.Busy);
@@ -63,7 +83,10 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
                     _owner = new Thread(Own) { IsBackground = true, Name = "Mega decoded image owner" };
                     _owner.Start();
                 }
-                work = new Work(bytes);
+                //◆ This call's OWN original cut and token travel with the work, so the owner thread
+                //◆  admits every later native submission against the same budget that admitted this one -
+                //◆  never against a fresh one, and never on the strength of this caller still waiting.
+                work = new Work(bytes, cut, cancellation);
                 _held = work;
                 _pending = work;
                 Monitor.PulseAll(_gate);
@@ -84,8 +107,62 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             }
         }
 
+        //◆ Never started: nothing native to join, so Retired at once regardless of the cut - the one
+        //◆  exception to elapsed-first, because there is nothing here for it to be about.
+        //◆ Unresolved native custody: Owed for as long as this process runs, and closing that admission
+        //◆  wakes the owner so an idle thread can still end while those resources stay owed.
+        //◆ Otherwise this call's own cut is read, elapsed first, whether the owner must still be joined
+        //◆  here or its termination is already an established fact: lapsed is Expired, withdrawn is Owed,
+        //◆  live is Retired. The kept join spares a second release; it never outranks a budget.
+        //◆ Entry-Expired closes no admission, so a later call with a fresh budget can still retire this
+        //◆  owner. Any other outcome closes admission (a later Decode answers Unavailable).
+        //◆ The first successful Join is rechecked against the SAME cut and token before any terminal,
+        //◆  because the bounded wake rounds a part millisecond upward.
         public DecodeRetirement Retire(MonotonicCut cut, CancellationToken cancellation)
-        { throw new System.NotImplementedException(); }
+        {
+            Thread owner;
+            lock (_gate)
+            {
+                if (_owner == null)
+                {
+                    _retiring = true;
+                    return DecodeRetirement.Retired;
+                }
+                if (_strandedToken != IntPtr.Zero)
+                {
+                    _retiring = true;
+                    Monitor.PulseAll(_gate);
+                    return DecodeRetirement.Owed;
+                }
+                CutEnd admitted = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+                if (admitted == CutEnd.Expired) return DecodeRetirement.Expired;
+                if (_joined)
+                {
+                    if (admitted == CutEnd.Withdrawn) return DecodeRetirement.Owed;
+                    return DecodeRetirement.Retired;
+                }
+                owner = _owner;
+                _retiring = true;
+                Monitor.PulseAll(_gate);
+            }
+            while (true)
+            {
+                TimeSpan remaining = cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp));
+                if (remaining <= TimeSpan.Zero || cancellation.IsCancellationRequested) return DecodeRetirement.Owed;
+                if (!owner.Join(Bounded(remaining))) continue;
+                bool stranded;
+                lock (_gate)
+                {
+                    _joined = true;
+                    stranded = _strandedToken != IntPtr.Zero;
+                }
+                if (stranded) return DecodeRetirement.Owed;
+                CutEnd ended = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+                if (ended == CutEnd.Expired) return DecodeRetirement.Expired;
+                if (ended == CutEnd.Withdrawn) return DecodeRetirement.Owed;
+                return DecodeRetirement.Retired;
+            }
+        }
 
         //◆ a wake interval for the remaining cut within Monitor.Wait's range; every wake rechecks elapsed
         //◆  time first.
@@ -116,21 +193,63 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
                     work = _pending;
                     _pending = null;
                 }
-                if (!tried)
+                //◆ The platform startup is itself a native submission, so it is admitted against this
+                //◆  work's own original cut and token like every other - a queued work whose budget ended
+                //◆  before this thread first ran starts nothing at all.
+                ImageDecodeFacts facts = Refused(work);
+                if (facts == null)
                 {
-                    tried = true;
-                    started = Start(out token);
+                    if (!tried)
+                    {
+                        tried = true;
+                        started = Start(out token);
+                    }
+                    facts = started ? Measure(work, token) : Facts(ImageDecodeStatus.Unavailable);
                 }
-                ImageDecodeFacts facts = started ? Measure(work.Bytes) : Facts(ImageDecodeStatus.Unavailable);
                 lock (_gate)
                 {
                     work.Finish(facts);
                     Monitor.PulseAll(_gate);
                 }
             }
-            if (started) GdiplusShutdown(token);
+            //◆ GDI+ requires its objects gone before shutdown, so retained custody keeps this token alive
+            //◆  deliberately. This thread still ends; what it leaves is owed, not hidden.
+            if (started && !Stranded()) GdiplusShutdown(token);
             lock (_gate)
             {
+                Monitor.PulseAll(_gate);
+            }
+        }
+
+        //◆ null while this work's OWN original cut and token still admit a new native submission;
+        //◆  otherwise the facts to answer with, elapsed first. It gates only new submissions: cleanup of what
+        //◆  is already acquired is this owner's own obligation and runs whatever this answers.
+        private ImageDecodeFacts Refused(Work work)
+        {
+            CutEnd end = work.Cut.End(_time.GetElapsedTime(work.Cut.EntryTimestamp), work.Cancellation.IsCancellationRequested);
+            if (end == CutEnd.Expired) return Facts(ImageDecodeStatus.Expired);
+            if (end == CutEnd.Withdrawn) return Facts(ImageDecodeStatus.Unavailable);
+            return null;
+        }
+
+        //◆ Whether this owner still holds something a release actually refused to give up.
+        private bool Stranded()
+        {
+            lock (_gate) return _strandedToken != IntPtr.Zero || _strandedImage != IntPtr.Zero || _strandedStream != IntPtr.Zero;
+        }
+
+        //◆ Retains, once, exactly what a refusing release left behind, so it is neither released again on
+        //◆  an unknown effect nor quietly dropped. The first such release is the one this owner keeps.
+        private void Strand(IntPtr image, IntPtr stream, IntPtr token)
+        {
+            lock (_gate)
+            {
+                if (_strandedToken == IntPtr.Zero)
+                {
+                    _strandedImage = image;
+                    _strandedStream = stream;
+                    _strandedToken = token;
+                }
                 Monitor.PulseAll(_gate);
             }
         }
@@ -149,32 +268,50 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             }
         }
 
-        private static ImageDecodeFacts Measure(byte[] bytes)
+        //◆ Every call below that submits NEW native work is preceded by this work's own original cut and
+        //◆  token, elapsed first - the memory stream, the image creation, EACH metadata read and the pixel
+        //◆  lock - because an admitted step can itself finish late and must not carry the next one.
+        //◆ Whatever was acquired is released in Release whatever this answers, cut or no cut.
+        private ImageDecodeFacts Measure(Work work, IntPtr token)
         {
             IntPtr stream = IntPtr.Zero;
             IntPtr image = IntPtr.Zero;
+            var locked = new Locked();
+            bool holding = false;
             try
             {
+                ImageDecodeFacts refused = Refused(work);
+                if (refused != null) return refused;
+                byte[] bytes = work.Bytes;
                 stream = SHCreateMemStream(bytes, (uint)bytes.Length);
                 if (stream == IntPtr.Zero) return Facts(ImageDecodeStatus.Unavailable);
+                refused = Refused(work);
+                if (refused != null) return refused;
                 int status = GdipCreateBitmapFromStream(stream, out image);
                 if (status != 0) return Facts(DecoderFailure.OfStatus(status));
                 if (image == IntPtr.Zero) return Facts(ImageDecodeStatus.Unavailable);
+                refused = Refused(work);
+                if (refused != null) return refused;
                 Guid raw;
-                uint width;
-                uint height;
                 status = GdipGetImageRawFormat(image, out raw);
-                if (status == 0) status = GdipGetImageWidth(image, out width);
-                else width = 0;
-                if (status == 0) status = GdipGetImageHeight(image, out height);
-                else height = 0;
+                if (status != 0) return Facts(DecoderFailure.OfStatus(status));
+                refused = Refused(work);
+                if (refused != null) return refused;
+                uint width;
+                status = GdipGetImageWidth(image, out width);
+                if (status != 0) return Facts(DecoderFailure.OfStatus(status));
+                refused = Refused(work);
+                if (refused != null) return refused;
+                uint height;
+                status = GdipGetImageHeight(image, out height);
                 if (status != 0) return Facts(DecoderFailure.OfStatus(status));
                 if (width > int.MaxValue || height > int.MaxValue) return Facts(ImageDecodeStatus.Undecodable);
+                refused = Refused(work);
+                if (refused != null) return refused;
                 var area = new Area { Width = (int)width, Height = (int)height };
-                var locked = new Locked();
                 status = GdipBitmapLockBits(image, ref area, ImageLockModeRead, PixelFormat32bppArgb, ref locked);
                 if (status != 0) return Facts(DecoderFailure.OfStatus(status));
-                GdipBitmapUnlockBits(image, ref locked);
+                holding = true;
                 return new ImageDecodeFacts(ImageDecodeStatus.Decoded, (int)width, (int)height, FormatName(raw));
             }
             catch (Exception e) when (e is DllNotFoundException || e is EntryPointNotFoundException)
@@ -187,8 +324,44 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             }
             finally
             {
-                if (image != IntPtr.Zero) GdipDisposeImage(image);
+                Release(image, stream, token, holding, ref locked);
+            }
+        }
+
+        //◆ Gives back exactly what this decode acquired, in the order the provider's own ownership
+        //◆  requires, reading each release's own returned status instead of assuming it:
+        //◆  - a nonzero unlock leaves the bits possibly still held, so the image is NOT disposed beneath
+        //◆    them and both it and its stream are retained;
+        //◆  - a nonzero dispose leaves the image possibly still alive, so the stream the bitmap holds is NOT
+        //◆    released beneath it and both are retained;
+        //◆  - a release that escapes instead of answering retains whatever still stands at that point.
+        //◆ Nothing refused is asked again, and the decode's own facts stay as they were: only retirement
+        //◆  speaks for cleanup uncertainty.
+        private void Release(IntPtr image, IntPtr stream, IntPtr token, bool holding, ref Locked locked)
+        {
+            try
+            {
+                if (holding && GdipBitmapUnlockBits(image, ref locked) != 0)
+                {
+                    Strand(image, stream, token);
+                    return;
+                }
+                if (image != IntPtr.Zero)
+                {
+                    if (GdipDisposeImage(image) != 0)
+                    {
+                        Strand(image, stream, token);
+                        return;
+                    }
+                    //◆ Established gone, so it is no longer this owner's to retain or report: only what
+                    //◆  still stands reaches the record below.
+                    image = IntPtr.Zero;
+                }
                 if (stream != IntPtr.Zero) Marshal.Release(stream);
+            }
+            catch (Exception)
+            {
+                Strand(image, stream, token);
             }
         }
 
@@ -208,8 +381,17 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
 
         private sealed class Work
         {
-            internal Work(byte[] bytes) { Bytes = bytes; }
+            internal Work(byte[] bytes, MonotonicCut cut, CancellationToken cancellation)
+            {
+                Bytes = bytes;
+                Cut = cut;
+                Cancellation = cancellation;
+            }
             internal byte[] Bytes { get; }
+            //◆ The ORIGINAL cut and token of the call that was admitted, carried across the queue so the
+            //◆  owner thread admits every later native submission against the same budget - never a fresh one.
+            internal MonotonicCut Cut { get; }
+            internal CancellationToken Cancellation { get; }
             internal bool Done { get; private set; }
             internal ImageDecodeFacts Result { get; private set; }
 

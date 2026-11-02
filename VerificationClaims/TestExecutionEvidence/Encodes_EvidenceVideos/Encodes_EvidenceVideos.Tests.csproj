@@ -7,10 +7,15 @@
     <Compile Include="*.cs" />
   </ItemGroup>
   <ItemGroup>
+    <Reference Include="System.Drawing" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\..\ProductionRealization\SharedPrimitives\SharedPrimitives.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionEvidence\Resolves_EvidenceSettings\Resolves_EvidenceSettings.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionEvidence\Encodes_EvidenceVideos\Encodes_EvidenceVideos.Composition.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionEvidence\Encodes_EvidenceVideos\Encodes_EvidenceVideos.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Observes_HostMachine\Observes_HostMachine.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionEvidence\Qualifies_EvidenceBytes\Qualifies_EvidenceBytes.csproj" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Keeps_ExecutionFacts\Keeps_ExecutionFacts.csproj" />

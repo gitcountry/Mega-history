@@ -125,8 +125,14 @@ only through those selected prefixes; growth afterward does not invalidate them.
 
 `ReviewFilter` is `{fromSequence,toSequence,roles,gapsOnly,representedFrom,
 representedTo,availability,windowIds,triggerIds,sessionIds}`.
-Constraints are conjunctive. Unknown constrained fields are excluded and counted
-in UnknownExcluded; known nonmatches are excluded without that count. Source
+Constraints are conjunctive, each over the groups whose rows carry that member:
+roles/availability/represented over index; triggerIds over index and triggers;
+windowIds over those and a gap's own windowId; sessionIds over index and a
+timeline row's own recorded session, by row kind and borrowed from no other row.
+Unknown applicable members are excluded and counted in UnknownExcluded; known
+nonmatches are excluded without that count; an inapplicable dimension leaves a
+group untouched as related context. fromSequence/toSequence apply to every
+group, and gapsOnly is the only group selector. Source
 clock domains are compared only when established and equal. No UTC guess is made.
 
 The opaque ordinary After value binds exact source prefixes, view/filter and
@@ -153,6 +159,14 @@ different. No schema, renderer or CLI result invents a clean zero.
 ## Diagnostics, HTTP and process truth
 
 Preserve the original diagnostic envelope `{kind,message,omittedBytes,observed}`.
+An unassigned-diagnostics row additionally carries `received`,`dropped`,
+`droppedBytes` (Int64 strings, the observer's own cumulative execution-wide
+totals at this exact reading, never this row's own session total and never
+summed across rows here), `countsExact` (whether those three are exact or a
+saturated/inexact reading, preserved verbatim) and `callbacksActing` (Int32,
+a live gauge at this reading, never a cumulative total). A null session and
+an empty diagnostics array still render all five meaningfully; none is
+invented from the other four.
 Versioned provider messages `mega.http.response.v1` and
 `mega.http.collection.v1` remain exact structured inner JSON, never inferred from
 arbitrary console text. Response records carry session/window/response identity,

@@ -71,7 +71,15 @@ namespace Mega.Tests.CooperationGuarantees
                 EffectFacts typed = participants.Browser.Effects.Perform(new PerformRequest(established.Session, CommandIntent.EnterText, "#name", "alice", ImmutableArray<string>.Empty, participants.Attempt("type-1"), TimeSpan.FromMilliseconds(100), participants.Cut(Budget), BrowserReadSelection.None), CancellationToken.None);
                 Assert.Equal(EffectStatus.Concluded, typed.Status);
                 Assert.Equal(ObjectiveResultKind.Succeeded, typed.Conclusion);
-                Assert.Contains(typed.Diagnostics, entry => entry.Kind == "console.log" && entry.Message == "mega-coop-typed");
+                //◆ the typed line's own console output is an asynchronous session observation, read through the
+                //◆  public execution-scoped order with its own receipt time, and is deliberately absent from this
+                //◆  command's answer. The original assertion is kept whole, at that home.
+                Assert.DoesNotContain(typed.Diagnostics, entry => entry.Kind == "console.log");
+                SessionDiagnosticsReading logged = participants.Browser.Sessions.ReadSessionDiagnostics(
+                    new ReadSessionDiagnosticsRequest(participants.Binding, 0, participants.Cut(Budget)), CancellationToken.None);
+                Assert.Equal(SessionDiagnosticsReadingStatus.Read, logged.Status);
+                Assert.Contains(logged.Events, each => each.Kind == "console.log" && each.Message == "mega-coop-typed"
+                    && each.Observed != null && each.Session != null && each.Sequence > 0);
                 EffectFacts read = participants.Browser.Effects.Perform(new PerformRequest(established.Session, CommandIntent.VerifyProperty, "#name", null, ImmutableArray.Create("alice"), null, TimeSpan.FromMilliseconds(100), participants.Cut(Budget), new BrowserReadSelection(BrowserReadKind.ControlValue, null, null, ImmutableArray<string>.Empty)), CancellationToken.None);
                 Assert.Equal(EffectStatus.Concluded, read.Status);
                 Assert.Equal(ObjectiveResultKind.Succeeded, read.Conclusion);

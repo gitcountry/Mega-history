@@ -15,7 +15,13 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
 {
     public static class UnitFactory
     {
+        //◆ One rule instance offered through both ports: Capture and Recovery share the same bounds/union
+        //◆  behavior, so this never constructs or wires two implementations.
         public static void Create(out IWindowRules bounds, out IWindowUnion union)
-        { throw new System.NotImplementedException(); }
+        {
+            var rules = new FailureWindows();
+            bounds = rules;
+            union = rules;
+        }
     }
 }

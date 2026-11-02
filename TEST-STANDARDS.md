@@ -6,7 +6,7 @@ Standards derived from the October21 source-backed review and later rehearsals, 
 
 ## S1. Scope and names must describe the actual claim
 
-A test's named subject is exercised, its distinguishing condition is established, and its assertions observe the named outcome. Expected results come from approved requirements, current Contracts and independently justified regression knowledge; the subject's own algorithm cannot calculate its decisive expected answer. Setup may use production Data constructors and returned identities to arrange values. Incidental implementation counts/layout are not acceptance criteria unless themselves promised invariants.
+A test's named subject is exercised, its distinguishing condition is established, and its assertions observe the named outcome. Product tests may arrange persisted input through public box factories; their named subject still runs through the shipping entry. They never import another test assembly's setup or reach unit factories. Expected results come from approved requirements, current Contracts and independently justified regression knowledge; the subject's own algorithm cannot calculate its decisive expected answer. Setup may use production Data constructors and returned identities to arrange values. Incidental implementation counts/layout are not acceptance criteria unless themselves promised invariants.
 
 Use the existing owner-first grammar: mirrored production Domain/Box/Unit, caller-owned Pair, stable CooperationGuarantees and ProductGoals, named ProviderAssumptions and specific-purpose TestFacilities. Assertion markers and their bars are:
 

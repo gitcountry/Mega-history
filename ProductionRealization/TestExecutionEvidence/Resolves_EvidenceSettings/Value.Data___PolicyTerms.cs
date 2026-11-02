@@ -34,6 +34,11 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings
 
     public sealed class CaptureTerms
     {
+        //◆ The one home of the resource-series baseline cadence (REQ-016 O75, once a second): the value a settings
+        //◆  file that omits sample-cadence-ms resolves to, and the value a run uses when no evidence coverage is
+        //◆  configured at all. A failed resolution invents no configured value from it.
+        public const long DefaultSampleCadenceMilliseconds = 1000;
+
         public CaptureTerms(TimeSpan frameCadence, int frameWidth, int frameHeight, int jpegQuality, long maxJpegBytes, TimeSpan leadIn, TimeSpan activeProtectionMaximum, int maxFramesPerWindow, int maxWindows, int maxExecutionFrames, long evidenceByteBound, long requiredReserveBytes, TimeSpan sampleCadence, int maxOwedRecords)
         { FrameCadence = frameCadence; FrameWidth = frameWidth; FrameHeight = frameHeight; JpegQuality = jpegQuality; MaxJpegBytes = maxJpegBytes; LeadIn = leadIn; ActiveProtectionMaximum = activeProtectionMaximum; MaxFramesPerWindow = maxFramesPerWindow; MaxWindows = maxWindows; MaxExecutionFrames = maxExecutionFrames; EvidenceByteBound = evidenceByteBound; RequiredReserveBytes = requiredReserveBytes; SampleCadence = sampleCadence; MaxOwedRecords = maxOwedRecords; }
         public TimeSpan FrameCadence { get; }

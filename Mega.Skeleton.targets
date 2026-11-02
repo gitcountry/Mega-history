@@ -36,6 +36,13 @@
     <DisableSystemTextJsonSourceGenerator>true</DisableSystemTextJsonSourceGenerator>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <!-- Name the browser SDK's driver platform instead of letting its own targets infer it. They read the resolved
+         RuntimeIdentifier and, when it is not one of their recognised strings, copy every platform's node binary.
+         A net472 Exe/WinExe here resolves win-x86, which is not recognised, so the fallback measurably copied
+         565.9 MB into the shipping Entry folder and one test folder instead of this host's 100.3 MB. Windows is the
+         only host this route supports. A project that never starts a driver overrides this with none before the
+         import; the condition keeps that choice. -->
+    <PlaywrightPlatform Condition="'$(PlaywrightPlatform)' == ''">win</PlaywrightPlatform>
     <!-- Project references stay the dependency truth: no SDK-implicit framework assemblies (System.Data, System.Xml, ...) beyond the
          explicit System and System.Core below, and no transitive project references a project file did not declare. -->
     <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
@@ -210,6 +217,20 @@
     <Error Condition="'$(_MegaAsyncInterfacesActual)' != '$(MegaAsyncInterfacesSha256)'" Text="Microsoft.Bcl.AsyncInterfaces reference $(MegaAsyncInterfacesReference) has hash $(_MegaAsyncInterfacesActual), not the pinned $(MegaAsyncInterfacesSha256)." />
   </Target>
 
+  <!-- A packaged asset that carries MegaPinnedSha256 must be exactly the reviewed bytes, like the pinned package
+       references above. A declared asset that is missing, or whose bytes changed, fails the build closed; the
+       architecture guard judges only authored C# and grants such an asset nothing (CHECKS). -->
+  <Target Name="MegaPinnedAssets" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <_MegaPinnedAsset Include="@(Content)" Condition="'%(Content.MegaPinnedSha256)' != ''" />
+    </ItemGroup>
+    <Error Condition="'%(_MegaPinnedAsset.Identity)' != '' and !Exists('%(_MegaPinnedAsset.FullPath)')" Text="$(MSBuildProjectName): pinned asset %(_MegaPinnedAsset.FullPath) is missing." />
+    <GetFileHash Files="@(_MegaPinnedAsset)" Algorithm="SHA256" Condition="'@(_MegaPinnedAsset)' != ''">
+      <Output TaskParameter="Items" ItemName="_MegaHashedAsset" />
+    </GetFileHash>
+    <Error Condition="'%(_MegaHashedAsset.Identity)' != '' and '%(_MegaHashedAsset.FileHash)' != '%(_MegaHashedAsset.MegaPinnedSha256)'" Text="$(MSBuildProjectName): pinned asset %(_MegaHashedAsset.FullPath) has hash %(_MegaHashedAsset.FileHash), not the pinned %(_MegaHashedAsset.MegaPinnedSha256)." />
+  </Target>
+
   <Target Name="MegaUnitFriend" BeforeTargets="CoreCompile" DependsOnTargets="PrepareForBuild" Condition="'$(MegaIsUnit)' == 'true'">
     <ItemGroup>
       <MegaFriend Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">
@@ -268,6 +289,8 @@
       <_MegaLine Include="@(ProjectReference->'projectreference=%(FullPath)')" />
       <_MegaPinnedReference Include="@(Reference)" Condition="'%(Reference.MegaPinnedSha256)' != ''" />
       <_MegaLine Include="@(_MegaPinnedReference->'pinnedreference=%(HintPath)|%(MegaPinnedSha256)|%(DefiningProjectFullPath)')" />
+      <_MegaManifestAsset Include="@(Content)" Condition="'%(Content.MegaPinnedSha256)' != ''" />
+      <_MegaLine Include="@(_MegaManifestAsset->'pinnedasset=%(FullPath)|%(MegaPinnedSha256)|%(Link)|%(DefiningProjectFullPath)')" />
       <_MegaPackageCompile Include="@(ReferencePathWithRefAssemblies)" Condition="'%(ReferencePathWithRefAssemblies.PathInPackage)' != ''" />
       <_MegaLine Include="@(_MegaPackageCompile->'packagecompile=%(FullPath)|%(NuGetPackageId)|%(NuGetPackageVersion)|%(PathInPackage)')" />
       <_MegaPackageCopy Include="@(ReferenceCopyLocalPaths)" Condition="'%(ReferenceCopyLocalPaths.NuGetPackageId)' != ''" />

@@ -76,6 +76,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             ClockDomain = clockDomain;
             Duration = duration;
         }
+        //◆ A persisted monotonic coordinate in ClockDomain, in the same 100 ns units as
+        //◆  ObservationTime.ReceiptTick, which is what a live owner stamps here. It is never a raw TimeProvider
+        //◆  timestamp, which is process-local and unserializable.
+        //◆ Historical evidence of when the deadline was armed, never authority to re-arm: no reader rebuilds a
+        //◆  live operation budget from it, and a later owner that reads it starts no timer and admits no work.
         public long ArmedMonotonicTick { get; }
         public string ClockDomain { get; }
         public TimeSpan Duration { get; }

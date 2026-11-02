@@ -5,6 +5,9 @@
   <ItemGroup>
     <ProjectReference Include="..\Keeps_ExecutionFacts.csproj" />
     <ProjectReference Include="..\..\..\SharedPrimitives\SharedPrimitives.csproj" />
+    <!-- The canonical activation payload writes the frozen policy terms this box's own API already exposes; the
+         Keeps_ExecutionFacts API declares the same edge, so this adds no new box dependency. -->
+    <ProjectReference Include="..\..\..\TestExecutionEvidence\Resolves_EvidenceSettings\Resolves_EvidenceSettings.csproj" />
   </ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
 </Project>

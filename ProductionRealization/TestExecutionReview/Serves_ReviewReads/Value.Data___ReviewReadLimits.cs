@@ -30,6 +30,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         public int MaximumConcurrentReads { get; }
         public int MaximumFoldEntries { get; }
         public int MaximumPageItems { get; }
+        //◆ Bounds one admitted page's own source reads. Replaying a fixed prefix to reach a continuation is not
+        //◆ charged against it, so this bound cannot cap how far a course can page.
         public long MaximumPageBytes { get; }
         public int SourcePageFacts { get; }
         public long SourcePageBytes { get; }

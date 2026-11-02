@@ -2,6 +2,7 @@
 //◆ Best-known arts: native boundary validation; owned cleanup.
 //◇ Minimal sufficiency: one path course rejects unsafe or missing deployment paths without repairing them.
 using System;
+using System.IO;
 using System.Threading;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -23,11 +24,98 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal sealed class StartupPaths : IStartupPaths
     {
+        private readonly TimeProvider _time;
+        //◆ Nonzero while a native existence probe has been submitted and has not returned, so Retire never
+        //◆  claims settled over a check that may still be acting.
+        private int _active;
+
         public StartupPaths(TimeProvider time)
-        { throw new NotImplementedException(); }
+        {
+            if (time == null) throw new ArgumentNullException("time");
+            _time = time;
+        }
+
+        //◆ Admitted requires an absolute, local (non-UNC) canonical path that already exists; this never
+        //◆  creates, repairs or installs the configured root or file.
+        //◆ A relative, malformed, NUL-bearing or network path is refused without any native probe at all, so no
+        //◆  accepted path can ever stall on a removed network share.
         public StartupPathAnswer Admit(string path, bool directory, MonotonicCut cut, CancellationToken cancellation)
-        { throw new NotImplementedException(); }
+        {
+            if (string.IsNullOrEmpty(path)) return new StartupPathAnswer(false, null, "the configured path is missing");
+            if (HasNul(path)) return new StartupPathAnswer(false, null, "the configured path contains a NUL character");
+            string canonical;
+            try { canonical = Path.GetFullPath(path); }
+            catch (ArgumentException failure) { return Malformed(failure); }
+            catch (NotSupportedException failure) { return Malformed(failure); }
+            catch (PathTooLongException failure) { return Malformed(failure); }
+            if (!IsLocalRooted(path) || !IsLocalRooted(canonical))
+                return new StartupPathAnswer(false, canonical, "the configured path is not a local, drive-rooted path");
+            CutEnd before = End(cut, cancellation);
+            if (before != CutEnd.None)
+                return new StartupPathAnswer(false, canonical, "nothing was submitted: the cut ended first");
+            Interlocked.Increment(ref _active);
+            try
+            {
+                bool exists;
+                try { exists = directory ? Directory.Exists(canonical) : File.Exists(canonical); }
+                catch (IOException) { return new StartupPathAnswer(false, canonical, "the configured path could not be observed"); }
+                catch (UnauthorizedAccessException) { return new StartupPathAnswer(false, canonical, "the configured path could not be observed"); }
+                if (!exists)
+                    return new StartupPathAnswer(false, canonical, directory
+                        ? "the configured path is not an existing local physical directory"
+                        : "the configured path is not an existing local physical file");
+                return new StartupPathAnswer(true, canonical, null);
+            }
+            finally { Interlocked.Decrement(ref _active); }
+        }
+
+        //◆ Asks the platform for the machine-wide CommonApplicationData folder and admits that answer through
+        //◆  this owner's one ordinary admission course, so a missing, unusable or non-local answer is refused
+        //◆  exactly like a configured path. Nothing is created, repaired or installed, and no per-user folder
+        //◆  is substituted when the machine one is unavailable (ROOT-PRODUCING-ROOTS-RULING31.md).
+        public StartupPathAnswer AdmitCommonApplicationData(MonotonicCut cut, CancellationToken cancellation)
+        {
+            string resolved;
+            try { resolved = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData); }
+            catch (ArgumentException failure) { return Malformed(failure); }
+            if (string.IsNullOrEmpty(resolved))
+                return new StartupPathAnswer(false, null, "this host reports no machine CommonApplicationData folder");
+            return Admit(resolved, true, cut, cancellation);
+        }
+
+        //◆ Retired only once every admission this instance submitted has actually returned.
         public OutputRetirement Retire(MonotonicCut cut, CancellationToken cancellation)
-        { throw new NotImplementedException(); }
+        {
+            return Interlocked.CompareExchange(ref _active, 0, 0) == 0 ? OutputRetirement.Retired : OutputRetirement.Owed;
+        }
+
+        private static StartupPathAnswer Malformed(Exception failure)
+        {
+            return new StartupPathAnswer(false, null, "the configured path is not a supported local path: " + failure.Message);
+        }
+
+        private CutEnd End(MonotonicCut cut, CancellationToken cancellation)
+        {
+            return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+        }
+
+        //◆ A drive-letter-rooted path (`X:\`); a UNC or relative spelling is refused before Path.GetFullPath ever
+        //◆  resolves a working directory or a network share for it.
+        private static bool IsLocalRooted(string path)
+        {
+            return path.Length >= 3 && IsDriveLetter(path[0]) && path[1] == ':'
+                && (path[2] == '\\' || path[2] == '/');
+        }
+
+        private static bool IsDriveLetter(char c)
+        {
+            return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+        }
+
+        private static bool HasNul(string text)
+        {
+            for (int at = 0; at < text.Length; at++) if (text[at] == '\0') return true;
+            return false;
+        }
     }
 }

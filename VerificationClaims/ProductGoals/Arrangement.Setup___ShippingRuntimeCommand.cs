@@ -131,6 +131,10 @@ namespace Mega.Tests.ProductGoals
             return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
                 { "SystemRoot", Environment.GetEnvironmentVariable("SystemRoot") },
+                //◆ The platform's own actual SystemDrive, and still only the named platform values: a child
+                //◆ without it resolves CommonApplicationData to empty text, so a producing mode refuses before
+                //◆ it constructs anything. ProgramData and ALLUSERSPROFILE do not stand in for it.
+                { "SystemDrive", Environment.GetEnvironmentVariable("SystemDrive") },
                 { "TEMP", temp },
                 { "TMP", temp },
                 { "MEGA_DATA_ROOT", DataRoot },
@@ -144,10 +148,24 @@ namespace Mega.Tests.ProductGoals
                 { "MEGA_EXCHANGE_TIMEOUT_MS", "1500" },
                 { "MEGA_WORKER_LAUNCH_TIMEOUT_MS", "5000" },
                 { "MEGA_RECONCILIATION_TIMEOUT_MS", "5000" },
-                { "MEGA_WORKER_WAITER_TIMEOUT_MS", "2000" },
+                //◆ One bounded forward folder page per shared-worker pass; SharedWorker requires it, so a
+                //◆ complete environment must carry it or that mode refuses before its root is built.
+                { "MEGA_DISPATCH_WINDOW_ITEMS", "64" },
                 { "MEGA_RETIRE_ATTEMPT_TIMEOUT_MS", "2000" },
                 { "MEGA_OPERATOR_READ_TIMEOUT_MS", "5000" },
                 { "MEGA_REPORT_WRITE_TIMEOUT_MS", "5000" },
+                { "MEGA_RECORD_MAX_ROW_BYTES", "1048576" },
+                { "MEGA_REVIEW_MAX_CONCURRENT_READS", "4" },
+                { "MEGA_REVIEW_PAGE_ITEMS", "100" },
+                { "MEGA_REVIEW_PAGE_BYTES", "1048576" },
+                //◆ ChargeBudget reserves a whole SOURCE page per ask against the operation's own total
+                //◆ MaximumPageBytes above, not the actual small bytes an ask returns. The source page must
+                //◆ stay well below that total (64KiB here, ample for this fixture's longest seeded row) so
+                //◆ the sweep can afford more than one ask and still reach Evidence before the budget ends.
+                { "MEGA_REVIEW_SOURCE_PAGE_FACTS", "2048" },
+                { "MEGA_REVIEW_SOURCE_PAGE_BYTES", "65536" },
+                { "MEGA_REVIEW_OUTPUT_BUFFER_BYTES", "8192" },
+                { "MEGA_REVIEW_MAX_OUTPUT_BYTES", "16777216" },
             };
         }
 

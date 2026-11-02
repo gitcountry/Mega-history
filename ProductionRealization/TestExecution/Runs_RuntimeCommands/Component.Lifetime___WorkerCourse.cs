@@ -1,0 +1,170 @@
+//◆ Own the paced re-invocation the dispatcher deliberately does not own, and the one idle decision.
+//◆ Best-known arts: bounded polling; supplied time; separate control and completion.
+//◇ Minimal sufficiency: one clock and one whole-census total replace a scheduler, queue or work catalog.
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Collections.Immutable;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecution.Settles_ExecutionObligations;
+namespace Mega.TestExecution.Runs_RuntimeCommands
+{
+    //◆ The dispatcher states that RunDispatch never waits and that the caller owns paced re-invocation and its
+    //◆  own idle budget; Dispatches_OwedWork.UnitFactory.CreateDispatch repeats that no owner below it reads the
+    //◆  idle bound. This Lifetime is that caller. It lives here rather than in the Entry because the Entry kind
+    //◆  may hold no asynchronous activity or monitor at all (CONVENTIONS permission rows), so the Entry makes
+    //◆  one call to this owner and maps its answer to a process exit.
+    internal sealed class WorkerCourse : IWorkerCourse
+    {
+        //◆ A fixed pacing interval between bounded passes; not a configured product setting and not a policy of
+        //◆ any kind, only this Lifetime's own avoid-a-tight-resweep choice. The idle decision is bounded by the
+        //◆ frozen idle bound alone, so this interval changes when a pass is asked, never whether it may stop.
+        private const int PaceMilliseconds = 250;
+
+        private readonly IWorkDispatch _dispatch;
+        //◆ The kicked target this launch was given, attempted first by every pass: it is retained because it is
+        //◆  this process's own immutable argument, not a queue of one.
+        private readonly ExecutionBinding _kicked;
+        private readonly TimeSpan _passBudget;
+        private readonly TimeSpan _idleBound;
+        private readonly TimeProvider _time;
+
+        //◆ The census of the traversal in progress, summed from the bounded pages the dispatcher answers, and
+        //◆  the last whole trustworthy census this worker completed. Six fields and no per-execution memory: it
+        //◆  holds no identity, no job, no outcome and no history, so it is neither a work catalog nor a second
+        //◆  job record. Both are reset at every traversal boundary.
+        private int _visited;
+        private int _settled;
+        private int _pending;
+        private bool _untrusted;
+        private bool _censused;
+        private int _wasVisited;
+        private int _wasSettled;
+        private int _wasPending;
+        //◆ The inactivity clock: one stamp, retained across the clean partial pages of a traversal, so a root
+        //◆  larger than one folder page can actually reach a positive idle bound.
+        private bool _quiet;
+        private MonotonicCut _quietSince;
+
+        internal WorkerCourse(IWorkDispatch dispatch, ExecutionBinding kicked, TimeSpan passBudget,
+            TimeSpan idleBound, TimeProvider time)
+        {
+            if (dispatch == null) throw new ArgumentNullException("dispatch");
+            if (time == null) throw new ArgumentNullException("time");
+            _dispatch = dispatch;
+            _kicked = kicked;
+            _passBudget = passBudget;
+            _idleBound = idleBound;
+            _time = time;
+        }
+
+        //◆ The inactivity clock is an actual clock, not a per-pass flag. A traversal is one whole census of the
+        //◆  root, summed over however many bounded pages the configured window needs; a clean page that merely
+        //◆  did not reach the end of the listing leaves the clock running, so a root larger than one page can
+        //◆  reach a positive bound at all. This course stops only when a whole traversal was positively
+        //◆  complete and trustworthy, nothing it reached was still owed, and that census equalled the previous
+        //◆  whole census, so nothing was accepted in between.
+        //◆ Three observations close the clock again at once, before any traversal ends: Pending standing,
+        //◆  which is either reached work still owed or this worker's own queued place; a partial read, which
+        //◆  this worker cannot trust; and an expired pass, which was aborted mid-census and whose counts its
+        //◆  own retry will reach again. None can certify a root quiet, and queued Pending stays distinct from
+        //◆  a holder's idle and from a third worker's Coalesced.
+        //◆ The queued successor therefore never stops on time: it keeps its one place and keeps asking across
+        //◆  its paced passes until it actually takes Run, which is how work accepted after the holder's last
+        //◆  sweep progresses with no later kick (RULING29). Coalesced alone means a holder and a successor
+        //◆  already exist, so this worker owes nothing and may stop. Nothing here expires, abandons or
+        //◆  reclassifies durable owed work: ReconciliationBudget bounds one pass, never a job.
+        //◇ A pass that keeps answering Expired is a pass budget too small to finish one reconcile; this loop
+        //◇ keeps trying rather than inventing a bound the deployment does not configure, and it never answers
+        //◇ Drained on such a pass. A shipping worker is launched unowned, so no Job bounds it from outside.
+        public WorkerDrain Drain()
+        {
+            bool custody = false;
+            while (true)
+            {
+                DispatchSummary pass = _dispatch.RunDispatch(new RunDispatchRequest(_kicked,
+                    new MonotonicCut(_time.GetTimestamp(), _passBudget)), CancellationToken.None);
+                if (pass == null) return WorkerDrain.Unavailable;
+                if (pass.NativeCustodyOwed) custody = true;
+                if (pass.Standing == DispatchStanding.Unavailable || pass.Standing == DispatchStanding.Cancelled)
+                    return WorkerDrain.Unavailable;
+                if (pass.Standing == DispatchStanding.Coalesced)
+                    return custody ? WorkerDrain.CustodyOwed : WorkerDrain.Coalesced;
+
+                //◆ An expired pass is aborted, not merely incomplete, and it invalidates this census and the
+                //◆  baseline and window with it. It stopped between executions without advancing the
+                //◆  dispatcher's cursor, and its counts stay in the summary, so its retry re-reaches the very
+                //◆  same prefix: the two totals together exceed the root. An inflated total can equal a later
+                //◆  real total that includes newly accepted work, so it may never become a baseline and may
+                //◆  never certify that nothing changed. A partial read is untrustworthy for its own reason.
+                if (pass.Partial || pass.Standing == DispatchStanding.Expired)
+                {
+                    _untrusted = true;
+                    _censused = false;
+                }
+                _visited += pass.Visited;
+                _settled += pass.Settled;
+                _pending += pass.Pending;
+                if (_untrusted || pass.Standing == DispatchStanding.Pending) _quiet = false;
+
+                if (pass.TraversalComplete && Quieted())
+                    return custody ? WorkerDrain.CustodyOwed : WorkerDrain.Drained;
+
+                _time.Delay(TimeSpan.FromMilliseconds(PaceMilliseconds), CancellationToken.None).Wait();
+            }
+        }
+
+        //◆ One whole census just ended. A census is trustworthy only when no page of it was partial and nothing
+        //◆  it reached was still owed; an untrusted or still-owed census is no baseline either, so it is
+        //◆  discarded rather than compared. A trustworthy census that differs from the previous one is this
+        //◆  root actually changing under this worker, which is the activity the inactivity clock restarts on.
+        //◆  An unchanged census leaves the running clock alone, so a quiet root accumulates real elapsed time
+        //◆  across its traversals, and the first trustworthy census starts the clock: a frozen zero bound then
+        //◆  means census once more and stop.
+        //◆ What makes the comparison sound is the producer's own retained-name law: a settled execution keeps
+        //◆  its folder and its name, so accepting work can only add a name to the listing. Two whole censuses
+        //◆  that agree therefore saw the same executions, and only censuses with no expired or untrusted page
+        //◆  are ever compared, which is what keeps a retried prefix out of a total.
+        //◇ Proof limit, not a shortcut: DispatchSummary.Settled counts reached executions whose reconcile
+        //◇ answered Settled, which the producer does not promise is new progress, so resetting on Settled > 0
+        //◇ alone would keep a root holding one long-settled folder awake for ever. Comparing whole censuses
+        //◇ uses only what the counts do promise. The pass-local committed-versus-existing distinction belongs
+        //◇ to the dispatch owner, and this clock tightens by itself once that is exposed.
+        //◇ Within those compared censuses the kicked target is attempted once per pass, so a total also
+        //◇ carries one visit per page of its own traversal: a root whose page count moves reads as changed and
+        //◇ costs one more census, which delays a stop. That bound is claimed for compared censuses only, never
+        //◇ for the aborted passes above, whose totals are discarded instead of reasoned about.
+        private bool Quieted()
+        {
+            bool trustworthy = !_untrusted && _pending == 0;
+            bool changed = _visited != _wasVisited || _settled != _wasSettled || _pending != _wasPending;
+            if (trustworthy)
+            {
+                if (_censused && changed) _quiet = false;
+                _wasVisited = _visited;
+                _wasSettled = _settled;
+                _wasPending = _pending;
+                _censused = true;
+            }
+            else
+            {
+                _quiet = false;
+                _censused = false;
+            }
+            _visited = 0;
+            _settled = 0;
+            _pending = 0;
+            _untrusted = false;
+            if (!trustworthy) return false;
+            if (!_quiet)
+            {
+                _quietSince = new MonotonicCut(_time.GetTimestamp(), _idleBound);
+                _quiet = true;
+            }
+            return _quietSince.Lapsed(_time.GetElapsedTime(_quietSince.EntryTimestamp));
+        }
+    }
+}

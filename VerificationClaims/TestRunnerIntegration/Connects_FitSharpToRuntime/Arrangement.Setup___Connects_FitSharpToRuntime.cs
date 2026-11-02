@@ -9,6 +9,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Threading;
 using Mega.SharedPrimitives.Computes_ValueDigests;
+using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
 using Xunit;
@@ -23,7 +24,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 
         internal ChannelPairing Create(RunnerScope runner)
         {
-            var pairing = new ChannelPairing(runner);
+            return Create(runner, null);
+        }
+
+        //◆ The same pairing with an explicit run controller behind its server: a case needing the real
+        //◆  IRunControl supplies it, and every case that supplies none keeps the default scripted one.
+        internal ChannelPairing Create(RunnerScope runner, IRunControl run)
+        {
+            var pairing = new ChannelPairing(runner, run);
             _owned.Add(pairing);
             return pairing;
         }
@@ -59,7 +67,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         internal const int MaxFrameBytes = 65536;
         internal readonly ProcessRef Self;
         internal readonly LaunchBootstrap Bootstrap;
+        //◆ Run is the default scripted controller; Served is the one the server was actually given, which is Run
+        //◆  unless the case supplied its own.
         internal readonly ScriptedRunControl Run = new ScriptedRunControl();
+        internal readonly IRunControl Served;
         internal readonly OwnProcessHost Processes;
         internal readonly IScriptServer Server;
         internal readonly IScriptExecution Fixture;
@@ -71,13 +82,16 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         private bool _servingStarted;
         internal bool CleanupComplete { get; private set; }
 
-        internal ChannelPairing(RunnerScope runner)
+        internal ChannelPairing(RunnerScope runner) : this(runner, null) { }
+
+        internal ChannelPairing(RunnerScope runner, IRunControl run)
         {
             Self = SelfIdentity();
+            Served = run ?? Run;
             Processes = new OwnProcessHost(Self);
             string credential = Credential();
             Bootstrap = new LaunchBootstrap("mega-d2-" + Guid.NewGuid().ToString("N"), credential, ValueDigest.Of(ImmutableArray.Create(credential)));
-            Server = FitSharpToRuntimeBox.CreateServer(new ServerOptions(Bootstrap.Endpoint, MaxFrameBytes, Budget, TimeProvider.System), Run, new ScriptedObservation());
+            Server = FitSharpToRuntimeBox.CreateServer(new ServerOptions(Bootstrap.Endpoint, MaxFrameBytes, Budget, TimeProvider.System), Served, new ScriptedObservation());
             Fixture = FitSharpToRuntimeBox.CreateFixture(new FixtureOptions("C:\\not-launched\\host.exe", MaxFrameBytes, TimeProvider.System), Processes, Processes, runner);
         }
 
@@ -186,7 +200,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 
         //◆ this process's PID and creation time as UTC ticks, read through GetProcessTimes as the
         //◆  transport reads a peer.
-        private static ProcessRef SelfIdentity()
+        internal static ProcessRef SelfIdentity()
         {
             long created, exited, kernel, user;
             Assert.True(GetProcessTimes(GetCurrentProcess(), out created, out exited, out kernel, out user));

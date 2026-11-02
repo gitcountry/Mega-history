@@ -37,6 +37,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆ Complete verifies the entire stage; a failed Publish may have emitted a prefix and forbids a second stdout
         //◆ document.
         OutputPublishStatus Publish();
+        //◆ Streams the same held verified stage to one create-new destination file (e.g. --report-file);
+        //◆ never stdout, never a reopened source. Written requires the destination's own flush and close
+        //◆ to actually complete; a second call never writes a second destination.
+        OutputWriteStatus PublishFile(string directory, string fileName);
         OutputRetirement Abandon(MonotonicCut cut, CancellationToken cancellation);
         OutputRetirement Retire(MonotonicCut cut, CancellationToken cancellation);
     }

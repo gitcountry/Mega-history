@@ -611,7 +611,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             WriteFlag(s, w, value.Phase.HasValue);
             if (value.Phase.HasValue) WriteEnum(s, w, (int)value.Phase.Value, (int)LifecycleFaultPhase.Released);
             WriteFlag(s, w, value.Step.HasValue);
-            if (value.Step.HasValue) WriteEnum(s, w, (int)value.Step.Value, (int)LifecycleFaultStep.Kick);
+            if (value.Step.HasValue) WriteEnum(s, w, (int)value.Step.Value, (int)LifecycleFaultStep.CaptureBoundary);
             WriteTime(s, w, value.Observed);
         }
 
@@ -620,7 +620,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             if (!ReadFlag(r)) return null;
             var category = (LifecycleFaultCategory)ReadEnum(r, (int)LifecycleFaultCategory.Unexpected);
             LifecycleFaultPhase? phase = ReadFlag(r) ? (LifecycleFaultPhase?)ReadEnum(r, (int)LifecycleFaultPhase.Released) : null;
-            LifecycleFaultStep? step = ReadFlag(r) ? (LifecycleFaultStep?)ReadEnum(r, (int)LifecycleFaultStep.Kick) : null;
+            LifecycleFaultStep? step = ReadFlag(r) ? (LifecycleFaultStep?)ReadEnum(r, (int)LifecycleFaultStep.CaptureBoundary) : null;
             return new LifecycleFaultObservation(category, phase, step, ReadTime(s, r));
         }
 

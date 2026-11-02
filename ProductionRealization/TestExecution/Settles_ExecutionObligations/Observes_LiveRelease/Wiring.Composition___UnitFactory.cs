@@ -16,6 +16,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Observes_LiveRelease
     public static class UnitFactory
     {
         public static ILiveHandoff Create(IRecordRead record, IHostObservation observation)
-        { throw new System.NotImplementedException(); }
+        {
+            return new LiveReleaseObservation(record, observation);
+        }
     }
 }

@@ -15,10 +15,11 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
     {
         private static readonly MonotonicCut Cut = new MonotonicCut(0, TimeSpan.FromSeconds(5));
 
-        //◆ 40 KiB is three read steps of SettingsFile.StepBytes (16, 16, 8 KiB), so a whole read takes five
-        //◆  clock readings: before opening, before each step and before the end-of-file read.
+        //◆ 40 KiB is three read steps of SettingsFile.StepBytes (16, 16, 8 KiB), so a whole read takes six
+        //◆  clock readings: before opening, before each step, before the end-of-file read, and the one
+        //◆  centralized final answer taken after the handle closes.
         private const int Sized = 40 * 1024;
-        private const long SizedReadings = 5;
+        private const long SizedReadings = 6;
 
         [Fact]
         public void Read_ReturnsTheWholeFileExactly_AndClosesIt()
@@ -135,7 +136,9 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
                 SettingsSnapshot refused = new SettingsFile(over, clock).Read(Cut, CancellationToken.None);
                 Assert.Equal(SettingsReadStatus.Unavailable, refused.Status);
                 Assert.Null(refused.Bytes);
-                Assert.Equal(1, clock.Readings);
+                //◆ Before-open plus the one centralized final answer after the handle closes: the ceiling
+                //◆  check itself still never reads a clock, covering the final boundary, not relaxing it.
+                Assert.Equal(2, clock.Readings);
                 root.RequireExclusiveOpen(over);
                 string exact = root.Write("exact.settings", Pattern(SettingsFile.CeilingBytes));
                 Assert.Equal(SettingsFile.CeilingBytes, new SettingsFile(exact, new CountingClock(CountingClock.Never)).Read(Cut, CancellationToken.None).Bytes.Length);
@@ -159,7 +162,10 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             }
         }
 
-        //◇ one reading more is the exactly sufficient twin and reads the file.
+        //◇ one reading more is the exactly sufficient twin and reads the file. The loop's own last iteration
+        //◇  (SizedReadings - 1) now reaches the centralized final answer itself, not just the five admits
+        //◇  Whole already made: Whole legitimately finishes and would return Read, and only the final check
+        //◇  demotes it -- the omitted final boundary this correction closes, not a relaxed proof.
         [Fact]
         public void Read_AnswersExpired_AndCloses_WhenTheCutLapsesAfterAnyReadStep()
         {
@@ -218,6 +224,41 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             }
         }
 
+        //◆ Isolates the centralized final answer from every earlier admission: a clock/token that never
+        //◆  lapses or cancels through all five internal checks lets Whole legitimately finish and would
+        //◆  return Read -- only the final check, immediately after the handle closes, ends the cut, first by
+        //◆  expiry and then (on a fresh read) by withdrawal. Neither demoted answer leaves the handle held or
+        //◆  any state behind: an unrelated healthy read of the same file afterward still returns the content.
+        [Fact]
+        public void Read_FinalAnswerOverridesAFullyReadVersion_WhenTheCutEndsOnlyAtThatLastCheck()
+        {
+            using (var root = new OwnedSettingsRoot())
+            {
+                byte[] content = Pattern(Sized);
+                string file = root.Write("evidence.settings", content);
+
+                SettingsSnapshot expired = new SettingsFile(file, new CountingClock(SizedReadings - 1)).Read(
+                    Cut, CancellationToken.None);
+                Assert.Equal(SettingsReadStatus.Expired, expired.Status);
+                Assert.Null(expired.Bytes);
+                root.RequireExclusiveOpen(file);
+
+                using (var midway = new CancellationTokenSource())
+                {
+                    var clock = new CountingClock(CountingClock.Never, SizedReadings, () => midway.Cancel());
+                    SettingsSnapshot withdrawn = new SettingsFile(file, clock).Read(Cut, midway.Token);
+                    Assert.Equal(SettingsReadStatus.Unavailable, withdrawn.Status);
+                    Assert.Null(withdrawn.Bytes);
+                    root.RequireExclusiveOpen(file);
+                }
+
+                SettingsSnapshot healthy = new SettingsFile(file, new CountingClock(CountingClock.Never)).Read(
+                    Cut, CancellationToken.None);
+                Assert.Equal(SettingsReadStatus.Read, healthy.Status);
+                Assert.Equal(content, healthy.Bytes);
+            }
+        }
+
         private static SettingsReadStatus Status(string location)
         {
             return new SettingsFile(location, new CountingClock(CountingClock.Never)).Read(Cut, CancellationToken.None).Status;
@@ -261,7 +302,9 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
                 long allocated = AppDomain.CurrentDomain.MonitoringTotalAllocatedMemorySize - before;
                 Assert.Equal(SettingsReadStatus.Unavailable, read.Status);
                 Assert.Null(read.Bytes);
-                Assert.Equal(2, clock.Readings);
+                //◆ Before-open plus the final answer, twice over for the two calls: the final check is a
+                //◆  clock/token read only, so it adds no length-based allocation either.
+                Assert.Equal(4, clock.Readings);
                 Assert.True(allocated < 1L << 20, "the over-bound read allocated " + allocated + " bytes");
                 root.RequireExclusiveOpen(file);
             }

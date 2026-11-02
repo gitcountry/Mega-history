@@ -14,7 +14,13 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
     {
         public ReviewReadsOffer(ILocateExecutions locate, IReviewRead review, IFinalWait wait,
             IEvidenceCompleteness completeness, ImmutableArray<IReviewRetirement> retirements)
-        { throw new NotImplementedException(); }
+        {
+            Locate = locate;
+            Review = review;
+            Wait = wait;
+            Completeness = completeness;
+            Retirements = retirements;
+        }
         public ILocateExecutions Locate { get; }
         public IReviewRead Review { get; }
         public IFinalWait Wait { get; }
@@ -25,8 +31,33 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
     {
         //◆ Worker receives the pure assessment without constructing any native review-read or pause owner.
         public static IEvidenceCompleteness CreateCompleteness()
-        { throw new NotImplementedException(); }
+        {
+            IEvidenceCompleteness completeness;
+            IReadinessRules readiness;
+            Derives_ExecutionReadiness.UnitFactory.Create(out completeness, out readiness);
+            return completeness;
+        }
+        //◆ One read-only composition over the record's own reader: the pure assessments are built once and handed to
+        //◆ every owner that needs them, the review read is built before the two owners that observe through it, and
+        //◆ each unit's own retirement is carried out so a caller can join all three without knowing who owns what.
+        //◆ This wiring opens no file and starts no activity of its own.
         public static ReviewReadsOffer Create(StorageRoot readRoot, IRecordRead record, ReviewReadLimits limits, TimeProvider time)
-        { throw new NotImplementedException(); }
+        {
+            IEvidenceCompleteness completeness;
+            IReadinessRules readiness;
+            Derives_ExecutionReadiness.UnitFactory.Create(out completeness, out readiness);
+            IReviewRead review;
+            IReviewRetirement reviewRetirement;
+            Reads_ReviewSlices.UnitFactory.Create(readRoot, record, completeness, readiness, limits, time,
+                out review, out reviewRetirement);
+            ILocateExecutions locate;
+            IReviewRetirement locateRetirement;
+            Locates_Executions.UnitFactory.Create(readRoot, record, review, limits, time, out locate, out locateRetirement);
+            IFinalWait wait;
+            IReviewRetirement waitRetirement;
+            Waits_ForFinalReadiness.UnitFactory.Create(review, time, out wait, out waitRetirement);
+            return new ReviewReadsOffer(locate, review, wait, completeness,
+                ImmutableArray.Create(reviewRetirement, locateRetirement, waitRetirement));
+        }
     }
 }

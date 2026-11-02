@@ -1,36 +1,965 @@
 //◆ Declares owed pure assessment of promised evidence and unknown coverage.
 //◆ Best-known arts: decision-table testing; independent expected values.
 //◇ Minimal sufficiency: One assessment serves Worker and Review without a finalization cycle.
+using System;
+using System.Collections.Immutable;
 using Xunit;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
+using Mega.TestExecutionReview.Serves_ReviewReads;
+using Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness;
 
 namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
 {
     public sealed class EvidenceCompletenessTest
     {
+        private readonly IEvidenceCompleteness _subject;
+
+        public EvidenceCompletenessTest()
+        {
+            UnitFactory.Create(out _subject, out _);
+        }
+
+        private static ObservationTime At(long tick)
+        {
+            DateTimeOffset epoch = new DateTimeOffset(1970, 1, 1, 0, 0, 0, TimeSpan.Zero);
+            return new ObservationTime("Test", true, tick, tick, Disposition.Observed, epoch, epoch,
+                TimeShape.Point, TimeSpan.Zero);
+        }
+
+        private static CommandReference Ref(string admissionId, long sequence = 1)
+        {
+            return new CommandReference("exec-1", admissionId, sequence);
+        }
+
+        private static CommandCoverage VerifyCommand(string admissionId, ObjectiveResultKind? result,
+            CommandStage stage = CommandStage.Completed, DiagnosticsCollection diagnostics = DiagnosticsCollection.NotApplicable)
+        {
+            return new CommandCoverage(Ref(admissionId), CommandIntent.VerifyProperty, WaitIntent.NotAWait,
+                EffectiveClassification.ContinuationPermitted, stage, UncertaintyKind.None, result,
+                ContinuationKind.Continue, 0, diagnostics, At(1));
+        }
+
+        //◆ A command qualifying as a video-trigger cause by its own actual result and classification, never
+        //◆ by an assumed intent or stage; a null softFailureCount states that this row never established one.
+        private static CommandCoverage FailureCommand(string admissionId, EffectiveClassification classification,
+            ObjectiveResultKind result, int? softFailureCount = null)
+        {
+            return new CommandCoverage(Ref(admissionId), CommandIntent.ActivateTarget, WaitIntent.NotAWait,
+                classification, CommandStage.Completed, UncertaintyKind.None, result, ContinuationKind.Continue,
+                softFailureCount, DiagnosticsCollection.NotApplicable, At(1));
+        }
+
+        //◆ A recorded deadline: the execution timeout cause, with no established command association unless
+        //◆ one is supplied. Its own identity is the already-owned one a window may reference.
+        private static LifecycleFact Deadline(string admissionId = null, string identity = "lc-deadline")
+        {
+            return new LifecycleFact(identity, LifecycleFactKind.Deadline, BoundaryKind.None,
+                BoundaryObservationKind.None, ObservedEffect.None, TerminalDeliveryStanding.None, null, null,
+                admissionId == null ? null : Ref(admissionId), At(1), null, null, OwnClosureScope.None, null,
+                null, 1L);
+        }
+
+        //◆ A genuine original source loss: no own closure scope, a qualifying boundary and a confirmed
+        //◆ disconnection/exit observation.
+        private static LifecycleFact OriginalBoundaryLoss(string admissionId, BoundaryKind boundary,
+            BoundaryObservationKind observation, string identity = "lc-boundary")
+        {
+            return new LifecycleFact(identity, LifecycleFactKind.BoundaryObservation, boundary, observation,
+                ObservedEffect.None, TerminalDeliveryStanding.None, null, null,
+                admissionId == null ? null : Ref(admissionId), At(1), null, null, OwnClosureScope.None, null,
+                null, 1L);
+        }
+
+        //◆ The same boundary/observation, but under this execution's own closure scope: never a source loss.
+        private static LifecycleFact OwnClosureBoundary(string admissionId, BoundaryKind boundary,
+            BoundaryObservationKind observation)
+        {
+            return new LifecycleFact("lc-ownclosure", LifecycleFactKind.BoundaryObservation, boundary, observation,
+                ObservedEffect.None, TerminalDeliveryStanding.None, null, null,
+                admissionId == null ? null : Ref(admissionId), At(1), null, null, OwnClosureScope.Session, null,
+                null, 1L);
+        }
+
+        //◆ An original observed evidence-loss Gap, with or without an established command association.
+        private static GapFact DegradationGap(string identity, GapKind kind, string admissionId = null)
+        {
+            return new GapFact(identity, "producer-opaque-text", kind, "reason",
+                admissionId == null ? null : Ref(admissionId), null, null,
+                new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
+                    TriggerClass.EvidenceDegradation), At(1));
+        }
+
+        private static EvidenceObligation Obligation(EvidenceSourceKind source, EvidenceRequirement requirement,
+            TriggerClass? triggerClass = null)
+        {
+            return new EvidenceObligation(source, requirement, triggerClass);
+        }
+
+        private static FrozenPolicyResolution Policy(params EvidenceObligation[] obligations)
+        {
+            PolicyTerms terms = new PolicyTerms("v1", ImmutableArray.Create(obligations), null, null, null);
+            return new FrozenPolicyResolution(FrozenPolicyKind.Resolved, "digest-1", terms, InvalidSettingsReason.None);
+        }
+
+        private static CompletenessFacts Facts(
+            FrozenPolicyResolution policy,
+            ImmutableArray<CommandCoverage>? commands = null,
+            ImmutableArray<WindowCoverage>? windows = null,
+            ImmutableArray<StillFact>? stills = null,
+            ImmutableArray<JobProgress>? jobProgress = null,
+            ImmutableArray<UnassignedDiagnosticCoverage>? unassignedDiagnostics = null,
+            ImmutableArray<GapFact>? gaps = null,
+            ImmutableArray<LifecycleFact>? lifecycle = null,
+            long? resourceSamples = null,
+            bool? captureClosed = null,
+            bool? sourcesComplete = null,
+            int? frozenSoftFailureMaximum = null)
+        {
+            return new CompletenessFacts(
+                policy,
+                commands ?? ImmutableArray<CommandCoverage>.Empty,
+                lifecycle ?? ImmutableArray<LifecycleFact>.Empty,
+                unassignedDiagnostics ?? ImmutableArray<UnassignedDiagnosticCoverage>.Empty,
+                windows ?? ImmutableArray<WindowCoverage>.Empty,
+                stills ?? ImmutableArray<StillFact>.Empty,
+                ImmutableArray<VideoJob>.Empty,
+                jobProgress ?? ImmutableArray<JobProgress>.Empty,
+                ImmutableArray<QualifiedArtifact>.Empty,
+                gaps ?? ImmutableArray<GapFact>.Empty,
+                resourceSamples,
+                captureClosed,
+                sourcesComplete,
+                ObservedEffect.None,
+                frozenSoftFailureMaximum);
+        }
+
+        //◆ A genuinely clean reading by default -- exact counts, zero loss, no acting tail -- so every existing
+        //◆  caller that only varies Collection keeps its own exact prior meaning; a case that exercises the
+        //◆  five scalars or EvidenceSequence directly supplies its own explicit values below.
+        private static UnassignedDiagnosticCoverage UnassignedDiagnostic(DiagnosticsCollection collection,
+            long dropped = 0, long droppedBytes = 0, bool countsExact = true, int callbacksActing = 0,
+            long evidenceSequence = 1)
+        {
+            return new UnassignedDiagnosticCoverage(new ObservedSession("session-1", 1), At(1), collection, null,
+                dropped, droppedBytes, countsExact, callbacksActing, evidenceSequence);
+        }
+
+        private static GapFact Gap(string identity, GapKind kind, EvidenceSourceKind source,
+            EvidenceRequirement requirement, TriggerClass? triggerClass = null)
+        {
+            //◆ The raw Source string is deliberately unrelated to the obligation's typed source: the fold must
+            //◆ key off the typed obligation, never parse this opaque text.
+            return new GapFact(identity, "producer-opaque-text", kind, "reason", null, null, null,
+                new EvidenceObligation(source, requirement, triggerClass), At(1));
+        }
+
+        private static CoverageItem Find(CompletenessAssessment assessment, EvidenceSourceKind source)
+        {
+            foreach (CoverageItem item in assessment.Items)
+                if (item.Source == source)
+                    return item;
+            return null;
+        }
+
         //◆ Missing/unknown samples remain distinct from complete coverage even when no video or still was promised.
         [Fact]
         public void Assess_RequiresResourceEvidenceForEveryExecution()
-        { throw new System.NotImplementedException(); }
+        {
+            CompletenessAssessment unknownSamples = _subject.Assess(Facts(Policy(), resourceSamples: null,
+                captureClosed: true, sourcesComplete: true));
+            CoverageItem unknownItem = Find(unknownSamples, EvidenceSourceKind.ResourceSeries);
+            Assert.NotNull(unknownItem);
+            Assert.Equal(EvidenceRequirement.Required, unknownItem.Requirement);
+            Assert.Equal(CoverageStanding.Unknown, unknownItem.Standing);
+            Assert.Equal(EvidenceCompleteness.Owed, unknownSamples.Completeness);
+
+            CompletenessAssessment zeroSamples = _subject.Assess(Facts(Policy(), resourceSamples: 0,
+                captureClosed: true, sourcesComplete: true));
+            Assert.Equal(CoverageStanding.Missing, Find(zeroSamples, EvidenceSourceKind.ResourceSeries).Standing);
+            Assert.Equal(EvidenceCompleteness.Degraded, zeroSamples.Completeness);
+
+            CompletenessAssessment healthySamples = _subject.Assess(Facts(Policy(), resourceSamples: 3,
+                captureClosed: true, sourcesComplete: true));
+            Assert.Equal(CoverageStanding.Complete, Find(healthySamples, EvidenceSourceKind.ResourceSeries).Standing);
+            Assert.Equal(EvidenceCompleteness.Complete, healthySamples.Completeness);
+        }
 
         //◆ Required/optional distinctions and successful-verification coverage follow frozen policy, not live settings.
         [Fact]
         public void Assess_DerivesRequiredEvidenceFromFrozenCommandAndWindowFacts()
-        { throw new System.NotImplementedException(); }
+        {
+            ImmutableArray<CommandCoverage> twoSuccesses = ImmutableArray.Create(
+                VerifyCommand("c1", ObjectiveResultKind.Succeeded), VerifyCommand("c2", ObjectiveResultKind.Succeeded));
+
+            CompletenessAssessment requiredCase = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.VerificationStills, EvidenceRequirement.Required)),
+                commands: twoSuccesses, resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            CoverageItem requiredItem = Find(requiredCase, EvidenceSourceKind.VerificationStills);
+            Assert.NotNull(requiredItem);
+            Assert.Equal(EvidenceRequirement.Required, requiredItem.Requirement);
+            Assert.Equal(2, requiredItem.Expected);
+            Assert.Equal(0, requiredItem.Present);
+            Assert.Equal(CoverageStanding.Missing, requiredItem.Standing);
+
+            CompletenessAssessment optionalCase = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.VerificationStills, EvidenceRequirement.Optional)),
+                commands: twoSuccesses, resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            CoverageItem optionalItem = Find(optionalCase, EvidenceSourceKind.VerificationStills);
+            Assert.Equal(EvidenceRequirement.Optional, optionalItem.Requirement);
+            Assert.Equal(CoverageStanding.Degraded, optionalItem.Standing);
+
+            //◆ No declared obligation means nothing was promised; the source is not assessed at all.
+            CompletenessAssessment undeclaredCase = _subject.Assess(Facts(Policy(), commands: twoSuccesses,
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            Assert.Null(Find(undeclaredCase, EvidenceSourceKind.VerificationStills));
+        }
 
         //◆ Missing selected-frame counts, timing or diagnostic collection never become complete empty evidence.
         [Fact]
         public void Assess_KeepsUnknownCountsAndClockCoverageDistinctFromZero()
-        { throw new System.NotImplementedException(); }
+        {
+            WindowCoverage unknownWindow = new WindowCoverage("w1", Ref("c1"),
+                Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure),
+                null, null, null, ImmutableArray<string>.Empty);
+            WindowCoverage healthyWindow = new WindowCoverage("w2", Ref("c2"),
+                Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure),
+                5, 0, true, ImmutableArray.Create("job-1"));
+            JobProgress completedJob = new JobProgress("job-1", "attempt-1", JobStanding.Completed, null, null, null,
+                new QualifiedArtifact("art-1", "job-1", Ref("c2"), "video", "rule", "out.mp4", null, "digest", At(2)),
+                At(2));
+
+            CompletenessAssessment assessment = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure)),
+                windows: ImmutableArray.Create(unknownWindow, healthyWindow),
+                jobProgress: ImmutableArray.Create(completedJob),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+
+            CoverageItem video = Find(assessment, EvidenceSourceKind.FailureVideo);
+            Assert.Equal(2, video.Expected);
+            Assert.Equal(1, video.Present);
+            Assert.Equal(1, video.Unknown);
+            //◆ The unresolved window is never silently averaged away by the healthy one.
+            Assert.Equal(CoverageStanding.Unknown, video.Standing);
+
+            //◆ A command whose diagnostics were attempted but not collected is a shortfall, never a complete zero.
+            CommandCoverage interrupted = VerifyCommand("c3", ObjectiveResultKind.Succeeded,
+                diagnostics: DiagnosticsCollection.Interrupted);
+            CompletenessAssessment diagnosticsCase = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.BrowserDiagnostics, EvidenceRequirement.Required)),
+                commands: ImmutableArray.Create(interrupted),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            CoverageItem diagnosticsItem = Find(diagnosticsCase, EvidenceSourceKind.BrowserDiagnostics);
+            Assert.Equal(1, diagnosticsItem.Expected);
+            Assert.Equal(0, diagnosticsItem.Present);
+            Assert.Equal(CoverageStanding.Missing, diagnosticsItem.Standing);
+        }
+
+        //◆ Expectation comes from the actual qualifying failure, never only from what already has a recorded
+        //◆ window: a closed capture with resources covered and a known required Blocking failure, but no
+        //◆ appended window at all, must report Missing rather than the old false Complete. One command's own
+        //◆ recorded window must also never cover a distinct command's own absent one of the same class.
+        [Fact]
+        public void Assess_DerivesRequiredVideoFromTheActualQualifyingFailureNotOnlyFromRecordedWindows()
+        {
+            CommandCoverage blockingFailure = FailureCommand("c1", EffectiveClassification.Blocking,
+                ObjectiveResultKind.Failed);
+            CompletenessAssessment noWindowAtAll = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
+                    TriggerClass.BlockingFailure)),
+                commands: ImmutableArray.Create(blockingFailure),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            CoverageItem video = Find(noWindowAtAll, EvidenceSourceKind.FailureVideo);
+            Assert.NotNull(video);
+            Assert.Equal(1, video.Expected);
+            Assert.Equal(0, video.Present);
+            Assert.Equal(CoverageStanding.Missing, video.Standing);
+            Assert.Equal(EvidenceCompleteness.Degraded, noWindowAtAll.Completeness);
+
+            //◆ A successful command of the same class never qualifies: success stays unasked.
+            CommandCoverage succeeded = FailureCommand("c0", EffectiveClassification.Blocking,
+                ObjectiveResultKind.Succeeded);
+            CompletenessAssessment healthyOnly = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
+                    TriggerClass.BlockingFailure)),
+                commands: ImmutableArray.Create(succeeded), resourceSamples: 1, captureClosed: true,
+                sourcesComplete: true));
+            Assert.Null(Find(healthyOnly, EvidenceSourceKind.FailureVideo));
+
+            //◆ Two distinct same-class failures; only commandA's own window was ever recorded. commandB's
+            //◆ absent footage must surface as its own Missing, never silently covered by commandA's window.
+            CommandCoverage failureA = FailureCommand("ca", EffectiveClassification.Blocking, ObjectiveResultKind.Failed);
+            CommandCoverage failureB = FailureCommand("cb", EffectiveClassification.Blocking, ObjectiveResultKind.Failed);
+            WindowCoverage windowA = new WindowCoverage("w-a", Ref("ca"),
+                Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure),
+                5, 0, true, ImmutableArray.Create("job-a"));
+            JobProgress jobA = new JobProgress("job-a", "a1", JobStanding.Completed, null, null, null,
+                new QualifiedArtifact("art-a", "job-a", Ref("ca"), "video", "rule", "a.mp4", null, "da", At(2)), At(2));
+
+            CompletenessAssessment twoFailuresOneWindow = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure)),
+                commands: ImmutableArray.Create(failureA, failureB), windows: ImmutableArray.Create(windowA),
+                jobProgress: ImmutableArray.Create(jobA), resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            CoverageItem twoCase = Find(twoFailuresOneWindow, EvidenceSourceKind.FailureVideo);
+            Assert.Equal(2, twoCase.Expected);
+            Assert.Equal(1, twoCase.Present);
+            Assert.Equal(1, twoCase.Missing);
+            Assert.Equal(CoverageStanding.Missing, twoCase.Standing);
+        }
+
+        //◆ An absent cause before closure is Pending, never a premature Missing; the overall answer stays
+        //◆ Owed, never a falsely Complete or Degraded verdict on still-running work.
+        [Fact]
+        public void Assess_KeepsAnUnmatchedCauseBeforeClosurePendingNeverMissing()
+        {
+            CommandCoverage blockingFailure = FailureCommand("c1", EffectiveClassification.Blocking,
+                ObjectiveResultKind.Failed);
+            CompletenessAssessment openCase = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure)),
+                commands: ImmutableArray.Create(blockingFailure), resourceSamples: 1, captureClosed: false,
+                sourcesComplete: false));
+            CoverageItem video = Find(openCase, EvidenceSourceKind.FailureVideo);
+            Assert.Equal(1, video.Expected);
+            Assert.Equal(CoverageStanding.Pending, video.Standing);
+            Assert.Equal(EvidenceCompleteness.Owed, openCase.Completeness);
+        }
+
+        //◆ ContinuedFailure and ContinuationThreshold are both supported now, discriminated only by the
+        //◆ actual frozen soft maximum against the actual recorded soft count -- never a guessed or default
+        //◆ threshold. A ContinuationPermitted failure whose maximum or count is unestablished names neither
+        //◆ class and cannot report Complete; it discloses Unknown instead.
+        [Fact]
+        public void Assess_DerivesContinuedAndThresholdVideoFromTheActualFrozenMaximumAndCannotCompleteWhenItIsUnknown()
+        {
+            CommandCoverage belowMaximum = FailureCommand("c1", EffectiveClassification.ContinuationPermitted,
+                ObjectiveResultKind.Failed, softFailureCount: 1);
+            CompletenessAssessment continuedCase = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ContinuedFailure)),
+                commands: ImmutableArray.Create(belowMaximum), resourceSamples: 1, captureClosed: true,
+                sourcesComplete: true, frozenSoftFailureMaximum: 3));
+            CoverageItem continuedItem = Find(continuedCase, EvidenceSourceKind.FailureVideo);
+            Assert.NotNull(continuedItem);
+            Assert.Equal(TriggerClass.ContinuedFailure, continuedItem.TriggerClass);
+            Assert.Equal(CoverageStanding.Missing, continuedItem.Standing);
+
+            CommandCoverage aboveMaximum = FailureCommand("c2", EffectiveClassification.ContinuationPermitted,
+                ObjectiveResultKind.WaitExpired, softFailureCount: 5);
+            CompletenessAssessment thresholdCase = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ContinuationThreshold)),
+                commands: ImmutableArray.Create(aboveMaximum), resourceSamples: 1, captureClosed: true,
+                sourcesComplete: true, frozenSoftFailureMaximum: 3));
+            CoverageItem thresholdItem = Find(thresholdCase, EvidenceSourceKind.FailureVideo);
+            Assert.NotNull(thresholdItem);
+            Assert.Equal(TriggerClass.ContinuationThreshold, thresholdItem.TriggerClass);
+            Assert.Equal(CoverageStanding.Missing, thresholdItem.Standing);
+
+            //◆ No frozen maximum at all: this failure names neither class, and the obligated class it might
+            //◆ belong to reports Unknown rather than an invented default allowance or a false Complete.
+            CommandCoverage unknownMaximum = FailureCommand("c3", EffectiveClassification.ContinuationPermitted,
+                ObjectiveResultKind.Failed, softFailureCount: 9);
+            CompletenessAssessment unknownCase = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ContinuedFailure)),
+                commands: ImmutableArray.Create(unknownMaximum), resourceSamples: 1, captureClosed: true,
+                sourcesComplete: true, frozenSoftFailureMaximum: null));
+            CoverageItem unknownItem = Find(unknownCase, EvidenceSourceKind.FailureVideo);
+            Assert.NotNull(unknownItem);
+            Assert.Equal(CoverageStanding.Unknown, unknownItem.Standing);
+            Assert.NotEqual(EvidenceCompleteness.Complete, unknownCase.Completeness);
+        }
+
+        //◆ A recorded deadline is the execution timeout; a genuine original Runner/Chrome disconnection is an
+        //◆ interruption/boundary loss; the identical boundary and observation under this execution's OWN
+        //◆ closure scope is neither and must never be reported as a lost source.
+        [Fact]
+        public void Assess_DerivesDeadlineAndOriginalBoundaryLossFromLifecycleButNeverFromOwnClosure()
+        {
+            CompletenessAssessment deadlineCase = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout)),
+                lifecycle: ImmutableArray.Create(Deadline()), resourceSamples: 1, captureClosed: true,
+                sourcesComplete: true));
+            Assert.Equal(CoverageStanding.Missing, Find(deadlineCase, EvidenceSourceKind.FailureVideo).Standing);
+
+            CompletenessAssessment originalLossCase = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
+                    TriggerClass.InterruptionOrBoundaryLoss)),
+                lifecycle: ImmutableArray.Create(
+                    OriginalBoundaryLoss("c1", BoundaryKind.Chrome, BoundaryObservationKind.Disconnected)),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            Assert.Equal(CoverageStanding.Missing, Find(originalLossCase, EvidenceSourceKind.FailureVideo).Standing);
+
+            //◆ Own closure never invents a lost source: no InterruptionOrBoundaryLoss cause, no item, no
+            //◆ false shortfall.
+            CompletenessAssessment ownClosureCase = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
+                    TriggerClass.InterruptionOrBoundaryLoss)),
+                lifecycle: ImmutableArray.Create(
+                    OwnClosureBoundary("c1", BoundaryKind.Chrome, BoundaryObservationKind.Disconnected)),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            Assert.Null(Find(ownClosureCase, EvidenceSourceKind.FailureVideo));
+            Assert.Equal(EvidenceCompleteness.Complete, ownClosureCase.Completeness);
+        }
+
+        //◆ Same class is not a causal link: an unattributed cause (no established command association) must
+        //◆ never borrow a named orphan window's own standing, because nothing in the source ties a
+        //◆ non-command cause's identity to a window's. SourcesComplete says the bound prefixes were read,
+        //◆ never that every promised fact was recorded, so the counterexample's Complete would hide a real
+        //◆ absence. Interim safety: Unknown for the unestablished relation, never a guessed Complete and
+        //◆ never a fabricated Missing. Explicit named (command-identity) matching is unaffected and still
+        //◆ reports Complete for a genuine causal match.
+        [Fact]
+        public void Assess_NeverLetsAnUnattributedCauseBorrowANamedOrphanWindowsOwnStanding()
+        {
+            //◆ The deadline's own footage was never established; w-a is named to "ca", a command with no
+            //◆ qualifying cause at all. Expected stays 1 (one cause, claiming the one window so it is not
+            //◆ double-counted), but that claim proves nothing about causation.
+            WindowCoverage orphan = new WindowCoverage("w-a", Ref("ca"),
+                Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout),
+                5, 0, true, ImmutableArray.Create("job-a"));
+            JobProgress completedJob = new JobProgress("job-a", "a1", JobStanding.Completed, null, null, null,
+                new QualifiedArtifact("art-a", "job-a", Ref("ca"), "video", "rule", "a.mp4", null, "da", At(2)), At(2));
+
+            CompletenessAssessment counterexample = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout)),
+                lifecycle: ImmutableArray.Create(Deadline()),
+                windows: ImmutableArray.Create(orphan),
+                jobProgress: ImmutableArray.Create(completedJob),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            CoverageItem item = Find(counterexample, EvidenceSourceKind.FailureVideo);
+            Assert.NotNull(item);
+            Assert.Equal(1, item.Expected);
+            Assert.Equal(0, item.Present);
+            Assert.Equal(1, item.Unknown);
+            Assert.Equal(CoverageStanding.Unknown, item.Standing);
+            Assert.Equal(EvidenceCompleteness.Owed, counterexample.Completeness);
+
+            //◆ A genuine causal match through an actual command identity is unaffected by this fix.
+            CommandCoverage namedFailure = FailureCommand("ca", EffectiveClassification.Blocking, ObjectiveResultKind.Failed);
+            WindowCoverage namedWindow = new WindowCoverage("w-named", Ref("ca"),
+                Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure),
+                5, 0, true, ImmutableArray.Create("job-named"));
+            JobProgress namedJob = new JobProgress("job-named", "a2", JobStanding.Completed, null, null, null,
+                new QualifiedArtifact("art-n", "job-named", Ref("ca"), "video", "rule", "n.mp4", null, "dn", At(2)), At(2));
+            CompletenessAssessment namedMatch = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure)),
+                commands: ImmutableArray.Create(namedFailure), windows: ImmutableArray.Create(namedWindow),
+                jobProgress: ImmutableArray.Create(namedJob), resourceSamples: 1, captureClosed: true,
+                sourcesComplete: true));
+            CoverageItem namedItem = Find(namedMatch, EvidenceSourceKind.FailureVideo);
+            Assert.Equal(1, namedItem.Expected);
+            Assert.Equal(1, namedItem.Present);
+            Assert.Equal(CoverageStanding.Complete, namedItem.Standing);
+        }
+
+        //◆ A completed job and a window of the right class are not enough: a global cause completes only when
+        //◆ a window actually records that cause's own LifecycleFact.Identity. Another event's reference leaves
+        //◆ this cause's own footage Missing after closure rather than borrowing by class or time, and a window
+        //◆ recording no reference at all is the one genuinely unestablished relation, still honestly Unknown.
+        [Fact]
+        public void Assess_CompletesAGlobalCauseOnlyThroughItsOwnRecordedReferenceAndItsAcceptedJob()
+        {
+            JobProgress acceptedJob = new JobProgress("job-dl", "a1", JobStanding.Completed, null, null, null,
+                new QualifiedArtifact("art-dl", "job-dl", null, "video", "rule", "dl.mp4", null, "ddl", At(2)), At(2));
+
+            //◆ The window records this deadline's own identity and its job was actually accepted: the one shape
+            //◆ that may complete. The deadline established no command association at all, which is exactly the
+            //◆ case that previously had no honest route to Complete.
+            WindowCoverage referenced = new WindowCoverage("w-dl", null,
+                Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout),
+                5, 0, true, ImmutableArray.Create("job-dl"), "lc-deadline");
+            CompletenessAssessment matchedCase = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout)),
+                lifecycle: ImmutableArray.Create(Deadline()), windows: ImmutableArray.Create(referenced),
+                jobProgress: ImmutableArray.Create(acceptedJob), resourceSamples: 1, captureClosed: true,
+                sourcesComplete: true));
+            CoverageItem matchedItem = Find(matchedCase, EvidenceSourceKind.FailureVideo);
+            Assert.NotNull(matchedItem);
+            Assert.Equal(1, matchedItem.Expected);
+            Assert.Equal(1, matchedItem.Present);
+            Assert.Equal(0, matchedItem.Unknown);
+            Assert.Equal(0, matchedItem.Missing);
+            Assert.Equal(CoverageStanding.Complete, matchedItem.Standing);
+            Assert.Equal(EvidenceCompleteness.Complete, matchedCase.Completeness);
+
+            //◆ The same accepted job and class, but the window records a different event's reference. That
+            //◆ window still counts on its own; it may not cover this deadline, whose footage is Missing.
+            WindowCoverage otherEvent = new WindowCoverage("w-other", null,
+                Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout),
+                5, 0, true, ImmutableArray.Create("job-dl"), "lc-another-boundary");
+            CompletenessAssessment wrongReferenceCase = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout)),
+                lifecycle: ImmutableArray.Create(Deadline()), windows: ImmutableArray.Create(otherEvent),
+                jobProgress: ImmutableArray.Create(acceptedJob), resourceSamples: 1, captureClosed: true,
+                sourcesComplete: true));
+            CoverageItem wrongItem = Find(wrongReferenceCase, EvidenceSourceKind.FailureVideo);
+            Assert.Equal(2, wrongItem.Expected);
+            Assert.Equal(1, wrongItem.Present);
+            Assert.Equal(1, wrongItem.Missing);
+            Assert.Equal(CoverageStanding.Missing, wrongItem.Standing);
+            Assert.Equal(EvidenceCompleteness.Degraded, wrongReferenceCase.Completeness);
+
+            //◆ The old window shape, recording no reference at all: whether it is this deadline's footage is
+            //◆ genuinely unestablished, so the existing safety answer is kept exactly -- Unknown, never a
+            //◆ borrowed Complete and never a fabricated Missing.
+            WindowCoverage unreferenced = new WindowCoverage("w-old", null,
+                Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout),
+                5, 0, true, ImmutableArray.Create("job-dl"));
+            CompletenessAssessment oldShapeCase = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout)),
+                lifecycle: ImmutableArray.Create(Deadline()), windows: ImmutableArray.Create(unreferenced),
+                jobProgress: ImmutableArray.Create(acceptedJob), resourceSamples: 1, captureClosed: true,
+                sourcesComplete: true));
+            CoverageItem oldShapeItem = Find(oldShapeCase, EvidenceSourceKind.FailureVideo);
+            Assert.Equal(1, oldShapeItem.Expected);
+            Assert.Equal(0, oldShapeItem.Present);
+            Assert.Equal(1, oldShapeItem.Unknown);
+            Assert.Equal(CoverageStanding.Unknown, oldShapeItem.Standing);
+            Assert.Equal(EvidenceCompleteness.Owed, oldShapeCase.Completeness);
+
+            //◆ The reference alone is not the promise: the same matched window whose job was never accepted is
+            //◆ this cause's own Missing footage, so Complete needs both the reference and the accepted output.
+            CompletenessAssessment noJobCase = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout)),
+                lifecycle: ImmutableArray.Create(Deadline()), windows: ImmutableArray.Create(referenced),
+                jobProgress: ImmutableArray<JobProgress>.Empty, resourceSamples: 1, captureClosed: true,
+                sourcesComplete: true));
+            CoverageItem noJobItem = Find(noJobCase, EvidenceSourceKind.FailureVideo);
+            Assert.Equal(1, noJobItem.Expected);
+            Assert.Equal(0, noJobItem.Present);
+            Assert.Equal(1, noJobItem.Missing);
+            Assert.Equal(CoverageStanding.Missing, noJobItem.Standing);
+
+            //◆ An original boundary loss qualifies through its own identity on the same terms as a deadline.
+            WindowCoverage lossWindow = new WindowCoverage("w-loss", null,
+                Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
+                    TriggerClass.InterruptionOrBoundaryLoss),
+                5, 0, true, ImmutableArray.Create("job-dl"), "lc-boundary");
+            CompletenessAssessment lossCase = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
+                    TriggerClass.InterruptionOrBoundaryLoss)),
+                lifecycle: ImmutableArray.Create(
+                    OriginalBoundaryLoss(null, BoundaryKind.Chrome, BoundaryObservationKind.ProcessExitObserved)),
+                windows: ImmutableArray.Create(lossWindow), jobProgress: ImmutableArray.Create(acceptedJob),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            Assert.Equal(CoverageStanding.Complete, Find(lossCase, EvidenceSourceKind.FailureVideo).Standing);
+        }
+
+        //◆ The two reference namespaces are compared only against their own kind, so two different events that
+        //◆ happen to share one literal id string can never satisfy each other in either direction. A malformed
+        //◆ empty reference establishes nothing rather than matching or faulting, and a healthy reference read
+        //◆ straight afterwards still completes.
+        [Fact]
+        public void Assess_NeverCrossMatchesACommandReferenceWithALifecycleIdentityOfTheSameLiteralText()
+        {
+            const string Shared = "shared-id";
+            JobProgress acceptedJob = new JobProgress("job-x", "a1", JobStanding.Completed, null, null, null,
+                new QualifiedArtifact("art-x", "job-x", null, "video", "rule", "x.mp4", null, "dx", At(2)), At(2));
+
+            //◆ A lifecycle cause whose own identity is the shared text, against a window that records that same
+            //◆ text as a COMMAND reference and names another event in its own lifecycle reference. Reading the
+            //◆ command string as a lifecycle identity would wrongly complete this cause.
+            WindowCoverage commandNamed = new WindowCoverage("w-cmd", Ref(Shared),
+                Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout),
+                5, 0, true, ImmutableArray.Create("job-x"), "lc-elsewhere");
+            CompletenessAssessment lifecycleSide = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout)),
+                lifecycle: ImmutableArray.Create(Deadline(identity: Shared)),
+                windows: ImmutableArray.Create(commandNamed), jobProgress: ImmutableArray.Create(acceptedJob),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            CoverageItem lifecycleItem = Find(lifecycleSide, EvidenceSourceKind.FailureVideo);
+            Assert.Equal(2, lifecycleItem.Expected);
+            Assert.Equal(1, lifecycleItem.Present);
+            Assert.Equal(1, lifecycleItem.Missing);
+            Assert.Equal(CoverageStanding.Missing, lifecycleItem.Standing);
+
+            //◆ The same collision the other way: a command cause whose admission id is the shared text, against
+            //◆ a window that records that text only as a lifecycle identity and names no command at all.
+            WindowCoverage lifecycleNamed = new WindowCoverage("w-lc", null,
+                Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure),
+                5, 0, true, ImmutableArray.Create("job-x"), Shared);
+            CompletenessAssessment commandSide = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure)),
+                commands: ImmutableArray.Create(
+                    FailureCommand(Shared, EffectiveClassification.Blocking, ObjectiveResultKind.Failed)),
+                windows: ImmutableArray.Create(lifecycleNamed), jobProgress: ImmutableArray.Create(acceptedJob),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            CoverageItem commandItem = Find(commandSide, EvidenceSourceKind.FailureVideo);
+            Assert.Equal(2, commandItem.Expected);
+            Assert.Equal(1, commandItem.Present);
+            Assert.Equal(1, commandItem.Missing);
+            Assert.Equal(CoverageStanding.Missing, commandItem.Standing);
+
+            //◆ A malformed empty reference establishes nothing: it is the unestablished relation, not a match
+            //◆ against a cause whose own identity is also unestablished, and not a fault.
+            WindowCoverage malformed = new WindowCoverage("w-empty", null,
+                Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout),
+                5, 0, true, ImmutableArray.Create("job-x"), string.Empty);
+            CompletenessAssessment malformedCase = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout)),
+                lifecycle: ImmutableArray.Create(Deadline()), windows: ImmutableArray.Create(malformed),
+                jobProgress: ImmutableArray.Create(acceptedJob), resourceSamples: 1, captureClosed: true,
+                sourcesComplete: true));
+            CoverageItem malformedItem = Find(malformedCase, EvidenceSourceKind.FailureVideo);
+            Assert.Equal(1, malformedItem.Expected);
+            Assert.Equal(1, malformedItem.Unknown);
+            Assert.Equal(CoverageStanding.Unknown, malformedItem.Standing);
+
+            //◆ Healthy follows malformed: the very next read of a properly referenced window still completes,
+            //◆ so the guard above refuses a bad reference without wedging into permanent Unknown.
+            WindowCoverage healthy = new WindowCoverage("w-ok", null,
+                Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout),
+                5, 0, true, ImmutableArray.Create("job-x"), "lc-deadline");
+            CompletenessAssessment healthyCase = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout)),
+                lifecycle: ImmutableArray.Create(Deadline()), windows: ImmutableArray.Create(healthy),
+                jobProgress: ImmutableArray.Create(acceptedJob), resourceSamples: 1, captureClosed: true,
+                sourcesComplete: true));
+            Assert.Equal(CoverageStanding.Complete, Find(healthyCase, EvidenceSourceKind.FailureVideo).Standing);
+        }
+
+        //◆ A lifecycle cause that also carries a command association may still reach a window through that
+        //◆ actual CommandReference, but only a window recording no cause of its own. A window positively naming
+        //◆ another event has already said whose footage it is, and sharing a command is not grounds to take it:
+        //◆ that cause's own footage is Missing and the window counts on its own.
+        [Fact]
+        public void Assess_LetsALifecycleCauseFallBackToACommandWindowOnlyWhenThatWindowRecordsNoCauseOfItsOwn()
+        {
+            //◆ One accepted completed encode, so every window below could complete on its own terms and the
+            //◆ answers differ only by which cause may claim which window.
+            JobProgress acceptedJob = new JobProgress("job-k", "a1", JobStanding.Completed, null, null, null,
+                new QualifiedArtifact("art-k", "job-k", null, "video", "rule", "k.mp4", null, "dk", At(2)), At(2));
+            LifecycleFact causeA = OriginalBoundaryLoss("K", BoundaryKind.Chrome,
+                BoundaryObservationKind.Disconnected, identity: "lc-A");
+
+            //◆ The decisive one: cause A owns command K, and the only same-class window names command K while
+            //◆ recording that its own cause is B. There is no B cause at all, so nothing else claims that
+            //◆ window -- and cause A still may not, because the window is established as another event's.
+            WindowCoverage foreignCause = new WindowCoverage("w-bk", Ref("K"),
+                Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
+                    TriggerClass.InterruptionOrBoundaryLoss),
+                5, 0, true, ImmutableArray.Create("job-k"), "lc-B");
+            CompletenessAssessment borrowedCase = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
+                    TriggerClass.InterruptionOrBoundaryLoss)),
+                lifecycle: ImmutableArray.Create(causeA), windows: ImmutableArray.Create(foreignCause),
+                jobProgress: ImmutableArray.Create(acceptedJob), resourceSamples: 1, captureClosed: true,
+                sourcesComplete: true));
+            CoverageItem borrowed = Find(borrowedCase, EvidenceSourceKind.FailureVideo);
+            Assert.NotNull(borrowed);
+            Assert.Equal(2, borrowed.Expected);
+            Assert.Equal(1, borrowed.Present);
+            Assert.Equal(1, borrowed.Missing);
+            Assert.Equal(CoverageStanding.Missing, borrowed.Standing);
+            Assert.Equal(EvidenceCompleteness.Degraded, borrowedCase.Completeness);
+
+            //◆ The legacy counterpart, which must keep working: the same cause and the same command, against a
+            //◆ window from before a window could carry its cause. It contradicts nothing, so the actual command
+            //◆ association is still the established link and this footage completes.
+            WindowCoverage legacyWindow = new WindowCoverage("w-legacy", Ref("K"),
+                Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
+                    TriggerClass.InterruptionOrBoundaryLoss),
+                5, 0, true, ImmutableArray.Create("job-k"));
+            CompletenessAssessment legacyCase = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
+                    TriggerClass.InterruptionOrBoundaryLoss)),
+                lifecycle: ImmutableArray.Create(causeA), windows: ImmutableArray.Create(legacyWindow),
+                jobProgress: ImmutableArray.Create(acceptedJob), resourceSamples: 1, captureClosed: true,
+                sourcesComplete: true));
+            CoverageItem legacy = Find(legacyCase, EvidenceSourceKind.FailureVideo);
+            Assert.Equal(1, legacy.Expected);
+            Assert.Equal(1, legacy.Present);
+            Assert.Equal(0, legacy.Missing);
+            Assert.Equal(CoverageStanding.Complete, legacy.Standing);
+            Assert.Equal(EvidenceCompleteness.Complete, legacyCase.Completeness);
+
+            //◆ And the healthy exact match, which the identity route takes first: the window records this very
+            //◆ cause, so no fallback is consulted at all.
+            WindowCoverage ownCause = new WindowCoverage("w-a", Ref("K"),
+                Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
+                    TriggerClass.InterruptionOrBoundaryLoss),
+                5, 0, true, ImmutableArray.Create("job-k"), "lc-A");
+            CompletenessAssessment exactCase = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
+                    TriggerClass.InterruptionOrBoundaryLoss)),
+                lifecycle: ImmutableArray.Create(causeA), windows: ImmutableArray.Create(ownCause),
+                jobProgress: ImmutableArray.Create(acceptedJob), resourceSamples: 1, captureClosed: true,
+                sourcesComplete: true));
+            CoverageItem exact = Find(exactCase, EvidenceSourceKind.FailureVideo);
+            Assert.Equal(1, exact.Expected);
+            Assert.Equal(1, exact.Present);
+            Assert.Equal(CoverageStanding.Complete, exact.Standing);
+            Assert.Equal(EvidenceCompleteness.Complete, exactCase.Completeness);
+        }
+
+        //◆ EvidenceDegradation is supported from an original observed Gap; a window's own derived per-window
+        //◆ shortage (MissingFrames) is never recursively treated as a second source gap or a second cause.
+        [Fact]
+        public void Assess_DerivesEvidenceDegradationFromAnOriginalGapNeverFromAWindowsOwnDerivedShortage()
+        {
+            CompletenessAssessment gapCase = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.EvidenceDegradation)),
+                gaps: ImmutableArray.Create(DegradationGap("gap-1", GapKind.Missing)),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            CoverageItem degraded = Find(gapCase, EvidenceSourceKind.FailureVideo);
+            Assert.NotNull(degraded);
+            Assert.Equal(1, degraded.Expected);
+            Assert.Equal(CoverageStanding.Missing, degraded.Standing);
+
+            //◆ An Unknown-kind gap establishes no original degradation at all.
+            CompletenessAssessment unknownGapCase = _subject.Assess(Facts(Policy(),
+                gaps: ImmutableArray.Create(DegradationGap("gap-2", GapKind.Unknown)),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            Assert.Null(Find(unknownGapCase, EvidenceSourceKind.FailureVideo));
+
+            //◆ One already-recorded window of this class, with its own nonzero MissingFrames and no Gap at
+            //◆ all: expected stays exactly one (the window itself), never a phantom second cause invented
+            //◆ from its own shortage.
+            WindowCoverage shortWindow = new WindowCoverage("w1", Ref("c1"),
+                Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.EvidenceDegradation),
+                5, 3, true, ImmutableArray<string>.Empty);
+            CompletenessAssessment shortageCase = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.EvidenceDegradation)),
+                windows: ImmutableArray.Create(shortWindow), resourceSamples: 1, captureClosed: true,
+                sourcesComplete: true));
+            Assert.Equal(1, Find(shortageCase, EvidenceSourceKind.FailureVideo).Expected);
+        }
 
         //◆ Stills and merged jobs retain separate promises; one completed job cannot satisfy another.
         [Fact]
         public void Assess_DistinguishesPendingMissingDegradedAndCompletePromisedOutputs()
-        { throw new System.NotImplementedException(); }
+        {
+            WindowCoverage satisfied = new WindowCoverage("w1", Ref("c1"),
+                Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure),
+                5, 0, true, ImmutableArray.Create("job-ok"));
+            WindowCoverage unsatisfied = new WindowCoverage("w2", Ref("c2"),
+                Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure),
+                5, 0, true, ImmutableArray.Create("job-lost"));
+            JobProgress okJob = new JobProgress("job-ok", "a1", JobStanding.Completed, null, null, null,
+                new QualifiedArtifact("art-1", "job-ok", Ref("c1"), "video", "rule", "ok.mp4", null, "d1", At(2)), At(2));
+            JobProgress lostJob = new JobProgress("job-lost", "a2", JobStanding.Irrecoverable, null, null,
+                "encode-failed", null, At(2));
+
+            //◆ job-ok's completion for w1 must never satisfy w2's own, separate promise.
+            CompletenessAssessment missingCase = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure)),
+                windows: ImmutableArray.Create(satisfied, unsatisfied),
+                jobProgress: ImmutableArray.Create(okJob, lostJob),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            CoverageItem missingVideo = Find(missingCase, EvidenceSourceKind.FailureVideo);
+            Assert.Equal(1, missingVideo.Present);
+            Assert.Equal(1, missingVideo.Missing);
+            Assert.Equal(CoverageStanding.Missing, missingVideo.Standing);
+
+            //◆ Not yet closed: the same shortfall is Pending, not a definitive Missing.
+            CompletenessAssessment pendingCase = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure)),
+                windows: ImmutableArray.Create(satisfied),
+                jobProgress: ImmutableArray<JobProgress>.Empty,
+                resourceSamples: 1, captureClosed: false, sourcesComplete: false));
+            CoverageItem pendingVideo = Find(pendingCase, EvidenceSourceKind.FailureVideo);
+            Assert.Equal(CoverageStanding.Pending, pendingVideo.Standing);
+
+            //◆ Optional's own shortfall degrades rather than blocking as Missing.
+            CompletenessAssessment degradedCase = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Optional, TriggerClass.BlockingFailure)),
+                windows: ImmutableArray.Create(unsatisfied),
+                jobProgress: ImmutableArray.Create(lostJob),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            Assert.Equal(CoverageStanding.Degraded, Find(degradedCase, EvidenceSourceKind.FailureVideo).Standing);
+
+            //◆ A genuinely satisfied window completes.
+            CompletenessAssessment completeCase = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure)),
+                windows: ImmutableArray.Create(satisfied),
+                jobProgress: ImmutableArray.Create(okJob),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            Assert.Equal(CoverageStanding.Complete, Find(completeCase, EvidenceSourceKind.FailureVideo).Standing);
+        }
 
         //◆ Worker can derive completeness before finalization; Review derives the same result from the same facts.
         [Fact]
         public void Assess_DoesNotRequireFinalizedToComputeItsOwnFinalizationInput()
-        { throw new System.NotImplementedException(); }
+        {
+            CompletenessFacts facts = Facts(
+                Policy(Obligation(EvidenceSourceKind.VerificationStills, EvidenceRequirement.Required)),
+                commands: ImmutableArray.Create(VerifyCommand("c1", ObjectiveResultKind.Succeeded)),
+                resourceSamples: 4, captureClosed: true, sourcesComplete: true);
 
+            //◆ Two independent callers (Worker pre-finalization, Review post-finalization) share the exact same
+            //◆ typed facts -- there is no Finalized input anywhere on CompletenessFacts to vary between them.
+            CompletenessAssessment fromWorker = _subject.Assess(facts);
+            CompletenessAssessment fromReview = _subject.Assess(facts);
+
+            Assert.Equal(fromWorker.Completeness, fromReview.Completeness);
+            Assert.Equal(fromWorker.Established, fromReview.Established);
+            Assert.Equal(fromWorker.Items.Length, fromReview.Items.Length);
+            for (int at = 0; at < fromWorker.Items.Length; at++)
+            {
+                Assert.Equal(fromWorker.Items[at].Source, fromReview.Items[at].Source);
+                Assert.Equal(fromWorker.Items[at].Standing, fromReview.Items[at].Standing);
+            }
+        }
+
+        //◆ A required BrowserDiagnostics obligation also counts the standalone unassigned-diagnostic coverage
+        //◆ row; an empty Commands array can never make a real collection loss vanish.
+        [Fact]
+        public void Assess_CountsUnassignedDiagnosticCoverageEvenWithEmptyCommands()
+        {
+            CompletenessAssessment openCase = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.BrowserDiagnostics, EvidenceRequirement.Required)),
+                unassignedDiagnostics: ImmutableArray.Create(UnassignedDiagnostic(DiagnosticsCollection.NotCollected)),
+                resourceSamples: 1, captureClosed: false, sourcesComplete: false));
+            CoverageItem openItem = Find(openCase, EvidenceSourceKind.BrowserDiagnostics);
+            Assert.Equal(1, openItem.Expected);
+            Assert.Equal(0, openItem.Present);
+            Assert.Equal(CoverageStanding.Pending, openItem.Standing);
+
+            CompletenessAssessment closedCase = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.BrowserDiagnostics, EvidenceRequirement.Required)),
+                unassignedDiagnostics: ImmutableArray.Create(UnassignedDiagnostic(DiagnosticsCollection.NotCollected)),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            CoverageItem closedItem = Find(closedCase, EvidenceSourceKind.BrowserDiagnostics);
+            Assert.Equal(CoverageStanding.Missing, closedItem.Standing);
+            Assert.Equal(EvidenceCompleteness.Degraded, closedCase.Completeness);
+
+            //◆ A healthy, actually-observed unassigned row still completes: the fix counts it, not blanket-penalizes.
+            //◆ This is also the genuine clean zero: exact counts, no loss, no acting tail, zero recorded
+            //◆ diagnostics -- an empty batch, honestly, not a shortfall.
+            CompletenessAssessment healthyCase = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.BrowserDiagnostics, EvidenceRequirement.Required)),
+                unassignedDiagnostics: ImmutableArray.Create(UnassignedDiagnostic(DiagnosticsCollection.Observed)),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            Assert.Equal(CoverageStanding.Complete, Find(healthyCase, EvidenceSourceKind.BrowserDiagnostics).Standing);
+        }
+
+        //◆ ROOT-DIAGNOSTICS-COMPLETENESS-RULING44: an Observed collection alone never certifies clean. A known,
+        //◆ nonzero Dropped count and an inexact (CountsExact=false) reading of all-zero counters both remain
+        //◆ not-present, even though neither carries a Collection of Interrupted/NotCollected.
+        [Fact]
+        public void Assess_NeverCertifiesTheUnassignedObserverCleanOnKnownLossOrOnAnInexactZero()
+        {
+            CompletenessAssessment knownLoss = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.BrowserDiagnostics, EvidenceRequirement.Required)),
+                unassignedDiagnostics: ImmutableArray.Create(
+                    UnassignedDiagnostic(DiagnosticsCollection.Observed, dropped: 37)),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            CoverageItem knownLossItem = Find(knownLoss, EvidenceSourceKind.BrowserDiagnostics);
+            Assert.Equal(1, knownLossItem.Expected);
+            Assert.Equal(0, knownLossItem.Present);
+            Assert.Equal(CoverageStanding.Missing, knownLossItem.Standing);
+
+            CompletenessAssessment inexactZero = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.BrowserDiagnostics, EvidenceRequirement.Required)),
+                unassignedDiagnostics: ImmutableArray.Create(
+                    UnassignedDiagnostic(DiagnosticsCollection.Observed, countsExact: false)),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            CoverageItem inexactItem = Find(inexactZero, EvidenceSourceKind.BrowserDiagnostics);
+            Assert.Equal(0, inexactItem.Present);
+            Assert.Equal(CoverageStanding.Missing, inexactItem.Standing);
+        }
+
+        //◆ ROOT-DIAGNOSTICS-COMPLETENESS-RULING44: the latest applicable row is found by its own EvidenceSequence,
+        //◆ never by array position, and a historical Interrupted/NotCollected reading is never erased by a
+        //◆ later clean one.
+        [Fact]
+        public void Assess_PicksTheLatestUnassignedRowByEvidenceSequenceAndNeverErasesHistoricalInterruption()
+        {
+            //◆ An earlier acting tail (CallbacksActing=3) fully drains by the later, higher-sequence reading:
+            //◆ the tail is not permanently Owed.
+            CompletenessAssessment drained = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.BrowserDiagnostics, EvidenceRequirement.Required)),
+                unassignedDiagnostics: ImmutableArray.Create(
+                    UnassignedDiagnostic(DiagnosticsCollection.Observed, callbacksActing: 3, evidenceSequence: 1),
+                    UnassignedDiagnostic(DiagnosticsCollection.Observed, evidenceSequence: 2)),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            Assert.Equal(CoverageStanding.Complete, Find(drained, EvidenceSourceKind.BrowserDiagnostics).Standing);
+
+            //◆ A historical interruption, reattached by a later clean reading: the deficit persists.
+            CompletenessAssessment reattached = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.BrowserDiagnostics, EvidenceRequirement.Required)),
+                unassignedDiagnostics: ImmutableArray.Create(
+                    UnassignedDiagnostic(DiagnosticsCollection.Interrupted, evidenceSequence: 1),
+                    UnassignedDiagnostic(DiagnosticsCollection.Observed, evidenceSequence: 2)),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            Assert.Equal(CoverageStanding.Missing, Find(reattached, EvidenceSourceKind.BrowserDiagnostics).Standing);
+
+            //◆ First-appearance array order differs from sequence order: array[0] is the actually LATER, dirty
+            //◆ reading (sequence 10, a known drop); array[1] is the actually EARLIER, clean reading (sequence
+            //◆ 3). Resolving by array position (wrongly treating the last element as latest) would certify
+            //◆ clean; resolving by EvidenceSequence correctly does not.
+            CompletenessAssessment orderDiffers = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.BrowserDiagnostics, EvidenceRequirement.Required)),
+                unassignedDiagnostics: ImmutableArray.Create(
+                    UnassignedDiagnostic(DiagnosticsCollection.Observed, dropped: 9, evidenceSequence: 10),
+                    UnassignedDiagnostic(DiagnosticsCollection.Observed, evidenceSequence: 3)),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            Assert.Equal(CoverageStanding.Missing, Find(orderDiffers, EvidenceSourceKind.BrowserDiagnostics).Standing);
+        }
+
+        //◆ A typed resource-series Gap, read through its own Obligation, demotes a numerically healthy sample
+        //◆ count; an unrelated-source Gap never cross-contaminates another item's standing, and loss kind and
+        //◆ requirement still discriminate Missing from Degraded from Unknown.
+        [Fact]
+        public void Assess_FoldsTypedGapObligationsIntoMatchingCoverageWithoutContaminatingUnrelatedItems()
+        {
+            GapFact resourceGap = Gap("gap-1", GapKind.Missing, EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required);
+            CompletenessAssessment gapCase = _subject.Assess(Facts(Policy(), gaps: ImmutableArray.Create(resourceGap),
+                resourceSamples: 3, captureClosed: true, sourcesComplete: true));
+            CoverageItem resourceItem = Find(gapCase, EvidenceSourceKind.ResourceSeries);
+            Assert.Equal(3, resourceItem.Present);
+            Assert.Equal(CoverageStanding.Missing, resourceItem.Standing);
+            Assert.Equal(EvidenceCompleteness.Degraded, gapCase.Completeness);
+
+            //◆ A Gap obligated against a different source never demotes ResourceSeries' own healthy standing.
+            GapFact unrelatedGap = Gap("gap-2", GapKind.Missing, EvidenceSourceKind.VerificationStills, EvidenceRequirement.Required);
+            CompletenessAssessment unrelatedCase = _subject.Assess(Facts(Policy(), gaps: ImmutableArray.Create(unrelatedGap),
+                resourceSamples: 3, captureClosed: true, sourcesComplete: true));
+            Assert.Equal(CoverageStanding.Complete, Find(unrelatedCase, EvidenceSourceKind.ResourceSeries).Standing);
+
+            //◆ An Optional obligation's own matching Gap degrades rather than blocking, discriminating from Required.
+            CompletenessAssessment optionalCase = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.VerificationStills, EvidenceRequirement.Optional)),
+                commands: ImmutableArray.Create(VerifyCommand("c1", ObjectiveResultKind.Succeeded)),
+                stills: ImmutableArray.Create(new StillFact("s1", Ref("c1"),
+                    Obligation(EvidenceSourceKind.VerificationStills, EvidenceRequirement.Optional), null)),
+                gaps: ImmutableArray.Create(
+                    Gap("gap-3", GapKind.Truncated, EvidenceSourceKind.VerificationStills, EvidenceRequirement.Optional)),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            Assert.Equal(CoverageStanding.Degraded, Find(optionalCase, EvidenceSourceKind.VerificationStills).Standing);
+
+            //◆ Unknown-kind loss carries unknown metadata; it must never masquerade as a known Missing demotion.
+            CompletenessAssessment unknownGapCase = _subject.Assess(Facts(Policy(),
+                gaps: ImmutableArray.Create(
+                    Gap("gap-4", GapKind.Unknown, EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required)),
+                resourceSamples: 3, captureClosed: true, sourcesComplete: true));
+            Assert.Equal(CoverageStanding.Unknown, Find(unknownGapCase, EvidenceSourceKind.ResourceSeries).Standing);
+        }
+
+        //◆ An unresolved policy means true coverage is unknown and must report Owed, never an invented "nothing
+        //◆ owed" Complete; a genuine NoConfiguredCoverage policy over the same resource facts legitimately completes.
+        [Fact]
+        public void Assess_DistinguishesUnavailablePolicyResolutionFromLegitimateNoConfiguredCoverage()
+        {
+            FrozenPolicyResolution unavailable = new FrozenPolicyResolution(FrozenPolicyKind.Unavailable, "d", null,
+                InvalidSettingsReason.None);
+            CompletenessAssessment unavailableCase = _subject.Assess(Facts(unavailable,
+                resourceSamples: 3, captureClosed: true, sourcesComplete: true));
+            Assert.Equal(EvidenceCompleteness.Owed, unavailableCase.Completeness);
+            //◆ The individually-computed item is healthy; only the unresolved policy makes the overall answer Owed.
+            Assert.Equal(CoverageStanding.Complete, Find(unavailableCase, EvidenceSourceKind.ResourceSeries).Standing);
+
+            FrozenPolicyResolution noConfigured = new FrozenPolicyResolution(FrozenPolicyKind.NoConfiguredCoverage, "d",
+                null, InvalidSettingsReason.None);
+            CompletenessAssessment legitimateCase = _subject.Assess(Facts(noConfigured,
+                resourceSamples: 3, captureClosed: true, sourcesComplete: true));
+            Assert.Equal(EvidenceCompleteness.Complete, legitimateCase.Completeness);
+
+            //◆ Resolved but missing Terms is its own unknown state, never an invented empty-obligation Complete.
+            FrozenPolicyResolution resolvedNoTerms = new FrozenPolicyResolution(FrozenPolicyKind.Resolved, "d", null,
+                InvalidSettingsReason.None);
+            CompletenessAssessment resolvedNoTermsCase = _subject.Assess(Facts(resolvedNoTerms,
+                resourceSamples: 3, captureClosed: true, sourcesComplete: true));
+            Assert.Equal(EvidenceCompleteness.Owed, resolvedNoTermsCase.Completeness);
+        }
     }
 }

@@ -87,6 +87,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             ImmutableArray<string> liveBootstrap,
             string kickedExecution,
             string kickedActivation,
+            string workerRootArgument,
             TimeSpan? workerIdleBound,
             OperatorSelection operatorSelection,
             ImmutableArray<RequestedExecution> waitSelection,
@@ -98,6 +99,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             LiveBootstrap = liveBootstrap;
             KickedExecution = kickedExecution;
             KickedActivation = kickedActivation;
+            WorkerRootArgument = workerRootArgument;
             WorkerIdleBound = workerIdleBound;
             Operator = operatorSelection;
             WaitSelection = waitSelection;
@@ -109,6 +111,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         public ImmutableArray<string> LiveBootstrap { get; }
         public string KickedExecution { get; }
         public string KickedActivation { get; }
+        //◆ The shared-worker ROOT argument, retained only for RunWorker's later comparison against the
+        //◆  configured canonical origin root; never read, overridden or compared here.
+        public string WorkerRootArgument { get; }
         public TimeSpan? WorkerIdleBound { get; }
         public OperatorSelection Operator { get; }
         public ImmutableArray<RequestedExecution> WaitSelection { get; }

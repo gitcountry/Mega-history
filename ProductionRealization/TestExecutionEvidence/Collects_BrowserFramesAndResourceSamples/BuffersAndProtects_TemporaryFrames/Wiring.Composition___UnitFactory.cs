@@ -16,10 +16,24 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
 {
     public static class UnitFactory
     {
+        //◆ One live pool for one execution: one state owner, one native temporary-frame owner over the given
+        //◆  root, and the supplied framing rules and clock. The four offers are that one pool in its four
+        //◆  roles, so no second pool is ever composed over the same owned files.
         public static void Create(StorageRoot root, TimeProvider time, IJpegFramingRules jpeg, out IFrameSink sink,
             out IFrameProtection protection, out IWindowFrames windows, out IFramePoolRetirement retirement)
-        { throw new System.NotImplementedException(); }
+        {
+            var pool = new FrameBuffer(new TemporaryFrames(root, time), new FramePoolState(), jpeg, time);
+            sink = pool;
+            protection = pool;
+            windows = pool;
+            retirement = pool;
+        }
+
+        //◆ A later writer receives the selective cleanup capability alone: no sink, no protection, no window
+        //◆  read and no retirement, so nothing composed here can start, resume or observe capture.
         public static ITemporaryFrameCleanup CreateCleanup(StorageRoot root, TimeProvider time)
-        { throw new System.NotImplementedException(); }
+        {
+            return new TemporaryFrames(root, time);
+        }
     }
 }

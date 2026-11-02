@@ -38,7 +38,7 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
 
         private const long LeadInMilliseconds = 10000;
         private const long ActiveProtectionMinimumMilliseconds = 90000;
-        private const long OmittedSampleCadenceMilliseconds = 1000;
+        private const long OmittedSampleCadenceMilliseconds = CaptureTerms.DefaultSampleCadenceMilliseconds;
         private const long LongestMilliseconds = long.MaxValue / TimeSpan.TicksPerMillisecond;
 
         private static readonly ImmutableArray<string> Keys = ImmutableArray.Create(

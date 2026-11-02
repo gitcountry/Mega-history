@@ -24,8 +24,16 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
     public static class EvidenceBytesBox
     {
         public static IJpegFramingRules CreateJpegRules()
-        { throw new System.NotImplementedException(); }
+        {
+            return Checks_JpegFraming.UnitFactory.Create();
+        }
         public static EvidenceBytesOffer Create(EvidenceBytesOptions options, IJpegFramingRules jpeg)
-        { throw new System.NotImplementedException(); }
+        {
+            IRepresentationQualification qualification;
+            IQualificationRetirement retirement;
+            Checks_ExactRepresentation.UnitFactory.Create(options.AllowedCandidateRoot, jpeg, options.Time,
+                out qualification, out retirement);
+            return new EvidenceBytesOffer(qualification, retirement);
+        }
     }
 }

@@ -13,6 +13,11 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
         //◆  for qualification and, to the box composition only, for retiring the decoder's native tail.
         public static void Create(string allowedCandidateRoot, IJpegFramingRules jpeg, TimeProvider time,
             out IRepresentationQualification qualification, out IQualificationRetirement retirement)
-        { throw new System.NotImplementedException(); }
+        {
+            var representation = new RepresentationQualification(new CandidateBytes(allowedCandidateRoot, time),
+                new DecodedImage(time), jpeg, time);
+            qualification = representation;
+            retirement = representation;
+        }
     }
 }

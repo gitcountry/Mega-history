@@ -20,7 +20,13 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
     {
         public FolderPage(RecordReadStatus status, ImmutableArray<string> names, string afterFolder,
             bool complete, ImmutableArray<string> unreadable)
-        { throw new NotImplementedException(); }
+        {
+            Status = status;
+            Names = names;
+            AfterFolder = afterFolder;
+            Complete = complete;
+            Unreadable = unreadable;
+        }
         public RecordReadStatus Status { get; }
         public ImmutableArray<string> Names { get; }
         public string AfterFolder { get; }

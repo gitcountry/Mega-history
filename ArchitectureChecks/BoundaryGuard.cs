@@ -774,8 +774,8 @@ namespace Mega.ArchitectureChecks
 
         //◆ Construction surfaces are public static classes. A unit's (MEGA005 keeps it in the Wiring.Composition___
         //◆ file) may be used only by its own box's composition, or by that unit's own unit test. A box's (the <Box>Box
-        //◆ factory in its composition) may be used only by entries, box tests and the CooperationGuarantees
-        //◆ arrangement: boxes are composed at the entry roots, never by another box.
+        //◆ factory in its composition) may be used by entries and public-box arrangements in box, cooperation
+        //◆ or product tests: production boxes are composed at entry roots, never by another box.
         private static void CheckConstructionUse(SyntaxNodeAnalysisContext context, Place self, Dictionary<IAssemblySymbol, Place> places)
         {
             ISymbol symbol = context.SemanticModel.GetSymbolInfo(context.Node, context.CancellationToken).Symbol;
@@ -798,7 +798,7 @@ namespace Mega.ArchitectureChecks
             }
             else if (owner.Role == Role.Composition)
             {
-                if (self.Role != Role.Entry && self.Role != Role.TestBox && self.Role != Role.TestCooperationGuarantees) context.ReportDiagnostic(Diagnostic.Create(ConstructionOutsideComposition, context.Node.GetLocation(), type.ToDisplayString(), "box " + owner.Box, "an entry, a box test or a cooperation test", name));
+                if (self.Role != Role.Entry && self.Role != Role.TestBox && self.Role != Role.TestCooperationGuarantees && self.Role != Role.TestProductGoals) context.ReportDiagnostic(Diagnostic.Create(ConstructionOutsideComposition, context.Node.GetLocation(), type.ToDisplayString(), "box " + owner.Box, "an entry or a public-box test arrangement", name));
             }
         }
 

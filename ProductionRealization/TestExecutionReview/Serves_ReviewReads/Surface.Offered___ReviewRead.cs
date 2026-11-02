@@ -24,7 +24,15 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         ReviewAnswer OpenReview(OpenReviewRequest request, CancellationToken cancellation);
         //◆ After binds exact source prefixes, filter and position; changed or unavailable originals never float to
         //◆ newer data.
-        //◆ Unknown constrained fields are excluded and counted; each page retains all five related semantic groups.
+        //◆ Each page retains all five related semantic groups. A filter dimension constrains only the groups whose
+        //◆ rows carry that member: roles, availability and represented time the index; triggerIds the index and
+        //◆ triggers; windowIds those two and a gap's own recorded WindowId; sessionIds the index and a timeline
+        //◆ row's own recorded session, by row kind, borrowed from no other row. Within an applicable group an
+        //◆ unknown member is excluded and counted, a known nonmatch excluded uncounted; an inapplicable dimension
+        //◆ leaves a group untouched as related context. The sequence range applies to every group, and gapsOnly is
+        //◆ the only group selector.
+        //◆ Gaps projects recorded source-loss observations only. Derived unmet coverage belongs to the overview and
+        //◆ failure items, so an empty Gaps group alone establishes no complete evidence.
         ReviewSlice ReadReview(ReadReviewRequest request, CancellationToken cancellation);
         ReviewFailureItemsPage ReadFailureItems(ReadReviewFailureItemsRequest request, CancellationToken cancellation);
         SeriesAnswer ReadSeries(ReadSeriesRequest request, CancellationToken cancellation);

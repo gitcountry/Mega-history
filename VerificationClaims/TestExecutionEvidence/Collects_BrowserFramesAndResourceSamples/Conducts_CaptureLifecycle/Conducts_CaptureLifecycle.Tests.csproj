@@ -7,6 +7,14 @@
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecutionEvidence\Collects_BrowserFramesAndResourceSamples\Collects_BrowserFramesAndResourceSamples.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Keeps_ExecutionFacts\Keeps_ExecutionFacts.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecutionEvidence\Collects_BrowserFramesAndResourceSamples\Conducts_CaptureLifecycle\Conducts_CaptureLifecycle.csproj" />
+    <!-- The cases supply this unit's received ports: the frame stream and its sink, the pool's four roles,
+         the series control and the frozen policy terms. They therefore compile against the same two box APIs
+         and the same two sibling units of this box that the unit under test declares; transitive project
+         references are off by design. No other box's unit is reached. -->
+    <ProjectReference Include="..\..\..\..\ProductionRealization\BrowserAutomation\Operates_BrowserSessions\Operates_BrowserSessions.csproj" />
+    <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecutionEvidence\Resolves_EvidenceSettings\Resolves_EvidenceSettings.csproj" />
+    <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecutionEvidence\Collects_BrowserFramesAndResourceSamples\BuffersAndProtects_TemporaryFrames\BuffersAndProtects_TemporaryFrames.csproj" />
+    <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecutionEvidence\Collects_BrowserFramesAndResourceSamples\Samples_MachineAndOwnProcessResources\Samples_MachineAndOwnProcessResources.csproj" />
   </ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
 </Project>

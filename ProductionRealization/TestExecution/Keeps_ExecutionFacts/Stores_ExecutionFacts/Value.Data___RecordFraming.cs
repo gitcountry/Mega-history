@@ -1,0 +1,134 @@
+//◆ Private frame extents, authentication outcomes and decoded payload answers of the two record streams.
+using System.Collections.Immutable;
+
+namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
+{
+    //◆ Frame: one complete authenticated frame. End: no bytes remain. Incomplete: fewer bytes than the frame the
+    //◆  head declares, so an append did not finish. Corrupt: the declared bytes are all present but their framing or
+    //◆  chain digest does not hold, which is committed damage and never a repairable tail.
+    internal enum FrameScanOutcome { Frame, End, Incomplete, Corrupt }
+
+    internal sealed class FrameHeadScan
+    {
+        internal FrameHeadScan(FrameScanOutcome outcome, int payloadLength, long sequence)
+        { Outcome = outcome; PayloadLength = payloadLength; Sequence = sequence; }
+        internal FrameScanOutcome Outcome { get; }
+        internal int PayloadLength { get; }
+        internal long Sequence { get; }
+    }
+
+    internal sealed class FrameScan
+    {
+        internal FrameScan(FrameScanOutcome outcome, long sequence, string chainDigest, string payloadDigest,
+            ImmutableArray<byte> payload)
+        {
+            Outcome = outcome;
+            Sequence = sequence;
+            ChainDigest = chainDigest;
+            PayloadDigest = payloadDigest;
+            Payload = payload;
+        }
+        internal FrameScanOutcome Outcome { get; }
+        internal long Sequence { get; }
+        //◆ The chain through this frame and this frame's own payload identity; both null unless Outcome is Frame.
+        internal string ChainDigest { get; }
+        internal string PayloadDigest { get; }
+        internal ImmutableArray<byte> Payload { get; }
+    }
+
+    internal sealed class BuiltFrame
+    {
+        internal BuiltFrame(ImmutableArray<byte> bytes, string chainDigest, string payloadDigest)
+        { Bytes = bytes; ChainDigest = chainDigest; PayloadDigest = payloadDigest; }
+        internal ImmutableArray<byte> Bytes { get; }
+        internal string ChainDigest { get; }
+        internal string PayloadDigest { get; }
+    }
+
+    //◆ The binding a stream's own first frame states. Valid is false for any payload this format does not establish;
+    //◆  the caller compares the stated identity against the binding it asked for.
+    internal sealed class StreamHeadDecode
+    {
+        internal StreamHeadDecode(bool valid, RecordStream stream, string rootIdentity, string executionId,
+            string activationId)
+        {
+            Valid = valid;
+            Stream = stream;
+            RootIdentity = rootIdentity;
+            ExecutionId = executionId;
+            ActivationId = activationId;
+        }
+        internal bool Valid { get; }
+        internal RecordStream Stream { get; }
+        internal string RootIdentity { get; }
+        internal string ExecutionId { get; }
+        internal string ActivationId { get; }
+    }
+
+    //◆ What a row's fixed preamble states, read without decoding its body: its kind, the identity it is keyed by and
+    //◆  the terminal it proposed. Valid is false for any payload this format does not establish.
+    internal sealed class RowIdentityDecode
+    {
+        internal RowIdentityDecode(bool valid, CommandFactKind kind, string identity, TerminalSnapshot terminal)
+        {
+            Valid = valid;
+            Kind = kind;
+            Identity = identity;
+            Terminal = terminal;
+        }
+        internal bool Valid { get; }
+        internal CommandFactKind Kind { get; }
+        internal string Identity { get; }
+        internal TerminalSnapshot Terminal { get; }
+    }
+
+    //◆ The facts one forward pass decoded in full because an answer needs their bodies: the execution's activation,
+    //◆  its bound handoff and its finalized fact. Every other row contributes its locator only, so a replay never
+    //◆  materialises a result.
+    //◆ FinalizedCommands is that walk's own extent immediately after the finalized frame, built while passing it.
+    //◆  It is how a reader learns the stable finalized boundary without a second pass and without the operational
+    //◆  Publication tail that may follow it; null whenever no finalized row was passed.
+    internal sealed class ScanFacts
+    {
+        internal ScanFacts(ActivationSnapshot activation, HandoffFact handoff, FinalizedFact finalized,
+            RecordPrefix finalizedCommands)
+        {
+            Activation = activation;
+            Handoff = handoff;
+            Finalized = finalized;
+            FinalizedCommands = finalizedCommands;
+        }
+        internal ActivationSnapshot Activation { get; }
+        internal HandoffFact Handoff { get; }
+        internal FinalizedFact Finalized { get; }
+        internal RecordPrefix FinalizedCommands { get; }
+    }
+
+    internal sealed class RecordedCommandDecode
+    {
+        internal RecordedCommandDecode(bool valid, RecordedCommand fact)
+        { Valid = valid; Fact = fact; }
+        internal bool Valid { get; }
+        internal RecordedCommand Fact { get; }
+    }
+
+    //◆ What an Evidence row's own preamble states: its family and the identity it is keyed by. Valid is false for a
+    //◆  head frame, for a Commands payload and for an Evidence family this cut does not write, so a replay keys
+    //◆  nothing it cannot decode. Evidence rows propose no terminal, so none is read here.
+    internal sealed class EvidenceRowDecode
+    {
+        internal EvidenceRowDecode(bool valid, EvidenceFactKind kind, string identity)
+        { Valid = valid; Kind = kind; Identity = identity; }
+        internal bool Valid { get; }
+        internal EvidenceFactKind Kind { get; }
+        internal string Identity { get; }
+    }
+
+    internal sealed class RecordedEvidenceDecode
+    {
+        internal RecordedEvidenceDecode(bool valid, RecordedEvidence fact)
+        { Valid = valid; Fact = fact; }
+        internal bool Valid { get; }
+        internal RecordedEvidence Fact { get; }
+    }
+}

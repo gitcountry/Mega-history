@@ -6,6 +6,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
     public static class UnitFactory
     {
         public static IExecutionOutcomeRules Create()
-        { throw new System.NotImplementedException(); }
+        { return new ExecutionOutcome(); }
     }
 }

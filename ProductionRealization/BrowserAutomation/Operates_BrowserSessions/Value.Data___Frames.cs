@@ -28,7 +28,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 
     public enum FrameLossStage { Provider, Ingress, TemporaryStorage }
     public enum FrameLossGroup { Ordinary, Cutoff }
-    public enum FrameLossReason { None = 0, Full = 1, Oversize = 2, Provider = 8, OverBound = 16, WriteFailed = 32, UnorderedCutoff = 64 }
+    //◆ FramingRefused: the consumer's own representation rules rejected the bytes, distinct from a declared
+    //◆  bound (OverBound), its capacity (Full) and a failed or unfinished retention (WriteFailed). Value 4 stays
+    //◆  unused. Flags states the bitset these values already were; a reader reports the stage with the cause
+    //◆  rather than treating a combined integer as a diagnosis.
+    [Flags]
+    public enum FrameLossReason { None = 0, Full = 1, Oversize = 2, Provider = 8, OverBound = 16, WriteFailed = 32, UnorderedCutoff = 64, FramingRefused = 128 }
     //◆ counters/flags of actually observed losses, never a synthesized screenshot count. Counts saturate;
     //◆  CountComplete becomes false on a countless report or overflow. SourceComplete only when every contribution has
     //◆  a comparable observed source: First/Last are then an envelope, never an exact missing interval. Partial known

@@ -10,23 +10,40 @@ using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
+using Mega.BrowserAutomation.Operates_BrowserSessions;
 
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames
 {
     public interface IFrameProtection
     {
         ProtectionAnswer Begin(ActivationSnapshot activation, MonotonicCut executionCut);
+        //◆ One bounded extent per authored command is what later lets a window borrow frames; its span is
+        //◆ refused above the frozen LeadIn plus active maximum, and outstanding extents are bounded by MaxWindows.
         ProtectionAnswer Protect(CommandReference command, ProtectionSpec protection);
-        ProtectionAnswer MarkPromised(string windowId, ImmutableArray<FrameReference> selected);
+        //◆ The accepted membership is itself the promise: this unit protects exactly those physical frames and
+        //◆ holds no window or still identity, which stays with the source record that owns it.
+        ProtectionAnswer MarkPromised(ImmutableArray<FrameReference> acceptedFrames);
+        //◆ Precondition: the accepted promise for this command's frames precedes this call, because ending an
+        //◆ extent ends the borrowing that let them be selected. Unresolved keeps the extent for unknown Record
+        //◆ acceptance; Released and Selected are positive resolutions and drop it.
         ProtectionAnswer EndProtection(CommandReference command, ProtectionStanding standing);
     }
     public interface IWindowFrames
     {
+        //◆ Before actual retirement a window borrows only the frames a standing protection covers in its own
+        //◆ clock domain, with the uncovered portions declared missing; no covering extent at all is Unresolved.
+        //◆ After actual retirement the selection is stable and needs no extent, so a global or still selection
+        //◆ is legal and names no command.
         WindowFrames Select(WindowDecision window, long admissionMark, MonotonicCut cut,
             CancellationToken cancellation);
     }
     public interface IFramePoolRetirement
     {
         CaptureAnswer Finish(MonotonicCut cut, CancellationToken cancellation);
+        //◆ This execution's own final temporary-storage loss summary, one entry per actually observed refusal
+        //◆ cause at its represented sample points: default (missing) until this pool's native custody has
+        //◆ actually ended, then fixed and immutable, and Empty exactly when none was observed. Ordinary rolling
+        //◆ eviction and expected cleanup are not losses.
+        ImmutableArray<FrameLoss> ReadLosses();
     }
 }

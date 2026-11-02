@@ -69,8 +69,30 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             return QualificationRetirement.Expired;
         }
 
+        //◆ RequestShape then ExactBinding admit the snapshot before the received framing rule is ever
+        //◆  asked, so a shape or binding defect never reaches it. Framing is synchronous and borrows those bytes
+        //◆  without retaining them. The decoder is not: an Unfinished decode deliberately keeps this exact
+        //◆  snapshot past this call's return, because its own native work is still acting on those very bytes,
+        //◆  and that is why the same array - never a second copy - is what both receive.
+        //◆ Only once both and JpegFacts.BeforeDecode refuse nothing is the original cut and
+        //◆  token re-read: still allowed submits one decode of exactly those bytes; otherwise nothing is
+        //◆  submitted and this call establishes no qualification of its own, leaving classification to Final.
+        //◆ JpegFacts.Decide judges the decoder's own facts against the same request and framing; it does not
+        //◆  redo this admission, which is why admission happens here and not inside it.
         private QualificationResult Jpeg(CandidateRead read, QualificationRequest request, CancellationToken cancellation)
-        { throw new System.NotImplementedException(); }
+        {
+            QualificationResult shape = RequestShape.Check(request, RepresentationKind.Jpeg);
+            if (shape != null) return shape;
+            QualificationResult unbound = ExactBinding.Check(read, request);
+            if (unbound != null) return unbound;
+            JpegFrameCheck framing = _jpeg.Inspect(read.Bytes, request.Bounds);
+            QualificationResult before = JpegFacts.BeforeDecode(read, request, framing);
+            if (before != null) return before;
+            if (Ended(request.Cut, cancellation) != CutEnd.None)
+                return QualificationAnswer.Unestablished(QualificationStatus.Unavailable, QualificationRefusal.None);
+            ImageDecodeFacts decoded = _images.Decode(read.Bytes, request.Cut, cancellation);
+            return JpegFacts.Decide(read, decoded, request, framing);
+        }
 
         private QualificationResult Final(MonotonicCut cut, CancellationToken cancellation, QualificationResult answer)
         {
