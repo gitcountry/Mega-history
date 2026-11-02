@@ -988,6 +988,24 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         [Fact]
+        public void EndExecution_WhoseRuntimeEndAnswersExpiredOrCancelled_PreservesAnAlreadyReportedTerminal_WithoutAwaitReleaseOrOpeningTheGate()
+        {
+            foreach (var shape in new[] { Tuple.Create(EndStatus.Expired, ScriptEndStatus.Expired), Tuple.Create(EndStatus.Cancelled, ScriptEndStatus.Cancelled) })
+            {
+                var c = new Case();
+                c.Activated();
+                c.Answer(new EndAnswer(shape.Item1, Terminal(), true, ImmutableArray<ReleaseBlocker>.Empty, null));
+                ScriptEndAnswer answer = c.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
+                Assert.Equal(shape.Item2, answer.Status);
+                Assert.True(answer.OutcomeKnown);
+                Assert.Equal(TerminalOutcome.Failed, answer.Outcome);
+                Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.End, ChannelFrameKind.Retire }, c.Kinds());
+                Assert.Equal(PredecessorStanding.Unreleased, c.Gate.Read().Standing);
+                Assert.Equal("t-1", c.Gate.Read().ReportedTerminalIdentity);
+            }
+        }
+
+        [Fact]
         public void EndExecution_WhoseReleaseStaysOwed_StopsAskingAtTheBudgetsEnd_SendsOneRetireFrame_AndNamesTheBlockers()
         {
             var c = new Case();

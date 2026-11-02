@@ -240,7 +240,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return row;
         }
 
-        //◆ One ReleaseBudget cut: End once, then AwaitRelease with its reported terminal, or none when owed/refused.
+        //◆ One ReleaseBudget cut: End once. Expired/Cancelled return directly, preserving any reported terminal.
+        //◆ Otherwise AwaitRelease carries End's terminal identity when observed, or null when none was observed.
         //◆ Re-ask only decoded Owed after IRetryPause; no ask after lapse/withdrawal. Released alone opens the gate.
         //◆ Other exits send Retire then Close; blockers remain visible without changing the primary exit.
         //◆ Unknown/Undelivered/malformed answers never establish terminal or release; disconnect is RuntimeGone.
@@ -301,11 +302,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             EndAnswer end = _codec.DecodeEndAnswer(ended.Payload);
             if (end == null) return Exit(ScriptEndStatus.ReleaseOwed, null, blockers, "malformed End answer; the release is unknown");
             if (!end.Blockers.IsDefault) blockers = end.Blockers;
-            if (end.Status == EndStatus.Expired) return Exit(ScriptEndStatus.Expired, null, blockers, "the runtime's End expired");
-            if (end.Status == EndStatus.Cancelled) return Exit(ScriptEndStatus.Cancelled, null, blockers, "the runtime's End was cancelled");
             TerminalSnapshot terminal = end.Terminal;
             string terminalIdentity = terminal == null ? null : terminal.Identity;
             if (terminal != null) _gate.RecordReportedTerminal(binding, terminalIdentity);
+            if (end.Status == EndStatus.Expired) return Exit(ScriptEndStatus.Expired, terminal, blockers, "the runtime's End expired");
+            if (end.Status == EndStatus.Cancelled) return Exit(ScriptEndStatus.Cancelled, terminal, blockers, "the runtime's End was cancelled");
             bool asked = false;
             while (true)
             {
