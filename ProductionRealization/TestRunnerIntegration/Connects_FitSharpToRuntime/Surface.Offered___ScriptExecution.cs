@@ -25,10 +25,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
         //◆  reuse.
         ScriptRowAnswer Execute(ScriptRowRequest request, CancellationToken cancellation);
 
-        //◆ EndScript [REQ-017, REQ-034]: Preserve any terminal reported by End, then confirm release; only Released opens the
-        //◆  runner gate. RuntimeGone, ReleaseOwed, Expired and Cancelled are truthful answers that leave the gate
-        //◆  closed: a dead runtime proves neither cleanup nor a durable handoff.
-        //◆  Release can finish after End answered without a terminal; Released alone does not establish OutcomeKnown.
+        //◆ EndScript [REQ-017, REQ-034]: Preserve End's observed terminal, then confirm release.
+        //◆ Only Released opens the runner gate. Released alone does not establish OutcomeKnown.
+        //◆ RuntimeGone, ReleaseOwed, Expired and Cancelled leave the gate closed; a dead runtime
+        //◆ proves neither cleanup nor a durable handoff.
         ScriptEndAnswer EndExecution(ScriptEndRequest request, CancellationToken cancellation);
 
         //◆ RetireScript [REQ-034]: Disconnect and retire the fixture side; never kill the runtime by name,
