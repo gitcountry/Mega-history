@@ -303,7 +303,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (!end.Blockers.IsDefault) blockers = end.Blockers;
             if (end.Status == EndStatus.Expired) return Exit(ScriptEndStatus.Expired, null, blockers, "the runtime's End expired");
             if (end.Status == EndStatus.Cancelled) return Exit(ScriptEndStatus.Cancelled, null, blockers, "the runtime's End was cancelled");
-            TerminalSnapshot terminal = end.Status == EndStatus.TerminalReported ? end.Terminal : null;
+            TerminalSnapshot terminal = end.Terminal;
             string terminalIdentity = terminal == null ? null : terminal.Identity;
             if (terminal != null) _gate.RecordReportedTerminal(binding, terminalIdentity);
             bool asked = false;

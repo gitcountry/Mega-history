@@ -950,6 +950,27 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         [Fact]
+        public void EndExecution_WhenAnOwedEndCarriesTheAcceptedTerminal_PreservesItsOutcomeAndIdentityThroughRelease()
+        {
+            var c = new Case();
+            c.Activated();
+            c.Answer(new EndAnswer(EndStatus.Owed, Terminal(), true, ImmutableArray<ReleaseBlocker>.Empty, null));
+            c.Answer(new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty, null));
+            long entry = c.Clock.GetTimestamp();
+            ScriptEndAnswer answer = c.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
+            Assert.Equal(ScriptEndStatus.Released, answer.Status);
+            Assert.True(answer.OutcomeKnown);
+            Assert.Equal(TerminalOutcome.Failed, answer.Outcome);
+            Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.End, ChannelFrameKind.AwaitRelease }, c.Kinds());
+            Assert.Equal("t-1", c.Codec.DecodeAwaitRelease(c.Channel.Sent[2].Payload, c.Channel.SendCuts[2]).TerminalIdentity);
+            Assert.Equal(entry, c.Channel.SendCuts[1].EntryTimestamp);
+            Assert.Equal(entry, c.Channel.SendCuts[2].EntryTimestamp);
+            Assert.Equal(PredecessorStanding.None, c.Gate.Read().Standing);
+            Assert.Equal(c.Channel.Sent.Count, c.Channel.SentBeforeFirstClose);
+            Assert.Equal(1, c.Launch.RetireCalls);
+        }
+
+        [Fact]
         public void EndExecution_WhoseReleaseStaysOwed_StopsAskingAtTheBudgetsEnd_SendsOneRetireFrame_AndNamesTheBlockers()
         {
             var c = new Case();
