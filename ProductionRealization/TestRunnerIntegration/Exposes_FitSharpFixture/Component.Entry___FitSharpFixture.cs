@@ -9,14 +9,12 @@ using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
 
-//◆ Namespace, class and assembly stay Mega.Automation.RunnerIntegration.Mega: FitNesse pages name this
-//◆  type.
+
 namespace Mega.Automation.RunnerIntegration
 {
-    //◆ Pinned identity Mega.Automation.RunnerIntegration.Mega and its member signatures: FitNesse pages
-    //◆  call them by name.
-    //◆ Every visible refusal or failure is an ArgumentException whose message names the cause; FitSharp
-    //◆  shows it on the row. Each member forwards with CancellationToken.None: FitSharp offers no cancellation.
+    //◆ FitNesse pins namespace, class, assembly and member names: Mega.Automation.RunnerIntegration.Mega.
+    //◆ Visible refusals/failures throw ArgumentException naming the cause; FitSharp shows it on the row.
+    //◇ FitSharp offers no cancellation, so calls forward CancellationToken.None.
     public sealed class Mega : IDisposable
     {
         internal const string RuntimeExecutableSetting = "MEGA_RUNTIME_EXECUTABLE";

@@ -484,10 +484,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         //◆ The requested failure extent is what the record must show (REQ-027, PRODUCT:732): capture records it
         //◆ whole and makes every uncovered part visible instead of narrowing it or dropping the window.
-        //◇ This replaces the earlier owed clipping case, which was pre-implementation design intent and never a
-        //◇ Product promise: the pure rule expressly assumes no capture start and the pool already preserves the
-        //◇ request while declaring what it could not borrow, so clipping here would relocate that rule and hide
-        //◇ the missing interval. No passing proof was discarded, because that case never had a body.
+        //◇ The pure rule expressly assumes no capture start, and the pool already preserves the request while
+        //◇ declaring what it could not borrow, so clipping here would relocate that rule and hide the missing
+        //◇ interval.
         [Fact]
         public void WindowPromise_KeepsTheRequestedExtentAndMakesEveryMissingPartVisible()
         {
@@ -854,9 +853,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         //◆ A membership-bearing original that has not settled keeps this capture's closed membership unfrozen:
         //◆ a window whose append is unknown, or whose promise the pool declined, must be able to join the set
         //◆ its closure names, so no later job can name an identity that closure does not contain.
-        //◇ This kills the ordering it replaces: freezing the membership from the accepted set while an owed
-        //◇ window can still land committed a closure without that identity and then defined a job for it on
-        //◇ the next attempt. Both legs assert the absence of that premature CloseCapture and job.
+        //◇ Freezing the membership from only the accepted set, while an owed window can still land, would let
+        //◇ a closure commit without that identity and then define a job for it on the next attempt; both legs
+        //◇ assert the absence of that premature CloseCapture and job.
         [Fact]
         public void Retire_WaitsForAnUnsettledMembershipBeforeFreezingItsClosedMembership()
         {

@@ -1026,10 +1026,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◆ Scope of this unit's verification custody, which is what a scripted port can establish: ONE
         //◆  admitted request submits exactly one decode of one candidate tuple and judges only that answer,
         //◆  keeping the exact attempt while it may still act and never promoting an earlier digest.
-        //◆ The PHYSICAL guarantee that one held read binds hashing, parsing and counting to one content, with
-        //◆  write and delete denied - declared here until this freeze as
-        //◆  VerifyExisting_HashParseAndDecodeShareOneWriteDeleteDeniedFile - is owned by the component that
-        //◆  actually holds the file, and is now proved at its home as
+        //◆ The PHYSICAL guarantee that one held read binds hashing, parsing and counting to one content,
+        //◆  with write and delete denied, is owned by the component that actually holds the file, and is
+        //◆  proved at
         //◆  MediaFoundationEncoderUnitTest.DecodeBack_HeldReadDeniesRemovalAndReplacementThenPermitsThemAfterItsAnswer.
         //◇ A test-held lock in this unit could only prove a lock this test took, never the product's own, so
         //◇  the claim is not restated here as a second body.
@@ -1660,11 +1659,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◆ Once retirement has begun, every later entrance is refused - the held attempt's own included - and
         //◆  its required cleanup is still not stopped: retirement itself drains what is held, by reading the slot
         //◆  rather than entering it, so no native work is started or resumed on an owner closed for good.
-        //◇ This case previously expected the held attempt to re-enter and finish by decoding again after
-        //◇  Retire. That expectation is superseded: no offered promise permits a new or resumed processing call
-        //◇  once lifetime retirement has begun, and admission-custody review 17 showed such an entrance could
-        //◇  restart or discard a retained terminal delivery. The custody assertions it made are kept exactly -
-        //◇  the attempt is still held after closure and is ended only by an actual retirement.
+        //◇ No offered promise permits a new or resumed processing call once lifetime retirement has begun:
+        //◇  such an entrance could restart or discard a retained terminal delivery, which is why custody
+        //◇  stays held until an actual retirement ends it.
         [Fact]
         public void Retire_ClosesNewAdmissionWithoutStoppingRequiredOwnedCleanup()
         {

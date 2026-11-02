@@ -16,16 +16,12 @@ namespace Mega.Tests.ProductGoals
 {
     public sealed class GigaWalkingCourseProductTest
     {
-        //◆ Test-side laptop portability only: an explicit override lets a different machine point at its own
-        //◆  pinned GIGA checkout; the default fallback is the existing checkout path, unchanged when unset.
-        //◆  Nothing downstream reads this variable's name, so it is not forwarded into LauncherEnvironment.
+        //◆ Test-only pinned-checkout override; never forwarded to the GIGA child.
         private static readonly string GigaCheckoutRoot =
             Environment.GetEnvironmentVariable("GIGA_CHECKOUT_ROOT") ?? @"D:\GW\gp-9213177";
         private const string GigaLauncherRelativePath = @"scripts\giga-fitnesse-vs1.ps1";
 
-        //◆ The pinned external-runner contract bounds GIGA's own child at200000ms; this outer watchdog
-        //◇  additionally covers PowerShell/node startup and the launcher's own oracle finalization/cleanup, which run
-        //◇  outside that inner bound.
+        //◇ The outer watchdog also covers startup, oracle finalization and cleanup outside GIGA's 200s child cut.
         private const int LauncherBoundMs = 300000;
 
         //◆ Independent pinned-wiki truth, all business rows and sealed final state must hold. Timing idles remain
@@ -85,10 +81,7 @@ namespace Mega.Tests.ProductGoals
                     "http://127.0.0.1:" + port.ToString(CultureInfo.InvariantCulture) + "/vs1/walking" +
                     GigaWalkingCourse.ApplicationQuery(runIdentity), runIdentity);
                 Assert.Equal(expected.Calls, transcript.Answers.Count);
-                //◆ Every authored row of this script contracts exactly LineStatus.Passed with a null detail
-                //◇  message (no WaitCondition row here authors wait-kind "Neutral"), which FitSharpVocabulary.Answer
-                //◇  renders as the literal wire text "Passed: " (status + ": " + ""); a weaker not-an-exception check
-                //◇  would also pass an empty or null future answer, so the exact literal is asserted instead.
+
                 for (int row = 1; row <= expected.Rows.Count; row++)
                 {
                     string answer = transcript.Answers[row + 1];
@@ -98,9 +91,7 @@ namespace Mega.Tests.ProductGoals
                 }
                 string endExecutionAnswer = transcript.Answers[expected.Rows.Count + 2];
                 Assert.Contains(endExecutionAnswer, new[] { "Released: Succeeded", "Released: outcome unknown" });
-                //◆ Dispose returns void; the Slim wire marks a void member's answer with the fixed literal
-                //◇  "/__VOID__/" (shared with Assertion.Product___RuntimeCommandStartup.cs's own Dispose check), never
-                //◇  inferred from a clean exit code.
+                //◇ Slim's void reply proves Dispose answered; a clean process exit alone does not.
                 string disposeAnswer = transcript.Answers[expected.Rows.Count + 3];
                 Assert.Equal("/__VOID__/", disposeAnswer);
 
@@ -117,8 +108,7 @@ namespace Mega.Tests.ProductGoals
             }
             finally
             {
-                //◆ RULING65: this short process-owned publication parent is this Fact's own to reclaim; the
-                //◇  case root's remaining diagnostic files (transcript, review reads) stay for independent inspection.
+                //◆ Reclaim this Fact's owned publication parent; retain its transcript and review reads for inspection.
                 if (publicationParent != null && Directory.Exists(publicationParent))
                 {
                     try { Directory.Delete(publicationParent, true); }
@@ -128,21 +118,16 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ The one-based row within GigaWalkingCourse.SoftScript's own fixed authored order (never computed,
-        //◆  so a reordering there must deliberately update this too): the one real business-failing
-        //◆  WaitCondition -- the save already positively established committed, but the real confirmation
-        //◆  literal never arrives for this profile.
+        //◆ Independently fixed one-based confirmation row in SoftScript; a script reorder must update this too,
+        //◆ never derive it from runtime output. The save committed but its real confirmation never arrives.
         private const int SoftConfirmationWaitRow = 25;
-        //◆ A margin below that row's own 60000ms operation budget, tolerating observation jitter while still
-        //◆  ruling out an instant return or a padded/fake span. Shared by the real-elapsed clock check and
-        //◆  the job's own recorded window-extent check below.
+        //◇ The lower bound tolerates observation jitter while rejecting an instant return or padded/fake evidence.
+        //◆ Driver elapsed time and the recorded video-window extent are checked independently.
         private const double SoftConfirmationFloorMs = 55000;
         private const int SourcePinBoundMs = 10000;
 
-        //◆ Writes/preserves every actual public row, overview, resource series and qualified video below,
-        //◆  then fails specifically on the one real business gap: the walking-soft profile never produces the
-        //◆  real Quick Entry confirmation. Every assertion before the last one is a prerequisite; a failure
-        //◆  there is a distinct defect, never this course's own intended red.
+        //◆ Preserve rows, review, resources and qualified video before failing only on missing Quick Entry
+        //◆ confirmation. Earlier assertion failures are prerequisite defects, never the intended business red.
         [Fact]
         public void GigaDrivenWalkingSoftCourse_CapturesTheRequiredFailureVideoAcrossTheContinuedMissingConfirmation_ThenFailsOnTheRealQuickEntryConfirmation()
         {
@@ -219,8 +204,7 @@ namespace Mega.Tests.ProductGoals
 
                 string endExecutionAnswer = transcript.Answers[expected.Rows.Count + 2];
                 Assert.Contains(endExecutionAnswer, new[] { "Released: Failed", "Released: outcome unknown" });
-                //◆ Dispose returns void; the Slim wire marks a void member's answer with the fixed literal
-                //◇  "/__VOID__/", never inferred from a clean exit code.
+                //◇ Slim's void reply proves Dispose answered; a clean process exit alone does not.
                 string disposeAnswer = transcript.Answers[expected.Rows.Count + 3];
                 Assert.Equal("/__VOID__/", disposeAnswer);
 
@@ -229,21 +213,11 @@ namespace Mega.Tests.ProductGoals
                     if (image != null && image.IndexOf("chrome.exe", StringComparison.OrdinalIgnoreCase) >= 0) sawBrowser = true;
                 Assert.True(sawBrowser, "no owned Chromium member was ever observed during the course");
 
-                //◆ Both bases this ordinal is read under -- Answers[SoftConfirmationWaitRow + 1] here and
-                //◇  SoftExpectedResultKind's zeroBasedRow + 1 == SoftConfirmationWaitRow above -- name the one
-                //◇  row SoftScript actually authored at that position: confirmed here against the public rows
-                //◇  record's own real command/target, not assumed from the constant alone.
+                //◆ Match the failure-row ordinal to the actual public command and target, not just the script constant.
                 Assert.Equal("WaitCondition", expected.Rows[SoftConfirmationWaitRow - 1][0]);
                 Assert.Contains("save-toast", expected.Rows[SoftConfirmationWaitRow - 1][1]);
 
-                //◆ The one deliberately isolated business assertion: every prerequisite above already held
-                //◇  (artifacts written and preserved, video qualified, resources complete, cleanup done, the
-                //◇  script continued healthily to a normal release), so this is the real, exact failure -- the
-                //◇  walking-soft profile never produces the real Quick Entry confirmation. The exact literal is
-                //◇  asserted, not a prefix: AuthoredLineExecution.Message answers null for a Succeeded result
-                //◇  (never Unobservable here), so FitSharpVocabulary.Answer's "status + ': ' + (Message ?? '')"
-                //◇  renders precisely "Passed: " with no trailing payload -- exactly what the existing green
-                //◇  Fact's own successful WaitCondition row already asserts via this same literal, above.
+
                 string confirmationAnswer = transcript.Answers[SoftConfirmationWaitRow + 1];
                 Assert.True("Passed: " == confirmationAnswer,
                     "the real Quick Entry confirmation ('" + GigaWalkingTruth.Toast + "') was required but the"
@@ -260,9 +234,7 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ Closes the author-owed source pin: the selected checkout's own actual git HEAD, read through a
-        //◆  bounded owned process (never an unhashed self-echo of the constant), and both pinned wikis' own
-        //◆  actual SHA-256, read directly off disk.
+        //◆ Verify checkout HEAD through a bounded owned child and both wiki hashes from disk; never echo the pins.
         private static void AssertCheckoutPinned()
         {
             string headOut = Path.Combine(Path.GetTempPath().TrimEnd('\\'), "giga-pin-head-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".out");
@@ -292,12 +264,8 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ The public resource series CaptureLifecycle starts unconditionally on every run: a separate
-        //◆  "--mega-review series" read from "--mega-review rows", retained by GigaWalkingCourse the same
-        //◆  bounded paged way. Asserts real published sample(s), the answer's own source binding, and
-        //◆  complete paging (terminal Found/fault None); an intermediate page may legitimately stay
-        //◆  Partial/Capacity. Clock-domain-unsupported measurements and gaps are not claimed absent -- only
-        //◆  that at least one real sample was published -- and no CPU-share value or threshold is asserted.
+        //◆ Require a real source-bound resource sample and complete paging; interim Partial/Capacity is allowed.
+        //◆ Unsupported clock measurements and gaps may remain; no CPU-share threshold or causal diagnosis is proved.
         private static void AssertPublishedSeries(string caseRoot, string execution, string activation)
         {
             string seriesPath = Path.Combine(caseRoot, GigaWalkingCourse.SeriesRead);
@@ -327,9 +295,7 @@ namespace Mega.Tests.ProductGoals
             Assert.True(sampleCount >= 1, "no resource sample was ever published for this execution");
         }
 
-        //◆ "WaitExpired" for the one real confirmation WaitCondition (its own underlying objective result,
-        //◆  whatever its ContinuationPermitted LineStatus renders as on the wire); "Succeeded" for every
-        //◆  ordinary row, including every other Neutral readiness wait that actually meets its condition.
+        //◆ Objective results are independent of continuation status rendered on the wire.
         private static string SoftExpectedResultKind(int zeroBasedRow)
         {
             return zeroBasedRow + 1 == SoftConfirmationWaitRow ? "WaitExpired" : "Succeeded";
@@ -533,20 +499,14 @@ namespace Mega.Tests.ProductGoals
             return items;
         }
 
-        //◆ Cross-checks the public rows review surface against the same 39 authored commands/targets the
-        //◆ driver transcribed from the pinned wiki, independently of the raw Slim answers above; a truncated or
-        //◆ still-Partial public page, or a missing/duplicate authored command, fails here.
-        //◇ Dependency gate (unadopted in this base): Root Recovery22/Record25 are not yet integrated, so a public
-        //◇ review read that depends on their finalization/publication convergence can legitimately stay red here
-        //◇ until that work lands; this Fact must not be weakened to tolerate it silently.
+        //◆ Cross-check all 39 pinned-wiki commands and targets independently of raw Slim answers; incomplete paging
+        //◆ or missing/duplicate authored commands fail. Finalization and publication are required, never waived.
         private static void AssertRowsCompleteness(string caseRoot, CourseScript expected)
         {
             AssertRowsCompleteness(caseRoot, expected, null);
         }
 
-        //◆ expectedResultKind, when supplied, answers one row's own expected ObjectiveResultKind literal by
-        //◆  its zero-based index (e.g. "Failed", "WaitExpired"); null for every ordinary row defaults to
-        //◆  "Succeeded", exactly the green course's own unconditional expectation.
+
         private static void AssertRowsCompleteness(string caseRoot, CourseScript expected,
             Func<int, string> expectedResultKind)
         {

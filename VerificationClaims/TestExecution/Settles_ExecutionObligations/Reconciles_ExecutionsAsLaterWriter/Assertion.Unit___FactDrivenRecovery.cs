@@ -2764,9 +2764,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 null, null, null, null);
         }
 
-        //◇ These two rows pass this base's whole null tail positionally. The command-owned diagnostics slot is
-        //◇ one of those nulls, so aligning them with the twelve-argument reader API is the removal of exactly
-        //◇ one null from each, with no reordering and no expectation changed.
         private static RecordedCommand FinalizedRow(long sequence, string identity)
         {
             var finalized = new FinalizedFact(identity, new TerminalBasis(BasisKind.Lifecycle, "cause-1"), null,
