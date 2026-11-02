@@ -5,8 +5,12 @@
 # the compiler actually received. Any failure exits non-zero. Restore uses only the existing local package cache; no network.
 # SDK route (round 97): the pinned .NET SDK named by this root's global.json (dotnet msbuild, its own MSBuild and csc), never a Visual
 # Studio installation. -Project takes one or more comma-separated projects; their ProjectReference closures are built and checked together.
-param([string]$Dotnet = (Join-Path $env:USERPROFILE '.dotnet\dotnet.exe'), [string]$Sdk = '10.0.302', [string]$OutName = ('out-' + (Get-Date).ToUniversalTime().ToString('yyyyMMddHHmmss')), [string]$Project = '')
+# Portable laptop bootstrap: the standard process-local DOTNET_ROOT, when set, names the one tool root this default reads;
+# it is never silently replaced by another default (a laptop's own installed SDK), so an invalid explicit root refuses below
+# instead of falling through. Unset, the route is unchanged: the existing user-profile install.
+param([string]$Dotnet = $(if ($env:DOTNET_ROOT) { Join-Path $env:DOTNET_ROOT 'dotnet.exe' } else { Join-Path $env:USERPROFILE '.dotnet\dotnet.exe' }), [string]$Sdk = '10.0.302', [string]$OutName = ('out-' + (Get-Date).ToUniversalTime().ToString('yyyyMMddHHmmss')), [string]$Project = '')
 $ErrorActionPreference = 'Stop'
+if (-not $PSBoundParameters.ContainsKey('Dotnet') -and $env:DOTNET_ROOT -and -not (Test-Path -LiteralPath $Dotnet)) { Write-Output "FAIL explicit DOTNET_ROOT $env:DOTNET_ROOT has no dotnet.exe at $Dotnet; refused, no fallback to another SDK"; exit 1 }
 $root = $PSScriptRoot
 $src = Join-Path $root 'ProductionRealization'
 $vc = Join-Path $root 'VerificationClaims'

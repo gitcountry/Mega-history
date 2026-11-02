@@ -485,7 +485,7 @@ foreach ($pk in $packages.Values) {
   $hit = @($f.files | Where-Object { $_.Path -eq $pk.stagedAs })
   if ($hit.Count -ne 1 -or $hit[0].Sha256 -ne $pk.sha256) { Fail "staged $($pk.folder)\$($pk.stagedAs) is not the $($pk.id) $($pk.version) asset $($pk.asset)" }
 }
-$dotnet = Join-Path $env:USERPROFILE '.dotnet'
+$dotnet = Get-MegaDotnetRoot
 $sdkFiles = @()
 foreach ($p in $provArtifacts.Keys) {
   if ($p.StartsWith($dotnet, [StringComparison]::OrdinalIgnoreCase) -and ($p -like '*\dotnet.exe' -or $p -like '*\MSBuild.dll' -or $p -like '*\csc.dll' -or $p -like '*\Microsoft.CodeAnalysis*.dll' -or $p -like '*NuGet.Versioning.dll')) {
@@ -815,7 +815,7 @@ Line "- Receiving host: run ``-Verify`` there (it prints and, with ``-EvidenceDi
 Line ""
 Line "## 7. Rebuild inputs (not needed to run the stage)"
 Line ""
-Line "- SDK ``$($global.sdk.version)`` (rollForward ``$($global.sdk.rollForward)``) at ``%USERPROFILE%\.dotnet``; the 4.7.2 targeting pack at ``C:\Program Files (x86)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.7.2`` ($($targeting.Count) referenced files hashed); restore source: the single global package folder ``$packageRoot`` (no other source); packages ($($packages.Count) asset uses) with versions and hashes are listed in ``$ManifestName`` under ``inputs.packages``. A rebuild on another host needs exactly these; the rebuilt output must match the manifest's file hashes only if the same inputs are present."
+Line "- SDK ``$($global.sdk.version)`` (rollForward ``$($global.sdk.rollForward)``) at ``$dotnet``; the 4.7.2 targeting pack at ``C:\Program Files (x86)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.7.2`` ($($targeting.Count) referenced files hashed); restore source: the single global package folder ``$packageRoot`` (no other source); packages ($($packages.Count) asset uses) with versions and hashes are listed in ``$ManifestName`` under ``inputs.packages``. A rebuild on another host needs exactly these; the rebuilt output must match the manifest's file hashes only if the same inputs are present."
 Line ""
 Line "## 8. Closure, and what staging does not show"
 Line ""

@@ -1,7 +1,7 @@
 #◆ Exercises the actual boundary/component analyzers against isolated header and specimen controls.
 #◆ Best-known arts: differential positive/negative controls; isolated compiler inputs.
 #◇ Minimal sufficiency: one small compiler harness; no test framework or product process.
-param([string]$OutName = 'out-engineering-headers', [string]$Dotnet = (Join-Path $env:USERPROFILE '.dotnet/dotnet.exe'))
+param([string]$OutName = 'out-engineering-headers', [string]$Dotnet = $(if ($env:DOTNET_ROOT) { Join-Path $env:DOTNET_ROOT 'dotnet.exe' } else { Join-Path $env:USERPROFILE '.dotnet/dotnet.exe' }))
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Split-Path $PSScriptRoot -Parent))
 if ($OutName -notmatch '^out-[A-Za-z0-9-]+$') { throw 'Use a fresh out- name without path separators' }
