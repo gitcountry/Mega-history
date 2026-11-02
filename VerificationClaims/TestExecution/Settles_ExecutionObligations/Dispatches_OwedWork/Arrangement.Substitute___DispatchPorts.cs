@@ -117,6 +117,26 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             }
         }
 
+        //◆ An answer that also NAMES its own owed obligation, which is the shape a real reconcile gives an
+        //◆ obligation it cannot advance. The named set is the structural signal a pass classifies on, so a
+        //◆ case establishes it here rather than relying on a status or a reason text alone.
+        internal void Owes(string executionId, ReconcileStatus status, ReconcilePending owed,
+            bool nativeCustodyOwed)
+        {
+            lock (_gate)
+            {
+                Queue<ReconcileAnswer> queued;
+                if (!_answers.TryGetValue(executionId, out queued))
+                {
+                    queued = new Queue<ReconcileAnswer>();
+                    _answers[executionId] = queued;
+                }
+                queued.Enqueue(new ReconcileAnswer(status,
+                    ImmutableArray.Create(owed, ReconcilePending.NativeCustodyOwed), nativeCustodyOwed,
+                    "scripted owed"));
+            }
+        }
+
         internal void Hold() { _release.Reset(); }
         internal void Release() { _release.Set(); }
         //◆ Waits until a reconcile call actually entered this port, so a case never asserts about a pass that

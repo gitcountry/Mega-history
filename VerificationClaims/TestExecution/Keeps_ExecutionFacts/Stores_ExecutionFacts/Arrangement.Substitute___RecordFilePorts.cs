@@ -47,6 +47,14 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         private bool _expireAfterAppendOwed;
         private RecordStream _expireAfterAppendStream;
         private bool _expireNextSubmission;
+        //◆ One stream+offset pair per named read-side standing, so the fault fires exactly where a case names it
+        //◆  (the real next frame's head), never by counting crossings or any clock.
+        private bool _expireReadOwed;
+        private RecordStream _expireReadStream;
+        private long _expireReadOffset;
+        private bool _cancelReadOwed;
+        private RecordStream _cancelReadStream;
+        private long _cancelReadOffset;
 
         internal RecordFilePorts(TimeProvider time) { _actual = new RecordFiles(time); }
 
@@ -190,6 +198,38 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return true;
         }
 
+        //◆ Refuse the next crossing at the named stream and offset; every other crossing still reaches the native file.
+        //◇ Controlled protocol evidence, not a kernel stall or elapsed clock.
+        internal void ExpireReadAt(RecordStream stream, long offset)
+        {
+            _expireReadOwed = true;
+            _expireReadStream = stream;
+            _expireReadOffset = offset;
+        }
+
+        //◆ The same boundary-armed fault, answering the distinct Cancelled standing instead of Expired, so a case
+        //◆  can assert its own named precedence without reusing or conflating the Expired path.
+        internal void CancelReadAt(RecordStream stream, long offset)
+        {
+            _cancelReadOwed = true;
+            _cancelReadStream = stream;
+            _cancelReadOffset = offset;
+        }
+
+        private bool TakeReadExpiry(RecordStream stream, long offset)
+        {
+            if (!_expireReadOwed || stream != _expireReadStream || offset != _expireReadOffset) return false;
+            _expireReadOwed = false;
+            return true;
+        }
+
+        private bool TakeReadCancellation(RecordStream stream, long offset)
+        {
+            if (!_cancelReadOwed || stream != _cancelReadStream || offset != _cancelReadOffset) return false;
+            _cancelReadOwed = false;
+            return true;
+        }
+
         private void RunCloseDuringAppend(RecordStream stream, MonotonicCut cut, CancellationToken cancellation)
         {
             IRecordControl control = _closeDuringAppend;
@@ -212,6 +252,12 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             {
                 if (_owner.TakeExpiry(_stream))
                     return new FileReadAnswer(FileIoStanding.Expired, RecordFault.None, -1,
+                        default(ImmutableArray<byte>));
+                if (_owner.TakeReadExpiry(_stream, offset))
+                    return new FileReadAnswer(FileIoStanding.Expired, RecordFault.None, -1,
+                        default(ImmutableArray<byte>));
+                if (_owner.TakeReadCancellation(_stream, offset))
+                    return new FileReadAnswer(FileIoStanding.Cancelled, RecordFault.None, -1,
                         default(ImmutableArray<byte>));
                 FileReadAnswer answer = _inner.ReadAt(offset, maximumBytes, cut, cancellation);
                 _owner.Record(_stream, offset, maximumBytes, answer.Bytes.IsDefault ? 0 : answer.Bytes.Length);

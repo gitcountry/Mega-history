@@ -36,6 +36,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
 
     public enum KickRetireStatus { Retired, Owed, Expired, Cancelled }
 
+    //◆ Pending names runnable work or the queued place; Unavailable names no admission or reached blocked
+    //◆  work. DispatchSummary.Visited distinguishes those cases; traversal and partial facts bound the census.
     public enum DispatchStanding { Idle, Pending, Unavailable, Expired, Cancelled, Coalesced }
 
     public sealed class SettlementRequest

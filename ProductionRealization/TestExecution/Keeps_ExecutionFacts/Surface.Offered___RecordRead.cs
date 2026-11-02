@@ -34,12 +34,15 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             MonotonicCut cut, CancellationToken cancellation);
     }
 
+    //◆ Both cursors keep the original cut for each native read; uncancellable storage may overrun it under A32.
+    //◆ A later Expired/Cancelled answer retains decoded facts and the exact next sequence for a retry.
     public interface ICommandFactReader
     {
         CommandPage ReadNext(int maximumFacts, long maximumBytes, MonotonicCut cut, CancellationToken cancellation);
         ReaderCloseAnswer Close(MonotonicCut cut, CancellationToken cancellation);
     }
 
+    //◆ The same cursor law as ICommandFactReader.ReadNext, on its own Evidence prefix.
     public interface IEvidenceFactReader
     {
         EvidencePage ReadNext(int maximumFacts, long maximumBytes, MonotonicCut cut, CancellationToken cancellation);

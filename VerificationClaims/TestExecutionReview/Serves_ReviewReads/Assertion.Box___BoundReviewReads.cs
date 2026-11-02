@@ -2,6 +2,8 @@
 //◆ Best-known arts: public contract testing; independent field and byte oracles.
 //◇ Minimal sufficiency: Chosen pages and exact byte ranges need no bundle catalog or query engine.
 using System;
+using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Collections.Immutable;
 using Xunit;
@@ -497,22 +499,306 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         //◆ Missing readings and partial traversal are not measured zero; held timing retains actual provenance.
         [Fact]
         public void ReadSeries_PreservesClockDomainCoverageAndUnknownSampleCount()
-        { throw new System.NotImplementedException(); }
+        {
+            new LocateWaitRoot("review-series").Run(root =>
+            {
+                ExecutionBinding binding = new ExecutionBinding(root.Physical, "exec-series", "act-01");
+                BoxRecordSource record = new BoxRecordSource();
+                RecordPrefix commands = new RecordPrefix(binding, RecordStream.Commands, "commands-01", 4096, 0, "chain-c-01");
+                RecordPrefix evidence = new RecordPrefix(binding, RecordStream.Evidence, "evidence-01", 4096, 1, "chain-e-01");
+                record.SetSource(binding.ExecutionId, root.Physical, commands, evidence);
+                record.SetCommandRows(commands, ActivationRow(binding));
+
+                //◆ Two genuinely unknown fields (Disposition.Unavailable), never a measured real zero.
+                ResourceSample sample = new ResourceSample("tick-1",
+                    new Measured<double>(Disposition.Observed, 42.5),
+                    new Measured<TimeSpan>(Disposition.Observed, TimeSpan.FromSeconds(2)),
+                    new Measured<TimeSpan>(Disposition.Unavailable, TimeSpan.Zero),
+                    new Measured<long>(Disposition.Observed, 2048L),
+                    new Measured<long>(Disposition.Observed, 4096L),
+                    new Measured<long>(Disposition.Unavailable, 0L),
+                    ImmutableArray<ProcessResources>.Empty, Observed(0));
+                RecordedEvidence sampleRow = new RecordedEvidence(0, EvidenceFactKind.ResourceSample, null, null, null,
+                    sample, null, null, null, null, null, null);
+
+                EvidenceObligation obligation = new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null);
+                GapFact gap = new GapFact("gap-series-1", "resource", GapKind.Missing, "no interval was sampled", null, null,
+                    new MissingExtent(Observed(1), Observed(2), "no samples"), obligation, Observed(1));
+                RecordedEvidence gapRow = new RecordedEvidence(1, EvidenceFactKind.Gap, null, null, null, null, gap,
+                    null, null, null, null, null);
+
+                record.SetEvidenceRows(evidence, sampleRow, gapRow);
+
+                ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, Limits(), TimeProvider.System);
+                root.RegisterRetirements(offer.Retirements);
+                ReviewSource source = new ReviewSource(commands, evidence, false);
+
+                //◆ A one-item page forces the sample and the gap onto separate pages, independently exercising
+                //◆  the series' own continuation.
+                SeriesAnswer first = offer.Review.ReadSeries(
+                    new ReadSeriesRequest(binding, source, 1, 1 << 20, null, Cut()), CancellationToken.None);
+                Assert.Equal(ReviewStatus.Found, first.Status);
+                Assert.Equal(ReviewFault.None, first.Fault);
+                Assert.Equal(1, first.Samples.Length);
+                ResourceSample got = first.Samples[0];
+                Assert.Equal("tick-1", got.TickId);
+                Assert.Equal(Disposition.Observed, got.CpuPercent.Disposition);
+                Assert.Equal(42.5, got.CpuPercent.Value);
+                Assert.Equal(Disposition.Observed, got.CpuBusyTime.Disposition);
+                Assert.Equal(TimeSpan.FromSeconds(2), got.CpuBusyTime.Value);
+                Assert.Equal(Disposition.Unavailable, got.CpuCapacityTime.Disposition);
+                Assert.Equal(Disposition.Observed, got.MemoryInUseBytes.Disposition);
+                Assert.Equal(2048L, got.MemoryInUseBytes.Value);
+                Assert.Equal(Disposition.Observed, got.MemoryAvailableBytes.Disposition);
+                Assert.Equal(4096L, got.MemoryAvailableBytes.Value);
+                Assert.Equal(Disposition.Unavailable, got.FreeDiskBytes.Disposition);
+                Assert.Equal(0, got.Own.Length);
+                Assert.Equal("host-monotonic", got.Observed.ClockDomain);
+                Assert.True(got.Observed.SourceKnown);
+                Assert.Equal(0, first.Gaps.Length);
+                Assert.NotNull(first.After);
+
+                SeriesAnswer second = offer.Review.ReadSeries(
+                    new ReadSeriesRequest(binding, source, 1, 1 << 20, first.After, Cut()), CancellationToken.None);
+                Assert.Equal(ReviewStatus.Found, second.Status);
+                Assert.Equal(ReviewFault.None, second.Fault);
+                Assert.Equal(0, second.Samples.Length);
+                //◆ The missing reading is a recorded Gap, not an absent or zeroed sample.
+                Assert.Equal(1, second.Gaps.Length);
+                Assert.Equal("gap-series-1", second.Gaps[0].Identity);
+                Assert.Equal("resource", second.Gaps[0].Source);
+                Assert.Equal(GapKind.Missing, second.Gaps[0].Kind);
+                Assert.Null(second.After);
+            });
+        }
 
         //◆ Raw frame metadata is visibly unqualified; a failed qualification cannot fall back to raw bytes.
         [Fact]
         public void ReadEvidence_ReturnsOnlyAcceptedQualifiedStillOrMp4Bytes()
-        { throw new System.NotImplementedException(); }
+        {
+            new LocateWaitRoot("review-evidence-qualified").Run(root =>
+            {
+                ExecutionBinding binding = new ExecutionBinding(root.Physical, "exec-evidence-qualified", "act-01");
+                BoxRecordSource record = new BoxRecordSource();
+                RecordPrefix commands = new RecordPrefix(binding, RecordStream.Commands, "commands-01", 4096, 0, "chain-c-01");
+                RecordPrefix evidence = new RecordPrefix(binding, RecordStream.Evidence, "evidence-01", 4096, 1, "chain-e-01");
+                record.SetSource(binding.ExecutionId, root.Physical, commands, evidence);
+                record.SetCommandRows(commands, ActivationRow(binding));
+
+                byte[] stillBytes = Encoding.ASCII.GetBytes("qualified-still-bytes");
+                ContentBinding stillContent = root.WriteArtifact(binding.ExecutionId, "stills/still-1.jpg", stillBytes);
+                QualifiedArtifact stillArtifact = new QualifiedArtifact("still-1", null, null, "image/jpeg",
+                    "still-baseline-v1", "stills/still-1.jpg", stillContent, "source-still-1", Observed(0));
+                RecordedEvidence stillRow = new RecordedEvidence(0, EvidenceFactKind.QualifiedArtifact, null, null, null,
+                    null, null, null, null, stillArtifact, null, null);
+
+                //◆ Accepted, but carrying no admitted qualification rule: a failed qualification, never served as
+                //◆  if it were raw bytes.
+                QualifiedArtifact unqualifiedArtifact = new QualifiedArtifact("unqualified-1", null, null, "image/jpeg",
+                    null, null, null, "source-unqualified-1", Observed(1));
+                RecordedEvidence unqualifiedRow = new RecordedEvidence(1, EvidenceFactKind.QualifiedArtifact, null, null,
+                    null, null, null, null, null, unqualifiedArtifact, null, null);
+
+                record.SetEvidenceRows(evidence, stillRow, unqualifiedRow);
+
+                ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, Limits(), TimeProvider.System);
+                root.RegisterRetirements(offer.Retirements);
+
+                //◆ A raw video input frame is never served as qualified evidence, refused before any record or
+                //◆  file is even touched.
+                ArtifactReference rawInput = new ArtifactReference(binding, ArtifactRole.VideoInput, "frame-1",
+                    "image/jpeg", "raw", new ContentBinding(4, "irrelevant-digest"));
+                ReviewEvidenceAnswer rawAnswer = offer.Review.ReadEvidence(
+                    new ReviewEvidenceRequest(rawInput, 0, 1024, Cut()), CancellationToken.None);
+                Assert.Equal(PayloadReadStatus.Unqualified, rawAnswer.Status);
+                Assert.Equal(ReviewFault.None, rawAnswer.Fault);
+                Assert.True(rawAnswer.Bytes.IsDefaultOrEmpty);
+
+                ArtifactReference stillReference = new ArtifactReference(binding, ArtifactRole.AdmittedStill, "still-1",
+                    "image/jpeg", "still-baseline-v1", stillContent);
+                ReviewEvidenceAnswer stillAnswer = offer.Review.ReadEvidence(
+                    new ReviewEvidenceRequest(stillReference, 0, stillContent.Length, Cut()), CancellationToken.None);
+                Assert.Equal(PayloadReadStatus.Read, stillAnswer.Status);
+                Assert.Equal(ReviewFault.None, stillAnswer.Fault);
+                Assert.Equal(stillBytes.Length, stillAnswer.Bytes.Length);
+                Assert.Equal(stillBytes, stillAnswer.Bytes.ToArray());
+                Assert.True(stillAnswer.WholeDigestMatched == true);
+
+                ArtifactReference unqualifiedReference = new ArtifactReference(binding, ArtifactRole.AdmittedStill,
+                    "unqualified-1", "image/jpeg", null, null);
+                ReviewEvidenceAnswer unqualifiedAnswer = offer.Review.ReadEvidence(
+                    new ReviewEvidenceRequest(unqualifiedReference, 0, 1024, Cut()), CancellationToken.None);
+                Assert.Equal(PayloadReadStatus.Unqualified, unqualifiedAnswer.Status);
+                Assert.Equal(ReviewFault.None, unqualifiedAnswer.Fault);
+                Assert.True(unqualifiedAnswer.Bytes.IsDefaultOrEmpty);
+            });
+        }
 
         //◆ Changed/truncated/missing bytes fail honestly; full payload allocation is not needed for a small range.
         [Fact]
         public void ReadEvidence_BindsExactSourceDigestOffsetAndRequestedRange()
-        { throw new System.NotImplementedException(); }
+        {
+            new LocateWaitRoot("review-evidence-range").Run(root =>
+            {
+                ExecutionBinding binding = new ExecutionBinding(root.Physical, "exec-evidence-range", "act-01");
+                BoxRecordSource record = new BoxRecordSource();
+                RecordPrefix commands = new RecordPrefix(binding, RecordStream.Commands, "commands-01", 4096, 0, "chain-c-01");
+                RecordPrefix evidence = new RecordPrefix(binding, RecordStream.Evidence, "evidence-01", 4096, 2, "chain-e-01");
+                record.SetSource(binding.ExecutionId, root.Physical, commands, evidence);
+                record.SetCommandRows(commands, ActivationRow(binding));
+
+                byte[] rangeBytes = Encoding.ASCII.GetBytes("0123456789");
+                ContentBinding rangeContent = root.WriteArtifact(binding.ExecutionId, "evidence/range-source.mp4", rangeBytes);
+                QualifiedArtifact rangeArtifact = new QualifiedArtifact("range-1", "job-1", null, "video/mp4",
+                    "mp4-baseline-v1", "evidence/range-source.mp4", rangeContent, "source-range-1", Observed(0));
+                RecordedEvidence rangeRow = new RecordedEvidence(0, EvidenceFactKind.QualifiedArtifact, null, null, null,
+                    null, null, null, null, rangeArtifact, null, null);
+
+                //◆ Declared 10 bytes, actually only 4 on disk: a real truncation, not a fabricated one.
+                byte[] truncatedBytes = Encoding.ASCII.GetBytes("abcd");
+                root.WriteArtifact(binding.ExecutionId, "evidence/range-truncated.mp4", truncatedBytes);
+                ContentBinding truncatedDeclared = new ContentBinding(10, new string('a', 64));
+                QualifiedArtifact truncatedArtifact = new QualifiedArtifact("range-truncated", "job-2", null, "video/mp4",
+                    "mp4-baseline-v1", "evidence/range-truncated.mp4", truncatedDeclared, "source-range-truncated", Observed(1));
+                RecordedEvidence truncatedRow = new RecordedEvidence(1, EvidenceFactKind.QualifiedArtifact, null, null,
+                    null, null, null, null, null, truncatedArtifact, null, null);
+
+                //◆ Accepted and qualified, but no file was ever written at its own relative path.
+                ContentBinding missingDeclared = new ContentBinding(5, new string('b', 64));
+                QualifiedArtifact missingArtifact = new QualifiedArtifact("range-missing", "job-3", null, "video/mp4",
+                    "mp4-baseline-v1", "evidence/range-missing.mp4", missingDeclared, "source-range-missing", Observed(2));
+                RecordedEvidence missingRow = new RecordedEvidence(2, EvidenceFactKind.QualifiedArtifact, null, null,
+                    null, null, null, null, null, missingArtifact, null, null);
+
+                record.SetEvidenceRows(evidence, rangeRow, truncatedRow, missingRow);
+
+                ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, Limits(), TimeProvider.System);
+                root.RegisterRetirements(offer.Retirements);
+
+                //◆ A small requested range: exactly the asked-for bytes, never the whole file allocated to answer
+                //◆  a 3-byte question, and no whole-file digest is claimed for a partial read.
+                ArtifactReference rangeReference = new ArtifactReference(binding, ArtifactRole.VideoOutput, "range-1",
+                    "video/mp4", "mp4-baseline-v1", rangeContent);
+                ReviewEvidenceAnswer rangeAnswer = offer.Review.ReadEvidence(
+                    new ReviewEvidenceRequest(rangeReference, 2, 3, Cut()), CancellationToken.None);
+                Assert.Equal(PayloadReadStatus.Read, rangeAnswer.Status);
+                Assert.Equal(ReviewFault.None, rangeAnswer.Fault);
+                Assert.Equal(3, rangeAnswer.Bytes.Length);
+                Assert.Equal(Encoding.ASCII.GetBytes("234"), rangeAnswer.Bytes.ToArray());
+                Assert.Equal(2L, rangeAnswer.Offset);
+                Assert.Null(rangeAnswer.WholeDigestMatched);
+
+                //◆ A requested content binding this source never accepted for that artifact: refused before any
+                //◆  file is opened.
+                ArtifactReference wrongDigestReference = new ArtifactReference(binding, ArtifactRole.VideoOutput,
+                    "range-1", "video/mp4", "mp4-baseline-v1", new ContentBinding(rangeContent.Length, new string('c', 64)));
+                ReviewEvidenceAnswer wrongDigestAnswer = offer.Review.ReadEvidence(
+                    new ReviewEvidenceRequest(wrongDigestReference, 0, rangeContent.Length, Cut()), CancellationToken.None);
+                Assert.Equal(PayloadReadStatus.Changed, wrongDigestAnswer.Status);
+                Assert.Equal(ReviewFault.Changed, wrongDigestAnswer.Fault);
+                Assert.True(wrongDigestAnswer.Bytes.IsDefaultOrEmpty);
+
+                //◆ Past the accepted length: refused before any file is opened, never a short or clamped read.
+                ReviewEvidenceAnswer offsetAnswer = offer.Review.ReadEvidence(
+                    new ReviewEvidenceRequest(rangeReference, 999, 10, Cut()), CancellationToken.None);
+                Assert.Equal(PayloadReadStatus.Refused, offsetAnswer.Status);
+                Assert.Equal(ReviewFault.Invalid, offsetAnswer.Fault);
+
+                //◆ The file actually changed under the accepted length: honestly Changed, with the real observed
+                //◆  length and no invented digest.
+                ArtifactReference truncatedReference = new ArtifactReference(binding, ArtifactRole.VideoOutput,
+                    "range-truncated", "video/mp4", "mp4-baseline-v1", truncatedDeclared);
+                ReviewEvidenceAnswer truncatedAnswer = offer.Review.ReadEvidence(
+                    new ReviewEvidenceRequest(truncatedReference, 0, 10, Cut()), CancellationToken.None);
+                Assert.Equal(PayloadReadStatus.Changed, truncatedAnswer.Status);
+                Assert.Equal(ReviewFault.Changed, truncatedAnswer.Fault);
+                Assert.Equal(4L, truncatedAnswer.Content.Length);
+                Assert.Null(truncatedAnswer.Content.Sha256);
+
+                //◆ Accepted and qualified, but genuinely absent on disk: Absent, never an invented empty file.
+                ArtifactReference missingReference = new ArtifactReference(binding, ArtifactRole.VideoOutput,
+                    "range-missing", "video/mp4", "mp4-baseline-v1", missingDeclared);
+                ReviewEvidenceAnswer missingAnswer = offer.Review.ReadEvidence(
+                    new ReviewEvidenceRequest(missingReference, 0, 5, Cut()), CancellationToken.None);
+                Assert.Equal(PayloadReadStatus.Absent, missingAnswer.Status);
+                Assert.Equal(ReviewFault.Missing, missingAnswer.Fault);
+            });
+        }
 
         //◆ A green overview must not hide supported command failures or irrecoverable/missing required evidence.
         [Fact]
         public void ReadFailureItems_PreservesRequiredItemsAcrossFilteringAndPagination()
-        { throw new System.NotImplementedException(); }
+        {
+            new LocateWaitRoot("review-failure-items").Run(root =>
+            {
+                ExecutionBinding binding = new ExecutionBinding(root.Physical, "exec-failure-items", "act-01");
+                BoxRecordSource record = new BoxRecordSource();
+                RecordPrefix commands = new RecordPrefix(binding, RecordStream.Commands, "commands-01", 4096, 2, "chain-c-01");
+                RecordPrefix evidence = new RecordPrefix(binding, RecordStream.Evidence, "evidence-01", 4096, 2, "chain-e-01");
+                record.SetSource(binding.ExecutionId, root.Physical, commands, evidence);
+
+                CommandReference failedRef = new CommandReference(binding.ExecutionId, "adm-1", 1);
+                CommandAdmission failedAdmission = new CommandAdmission(failedRef, null, EffectiveClassification.Blocking, Observed(1), 1);
+                RecordedCommand failedRow = new RecordedCommand(1, CommandFactKind.Result, null,
+                    new CommandFact(failedAdmission, CommandStage.Completed, null,
+                        new ObjectiveResult(ObjectiveResultKind.Failed, null), UncertaintyKind.None, null,
+                        ContinuationKind.Stop, 0, 1),
+                    null, null, null, null, null, null, null, null);
+                //◆ A healthy conclusion: a negative control that must never itself read as a failure item.
+                RecordedCommand succeededRow = SucceededResult(binding.ExecutionId, 2, "adm-2");
+
+                record.SetCommandRows(commands, ActivationRow(binding), failedRow, succeededRow);
+
+                JobProgress progress = new JobProgress("job-1", "attempt-01", JobStanding.Irrecoverable, null, null,
+                    "recorded standing", null, Observed(100));
+                RecordedEvidence progressRow = new RecordedEvidence(0, EvidenceFactKind.JobProgress, null, null, null,
+                    null, null, null, progress, null, null, null);
+
+                EvidenceObligation requiredObligation = new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null);
+                GapFact requiredGap = new GapFact("gap-required", "resource", GapKind.Missing, "no interval was sampled",
+                    null, null, new MissingExtent(Observed(1), Observed(2), "no samples"), requiredObligation, Observed(1));
+                RecordedEvidence requiredGapRow = new RecordedEvidence(1, EvidenceFactKind.Gap, null, null, null, null,
+                    requiredGap, null, null, null, null, null);
+
+                //◆ Optional, not required: a negative control that must never itself read as a failure item.
+                EvidenceObligation optionalObligation = new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Optional, TriggerClass.BlockingFailure);
+                GapFact optionalGap = new GapFact("gap-optional", "capture", GapKind.Missing, "optional footage not observed",
+                    null, null, new MissingExtent(Observed(2), Observed(3), "no frames"), optionalObligation, Observed(2));
+                RecordedEvidence optionalGapRow = new RecordedEvidence(2, EvidenceFactKind.Gap, null, null, null, null,
+                    optionalGap, null, null, null, null, null);
+
+                record.SetEvidenceRows(evidence, progressRow, requiredGapRow, optionalGapRow);
+
+                ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, Limits(), TimeProvider.System);
+                root.RegisterRetirements(offer.Retirements);
+                ReviewSource source = new ReviewSource(commands, evidence, false);
+
+                //◆ Three real failures (a command failure, an irrecoverable job and a required-evidence gap) over
+                //◆  a two-item page: none dropped across the pages, and the two negative controls (the healthy
+                //◆  result and the optional gap) never appear.
+                ReviewFailureItemsPage first = offer.Review.ReadFailureItems(
+                    new ReadReviewFailureItemsRequest(binding, source, 2, 1 << 20, null, Cut()), CancellationToken.None);
+                Assert.Equal(ReviewStatus.Found, first.Status);
+                Assert.Equal(ReviewFault.None, first.Fault);
+                Assert.Equal(2, first.Items.Length);
+                Assert.Equal(3L, first.Total);
+                Assert.Equal("command-failed", first.Items[0].Kind);
+                Assert.Equal("adm-1", first.Items[0].Command.AdmissionId);
+                Assert.Equal("job-irrecoverable", first.Items[1].Kind);
+                Assert.Equal("recorded standing", first.Items[1].Reason);
+                Assert.NotNull(first.After);
+
+                ReviewFailureItemsPage second = offer.Review.ReadFailureItems(
+                    new ReadReviewFailureItemsRequest(binding, source, 2, 1 << 20, first.After, Cut()), CancellationToken.None);
+                Assert.Equal(ReviewStatus.Found, second.Status);
+                Assert.Equal(ReviewFault.None, second.Fault);
+                Assert.Equal(1, second.Items.Length);
+                Assert.Equal(3L, second.Total);
+                Assert.Equal("required-evidence-gap", second.Items[0].Kind);
+                Assert.Equal("no interval was sampled", second.Items[0].Reason);
+                Assert.Null(second.After);
+            });
+        }
 
     }
 }

@@ -28,19 +28,15 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //◆ REQ-020: one continuation counter with default and effective soft maximum four, overrides zero to four.
         private const int DefaultSoftFailureMaximum = 4;
         private const int HighestSoftFailureMaximum = 4;
-        //◆ The owned ending activity's own named finite budget. It never extends, restarts or replaces a caller's
-        //◆ cut, and it bounds only how long one autonomous pass waits to observe its collaborators.
+        //◆ Autonomous ending-pass budget; it never extends, restarts or replaces the caller's cut.
         private static readonly TimeSpan EndingPassBudget = TimeSpan.FromSeconds(5);
-        //◆ The owned budget for one optional session-diagnostics pull and append. It is this owner's own finite
-        //◆ wait on the Evidence stream, deliberately shorter than the ending pass: an optional write must never
-        //◆ become the reason a pass cannot also drive the mandatory ending work within its own budget.
+        //◆ Optional diagnostic pulls/appends must leave time for mandatory ending work within the pass.
         private static readonly TimeSpan DiagnosticsPassBudget = TimeSpan.FromSeconds(2);
-        //◆ How many session prefixes one pass carries before reporting the rest owed. It exists so interleaved
-        //◆ sessions all become durable within the pass that must seal, rather than one per wake, and it is a
-        //◆ bound on this owner's own finite work per pass, never a batch size offered to the producer.
+        //◆ Per-pass diagnostic-prefix limit; further prefixes remain owed. This owner's own throttle, never a
+        //◆  batch size offered to the producer.
+        //◇ Drain interleaved sessions in one pass so sealing needn't wait for a wake per session.
         private const int DiagnosticsBatchesPerPass = 32;
-        //◆ The source name of the unknown-collection gap: this execution's own diagnostics observer, which is
-        //◆ what was not established. It names no command and no window because neither was observed.
+        //◆ Unknown diagnostic-collection gaps name this execution, never an unobserved command or window.
         private const string DiagnosticsObserverSource = "browser-diagnostics-observer";
         private const int ProbePageFacts = 256;
         private const long ProbePageBytes = 1048576L;
@@ -49,8 +45,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         private readonly ILineExecution _lines;
         private readonly IRecordControl _record;
         private readonly IRecordCommands _commands;
-        //◆ The Evidence append stream of the SAME record course the Commands ports above belong to, received as
-        //◆ its own declared port because session diagnostics are an independent slot on that course.
+        //◆ Capture facts and Commands belong to the same record course.
+        //◇ Session diagnostics use an independent append slot, so they arrive through a separate port.
         private readonly IRecordCapture _captureFacts;
         private readonly IRecordRead _read;
         private readonly IExecutionOutcomeRules _outcomes;

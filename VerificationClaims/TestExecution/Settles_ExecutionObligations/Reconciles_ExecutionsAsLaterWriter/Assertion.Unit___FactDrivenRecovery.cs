@@ -13,7 +13,9 @@ using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 using Mega.TestExecutionReview.Serves_ReviewReads;
+using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecution.Settles_ExecutionObligations;
 using Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsAsLaterWriter;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
@@ -1157,8 +1159,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.Single(offers.Created[0].RecoveredCauses));
         }
 
-        //◆ A fully read prefix that does not hold the command its own cause names leaves that cause genuinely
+        //◆ A COMPLETE prefix that does not hold the command its own cause names leaves that cause genuinely
         //◆  unestablished: nothing is proposed, nothing is appended, and the custody stays disclosed.
+        //◆ No later pass can establish it either — this walk reached the accepted end, only this exclusive
+        //◆  later writer appends here, and it never appends a command — so it is the same durably blocked
+        //◆  owed arm rather than a transient read of an untrusted source.
         [Fact]
         public void ReconcileExecution_LeavesACauseUnestablished_WhenItsOwnPrefixDoesNotHoldTheNamedCommand()
         {
@@ -1173,9 +1178,45 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             ReconcileAnswer answer = recovery.ReconcileExecution(
                 Request(Binding("exec-01", "activation-01")), CancellationToken.None);
             Assert.Equal(ReconcileStatus.Unavailable, answer.Status);
+            //◆ The owed obligation is named exactly, which is what tells its caller this is durably blocked
+            //◆  work rather than a read to retry.
+            Assert.Equal(new[] { ReconcilePending.FinalizationOwed, ReconcilePending.NativeCustodyOwed },
+                answer.Pending);
             Assert.True(answer.NativeCustodyOwed);
+            //◆ Nothing was fabricated to finish it: that cause was never put to the authority, no terminal was
+            //◆  proposed, no cause or ownership end was authored, and nothing was appended at all.
             Assert.Empty(outcomes.Proposed);
             Assert.Empty(offers.Created[0].RecoveredCauses);
+            Assert.Empty(Proposals(offers.Created[0]));
+            Assert.Empty(Ended(offers.Created[0]));
+            Assert.Empty(offers.Created[0].Appends);
+            //◆ And it is no exit from custody: the course this pass took stays retained until an actual
+            //◆  observed Close clears it.
+            Assert.Equal(new[] { "exec-01" }, Executions(recovery.ReadRetainedBindings()));
+            Assert.Equal(ReconcileStatus.Settled, recovery.Retire(Healthy(), CancellationToken.None).Status);
+            Assert.Equal(1, offers.Created[0].Closes);
+            Assert.Empty(recovery.ReadRetainedBindings());
+
+            //◆ The control that makes this discriminate: the SAME unestablished cause beside one the prefix
+            //◆  does hold still elects from the eligible one and appends its ending, so a blocked answer never
+            //◆  swallows an execution that has runnable work of its own.
+            var mixed = new RecordCourseOffers();
+            var mixedRead = new ScriptedRecordRead();
+            var mixedOutcomes = new ScriptedOutcomePolicy();
+            mixedOutcomes.ScriptDecision(new ExecutionDecision(ContinuationKind.Stop, null,
+                new TerminalProposal(TerminalOutcome.Failed, 1L, null,
+                    new TerminalBasis(BasisKind.Lifecycle, "cause-2"))));
+            mixedRead.ScriptCommandRows(CommandRows(
+                CommandRow(1, Accepted("admission-1", 1, CommandStage.Completed, CommandIntent.EnterText,
+                    Session("session-1", 1), ObjectiveResultKind.Succeeded)),
+                LifecycleRow(2, "cause-1", Reference("admission-9", 9), null),
+                LifecycleRow(3, "cause-2", Reference("admission-1", 1), null)), RecordReadStatus.End);
+            ReconcileAnswer progressed = Recovery(mixed, new RecoveryCustody(), mixedRead,
+                    new ScriptedWindowUnion(), mixedOutcomes)
+                .ReconcileExecution(Request(Binding("exec-01", "activation-01")), CancellationToken.None);
+            //◇ Runnable Pending on the next arm this arrangement cannot reach, never the blocked answer.
+            Assert.Equal(ReconcileStatus.Pending, progressed.Status);
+            Assert.Contains("cause-2", Only(mixed.Created[0], LifecycleFactKind.LiveOwnershipEnded).Identity);
         }
 
         //◆ With no recorded cause the final admitted command is the frontier, answered as its own latest accepted
@@ -1743,8 +1784,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             LifecycleFact asked = Assert.Single(outcomes.PendingCauses);
             Assert.Equal("cause-1", asked.Identity);
             Assert.Equal(LifecycleFactKind.Deadline, asked.Kind);
-            //◆ Exactly one append, and it is a NEW observation rather than the original row again.
-            LifecycleFact appended = Assert.Single(offers.Created[0].RecoveredLifecycles);
+            //◆ Exactly one ENDING append, and it is a NEW observation rather than the original row again. The
+            //◆  pass's own operational identity row is appended beside it and is never this claim's subject.
+            LifecycleFact appended = Only(offers.Created[0], LifecycleFactKind.LiveOwnershipEnded);
             Assert.NotEqual("cause-1", appended.Identity);
             Assert.Contains("cause-1", appended.Identity);
             Assert.Equal(LifecycleFactKind.LiveOwnershipEnded, appended.Kind);
@@ -1758,8 +1800,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             //◆  reading in its own clock domain — not the original's time and not a fabricated instant.
             Assert.Equal("admission-1", appended.Command.AdmissionId);
             Assert.Equal("mega-clock-recovery-test", appended.Observed.ClockDomain);
-            //◆ The terminal is the policy's own, and its basis still names the ORIGINAL cause.
-            Assert.Same(proposal, Assert.Single(offers.Created[0].RecoveredTerminals));
+            //◆ The terminal is the policy's own, and its basis still names the ORIGINAL cause. Exactly one
+            //◆  terminal was proposed at all, so no operational row carried one.
+            Assert.Same(proposal, Assert.Single(Proposals(offers.Created[0])));
             Assert.Equal("cause-1", proposal.Basis.FactId);
         }
 
@@ -1778,8 +1821,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Reached(Recovery(quiet, new RecoveryCustody(), quietRead, Union(), quietOutcomes, Assessed(),
                 new ScriptedVideo(), new ScriptedWorkFiles()), Request(Binding("exec-01", "activation-01")));
             Assert.Single(quietOutcomes.PendingCauses);
-            Assert.Empty(quiet.Created[0].RecoveredLifecycles);
-            Assert.Empty(quiet.Created[0].RecoveredTerminals);
+            //◆ No ENDING row and no terminal at all. The operational identity row beside them latches nothing,
+            //◆  so it cannot stand in for an election this authority declined to make.
+            Assert.Empty(Ended(quiet.Created[0]));
+            Assert.Empty(Proposals(quiet.Created[0]));
 
             var offers = new RecordCourseOffers();
             var read = new ScriptedRecordRead();
@@ -1795,11 +1840,564 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(2, outcomes.PendingCauses.Count);
             Assert.Equal("context-1", outcomes.PendingCauses[0].Identity);
             Assert.Equal("cause-2", outcomes.PendingCauses[1].Identity);
-            //◆ The later eligible cause is the one elected from, and the one the new observation names.
-            LifecycleFact appended = Assert.Single(offers.Created[0].RecoveredLifecycles);
+            //◆ The later eligible cause is the one elected from, and the one the new ending names.
+            LifecycleFact appended = Only(offers.Created[0], LifecycleFactKind.LiveOwnershipEnded);
             Assert.Contains("cause-2", appended.Identity);
             Assert.DoesNotContain("context-1", appended.Identity);
-            Assert.Same(proposal, Assert.Single(offers.Created[0].RecoveredTerminals));
+            Assert.Same(proposal, Assert.Single(Proposals(offers.Created[0])));
+        }
+
+        //◆ An execution whose own producer recorded NO cause at all can never reach a boundary to finalize on,
+        //◆ and no later pass of any worker elects one: the missing input is a producer's fact. So the obligation
+        //◆ is answered as exactly the arm it is, typed unavailable rather than runnable, and nothing is forged.
+        //◇ The control is the SAME finished prefix carrying its producer's own latched terminal, which settles,
+        //◇ so this answer discriminates on the absent cause instead of refusing every execution it reaches.
+        [Fact]
+        public void ReconcileExecution_AnswersOwedFinalizationAsUnadvanceable_WhenNoCauseOfItsOwnWasRecorded()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var files = new ScriptedWorkFiles();
+            Finished(read);
+            //◆ Its materialization is finished and its completeness established, so the ONLY thing missing is
+            //◆  the cause its stopped producer never recorded: one admitted command and no lifecycle row.
+            read.ScriptCommandRows(CommandRows(
+                CommandRow(1, Accepted("admission-1", 1, CommandStage.Completed, CommandIntent.EnterText,
+                    Session("session-1", 1), ObjectiveResultKind.Failed))), RecordReadStatus.End);
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
+                new ScriptedOutcomePolicy(), Assessed(), new ScriptedVideo(), files);
+            ExecutionBinding binding = Binding("exec-01", "activation-01");
+            ReconcileAnswer blocked = recovery.ReconcileExecution(Request(binding), CancellationToken.None);
+            //◆ The owed obligation itself is unchanged and named exactly; only its runnability is stated.
+            Assert.Equal(ReconcileStatus.Unavailable, blocked.Status);
+            Assert.Equal(new[] { ReconcilePending.FinalizationOwed, ReconcilePending.NativeCustodyOwed },
+                blocked.Pending);
+            Assert.True(blocked.NativeCustodyOwed);
+            //◆ Nothing was invented to make it finishable: no elected terminal, no ownership end, no closure,
+            //◆  no finalization and no publication of either scope.
+            Assert.Empty(Proposals(offers.Created[0]));
+            Assert.Empty(Ended(offers.Created[0]));
+            Assert.Empty(offers.Created[0].Appends);
+            Assert.Empty(offers.Created[0].Publications);
+            Assert.Empty(files.Published);
+            //◆ And it is no exit from custody: the course this pass took stays retained until an actual
+            //◆  observed Close, which is the only thing that clears it.
+            Assert.Equal(new[] { "exec-01" }, Executions(recovery.ReadRetainedBindings()));
+            Assert.Equal(ReconcileStatus.Settled, recovery.Retire(Healthy(), CancellationToken.None).Status);
+            Assert.Equal(1, offers.Created[0].Closes);
+            Assert.Empty(recovery.ReadRetainedBindings());
+
+            var settling = new RecordCourseOffers();
+            var settlingRead = new ScriptedRecordRead();
+            Finished(settlingRead);
+            Assert.Equal(ReconcileStatus.Settled, Recovery(settling, new RecoveryCustody(), settlingRead,
+                    Union(), new ScriptedOutcomePolicy(), Assessed(), new ScriptedVideo(),
+                    new ScriptedWorkFiles())
+                .ReconcileExecution(Request(Binding("exec-01", "activation-01")),
+                    CancellationToken.None).Status);
+            Assert.Contains("finalized:recovered-finalized-exec-01", settling.Created[0].Appends);
+        }
+
+        //◆ The known host of this execution is actually OBSERVED, and what is recorded is a participant's own
+        //◆  standing: its exact pid and birth, the reading's own finding time, and no occurrence at all for a
+        //◆  nonpresence. Nothing about a boundary loss is claimed, so this row is not the shape the one shared
+        //◆  classification reads as an original source loss and would expect failure footage for.
+        [Fact]
+        public void ReconcileExecution_RecordsItsKnownHostsStanding_AsObservedParticipantEvidenceNotALoss()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var host = new ScriptedHostObservation();
+            offers.ScriptActivationHost(new ParticipantIdentity(777, HostBirth, "runtime-host"));
+            host.ScriptStanding(777, HostBirth, ProcessState.NotPresent, null, Finding(9100000L));
+            Settling(read);
+            Reached(Recovery(offers, new RecoveryCustody(), read, Union(), new ScriptedOutcomePolicy(),
+                Assessed(), new ScriptedVideo(), new ScriptedWorkFiles(), new ScriptedQualifier(),
+                new ScriptedProcessRead(), host), Request(Binding("exec-01", "activation-01")));
+            //◆ ONE bounded reading, naming exactly the one PRIOR identity this prefix made known: this worker's
+            //◆  own running process is never a subject of a prior-loss observation.
+            ObserveProcessesRequest asked = Assert.Single(host.Observed);
+            ProcessRef subject = Assert.Single(asked.Processes);
+            Assert.Equal(777, subject.Pid);
+            Assert.Equal(HostBirth, subject.StartTime);
+            LifecycleFact appended = Assert.Single(
+                Observations(offers.Created[0], BoundaryObservationKind.ProcessNotPresent));
+            //◆ A participant fact, NOT a boundary observation: the two mirrored classifiers qualify an original
+            //◆  loss only from BoundaryObservation, so a Participant row cannot be read as one.
+            Assert.Equal(LifecycleFactKind.Participant, appended.Kind);
+            Assert.Equal(BoundaryKind.RuntimeHost, appended.Boundary);
+            //◆ NotPresent maps only to ProcessNotPresent: never Exited, StopObserved or Disconnected.
+            Assert.Equal(BoundaryObservationKind.ProcessNotPresent, appended.Observation);
+            //◆ The actual identity observed, carried faithfully, in the shared role text of its boundary.
+            Assert.Equal(777, appended.Participant.Pid);
+            Assert.Equal(HostBirth, appended.Participant.StartTime);
+            Assert.Equal("runtime-host", appended.Participant.Role);
+            Assert.Equal("runtime-host", appended.ParticipantId);
+            //◆ The FINDING is the reading's own, in the host reader's own domain rather than this worker's, and
+            //◆  a nonpresence carries NO occurrence: nothing is reinterpreted as the moment it ended.
+            Assert.Equal("mega-clock-host-reader", appended.Observed.ClockDomain);
+            Assert.Equal(9100000L, appended.Observed.ReceiptTick);
+            Assert.Null(appended.Source);
+            //◆ It attributes nothing and elects nothing: no command, no effect, no closure, and no terminal
+            //◆  proposal travelled with it.
+            Assert.Null(appended.Command);
+            Assert.Equal(ObservedEffect.None, appended.Effect);
+            Assert.Equal(OwnClosureScope.None, appended.ClosureScope);
+            Assert.Null(appended.Session);
+            Assert.Empty(Proposals(offers.Created[0]));
+            //◆ Its identity is this execution's own and holds no clock part, so any later process rebuilds it.
+            Assert.Contains("exec-01", appended.Identity);
+            Assert.DoesNotContain("9100000", appended.Identity);
+        }
+
+        //◆ A PREVIOUS worker's own identity row — the exact shape this component itself writes — is a subject,
+        //◆  so a later worker observes that identity once and keeps its established exit occurrence.
+        //◆ What is never a subject again is the ANSWER: an identity whose exit or absence row already stands is
+        //◆  not re-observed or re-stamped, while an identity row still without one is observed exactly once,
+        //◆  however many workers have come and gone. So observations cannot amplify and a retry cannot conflict.
+        [Fact]
+        public void ReconcileExecution_ObservesAPreviousWorkersIdentityOnce_AndNeverObservesItsOwnObservation()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var host = new ScriptedHostObservation();
+            //◆ The previous, now dead worker: a different process from the one running this recovery.
+            var dead = new ParticipantIdentity(5150, WorkerBirth, "shared-video-worker");
+            host.ScriptStanding(5150, WorkerBirth, ProcessState.Exited, Occurred(9200000L), Finding(9200000L));
+            SettlingWith(read, IdentityRow(3, "worker-identity-1", dead));
+            Reached(Recovery(offers, new RecoveryCustody(), read, Union(), new ScriptedOutcomePolicy(),
+                Assessed(), new ScriptedVideo(), new ScriptedWorkFiles(), new ScriptedQualifier(),
+                new ScriptedProcessRead(), host), Request(Binding("exec-01", "activation-01")));
+            //◆ Exactly the dead worker was asked about: this running worker is excluded from a prior-loss
+            //◆  observation even though its own identity row is the same shape.
+            ProcessRef subject = Assert.Single(Assert.Single(host.Observed).Processes);
+            Assert.Equal(5150, subject.Pid);
+            Assert.DoesNotContain(FirstWorkerPid, AskedPids(host));
+            LifecycleFact appended = Assert.Single(
+                Observations(offers.Created[0], BoundaryObservationKind.ProcessExitObserved));
+            Assert.Equal(LifecycleFactKind.Participant, appended.Kind);
+            Assert.Equal(BoundaryKind.SharedVideoWorker, appended.Boundary);
+            //◆ The dead worker's exact identity, never this recovery process's own and never a guess from it.
+            Assert.Equal(5150, appended.Participant.Pid);
+            Assert.Equal(WorkerBirth, appended.Participant.StartTime);
+            Assert.Equal("shared-video-worker", appended.Participant.Role);
+            //◆ An established exit keeps the occurrence the reader actually established, preserved exactly:
+            //◆  its Observed UTC interval, its interval shape and its own resolution.
+            Assert.Equal(Disposition.Observed, appended.Source.UtcDisposition);
+            Assert.Equal(ExitUtc, appended.Source.UtcBefore);
+            Assert.Equal(ExitUtc + ExitResolution, appended.Source.UtcAfter);
+            Assert.Equal(TimeShape.Interval, appended.Source.Shape);
+            Assert.Equal(ExitResolution, appended.Source.Precision);
+            //◆ And NO raw source tick is invented for it: the reader derives none from UTC, so none appears
+            //◆  here either, while the finding keeps its own separate receipt in its own domain.
+            Assert.False(appended.Source.SourceKnown);
+            Assert.Equal(0L, appended.Source.SourceTick);
+            Assert.Equal(9200000L, appended.Observed.ReceiptTick);
+            Assert.Equal(appended.Observed.ClockDomain, appended.Source.ClockDomain);
+            //◆ This pass's own identity row stands beside it, for the worker actually running.
+            LifecycleFact mine = Assert.Single(
+                Observations(offers.Created[0], BoundaryObservationKind.ProcessIdentityObserved));
+            Assert.Equal(FirstWorkerPid, mine.Participant.Pid);
+            Assert.Equal(FirstWorkerBirth, mine.Participant.StartTime);
+
+            //◆ A genuinely FRESH worker (6200) over the same prefix, holding the dead worker's identity row,
+            //◆  its accepted exit row and the earlier worker's own identity row, with a clock that moves so
+            //◆  any re-authoring would be visible as a new instant.
+            //◆ 4242 is now a previous worker too, and its identity row carries no accepted observation, so it
+            //◆  IS a valid prior subject. It is scripted Alive: a still-running predecessor is not a death.
+            var second = new RecordCourseOffers();
+            var again = new ScriptedRecordRead();
+            var laterHost = new ScriptedHostObservation();
+            var fresh = new ScriptedProcessRead();
+            fresh.ScriptSelf(6200, FreshBirth);
+            laterHost.ScriptAdvancing();
+            laterHost.ScriptStanding(5150, WorkerBirth, ProcessState.Exited, Occurred(9900000L),
+                Finding(9900000L));
+            laterHost.ScriptStanding(mine.Participant.Pid, mine.Participant.StartTime, ProcessState.Alive,
+                null, Finding(9900000L));
+            SettlingWith(again, IdentityRow(3, "worker-identity-1", dead), LifecycleRow(4, appended),
+                LifecycleRow(5, mine));
+            Reached(Recovery(second, new RecoveryCustody(), again, Union(), new ScriptedOutcomePolicy(),
+                Assessed(), new ScriptedVideo(), new ScriptedWorkFiles(), new ScriptedQualifier(), fresh,
+                laterHost), Request(Binding("exec-01", "activation-01")));
+            //◆ ONE reading, asking about EXACTLY the one identity whose observation does not yet stand: the
+            //◆  earlier worker, by its exact pid and birth.
+            ProcessRef reasked = Assert.Single(Assert.Single(laterHost.Observed).Processes);
+            Assert.Equal(FirstWorkerPid, reasked.Pid);
+            Assert.Equal(FirstWorkerBirth, reasked.StartTime);
+            //◆ The dead worker is NOT asked about again: its accepted exit row is the answer, so neither that
+            //◆  row nor any identity it names is ever a second subject.
+            Assert.DoesNotContain(5150, AskedPids(laterHost));
+            //◆ And no exit is fabricated for the Alive predecessor, so the accepted 5150 row stays the only
+            //◆  exit this execution holds, with its own first occurrence and finding untouched.
+            Assert.Empty(Deaths(second.Created[0]));
+            Assert.Equal(ExitUtc, appended.Source.UtcBefore);
+            Assert.Equal(9200000L, appended.Observed.ReceiptTick);
+            //◆ The one new row is this fresh worker's own identity, under its own exact pid and birth.
+            LifecycleFact theirs = Assert.Single(second.Created[0].RecoveredLifecycles);
+            Assert.Equal(BoundaryObservationKind.ProcessIdentityObserved, theirs.Observation);
+            Assert.Equal(6200, theirs.Participant.Pid);
+            Assert.Equal(FreshBirth, theirs.Participant.StartTime);
+            Assert.NotEqual(mine.Identity, theirs.Identity);
+
+            //◆ An exit whose occurrence the reader could NOT establish is still recorded as an exit, but with
+            //◆  no occurrence at all: an Unavailable source is never promoted into an instant.
+            var unestablished = new RecordCourseOffers();
+            var unestablishedRead = new ScriptedRecordRead();
+            var unestablishedHost = new ScriptedHostObservation();
+            unestablishedHost.ScriptStanding(5150, WorkerBirth, ProcessState.Exited, NoOccurrence(9200000L),
+                Finding(9200000L));
+            SettlingWith(unestablishedRead, IdentityRow(3, "worker-identity-1", dead));
+            Reached(Recovery(unestablished, new RecoveryCustody(), unestablishedRead, Union(),
+                new ScriptedOutcomePolicy(), Assessed(), new ScriptedVideo(), new ScriptedWorkFiles(),
+                new ScriptedQualifier(), new ScriptedProcessRead(), unestablishedHost),
+                Request(Binding("exec-01", "activation-01")));
+            LifecycleFact unknownExit = Assert.Single(
+                Observations(unestablished.Created[0], BoundaryObservationKind.ProcessExitObserved));
+            Assert.Null(unknownExit.Source);
+            Assert.Equal(9200000L, unknownExit.Observed.ReceiptTick);
+        }
+
+        //◆ Alive, Unknown and a row naming another identity than the one asked about are never a death: no
+        //◆  exit and no absence is recorded from any of them, and the healthy work of the pass still runs, so
+        //◆  unestablished metadata can never hold up a job or a finalization.
+        [Fact]
+        public void ReconcileExecution_RecordsNoDeath_ForAliveUnknownOrAMisnamedStanding_AndStillDoesItsWork()
+        {
+            var alive = new RecordCourseOffers();
+            var aliveRead = new ScriptedRecordRead();
+            var aliveHost = new ScriptedHostObservation();
+            var video = new ScriptedVideo();
+            alive.ScriptActivationHost(new ParticipantIdentity(777, HostBirth, "runtime-host"));
+            aliveHost.ScriptStanding(777, HostBirth, ProcessState.Alive, null, Finding(9100000L));
+            Settling(aliveRead);
+            ReconcileAnswer living = Recovery(alive, new RecoveryCustody(), aliveRead, Union(),
+                    new ScriptedOutcomePolicy(), Assessed(), video, new ScriptedWorkFiles(),
+                    new ScriptedQualifier(), new ScriptedProcessRead(), aliveHost)
+                .ReconcileExecution(Request(Binding("exec-01", "activation-01")), CancellationToken.None);
+            Assert.Empty(Deaths(alive.Created[0]));
+            Assert.Contains("Alive", living.Reason);
+            //◆ The media arm was still reached and reported its own standing: an Alive host is not a blocker.
+            Assert.Single(video.Encodes);
+
+            //◆ No scripted standing at all: the reader answers Unknown, and Unknown stays Unknown.
+            var unknown = new RecordCourseOffers();
+            var unknownRead = new ScriptedRecordRead();
+            unknown.ScriptActivationHost(new ParticipantIdentity(777, HostBirth, "runtime-host"));
+            Settling(unknownRead);
+            ReconcileAnswer unreadable = Observing(unknown, unknownRead, new ScriptedHostObservation());
+            Assert.Empty(Deaths(unknown.Created[0]));
+            Assert.Contains("Unknown", unreadable.Reason);
+
+            //◆ A standing for the same pid at ANOTHER birth is a different process, so it is not this
+            //◆  subject's standing and nothing is recorded from it.
+            var misnamed = new RecordCourseOffers();
+            var misnamedRead = new ScriptedRecordRead();
+            var misnamedHost = new ScriptedHostObservation();
+            misnamed.ScriptActivationHost(new ParticipantIdentity(777, HostBirth, "runtime-host"));
+            misnamedHost.ScriptMisnamedStanding(777, WorkerBirth, ProcessState.NotPresent);
+            Settling(misnamedRead);
+            ReconcileAnswer wrong = Observing(misnamed, misnamedRead, misnamedHost);
+            Assert.Empty(Deaths(misnamed.Created[0]));
+            Assert.Contains("another process identity", wrong.Reason);
+
+            //◆ A HEALTHY execution whose participant could not be read still settles: it is reconciled,
+            //◆  finalized and published, its notes are visible, and they add no owed obligation. Unestablished
+            //◆  metadata is disclosed, never a wedge that holds a finished execution open.
+            var settling = new RecordCourseOffers();
+            var settlingRead = new ScriptedRecordRead();
+            var settlingHost = new ScriptedHostObservation();
+            settling.ScriptActivationHost(new ParticipantIdentity(777, HostBirth, "runtime-host"));
+            settlingHost.ScriptStanding(777, HostBirth, ProcessState.Alive, null, Finding(9100000L));
+            Finished(settlingRead);
+            ReconcileAnswer settled = Recovery(settling, new RecoveryCustody(), settlingRead, Union(),
+                    new ScriptedOutcomePolicy(), Assessed(), new ScriptedVideo(), new ScriptedWorkFiles(),
+                    new ScriptedQualifier(), new ScriptedProcessRead(), settlingHost)
+                .ReconcileExecution(Request(Binding("exec-01", "activation-01")), CancellationToken.None);
+            Assert.Equal(ReconcileStatus.Settled, settled.Status);
+            //◆ No owed obligation of any kind was added by the note.
+            Assert.Empty(settled.Pending);
+            Assert.DoesNotContain("still owed", settled.Reason);
+            //◆ And the note is actually carried rather than silently dropped on the published path.
+            Assert.Contains("participant notes: ", settled.Reason);
+            Assert.Contains("Alive", settled.Reason);
+            Assert.Contains("reconciled, finalized and published", settled.Reason);
+            Assert.Empty(Deaths(settling.Created[0]));
+        }
+
+        //◆ A FINALIZED record is immutable: it is not even observed for, and the gap is left as it is, with the
+        //◆  existing settlement unchanged and no owed arm it does not owe. A recording that is merely CLOSED
+        //◆  still takes this evidence, because the record's own fourth exception admits an inert participant
+        //◆  observation between its closure and its finalization. A reading that answers an ended cut is
+        //◆  reported as itself and appends no observation.
+        [Fact]
+        public void ReconcileExecution_RecordsParticipantEvidenceAfterClosure_ButNeverIntoAFinalizedRecord()
+        {
+            var sealedOffers = new RecordCourseOffers();
+            var sealedRead = new ScriptedRecordRead();
+            var sealedHost = new ScriptedHostObservation();
+            sealedOffers.ScriptActivationHost(new ParticipantIdentity(777, HostBirth, "runtime-host"));
+            sealedHost.ScriptStanding(777, HostBirth, ProcessState.NotPresent, null, Finding(9100000L));
+            Settled(sealedRead);
+            ReconcileAnswer settled = Recovery(sealedOffers, new RecoveryCustody(), sealedRead, Union(),
+                    new ScriptedOutcomePolicy(), Assessed(), new ScriptedVideo(), new ScriptedWorkFiles(),
+                    new ScriptedQualifier(), new ScriptedProcessRead(), sealedHost)
+                .ReconcileExecution(Request(Binding("exec-01", "activation-01")), CancellationToken.None);
+            Assert.Empty(sealedHost.Observed);
+            Assert.Empty(sealedOffers.Created[0].RecoveredLifecycles);
+            //◆ The existing settlement is unchanged, and its own answer still claims nothing owed.
+            Assert.Equal(ReconcileStatus.Settled, settled.Status);
+            Assert.DoesNotContain("still owed", settled.Reason);
+
+            //◆ A recording already closed by its own producer, which is what the live owner leaves behind
+            //◆  before it kicks an owed-work worker. This is the normal post-release world, and the owner's
+            //◆  own law admits the inert observation there, so both the identity and the finding are recorded.
+            var closedOffers = new RecordCourseOffers();
+            var closedRead = new ScriptedRecordRead();
+            var closedHost = new ScriptedHostObservation();
+            closedOffers.ScriptActivationHost(new ParticipantIdentity(777, HostBirth, "runtime-host"));
+            closedHost.ScriptStanding(777, HostBirth, ProcessState.NotPresent, null, Finding(9100000L));
+            SettlingWith(closedRead, ClosureRow(3, "recording-closed-1"));
+            ReconcileAnswer closed = Observing(closedOffers, closedRead, closedHost);
+            Assert.Single(closedHost.Observed);
+            Assert.Single(Observations(closedOffers.Created[0], BoundaryObservationKind.ProcessIdentityObserved));
+            Assert.Single(Observations(closedOffers.Created[0], BoundaryObservationKind.ProcessNotPresent));
+            Assert.DoesNotContain("already finalized", closed.Reason);
+
+            //◆ An ended reading is reported as itself and appends no observation. The identity row authored
+            //◆  before it stands, because the cut had not ended when it was submitted.
+            var expiredOffers = new RecordCourseOffers();
+            var expiredRead = new ScriptedRecordRead();
+            var expiredHost = new ScriptedHostObservation();
+            expiredOffers.ScriptActivationHost(new ParticipantIdentity(777, HostBirth, "runtime-host"));
+            expiredHost.ScriptReading(ReadingStatus.Expired);
+            Settling(expiredRead);
+            ReconcileAnswer expired = Observing(expiredOffers, expiredRead, expiredHost);
+            Assert.Equal(ReconcileStatus.Expired, expired.Status);
+            Assert.Empty(Deaths(expiredOffers.Created[0]));
+        }
+
+        //◆ This worker's own identity is recorded BEFORE anything native starts, once per execution whatever
+        //◆  the job count, and an already accepted row is reused rather than restamped.
+        [Fact]
+        public void ReconcileExecution_RecordsItsOwnProducerIdentityBeforeNativeMedia_OnceForTheWholeExecution()
+        {
+            //◆ A refused identity append stops the pass BEFORE the media surface or any scratch is reached,
+            //◆  which is what orders the identity ahead of the native work.
+            var blocked = new RecordCourseOffers();
+            var blockedRead = new ScriptedRecordRead();
+            var blockedVideo = new ScriptedVideo();
+            var blockedFiles = new ScriptedWorkFiles();
+            blocked.ScriptWrite(new FactWriteAnswer(FactWriteStatus.Refused, RecordFault.Closed, null));
+            Settling(blockedRead);
+            Recovery(blocked, new RecoveryCustody(), blockedRead, Union(), new ScriptedOutcomePolicy(),
+                    Assessed(), blockedVideo, blockedFiles, new ScriptedQualifier(), new ScriptedProcessRead(),
+                    new ScriptedHostObservation())
+                .ReconcileExecution(Request(Binding("exec-01", "activation-01")), CancellationToken.None);
+            Assert.Empty(blockedVideo.Encodes);
+            Assert.Empty(blockedFiles.Scratches);
+
+            //◆ TWO jobs and a clock that genuinely moves: still ONE identity row, because its key is this
+            //◆  worker's own pid and birth and carries no job, attempt or instant.
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var host = new ScriptedHostObservation();
+            var union = new ScriptedWindowUnion();
+            host.ScriptAdvancing();
+            union.ScriptJobs(ImmutableArray.Create(new[] { Job("job-1", "window-a"), Job("job-2", "window-a") }));
+            Settling(read, JobRow(4, Job("job-2", "window-a")));
+            Reached(Recovery(offers, new RecoveryCustody(), read, union, new ScriptedOutcomePolicy(), Assessed(),
+                new ScriptedVideo(), new ScriptedWorkFiles(), new ScriptedQualifier(), new ScriptedProcessRead(),
+                host), Request(Binding("exec-01", "activation-01")));
+            LifecycleFact mine = Assert.Single(
+                Observations(offers.Created[0], BoundaryObservationKind.ProcessIdentityObserved));
+            Assert.Equal(LifecycleFactKind.Participant, mine.Kind);
+            Assert.Equal(BoundaryKind.SharedVideoWorker, mine.Boundary);
+            Assert.Equal(4242, mine.Participant.Pid);
+            Assert.Equal("shared-video-worker", mine.Participant.Role);
+            //◆ No occurrence, no command and no terminal: an identity is not an ending.
+            Assert.Null(mine.Source);
+            Assert.Null(mine.Command);
+            Assert.Empty(Proposals(offers.Created[0]));
+            Assert.Empty(Ended(offers.Created[0]));
+
+            //◆ The SAME worker over a prefix that already holds that row authors nothing again, so its first
+            //◆  payload and time stand and no second instant can conflict with them.
+            var again = new RecordCourseOffers();
+            var heldRead = new ScriptedRecordRead();
+            var laterHost = new ScriptedHostObservation();
+            laterHost.ScriptAdvancing();
+            SettlingWith(heldRead, LifecycleRow(3, mine));
+            Reached(Recovery(again, new RecoveryCustody(), heldRead, Union(), new ScriptedOutcomePolicy(),
+                Assessed(), new ScriptedVideo(), new ScriptedWorkFiles(), new ScriptedQualifier(),
+                new ScriptedProcessRead(), laterHost), Request(Binding("exec-01", "activation-01")));
+            Assert.Empty(again.Created[0].RecoveredLifecycles);
+        }
+
+        //◆ The whole settling arrangement with one scripted host reader, for the participant cases.
+        private static ReconcileAnswer Observing(RecordCourseOffers offers, ScriptedRecordRead read,
+            ScriptedHostObservation host)
+        {
+            return Recovery(offers, new RecoveryCustody(), read, Union(), new ScriptedOutcomePolicy(), Assessed(),
+                    new ScriptedVideo(), new ScriptedWorkFiles(), new ScriptedQualifier(),
+                    new ScriptedProcessRead(), host)
+                .ReconcileExecution(Request(Binding("exec-01", "activation-01")), CancellationToken.None);
+        }
+
+        //◆ The settling arrangement with its own Commands prefix stated row by row, so a case adds the
+        //◆  participant or closure rows its claim is about without restating the evidence side.
+        private static void SettlingWith(ScriptedRecordRead read, params RecordedCommand[] extra)
+        {
+            Settling(read);
+            var rows = new RecordedCommand[2 + extra.Length];
+            rows[0] = CommandRow(1, Accepted("admission-1", 1, CommandStage.Completed, CommandIntent.EnterText,
+                Session("session-1", 1), ObjectiveResultKind.Failed));
+            rows[1] = LifecycleRow(2, "cause-1", null, Latched("term-1", "cause-1"));
+            for (int i = 0; i < extra.Length; i++) rows[2 + i] = extra[i];
+            read.ScriptCommandRows(ImmutableArray.Create(rows), RecordReadStatus.End);
+        }
+
+        //◆ One worker's own recorded identity row, the exact inert shape this component itself writes, so a
+        //◆  case states the world a PREVIOUS worker actually leaves behind rather than an invented one.
+        private static RecordedCommand IdentityRow(long sequence, string identity,
+            ParticipantIdentity participant)
+        {
+            var fact = new LifecycleFact(identity, LifecycleFactKind.Participant,
+                BoundaryKind.SharedVideoWorker, BoundaryObservationKind.ProcessIdentityObserved,
+                ObservedEffect.None, TerminalDeliveryStanding.None, participant.Role, participant, null,
+                Finding(8000000L), null, null, OwnClosureScope.None, null, null, 1L);
+            return new RecordedCommand(sequence, CommandFactKind.Lifecycle, null, null, fact, null, null, null,
+                null, null, null, null);
+        }
+
+        //◆ One Commands row carrying an actual authored fact verbatim, so a convergence case folds back exactly
+        //◆  the bytes the subject itself produced rather than a restatement of them.
+        private static RecordedCommand LifecycleRow(long sequence, LifecycleFact fact)
+        {
+            return new RecordedCommand(sequence, CommandFactKind.Lifecycle, null, null, fact, null, null, null,
+                null, null, null, null);
+        }
+
+        //◆ One reading in the HOST reader's own clock domain, deliberately not this worker's, so a case can
+        //◆  tell the reading's own finding from a stamp of this pass.
+        private static ObservationTime Finding(long receiptTick)
+        {
+            return new ObservationTime("mega-clock-host-reader", false, 0, receiptTick, Disposition.Observed,
+                new DateTimeOffset(2026, 11, 1, 13, 0, 0, TimeSpan.Zero),
+                new DateTimeOffset(2026, 11, 1, 13, 0, 0, TimeSpan.Zero), TimeShape.Point, TimeSpan.FromTicks(1));
+        }
+
+        //◆ The exact shape the real host reader emits for an ESTABLISHED exit (ClockCoordinates.Exit): no
+        //◆  source tick at all, because none is ever derived from UTC, an Observed UTC interval
+        //◆  [exit, exit + resolution], and the finding's own receipt tick in the finding's own domain.
+        //◇ A fixture declaring sourceKnown true would assert a value no reader can produce, which is what let
+        //◇ an unreachable condition look proved.
+        private static ObservationTime Occurred(long receiptTick)
+        {
+            return new ObservationTime("mega-clock-host-reader", false, 0, receiptTick, Disposition.Observed,
+                ExitUtc, ExitUtc + ExitResolution, TimeShape.Interval, ExitResolution);
+        }
+
+        //◆ ClockCoordinates.Unestablished: the reader found no occurrence, so UTC is Unavailable and the
+        //◆  source coordinates are empty. It must still drop rather than become an exit instant.
+        private static ObservationTime NoOccurrence(long receiptTick)
+        {
+            return new ObservationTime("mega-clock-host-reader", false, 0, receiptTick, Disposition.Unavailable,
+                default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, ExitResolution);
+        }
+
+        private static readonly DateTimeOffset HostBirth =
+            new DateTimeOffset(2026, 11, 1, 11, 30, 0, TimeSpan.Zero);
+
+        private static readonly DateTimeOffset WorkerBirth =
+            new DateTimeOffset(2026, 11, 1, 11, 45, 0, TimeSpan.Zero);
+
+        private static readonly DateTimeOffset FreshBirth =
+            new DateTimeOffset(2026, 11, 1, 12, 15, 0, TimeSpan.Zero);
+
+        //◆ The identity the process reader observes as Self unless a case scripts another one, which is what
+        //◆  makes the FIRST pass's own worker a previous worker to every later one.
+        private const int FirstWorkerPid = 4242;
+
+        private static readonly DateTimeOffset FirstWorkerBirth =
+            new DateTimeOffset(2026, 11, 1, 12, 0, 0, TimeSpan.Zero);
+
+        //◆ The exit instant the operating system recorded, and the resolution it recorded it at, which is what
+        //◆  makes the preserved occurrence an interval rather than a point.
+        private static readonly DateTimeOffset ExitUtc =
+            new DateTimeOffset(2026, 11, 1, 12, 59, 0, TimeSpan.Zero);
+
+        private static readonly TimeSpan ExitResolution = TimeSpan.FromMilliseconds(1);
+
+        //◆ The one recovered lifecycle row of that kind, so a claim about an ending is never satisfied by an
+        //◆  operational identity row appended beside it.
+        private static LifecycleFact Only(ScriptedCourse course, LifecycleFactKind kind)
+        {
+            LifecycleFact found = null;
+            for (int i = 0; i < course.RecoveredLifecycles.Count; i++)
+            {
+                LifecycleFact fact = course.RecoveredLifecycles[i];
+                if (fact == null || fact.Kind != kind) continue;
+                Assert.Null(found);
+                found = fact;
+            }
+            Assert.NotNull(found);
+            return found;
+        }
+
+        //◆ The recovered live-ownership-end rows of this course, so "no ending was appended" is a claim about
+        //◆  endings rather than about every row the pass wrote.
+        private static List<LifecycleFact> Ended(ScriptedCourse course)
+        {
+            var found = new List<LifecycleFact>();
+            for (int i = 0; i < course.RecoveredLifecycles.Count; i++)
+            {
+                LifecycleFact fact = course.RecoveredLifecycles[i];
+                if (fact != null && fact.Kind == LifecycleFactKind.LiveOwnershipEnded) found.Add(fact);
+            }
+            return found;
+        }
+
+        //◆ Every exact pid this reader was asked about, across every reading, so "that identity was not
+        //◆  re-observed" is a claim about the actual requests rather than only about what was appended.
+        private static List<int> AskedPids(ScriptedHostObservation host)
+        {
+            var asked = new List<int>();
+            for (int i = 0; i < host.Observed.Count; i++)
+                for (int p = 0; p < host.Observed[i].Processes.Length; p++)
+                    asked.Add(host.Observed[i].Processes[p].Pid);
+            return asked;
+        }
+
+        //◆ Every recovered row that states a process ended or was absent, so "nothing was read as a death" is
+        //◆  one claim over both findings rather than two half-claims.
+        private static List<LifecycleFact> Deaths(ScriptedCourse course)
+        {
+            var found = Observations(course, BoundaryObservationKind.ProcessExitObserved);
+            found.AddRange(Observations(course, BoundaryObservationKind.ProcessNotPresent));
+            return found;
+        }
+
+        //◆ The recovered participant rows of that exact observation, in order.
+        private static List<LifecycleFact> Observations(ScriptedCourse course, BoundaryObservationKind kind)
+        {
+            var found = new List<LifecycleFact>();
+            for (int i = 0; i < course.RecoveredLifecycles.Count; i++)
+            {
+                LifecycleFact fact = course.RecoveredLifecycles[i];
+                if (fact != null && fact.Kind == LifecycleFactKind.Participant && fact.Observation == kind)
+                    found.Add(fact);
+            }
+            return found;
+        }
+
+        //◆ The terminal proposals this course actually carried, without the null an inert row travels with.
+        private static List<TerminalProposal> Proposals(ScriptedCourse course)
+        {
+            var found = new List<TerminalProposal>();
+            for (int i = 0; i < course.RecoveredTerminals.Count; i++)
+                if (course.RecoveredTerminals[i] != null) found.Add(course.RecoveredTerminals[i]);
+            return found;
         }
 
         private static string[] WindowIds(ImmutableArray<WindowFact> windows)

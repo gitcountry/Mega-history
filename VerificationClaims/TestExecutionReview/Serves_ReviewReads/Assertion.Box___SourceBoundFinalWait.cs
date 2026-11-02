@@ -1,4 +1,4 @@
-//◆ Declares owed bounded observational final-wait outcomes.
+//◆ Binds the box's own Wait offer to each final-wait exit over a real, actually selected readiness.
 //◆ Best-known arts: controlled logical time; state-transition testing.
 //◇ Minimal sufficiency: One original budget needs no recovery dispatch or monitor service.
 using System;
@@ -6,6 +6,7 @@ using System.Threading;
 using System.Collections.Immutable;
 using Xunit;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecutionReview.Serves_ReviewReads;
@@ -27,6 +28,18 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         //◆  facts needed fixing: a hardcoded zero reads as an already astronomically elapsed cut under
         //◆  TimeProvider.System's own real tick count.
         private static MonotonicCut Cut() { return new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30)); }
+        private static ObservationTime Observed(long tick)
+        {
+            return new ObservationTime("host-monotonic", true, tick, tick + 1, Disposition.Absent,
+                default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
+        }
+        private static RecordedCommand ActivationRow(ExecutionBinding binding)
+        {
+            ActivationSnapshot activation = new ActivationSnapshot(binding, "invocation-01", null,
+                new LifecycleSettings(TimeSpan.FromMinutes(5), false, 3, false), null, null, null, null,
+                Observed(0), 0, "meaning-01");
+            return new RecordedCommand(0, CommandFactKind.Activation, activation, null, null, null, null, null, null, null, null, null);
+        }
 
         //◆ 0: accepted final source, even Failed/Interrupted/degraded, or empty selection;1: finalization failure only.
         //◆ 2: invalid/discovery failure;3: deadline unresolved. Mixed selection priority is2>1>3>0.
@@ -34,12 +47,119 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         [Fact]
         public void Wait_DistinguishesAllFourExitsFromActualSelectedReadiness()
         {
-            //◇ Owed: a verified-Published and a failed-finalization readiness each need a full accepted record
-            //◇  fold (terminal, local publication) this Box has no real writer to produce, the same missing
-            //◇  capability BoundReviewReadsTest's own binding fact already discloses. The invalid/discovery (2)
-            //◇  and deadline-unresolved (3) halves are proved for real in the two Facts below.
-            throw new System.NotImplementedException(
-                "owed: a real accepted and a real finalization-failed source, needing the same real Record writer BoundReviewReadsTest discloses as missing at this Box scope");
+            new LocateWaitRoot("wait-four-exits").Run(root =>
+            {
+                ReviewReadLimits limits = Limits();
+
+                //◆ Exit 0 -- Ready, via an actually accepted final source: a real Finalized boundary with its own
+                //◆  Handoff, CaptureClosure and a verified local Publication, no owed job outstanding.
+                ExecutionBinding bindingReady = new ExecutionBinding(root.Physical, "exec-wait-ready", "act-01");
+                RecordPrefix commandsReady = new RecordPrefix(bindingReady, RecordStream.Commands, "wr-commands-01", 4096, 1, "chain-wr-c");
+                RecordPrefix finalizedCommandsReady = new RecordPrefix(bindingReady, RecordStream.Commands, "wr-commands-final-01", 2048, 1, "chain-wr-c-final");
+                RecordPrefix finalizedEvidenceReady = new RecordPrefix(bindingReady, RecordStream.Evidence, "wr-evidence-final-01", 0, 0, "chain-wr-e-final");
+                TerminalBasis basisReady = new TerminalBasis(BasisKind.Command, "adm-ready");
+                TerminalSnapshot terminalReady = new TerminalSnapshot("term-ready", TerminalOutcome.Succeeded, 1, 1, Observed(2), basisReady);
+                CaptureClosure captureReady = new CaptureClosure("capture-ready", 1, Observed(2), CaptureClosureReason.Ended,
+                    default(ImmutableArray<string>), default(ImmutableArray<string>), default(ImmutableArray<string>));
+                HandoffFact handoffReady = new HandoffFact("handoff-ready", basisReady, ObservedEffect.Observed,
+                    TerminalDeliveryStanding.Delivered, captureReady, null, RecordFault.None, null, Observed(3));
+                FinalizedFact finalizedReady = new FinalizedFact("final-ready", basisReady, finalizedEvidenceReady,
+                    EvidenceCompleteness.Complete, ObservedEffect.Observed, Observed(4));
+                PublicationFact publicationReady = new PublicationFact("pub-ready", finalizedCommandsReady, finalizedEvidenceReady,
+                    PublicationScope.Local, "local-destination", PublicationStanding.Verified, null, Observed(5));
+                RecordedCommand summaryReady = new RecordedCommand(1, CommandFactKind.Finalized, null, null, null,
+                    terminalReady, null, handoffReady, null, finalizedReady, publicationReady, null);
+
+                BoxRecordSource recordReady = new BoxRecordSource();
+                recordReady.SetSource(bindingReady.ExecutionId, root.Physical, commandsReady, null,
+                    RecordReadStatus.Read, RecordFault.None, finalizedReady, finalizedCommandsReady);
+                recordReady.SetCommandRows(commandsReady, ActivationRow(bindingReady), summaryReady);
+                recordReady.SetEvidenceRows(finalizedEvidenceReady);
+                ReviewReadsOffer offerReady = ReviewReadsBox.Create(root.Physical, recordReady, limits, TimeProvider.System);
+                root.RegisterRetirements(offerReady.Retirements);
+                ReviewAnswer openedReady = offerReady.Review.OpenReview(
+                    new OpenReviewRequest(bindingReady, Cut()), CancellationToken.None);
+                Assert.NotNull(openedReady.Overview);
+                Assert.Same(finalizedCommandsReady, openedReady.Overview.Source.Commands);
+
+                FinalWaitAnswer ready = offerReady.Wait.Wait(new FinalWaitRequest(ImmutableArray.Create(bindingReady),
+                    TimeSpan.FromMilliseconds(300), TimeSpan.FromMilliseconds(50)), CancellationToken.None);
+                Assert.Equal(FinalWaitExit.Ready, ready.Exit);
+                Assert.Equal(1, ready.Readiness.Length);
+                Assert.Equal(ReadinessKind.Published, ready.Readiness[0].Kind);
+
+                //◆ Exit 1 -- TerminalFinalizationFailed, via a real Terminal and a real local-scope Failed
+                //◆  Publication bound to the exact finalized Commands prefix this selection accepted.
+                ExecutionBinding bindingFailed = new ExecutionBinding(root.Physical, "exec-wait-failed", "act-01");
+                RecordPrefix commandsFailed = new RecordPrefix(bindingFailed, RecordStream.Commands, "wf-commands-01", 4096, 1, "chain-wf-c");
+                RecordPrefix finalizedCommandsFailed = new RecordPrefix(bindingFailed, RecordStream.Commands, "wf-commands-final-01", 2048, 1, "chain-wf-c-final");
+                RecordPrefix finalizedEvidenceFailed = new RecordPrefix(bindingFailed, RecordStream.Evidence, "wf-evidence-final-01", 0, 0, "chain-wf-e-final");
+                TerminalBasis basisFailed = new TerminalBasis(BasisKind.Command, "adm-failed");
+                TerminalSnapshot terminalFailed = new TerminalSnapshot("term-failed", TerminalOutcome.Failed, 1, 1, Observed(2), basisFailed);
+                FinalizedFact finalizedFailed = new FinalizedFact("final-failed", basisFailed, finalizedEvidenceFailed,
+                    EvidenceCompleteness.Owed, ObservedEffect.Observed, Observed(4));
+                PublicationFact publicationFailed = new PublicationFact("pub-failed", finalizedCommandsFailed, finalizedEvidenceFailed,
+                    PublicationScope.Local, "local-destination", PublicationStanding.Failed, "publication write failed", Observed(3));
+                RecordedCommand summaryFailed = new RecordedCommand(1, CommandFactKind.Finalized, null, null, null,
+                    terminalFailed, null, null, null, null, publicationFailed, null);
+
+                BoxRecordSource recordFailed = new BoxRecordSource();
+                recordFailed.SetSource(bindingFailed.ExecutionId, root.Physical, commandsFailed, null,
+                    RecordReadStatus.Read, RecordFault.None, finalizedFailed, finalizedCommandsFailed);
+                recordFailed.SetCommandRows(commandsFailed, ActivationRow(bindingFailed), summaryFailed);
+                recordFailed.SetEvidenceRows(finalizedEvidenceFailed);
+                ReviewReadsOffer offerFailed = ReviewReadsBox.Create(root.Physical, recordFailed, limits, TimeProvider.System);
+                root.RegisterRetirements(offerFailed.Retirements);
+                ReviewAnswer openedFailed = offerFailed.Review.OpenReview(
+                    new OpenReviewRequest(bindingFailed, Cut()), CancellationToken.None);
+                Assert.NotNull(openedFailed.Overview);
+                Assert.Same(finalizedCommandsFailed, openedFailed.Overview.Source.Commands);
+
+                FinalWaitAnswer failed = offerFailed.Wait.Wait(new FinalWaitRequest(ImmutableArray.Create(bindingFailed),
+                    TimeSpan.FromMilliseconds(300), TimeSpan.FromMilliseconds(50)), CancellationToken.None);
+                Assert.Equal(FinalWaitExit.TerminalFinalizationFailed, failed.Exit);
+                Assert.Equal(1, failed.Readiness.Length);
+                Assert.Equal(ReadinessKind.FinalizationFailed, failed.Readiness[0].Kind);
+
+                //◆ Exit 2 -- InvalidOrReportFailure, via the box's own wrong-root refusal: composed over a root
+                //◆  other than the one this execution's source was actually configured for.
+                ExecutionBinding bindingInvalid = new ExecutionBinding(root.Physical, "exec-wait-invalid", "act-01");
+                RecordPrefix commandsInvalid = new RecordPrefix(bindingInvalid, RecordStream.Commands, "wi-commands-01", 1024, 0, "chain-wi-c");
+                RecordPrefix evidenceInvalid = new RecordPrefix(bindingInvalid, RecordStream.Evidence, "wi-evidence-01", 0, 0, "chain-wi-e");
+                BoxRecordSource recordInvalid = new BoxRecordSource();
+                recordInvalid.SetSource(bindingInvalid.ExecutionId, root.Physical, commandsInvalid, evidenceInvalid);
+                recordInvalid.SetCommandRows(commandsInvalid, ActivationRow(bindingInvalid));
+                recordInvalid.SetEvidenceRows(evidenceInvalid);
+                StorageRoot wrongRoot = new StorageRoot("origin-unavailable-wait");
+                ReviewReadsOffer offerInvalid = ReviewReadsBox.Create(wrongRoot, recordInvalid, limits, TimeProvider.System);
+                root.RegisterRetirements(offerInvalid.Retirements);
+
+                FinalWaitAnswer invalid = offerInvalid.Wait.Wait(new FinalWaitRequest(ImmutableArray.Create(bindingInvalid),
+                    TimeSpan.FromMilliseconds(300), TimeSpan.FromMilliseconds(50)), CancellationToken.None);
+                Assert.Equal(FinalWaitExit.InvalidOrReportFailure, invalid.Exit);
+                Assert.Equal(1, invalid.Readiness.Length);
+                Assert.Equal(ReadinessKind.Unavailable, invalid.Readiness[0].Kind);
+
+                //◆ Exit 3 -- DeadlineUnresolved, via a genuinely running execution (no Terminal at all) that never
+                //◆  settles inside this one small original budget. A real, present Evidence prefix is required
+                //◆  here too: a null one reads as that prefix's own absence and reaches ExpectedRecordMissing,
+                //◆  never Running.
+                ExecutionBinding bindingRunning = new ExecutionBinding(root.Physical, "exec-wait-running", "act-01");
+                RecordPrefix commandsRunning = new RecordPrefix(bindingRunning, RecordStream.Commands, "wp-commands-01", 1024, 0, "chain-wp-c");
+                RecordPrefix evidenceRunning = new RecordPrefix(bindingRunning, RecordStream.Evidence, "wp-evidence-01", 0, 0, "chain-wp-e");
+                BoxRecordSource recordRunning = new BoxRecordSource();
+                recordRunning.SetSource(bindingRunning.ExecutionId, root.Physical, commandsRunning, evidenceRunning);
+                recordRunning.SetCommandRows(commandsRunning, ActivationRow(bindingRunning));
+                recordRunning.SetEvidenceRows(evidenceRunning);
+                ReviewReadsOffer offerRunning = ReviewReadsBox.Create(root.Physical, recordRunning, limits, TimeProvider.System);
+                root.RegisterRetirements(offerRunning.Retirements);
+
+                FinalWaitAnswer running = offerRunning.Wait.Wait(new FinalWaitRequest(ImmutableArray.Create(bindingRunning),
+                    TimeSpan.FromMilliseconds(300), TimeSpan.FromMilliseconds(50)), CancellationToken.None);
+                Assert.Equal(FinalWaitExit.DeadlineUnresolved, running.Exit);
+                Assert.Equal(1, running.Readiness.Length);
+                Assert.Equal(ReadinessKind.Running, running.Readiness[0].Kind);
+            });
         }
 
         //◆ Elapsed time wins on late reads; missed callbacks cannot extend the wait.

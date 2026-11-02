@@ -4,7 +4,10 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
+using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
@@ -48,6 +51,30 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         internal void Folder(string executionId)
         {
             Directory.CreateDirectory(Path.Combine(this.owned, executionId));
+        }
+
+        //◆ One real payload file, at the exact physical location the real QualifiedPayloadFiles mechanism
+        //◆  resolves (owned root, lowercase execution id, accepted relative path), holding exactly the supplied
+        //◆  bytes. Returns the real length and real SHA-256 of what was actually written, for a case to bind
+        //◆  into its own accepted artifact; a case that wants a declared/actual mismatch adjusts that binding
+        //◆  itself afterward, never this write.
+        internal ContentBinding WriteArtifact(string executionId, string relativePath, byte[] bytes)
+        {
+            string folder = Path.Combine(this.owned, executionId.ToLowerInvariant());
+            Directory.CreateDirectory(folder);
+            string path = Path.Combine(folder, relativePath.Replace('/', '\\'));
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllBytes(path, bytes);
+            return new ContentBinding(bytes.Length, Sha256Hex(bytes));
+        }
+
+        private static string Sha256Hex(byte[] bytes)
+        {
+            byte[] hash;
+            using (SHA256 sha = SHA256.Create()) { hash = sha.ComputeHash(bytes); }
+            StringBuilder hex = new StringBuilder(hash.Length * 2);
+            for (int i = 0; i < hash.Length; i++) hex.Append(hash[i].ToString("x2"));
+            return hex.ToString();
         }
 
         internal void Run(Action<LocateWaitRoot> assertion)

@@ -6,6 +6,8 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
 using System.Threading;
+using System.Threading.Tasks;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
@@ -485,9 +487,90 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         }
 
         //◆ Use a semantic real I/O rendezvous for Box proof; a clock-read ordinal cannot establish it.
+        //◆ The rendezvous is a real Windows oplock break: this reader's own native open is stopped inside the kernel
+        //◆  and returns only once the hold is released. The caller's budget is then spent on an injected reading, so
+        //◆  the first page observes the original cut, a withdrawn caller its own, and a fresh cut the actual facts.
+        //◇ This holds OpenCommands, not ReadAt: it proves later page admission, not an in-kernel read's timing.
+        //◇ Uncancellable storage I/O may overrun its cut under A32.
         [Fact]
         public void ReadNext_ObservesOriginalCutAndCancellationAfterHeldIoReturns()
-        { throw new System.NotImplementedException(); }
+        {
+            using (var arrangement = new BoxArrangement("held-reader-open"))
+            {
+                ExecutionFactsOffer author = arrangement.ScheduledOffer();
+                Assert.Equal(RecordOpenStatus.Opened, author.Control.Open(arrangement.Binding,
+                    RecordOpenPurpose.Live, arrangement.ScheduledCut(TimeSpan.FromMinutes(2)),
+                    CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Committed, author.Commands.Activate(
+                    arrangement.Snapshot(meaningDigest: "meaning-held-read"),
+                    arrangement.ScheduledCut(TimeSpan.FromMinutes(2)), CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Committed, author.Commands.Admit(
+                    arrangement.Admission("adm-held-read", 1L),
+                    arrangement.ScheduledCut(TimeSpan.FromMinutes(2)), CancellationToken.None).Write.Status);
+                SourceRead authored = author.Read.ReadSources(arrangement.Root, arrangement.Binding,
+                    arrangement.ScheduledCut(TimeSpan.FromMinutes(2)), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, authored.Status);
+                RecordCloseAnswer authorClosed = author.Control.Close(
+                    arrangement.ScheduledCut(TimeSpan.FromMinutes(2)), CancellationToken.None);
+                Assert.True(authorClosed.CommandsClosed && authorClosed.EvidenceClosed);
+
+                //◆ The reader's exact source, located by the Box's own published prefix and held before this course
+                //◆  opens it: a real oplock is granted only while no other handle holds that file.
+                arrangement.HoldNativeOpen(SoleFileOfLength(arrangement.RootPath, authored.Commands));
+                ExecutionFactsOffer reading = arrangement.ScheduledOffer();
+                MonotonicCut original = arrangement.ScheduledCut(TimeSpan.FromMinutes(2));
+                ICommandFactReader reader = null;
+                RecordReadStatus bound = RecordReadStatus.Refused;
+                Task opening = arrangement.Begin(() => bound = reading.Read.OpenCommands(arrangement.Root,
+                    authored.Commands, out reader, original, CancellationToken.None));
+                arrangement.WaitNativeBreak();
+                Assert.True(arrangement.StillOutstanding(opening), "the held reader open already returned");
+
+                //◆ Released, that open returns late and still binds the exact prefix it was given.
+                arrangement.ReleaseNativeHold();
+                arrangement.Join(opening);
+                Assert.Equal(RecordReadStatus.Read, bound);
+                Assert.NotNull(reader);
+                arrangement.Retain(reader);
+
+                //◆ The caller's own budget is spent after that late return, so the page's first native read observes
+                //◆  the original cut instead of reading on a budget that is gone. Nothing is delivered and the
+                //◆  reader's own position has not moved.
+                arrangement.Advance(TimeSpan.FromMinutes(3));
+                CommandPage expired = reader.ReadNext(20, arrangement.MaximumRowBytes * 4, original,
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Expired, expired.Status);
+                Assert.Equal(RecordFault.None, expired.Fault);
+                Assert.Equal(0, expired.Facts.Length);
+                Assert.Equal(0L, expired.NextSequence);
+                Assert.Equal(authored.Commands.End, expired.Prefix.End);
+
+                //◆ A withdrawn caller, under its own fresh cut so the stimulus belongs to this call alone.
+                using (var withdrawn = new CancellationTokenSource())
+                {
+                    withdrawn.Cancel();
+                    CommandPage cancelled = reader.ReadNext(20, arrangement.MaximumRowBytes * 4,
+                        arrangement.ScheduledCut(TimeSpan.FromMinutes(2)), withdrawn.Token);
+                    Assert.Equal(RecordReadStatus.Cancelled, cancelled.Status);
+                    Assert.Equal(RecordFault.None, cancelled.Fault);
+                    Assert.Equal(0, cancelled.Facts.Length);
+                    Assert.Equal(0L, cancelled.NextSequence);
+                }
+
+                //◆ Neither answer damaged the reader the hold delayed: under its own fresh cut the same reader
+                //◆  delivers exactly the facts the author accepted, from the start of that prefix.
+                CommandPage page = reader.ReadNext(20, arrangement.MaximumRowBytes * 4,
+                    arrangement.ScheduledCut(TimeSpan.FromMinutes(2)), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, page.Status);
+                Assert.Equal(2, page.Facts.Length);
+                Assert.Equal(CommandFactKind.Activation, page.Facts[0].Kind);
+                Assert.Equal("meaning-held-read", page.Facts[0].Activation.MeaningDigest);
+                Assert.Equal(CommandFactKind.Admission, page.Facts[1].Kind);
+                Assert.Equal("adm-held-read", page.Facts[1].Command.Admission.Reference.AdmissionId);
+                Assert.Equal(ReaderCloseStatus.Retired, reader.Close(
+                    arrangement.ScheduledCut(TimeSpan.FromMinutes(2)), CancellationToken.None).Status);
+            }
+        }
 
         //◆ Compare exact prefixes/Finalized through a real Finalize call. Unused Evidence stays the lazy Missing
         //◆  absence, never an invented empty source, and no Finalized fact exists before Finalize actually runs.
@@ -635,6 +718,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         }
 
         //◆ A close request cannot report Retired until its own native reader has ended.
+        //◇ Owed: the existing oplock holds opens, not ReadAt on an already-open handle. Unit coverage proves
+        //◇ Protocol handling of Owed, not the native acting-to-Owed branch; that physical race remains unproved.
         [Fact]
         public void ReaderClose_RemainsOwedUntilItsOwnNativeCustodyEnds()
         { throw new System.NotImplementedException(); }

@@ -28,16 +28,14 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
 
         //◆ One execution's own published output folder, and one file per exact job attempt within it.
         private const string VideoFolderName = "videos";
-        //◆ That execution's own scratch folder, a sibling of its published output under the same root so a
-        //◆  publication is a same-volume rename, and dot-prefixed so it is not one of the discoverable names.
-        //◆ Deliberately short: every composed locator carries it, so its own length is a tax on the longest
-        //◆  owned root this unit can serve at all.
+        //◆ Sibling of the published output under the same root (so publication is a same-volume rename) and
+        //◆  dot-prefixed so it is not one of the discoverable names; deliberately short since every composed
+        //◆  locator carries it, taxing the longest owned root this unit can serve.
         private const string VideoScratchFolderName = ".video";
         private const string VideoSuffix = ".mp4";
         private const int MaximumNameLength = 128;
         private const int MaximumRelativeLength = 240;
-        //◆ The one domain this unit digests an execution job attempt's private file leaf under. It names the
-        //◆  encoding of a tuple this unit is already given, so it is no public identity of its own.
+        //◆ Domain tag for digesting an attempt's private file leaf; an internal encoding, never a public identity.
         private const string AttemptFileDomain = "mega-media-attempt-file-v1";
 
         //◇ The platform's own path bound, not a quota this product chose: Windows counts a fully qualified

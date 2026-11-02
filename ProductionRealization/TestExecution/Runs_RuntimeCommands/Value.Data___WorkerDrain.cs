@@ -10,7 +10,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     //◆  a successor keeps it until it actually takes Run.
     //◆ Coalesced: another worker holds Run and a third already holds the queued place, so this worker holds
     //◆  neither and nothing is owed to it.
-    //◆ Unavailable: the dispatcher could not act on this request, or could not take an exclusion at all.
+    //◆ Unavailable: the dispatcher could not act or take an exclusion, or a complete trustworthy traversal
+    //◆  reached only blocked work. This ends the launch without settling that work; native custody is retired.
     //◆ CustodyOwed: the course ended, but at least one pass disclosed owed native custody or a release that
     //◆  did not observe its own close, so this answer is reported instead of a clean one.
     internal enum WorkerDrain { Drained, Coalesced, Unavailable, CustodyOwed }
