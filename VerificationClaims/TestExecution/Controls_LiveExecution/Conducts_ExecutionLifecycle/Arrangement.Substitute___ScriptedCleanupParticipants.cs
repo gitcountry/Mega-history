@@ -209,8 +209,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         public InterveneResult Intervene(InterveneRequest request, CancellationToken cancellation)
         { throw new NotSupportedException("Process intervention is not this increment's course."); }
 
+        internal Action BeforeProcessRetirement { get; set; }
         public RetireOwnedResult Retire(RetireOwnedRequest request, CancellationToken cancellation)
         {
+            BeforeProcessRetirement?.Invoke();
             ProcessRetireCalls++;
             return new RetireOwnedResult(ProcessRetirement, ImmutableArray<ProcessRef>.Empty);
         }

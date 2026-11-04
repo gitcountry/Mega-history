@@ -14,10 +14,9 @@ param(
   [string]$RunnerVariant = 'net462',
   [string]$ChromeImage = 'C:\Program Files\Google\Chrome\Application\chrome.exe',
   [string]$EncoderEvidence = '',
-  # The Facts of the queue-join run (receipt qj-991dbd4, PASS) that drive the real Media Foundation encode while the next test runs.
+  # The shipping Product Fact observes natural encoding during the same runner's next execution.
   [string[]]$EncoderEvidenceCases = @(
-    'Mega.Tests.CooperationGuarantees.QueuedVideoNextTestCooperationTest.NextTestRelease_ReleasesAndRunsTheNextTest_WhilePredecessorVideoIsQueued_ThenTheWorkerEncodesIt',
-    'Mega.Tests.CooperationGuarantees.QueuedVideoNextTestCooperationTest.NextTestRelease_ReleasesAndRunsTheNextTest_WhilePredecessorVideoIsProcessing_ThenTheEncodeCompletes'),
+    'Mega.Tests.ProductGoals.LiveSuccessorEncodingCompletionProductTest.AcceptedVideoCompletes_WhileTheSuccessorExecutionsOwnAuthoredCommandIsOutstanding_ThenThatCommandPassesAndReleases'),
   [string]$ExpectedManifestSha256 = '',
   [switch]$Prove,
   [switch]$Verify
@@ -158,7 +157,7 @@ function Test-EncoderReceipt([string]$Receipt, [string[]]$Cases, [string]$Out, $
   if ($job.ExitCode -ne 0) { return (& $no ('the metadata listing of ' + $asm[0] + ' exited unsuccessfully: ' + $job.Describe())) }
   $declared = @((Get-Content -LiteralPath $listOut -Raw | ConvertFrom-Json).facts)
   foreach ($c in $Cases) { if ($declared -cnotcontains $c) { return (& $no "required case '$c' is not a Fact of $($asm[0]) in this build") } }
-  $selHit = @($inputs.Keys | Where-Object { $_ -like 'selected:*' -and (Split-Path $_ -Leaf) -eq ($asm[0] + '.dll') })
+  $selHit = @($inputs.Keys | Where-Object { $_ -like 'selected:*' -and (Split-Path $_ -Leaf) -eq (Split-Path $built -Leaf) })
   $same = ($selHit.Count -eq 1) -and ($inputs[$selHit[0]] -ieq (Get-Sha $built))
   return [pscustomobject]@{ ok = $true; why = $null; receipt = $r; cases = @($Cases); assembly = $asm[0]; testAssemblySha256 = (Get-Sha $built); testAssemblySameAsRan = $same; boundEncoderFiles = @($StagedEncoder.Keys | Sort-Object) }
 }
@@ -426,7 +425,9 @@ $git = (Get-Command git -ErrorAction Stop).Source
 $dirty = @(& $git -C $root status --porcelain)
 if ($dirty.Count) { Fail 'the source tree is not clean; a stage names one exact commit' }
 $commit = (& $git -C $root rev-parse HEAD).Trim()
-$branch = (& $git -C $root branch --show-current).Trim()
+$branch = ((@(& $git -C $root branch --show-current)) -join '').Trim()
+if ($LASTEXITCODE -ne 0) { Fail 'could not read the source branch' }
+$sourceCheckout = if ($branch) { "branch ``$branch``" } else { 'detached HEAD' }
 $remote = @(& $git -C $root remote get-url origin 2>$null)
 $provenance = Get-Content -LiteralPath (Join-Path $out 'provenance.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $drift = @(Compare-MegaSnapshot $provenance.workspace (Get-MegaWorkspaceSnapshot $root) 'workspace since the build')
@@ -769,7 +770,7 @@ $md = New-Object System.Text.StringBuilder
 function Line([string]$t) { [void]$md.AppendLine($t) }
 Line "# Mega shipping stage: transfer instructions"
 Line ""
-Line "- Source: commit ``$commit`` (branch ``$branch``, repository ``$($remote -join '')``), clean tree. Build: ``$BuildName`` built $($provenance.builtUtc), workspace identical to this commit."
+Line "- Source: commit ``$commit`` ($sourceCheckout, repository ``$($remote -join '')``), clean tree. Build: ``$BuildName`` built $($provenance.builtUtc), workspace identical to this commit."
 Line "- Staged by ``BuildVerification\$ScriptName`` into a fresh short root; folders are the WHOLE resolved output of each Role=Entry project plus the whole stock FitSharp ``$RunnerVariant`` folder. Contents and hashes: ``$ManifestName``."
 foreach ($f in $folders) { Line "  - ``$($f.stageName)\``: $($f.files.Count) files ($($f.assembly))." }
 Line "  - ``runner\``: $($runnerCopied.Count) files, FitSharp $($runner.version) $RunnerVariant (stock; unmodified; no Runner.exe.config staged)."

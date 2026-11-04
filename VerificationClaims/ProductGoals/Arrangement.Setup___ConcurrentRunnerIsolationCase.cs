@@ -93,7 +93,7 @@ namespace Mega.Tests.ProductGoals
         //◆  with its own already built environment and script, and joins them all. A runner's own failure is carried
         //◆  in its outcome, so the join always completes and the assertion reads the primary error; an unjoined runner
         //◆  throws naming it. Each runner starts once: a second start would reuse roots a finished run owns.
-        internal ConcurrentRun[] RunAll(int concurrent, Func<int, string[]> steps)
+        internal ConcurrentRun[] RunAll(int concurrent, Func<int, string[]> steps, Action<int, string> reportReady = null)
         {
             if (concurrent < 2 || concurrent > _runners.Length) throw new ArgumentOutOfRangeException(nameof(concurrent), "the concurrent group is two or more of this case's runners");
             var environments = new Dictionary<string, string>[concurrent];
@@ -111,7 +111,7 @@ namespace Mega.Tests.ProductGoals
                 int index = i;
                 threads[index] = Task.Factory.StartNew(() =>
                 {
-                    try { outcomes[index] = new ConcurrentRun(index, _runners[index].Run(environments[index], scripts[index]), null); }
+                    try { outcomes[index] = new ConcurrentRun(index, _runners[index].Run(environments[index], reportReady == null ? (Action<string>)null : path => reportReady(index, path), scripts[index]), null); }
                     catch (Exception failure) { outcomes[index] = new ConcurrentRun(index, null, failure); }
                 }, TaskCreationOptions.LongRunning);
             }

@@ -189,8 +189,9 @@ namespace Mega.Tests.ProductGoals
         //◆ Matching is by comparisonKey alone: two "Alpha" occurrences with different case profiles stay in
         //◆ separate MissingOrUnselectedUnknown groups, while the true same-profile pair groups correctly
         //◆ despite sitting at different array positions; a prior-only occurrence also stays Unknown.
+        //◆ Compare also refuses invented or altered archived overview fields.
         [Fact]
-        public void ComparisonRetainsMissingOccurrencesAsUnknown_AndDoesNotResolveByNameOrOrdinal()
+        public void ComparisonRetainsMissingOccurrencesAsUnknown_AndRejectsTamperedArchivedOverviews()
         {
             RunInOwnedWork(work =>
             {
@@ -202,11 +203,30 @@ namespace Mega.Tests.ProductGoals
                 JsonObject priorManifest = Manifest(FullContext("run-prior1", "1", "job-prior"),
                     Occurrence("p-beta", "Beta", "profile-vX", "Passed", "1", "exec-pb", "act-pb", new JsonArray()),
                     Occurrence("p-alpha", "Alpha", "profile-v1", "Passed", "1", "exec-pa", "act-pa", new JsonArray()));
+                JsonObject overview = CommandRowsEnvelope("exec-ca2", "act-ca2");
+                overview["view"] = "overview";
+                overview["answer"] = new JsonObject
+                {
+                    ["final"] = false,
+                    ["overview"] = new JsonObject
+                    {
+                        ["activation"] = new JsonObject
+                        {
+                            ["binding"] = new JsonObject { ["executionId"] = "exec-ca2", ["activationId"] = "act-ca2" },
+                            ["externalReferences"] = new JsonObject
+                            {
+                                ["run"] = "ext-run-1", ["test"] = "Alpha", ["attempt"] = "ext-attempt-1"
+                            }
+                        },
+                        ["completeness"] = new JsonObject { ["completeness"] = "Unknown", ["items"] = new JsonArray() }
+                    }
+                };
+                JsonObject overviewRead = WriteExportAndRead(work, "overview-ca2.json", overview);
                 JsonObject currentManifest = Manifest(FullContext("run-current1", "2", "job-current"),
                     Occurrence("c-alpha-v1", "Alpha", "profile-v1", "Passed", "1", "exec-ca1", "act-ca1",
                         new JsonArray()),
                     Occurrence("c-alpha-v2", "Alpha", "profile-v2", "Passed", "1", "exec-ca2", "act-ca2",
-                        new JsonArray()));
+                        new JsonArray(overviewRead)));
 
                 string priorManifestPath = Path.Combine(work, "prior-manifest.json");
                 string currentManifestPath = Path.Combine(work, "current-manifest.json");
@@ -246,6 +266,27 @@ namespace Mega.Tests.ProductGoals
                     Assert.NotEqual(alphaV1Group.GetProperty("comparisonKey").GetString(),
                         alphaV2Group.GetProperty("comparisonKey").GetString());
                 }
+
+                JsonNode tampered = JsonNode.Parse(File.ReadAllText(currentFacts));
+                Assert.Null(tampered["occurrences"][0]["overview"]);
+                tampered["occurrences"][0]["overview"] = new JsonObject { ["final"] = true };
+                string tamperedPath = Path.Combine(work, "tampered-facts.json");
+                WriteJson(tamperedPath, tampered);
+                ToolRun refused = RunToolRaw(work, "-Mode Compare " + Arg("FactsFile", tamperedPath) + " "
+                    + Arg("BaselineFactsFile", priorFacts) + " " + JsonAssetArgs(work));
+                Assert.True(refused.Launch.NormalCompletion, refused.Describe());
+                Assert.True(refused.ExitCode == 2, refused.Describe());
+                Assert.Contains("archived-overview-projection-mismatch", refused.Stderr);
+
+                tampered = JsonNode.Parse(File.ReadAllText(currentFacts));
+                Assert.False(tampered["occurrences"][1]["overview"]["final"].GetValue<bool>());
+                tampered["occurrences"][1]["overview"]["final"] = true;
+                WriteJson(tamperedPath, tampered);
+                refused = RunToolRaw(work, "-Mode Compare " + Arg("FactsFile", tamperedPath) + " "
+                    + Arg("BaselineFactsFile", priorFacts) + " " + JsonAssetArgs(work));
+                Assert.True(refused.Launch.NormalCompletion, refused.Describe());
+                Assert.True(refused.ExitCode == 2, refused.Describe());
+                Assert.Contains("archived-overview-projection-mismatch", refused.Stderr);
             });
         }
 

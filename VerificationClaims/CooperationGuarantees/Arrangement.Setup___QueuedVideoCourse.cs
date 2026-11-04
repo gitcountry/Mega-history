@@ -327,7 +327,7 @@ namespace Mega.Tests.CooperationGuarantees
             read.Rows = ImmutableArray<RecordedEvidence>.Empty;
             if (sources.Evidence == null) return read;
             IEvidenceFactReader reader;
-            read.OpenStatus = facts.Read.OpenEvidence(course.Root, sources.Evidence, out reader, course.Cut(),
+            read.OpenStatus = facts.Read.OpenEvidence(course.Root, sources.Evidence, out reader, out _, out _, course.Cut(),
                 CancellationToken.None);
             if (read.OpenStatus != RecordReadStatus.Read || reader == null) return read;
             var rows = new List<RecordedEvidence>();

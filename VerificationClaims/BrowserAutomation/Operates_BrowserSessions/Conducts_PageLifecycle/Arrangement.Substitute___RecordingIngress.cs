@@ -1,6 +1,6 @@
 //◆ Records events/reservation order, holds the first enqueue and can fail frame admission.
 //◆ Best-known arts: recording test double; deterministic callback rendezvous.
-//◇ Minimal sufficiency: One held enqueue exposes callback custody without a consumer pipeline.
+//◇ Minimal sufficiency: Hold ingress calls at their boundary without a consumer pipeline.
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -27,6 +27,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         //◆ when set, the first Enqueue enters this hold and returns only when it is released.
         internal Hold HoldFirst { get; set; }
+
+        internal Hold HoldSubscriptionEnd { get; set; }
 
         //◆ the next Enqueue after this call enters the hold (once), whatever arrived before.
         internal void HoldNext(Hold hold)
@@ -76,6 +78,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         public void EndSubscription()
         {
+            HoldSubscriptionEnd?.Enter(CancellationToken.None, false);
             lock (_gate)
             {
                 _ends++;

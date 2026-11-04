@@ -303,8 +303,7 @@ namespace Mega.Tests.ProductGoals
         {
             var rowsPages = new StringBuilder();
             string after = null;
-            string status = "Partial";
-            for (int page = 1; page <= RowsPageLimit && status == "Partial"; page++)
+            for (int page = 1; page <= RowsPageLimit; page++)
             {
                 string rowsOut = Path.Combine(caseRoot, "review-rows-" + page + ".out");
                 string rowsErr = Path.Combine(caseRoot, "review-rows-" + page + ".err");
@@ -322,9 +321,10 @@ namespace Mega.Tests.ProductGoals
                     using (JsonDocument document = JsonDocument.Parse(pageOutput))
                     {
                         JsonElement answer = document.RootElement.GetProperty("answer");
-                        status = answer.GetProperty("status").GetString();
+                        string status = answer.GetProperty("status").GetString();
                         JsonElement afterElement = answer.GetProperty("after");
                         after = afterElement.ValueKind == JsonValueKind.Null ? null : afterElement.GetString();
+                        if (after == null || (status != "Found" && status != "Partial")) break;
                     }
                 }
                 catch (JsonException) { break; }
@@ -334,8 +334,7 @@ namespace Mega.Tests.ProductGoals
 
             var seriesPages = new StringBuilder();
             after = null;
-            status = "Partial";
-            for (int page = 1; page <= RowsPageLimit && status == "Partial"; page++)
+            for (int page = 1; page <= RowsPageLimit; page++)
             {
                 string seriesOut = Path.Combine(caseRoot, "review-series-" + page + ".out");
                 string seriesErr = Path.Combine(caseRoot, "review-series-" + page + ".err");
@@ -353,9 +352,10 @@ namespace Mega.Tests.ProductGoals
                     using (JsonDocument document = JsonDocument.Parse(seriesPageOutput))
                     {
                         JsonElement answer = document.RootElement.GetProperty("answer");
-                        status = answer.GetProperty("status").GetString();
+                        string status = answer.GetProperty("status").GetString();
                         JsonElement afterElement = answer.GetProperty("after");
                         after = afterElement.ValueKind == JsonValueKind.Null ? null : afterElement.GetString();
+                        if (after == null || (status != "Found" && status != "Partial")) break;
                     }
                 }
                 catch (JsonException) { break; }

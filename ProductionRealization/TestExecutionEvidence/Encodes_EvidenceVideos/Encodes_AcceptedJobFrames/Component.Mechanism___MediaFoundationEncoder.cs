@@ -133,8 +133,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆  that reference after every wait; a consumed/replaced Work is Busy, never a new implicit opening. A
         //◆  partial owner's escaped failure stays observable without admitting work or replaying cleanup.
         //◆ Nothing native is submitted until the job is established as this owner's own: the configured
-        //◆  source root, the execution naming of every window and frame item, a scratch locator strictly under the
-        //◆  scratch root and the platform's frozen representation limits are all decided on the caller, where the
+        //◆  source root, any window command's execution, contained frame and scratch paths, and frozen
+        //◆  representation limits are decided before opening, where the
         //◆  original cut takes precedence over the refusal. The order, timing and disclosures come from the pure
         //◆  timeline, so an unrepresentable job is refused here instead of acquiring a substitute policy.
         public EncodeOutcome Begin(EncodeJob job, MonotonicCut cut, CancellationToken cancellation, out IEncodeSession session)
@@ -327,7 +327,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆ Removed or AlreadyAbsent only when no file remains at the locator afterwards: Removed when this
         //◆  call deleted it, AlreadyAbsent when a not-found answer of a successful query came before any deletion.
         //◆  Remaining while a live session or an acting or queued call may use it, when the cut ended first, or when
-        //◆  the file stays or its absence cannot be established (a denied or failed query never counts as absent).
+        //◆  the cleanup call is not admitted. RemovalUnconfirmed means no native holder was found but disk
+        //◆  absence was not established.
         //◆ Scratch removal runs on the caller, separately from native-thread retirement.
         public CleanupOutcome RemoveScratch(string scratchLocator, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -345,11 +346,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             {
                 if (Absent(full)) return CleanupOutcome.AlreadyAbsent;
                 File.Delete(full);
-                return Absent(full) ? CleanupOutcome.Removed : CleanupOutcome.Remaining;
+                return Absent(full) ? CleanupOutcome.Removed : CleanupOutcome.RemovalUnconfirmed;
             }
             catch (Exception failure) when (failure is IOException || failure is UnauthorizedAccessException)
             {
-                return CleanupOutcome.Remaining;
+                return CleanupOutcome.RemovalUnconfirmed;
             }
         }
 
@@ -395,7 +396,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         public EncoderRetirement Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             EncoderRetirement answer = RetireCore(cut, cancellation);
-            if (answer.Status != EncoderRetirementStatus.Retired) return answer;
+            if (answer.Status != EncoderRetirementStatus.Retired && answer.Status != EncoderRetirementStatus.Failed)
+                return answer;
             Thread thread;
             lock (_gate) { thread = _thread; }
             //◆ An owner that never started a thread submitted no native work and needs no join.
@@ -417,7 +419,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             lock (_gate)
             {
                 _retiring = true;
-                if (_tornDown || _thread == null)
+                if (_tornDown || (_thread == null && _teardown == null))
                 {
                     _tornDown = true;
                     return new EncoderRetirement(EncoderRetirementStatus.Retired, null);
@@ -449,11 +451,14 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆ Retired requires successful native-context teardown. One submitted teardown stays owned even
         //◆  after an adverse result: its Work keeps the actual failure and later Retire calls never replay it. The
         //◆  acting job (or none for teardown) is Owed; a cut ended before submission is Expired.
+        //◆ Failed teardown ends the owner thread and is delivered only after that thread joins.
         private EncoderRetirement RetireAnswer(MonotonicCut cut, CancellationToken cancellation)
         {
             lock (_gate)
             {
                 if (_tornDown) return new EncoderRetirement(EncoderRetirementStatus.Retired, null);
+                if (_teardown != null && _teardown.Done && _teardown.Failure != null)
+                    return new EncoderRetirement(EncoderRetirementStatus.Failed, null);
                 if (_acting != null) return new EncoderRetirement(EncoderRetirementStatus.Owed, _acting.Job ?? (_live == null ? null : _live.Job));
                 if (_live != null) return new EncoderRetirement(EncoderRetirementStatus.Owed, _live.Job);
                 if (_opening != null && (!_opening.Done || _openingOwner.HasResources)) return new EncoderRetirement(EncoderRetirementStatus.Owed, _opening.Job);
@@ -673,7 +678,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                         && (result != null || failure != null)) _late = work;
                     Monitor.PulseAll(_gate);
                     result = null; failure = null; work = null;
-                    if (_tornDown) return;
+                    if (_tornDown || (_teardown != null && _teardown.Done && _teardown.Failure != null)) return;
                 }
             }
         }
@@ -762,7 +767,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 .Append(':').Append(part).Append('|');
         }
 
-        //◆ The binding names the job's execution and so does every frame item; nothing is read otherwise.
+        //◆ The caller selects the accepted windows. A window with a command must name this job's execution.
         private static bool Bound(EncodeJob job)
         {
             if (job == null || job.Binding == null || job.Binding.Root == null || job.Job == null
@@ -773,9 +778,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             for (int w = 0; w < job.Windows.Length; w++)
             {
                 WindowFact window = job.Windows[w];
-                if (window == null || window.Command == null || string.IsNullOrEmpty(window.WindowId)
-                    || !string.Equals(window.Command.ExecutionId, job.Binding.ExecutionId, StringComparison.OrdinalIgnoreCase)
-                    || window.Frames.IsDefault)
+                if (window == null || string.IsNullOrEmpty(window.WindowId) || window.Frames.IsDefault
+                    || (window.Command != null
+                        && !string.Equals(window.Command.ExecutionId, job.Binding.ExecutionId, StringComparison.OrdinalIgnoreCase)))
                     return false;
                 for (int f = 0; f < window.Frames.Length; f++)
                 {

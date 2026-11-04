@@ -34,7 +34,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆  must return is read back from its own bounded row. Residency is therefore independent of payload size.
         private RecordRow _activationRow;
         private bool _recordingClosed;
-        private bool _captureClosed;
+        private RecordRow _captureClosure;
         private RecordPrefix _finalizedCommands;
         private readonly Dictionary<string, CommandRows> _commands = new Dictionary<string, CommandRows>();
         //◆ The rows of the Commands families keyed by their own identity rather than by a command: lifecycle,
@@ -117,9 +117,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆ The same derivation for the capture closure on the Evidence stream: set by accepting a CaptureClosed row,
         //◆  whether this tenure appended it or a replay restored it, so the seal survives close and reopen and can
         //◆  never disagree with the accepted rows. Reached only under the Evidence slot.
-        internal bool CaptureClosed { get { return _captureClosed; } }
+        internal bool CaptureClosed { get { return _captureClosure != null; } }
 
-        internal void MarkCaptureClosed() { _captureClosed = true; }
+        internal RecordRow CaptureClosureRow { get { return _captureClosure; } }
+
+        internal void MarkCaptureClosed(RecordRow row) { _captureClosure = row; }
 
         //◆ Derived from accepting a finalized row, exactly as the two closures above are, so it survives close and
         //◆  reopen and can never disagree with the accepted rows. The retained prefix is that row's own post-append

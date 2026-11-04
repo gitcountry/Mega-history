@@ -23,9 +23,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆  series control when it starts it, so no caller can admit a sample into a capture it did not start.
         public static ICaptureControl Create(IRecordCapture record, IFrameStreamControl stream, IFrameSink sink,
             IFrameProtection protection, IWindowFrames frames, IFramePoolRetirement pool, ISeriesControl samples,
-            IWindowRules bounds, IWindowUnion union, TimeProvider time)
+            IWindowRules bounds, TimeProvider time)
         {
-            return new CaptureLifecycle(record, stream, sink, protection, frames, pool, samples, bounds, union,
+            return new CaptureLifecycle(record, stream, sink, protection, frames, pool, samples, bounds,
                 new CapturePending(), time);
         }
     }

@@ -95,8 +95,13 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆  cleanup is correct only after the server itself reports Retired. An unused or refused admission
         //◆  closes atomically on the first attempt, so a startup refusal still joins its setup resources in
         //◆  that same pass rather than waiting for a peer that will never arrive.
-        public void AwaitRetired()
+        public void AwaitRetired() => AwaitRetirement(false);
+
+        public bool AwaitWorkerRetirementFailure() => AwaitRetirement(true);
+
+        private bool AwaitRetirement(bool worker)
         {
+            bool failed = false;
             bool serverDone = _server == null;
             bool runDone = _run == null;
             bool recordDone = _record == null;
@@ -134,7 +139,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     if (_run.Retire(new RunRetireRequest(Attempt()), none).Status == RunRetireStatus.Retired) runDone = true;
                     else allDone = false;
                 }
-                if (!recordDone)
+                if (!recordDone && (!worker || recoveryDone))
                 {
                     RecordCloseAnswer closed = _record.Close(Attempt(), none);
                     if (closed.CommandsClosed && closed.EvidenceClosed) recordDone = true;
@@ -147,12 +152,24 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 }
                 if (!videoDone)
                 {
-                    if (_video.Retire(Attempt(), none).Status == VideoRetirementStatus.Retired) videoDone = true;
+                    VideoRetirementStatus status = _video.Retire(Attempt(), none).Status;
+                    if (status == VideoRetirementStatus.Retired) videoDone = true;
+                    else if (worker && status == VideoRetirementStatus.Failed)
+                    {
+                        failed = true;
+                        videoDone = true;
+                    }
                     else allDone = false;
                 }
                 if (!qualificationDone)
                 {
-                    if (_qualification.Retire(Attempt(), none) == QualificationRetirement.Retired) qualificationDone = true;
+                    QualificationRetirement status = _qualification.Retire(Attempt(), none);
+                    if (status == QualificationRetirement.Retired) qualificationDone = true;
+                    else if (worker && status == QualificationRetirement.Failed)
+                    {
+                        failed = true;
+                        qualificationDone = true;
+                    }
                     else allDone = false;
                 }
                 if (!kickDone)
@@ -170,7 +187,14 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 }
                 if (!recoveryDone)
                 {
-                    if (_recovery.Retire(Attempt(), none).Status == ReconcileStatus.Settled) recoveryDone = true;
+                    ReconcileAnswer retirement = _recovery.Retire(Attempt(), none);
+                    if (retirement.Status == ReconcileStatus.Settled && !retirement.NativeCustodyOwed) recoveryDone = true;
+                    else if (worker && retirement.Status == ReconcileStatus.Unavailable && !retirement.NativeCustodyOwed
+                        && retirement.Pending.Length == 1 && retirement.Pending[0] == ReconcilePending.CleanupOwed)
+                    {
+                        failed = true;
+                        recoveryDone = true;
+                    }
                     else allDone = false;
                 }
                 if (!processesDone)
@@ -209,7 +233,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     else allDone = false;
                 }
 
-                if (allDone) return;
+                if (allDone && recordDone) return failed;
                 _time.Delay(TimeSpan.FromMilliseconds(PaceMilliseconds), none).Wait();
             }
         }

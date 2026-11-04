@@ -107,6 +107,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private readonly IHostObservation _observation;
         private readonly IFrameIngress _ingress;
         private readonly TimeProvider _time;
+        private readonly Func<string> _witnessAsset;
         private readonly object _gate = new object();
         private readonly List<Task> _pending = new List<Task>();
         private readonly List<SdkPage> _pages = new List<SdkPage>();
@@ -173,7 +174,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private OwnedScope _scope;
         private Task _observing;
 
-        internal ChromeProvider(IOwnedProcessControl processes, IHostObservation observation, IFrameIngress ingress, TimeProvider time)
+        internal ChromeProvider(IOwnedProcessControl processes, IHostObservation observation, IFrameIngress ingress, TimeProvider time,
+            Func<string> witnessAsset = null)
         {
             if (processes == null) throw new ArgumentNullException(nameof(processes));
             if (observation == null) throw new ArgumentNullException(nameof(observation));
@@ -183,6 +185,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             _observation = observation;
             _ingress = ingress;
             _time = time;
+            _witnessAsset = witnessAsset ?? WitnessAsset;
         }
 
         public ProviderStatus Open(BrowserLaunchTerms launch, OwnedScope scope, SessionRef session, MonotonicCut cut, CancellationToken cancellation, out IProviderPage page, out ImmutableArray<ProcessRef> members, out string providerCode, out ProviderDiagnostics diagnostics)
@@ -352,6 +355,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             providerCode = null;
             Ended admitted = Admitted(cut, cancellation);
             if (admitted != Ended.Completed) return Unsettled(admitted, "launch-not-admitted", ref providerCode);
+            string asset = _witnessAsset();
+            if (asset == null)
+            {
+                providerCode = "witness-asset-absent";
+                return ProviderStatus.Failed;
+            }
             string profile;
             try
             {
@@ -407,7 +416,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             string endpoint;
             ProviderStatus found = ReadEndpoint(profile, result.Process, cut, cancellation, out endpoint, out providerCode);
             if (found != ProviderStatus.Done) return found;
-            return Connect(endpoint, cut, cancellation, out browser, out providerCode);
+            return Connect(endpoint, asset, cut, cancellation, out browser, out providerCode);
         }
 
         //◆ The retained console and page-error observations after afterSequence, in this provider's own
@@ -726,14 +735,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         //◆ a connection that completes after its Open answered is never published: Retire disconnects it.
         //◆  A connection already lost when its handler attaches is recorded as a loss, never missed.
-        private ProviderStatus Connect(string endpoint, MonotonicCut cut, CancellationToken cancellation, out IBrowser browser, out string providerCode)
+        private ProviderStatus Connect(string endpoint, string asset, MonotonicCut cut, CancellationToken cancellation, out IBrowser browser, out string providerCode)
         {
             browser = null;
             providerCode = null;
             Ended admitted = Admitted(cut, cancellation);
             if (admitted != Ended.Completed) return Unsettled(admitted, "connect-not-admitted", ref providerCode);
             IPlaywright driver;
-            ProviderStatus started = StartDriver(cut, cancellation, out driver, out providerCode);
+            ProviderStatus started = StartDriver(asset, cut, cancellation, out driver, out providerCode);
             if (started != ProviderStatus.Done) return started;
             admitted = Admitted(cut, cancellation);
             if (admitted != Ended.Completed) return Unsettled(admitted, "connect-not-admitted", ref providerCode);
@@ -781,7 +790,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  yet answer into; that custody removes it itself and no later start ever adopts it.
         //◇ Start is already the provider's one serialized create phase (_startingBrowser), so no second gate
         //◇  is introduced for it.
-        private ProviderStatus StartDriver(MonotonicCut cut, CancellationToken cancellation, out IPlaywright driver, out string providerCode)
+        private ProviderStatus StartDriver(string asset, MonotonicCut cut, CancellationToken cancellation, out IPlaywright driver, out string providerCode)
         {
             driver = null;
             providerCode = null;
@@ -792,22 +801,20 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 driver = _driver;
                 if (driver != null) return ProviderStatus.Done;
                 scope = _scope;
-                _driverCreated = true;
             }
             Task<IPlaywright> starting;
             string staged = null;
             string priorOptions = null;
             string priorAdmission = null;
             bool admissionSet = false;
+            bool optionsSet = false;
             try
             {
-                string asset = WitnessAsset();
-                staged = asset == null ? null : StageWitnessDirectory();
+                staged = StageWitnessDirectory();
                 if (staged == null)
                 {
-                    RecordDriverIdentity(asset == null ? "witness-asset-absent" : "witness-stage-refused");
-                    starting = Run(() => Playwright.CreateAsync());
-                    lock (_gate) _startingDriver = starting;
+                    providerCode = "witness-stage-refused";
+                    return ProviderStatus.Failed;
                 }
                 else
                 {
@@ -817,12 +824,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     //◆  having read anything. An owner that only recorded a channel it then deleted would leave a
                     //◆  started driver with no channel and no identity at all, which is the state nothing can
                     //◆  resolve later. From here the channel's owner is that custody, on every path.
-                    Retain(new DriverCustody(staged));
                     priorOptions = Environment.GetEnvironmentVariable(NodeOptionsVariable);
                     priorAdmission = Environment.GetEnvironmentVariable(WitnessVariable);
                     Environment.SetEnvironmentVariable(WitnessVariable, Admission(staged, asset, priorOptions, cut));
-                    Environment.SetEnvironmentVariable(NodeOptionsVariable, Required(priorOptions, asset));
                     admissionSet = true;
+                    Environment.SetEnvironmentVariable(NodeOptionsVariable, Required(priorOptions, asset));
+                    optionsSet = true;
+                    Retain(new DriverCustody(staged));
+                    lock (_gate) _driverCreated = true;
                     starting = Run(() => Playwright.CreateAsync());
                     lock (_gate) _startingDriver = starting;
                     Identify(scope, cut, cancellation);
@@ -830,12 +839,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
             finally
             {
-                if (admissionSet)
+                try
                 {
-                    Environment.SetEnvironmentVariable(NodeOptionsVariable, priorOptions);
-                    Environment.SetEnvironmentVariable(WitnessVariable, priorAdmission);
+                    if (optionsSet) Environment.SetEnvironmentVariable(NodeOptionsVariable, priorOptions);
                 }
-                ReleaseStagedWitness(staged);
+                finally
+                {
+                    try
+                    {
+                        if (admissionSet) Environment.SetEnvironmentVariable(WitnessVariable, priorAdmission);
+                    }
+                    finally { ReleaseStagedWitness(staged); }
+                }
             }
             Ended ended = Await(starting, cut, cancellation);
             if (ended != Ended.Completed) return Unsettled(ended, "driver", ref providerCode);
@@ -2257,6 +2272,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             private ICDPSession _cast;
             private bool _reserved;
             private bool _castClosed;
+            private bool _castEndPending;
+            private bool _castEndsWithContext;
             private bool _ended;
             private bool _subscribing;
             private bool _starting;
@@ -2488,8 +2505,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
             //◆ the reserved subscription's registration; the subscribing flag is raised under the gate
             //◆  before the ingress reservation, so Retire never counts this page quiet while it is being reserved. A
-            //◆  stop requested before the session is published makes it detach that session and attach nothing; a stop
-            //◆  requested after it is published but before the start is submitted withholds the start; a stop
+            //◆  stop before publication attaches nothing and detaches unless retirement owns context closure.
+            //◆  A stop after publication but before start submission withholds the start; a stop
             //◆  requested while the start is being submitted is sent after it (by this call), so no start follows a
             //◆  stop. Each later submission is re-admitted on the call's cut and token.
             private ScreencastOutcome Subscribing(FrameBounds bounds, MonotonicCut cut, CancellationToken cancellation)
@@ -2500,24 +2517,23 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (create.Status != TaskStatus.RanToCompletion || create.Result == null) return new ScreencastOutcome(_owner.Disconnected() ? ProviderStatus.Closed : ProviderStatus.Failed, "cast-session:" + Describe(create.Exception));
                 ICDPSession cast = create.Result;
                 ended = _owner.Admitted(cut, cancellation);
-                if (ended != Ended.Completed)
-                {
-                    _owner.Run(() => cast.DetachAsync());
-                    return new ScreencastOutcome(ended == Ended.Expired ? ProviderStatus.Expired : ProviderStatus.Unknown, "cast-start-not-admitted:" + ended.ToString());
-                }
                 bool closing;
+                bool retiring;
                 lock (_owner._gate)
                 {
-                    closing = _closing || _castClosed;
-                    if (!closing)
+                    retiring = _owner._retired;
+                    closing = _closing || _castClosed || retiring;
+                    if (ended == Ended.Completed && !closing)
                     {
                         _cast = cast;
                         _starting = true;
                     }
                 }
-                if (closing)
+                if (ended != Ended.Completed || closing)
                 {
-                    _owner.Run(() => cast.DetachAsync());
+                    if (!retiring) _owner.Run(() => cast.DetachAsync());
+                    if (ended != Ended.Completed)
+                        return new ScreencastOutcome(ended == Ended.Expired ? ProviderStatus.Expired : ProviderStatus.Unknown, "cast-start-not-admitted:" + ended.ToString());
                     return new ScreencastOutcome(ProviderStatus.Unknown, "cast:closed-during-setup");
                 }
                 cast.Event(ScreencastFrameEvent).OnEvent += OnCastFrame;
@@ -2611,9 +2627,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 Ended ended = close == null ? Ended.Completed : _owner.Await(close, cut, cancellation);
                 Ended cast = AwaitCast(cut, cancellation);
                 int running = CastActing();
-                    bool closedContext;
+                bool closedContext;
                 lock (_owner._gate) closedContext = _contextClosed;
-                bool done = ended == Ended.Completed && cast == Ended.Completed && running == 0 && (close == null || close.Status == TaskStatus.RanToCompletion || closedContext);
+                bool done = ended == Ended.Completed && cast == Ended.Completed && running == 0 && close != null && (close.Status == TaskStatus.RanToCompletion || closedContext);
                 lock (_owner._gate)
                 {
                     if (done && _closureDuringOwnClose && !_crashed) _closure = new ProviderPageClosure(false, null);
@@ -2628,14 +2644,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 lock (_owner._gate) return _closure;
             }
 
-            //◆ requests the screencast stop and the context close once, without waiting; false when an
-            //◆  earlier call already requested them.
+            //◆ closes cast admission and requests context closure once, without waiting.
             internal bool RequestClose()
             {
                 RequestUnsubscribe();
                 lock (_owner._gate)
                 {
-                    if (_close != null) return false;
+                    if (_closing) return false;
                     _closing = true;
                 }
                 Task close = _owner.Run(() => _context.CloseAsync());
@@ -2666,34 +2681,39 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             private void RequestUnsubscribe()
             {
                 ICDPSession cast;
-                bool first;
-                bool starting;
                 lock (_owner._gate)
                 {
-                    first = _reserved && !_castClosed;
+                    if (_castClosed) return;
                     _castClosed = true;
                     cast = _cast;
-                    starting = _starting;
+                    if (cast == null) return;
+                    _castEndsWithContext = _owner._retired;
+                    _castEndPending = true;
+                    if (_starting) return;
                 }
-                if (!first || starting) return;
-                if (cast != null) EndCast(cast);
+                EndCast(cast);
             }
 
             private void EndCast(ICDPSession cast)
             {
                 cast.Event(ScreencastFrameEvent).OnEvent -= OnCastFrame;
-                Task stop = _owner.Run(() => cast.SendAsync("Page.stopScreencast", null));
-                Task detach = _owner.Run(() => cast.DetachAsync());
+                Task stop = null;
+                Task detach = null;
+                if (!_castEndsWithContext)
+                {
+                    stop = _owner.Run(() => cast.SendAsync("Page.stopScreencast", null));
+                    detach = _owner.Run(() => cast.DetachAsync());
+                }
                 lock (_owner._gate)
                 {
                     _castStop = stop;
                     _castDetach = detach;
+                    _castEndPending = false;
                 }
             }
 
-            //◆ the reservation ends exactly once, after the stop request, no callback inside this page's
-            //◆  cast handler, and the stop and detach tasks completed; a late callback sees the closed flag and
-            //◆  enqueues nothing.
+            //◆ ends the reservation after callbacks join and either stop/detach settle or context closure is
+            //◆  observed in provider retirement. The reservation stays owed until ingress accepts the end.
             private Ended AwaitCast(MonotonicCut cut, CancellationToken cancellation)
             {
                 while (true)
@@ -2712,11 +2732,19 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 lock (_owner._gate)
                 {
                     if (!_reserved || _ended) return true;
-                    bool quiet = _castClosed && !_subscribing && _castCallbacks == 0 && (_castStop == null || _castStop.IsCompleted) && (_castDetach == null || _castDetach.IsCompleted);
+                    bool castEnded = _castEndsWithContext
+                        ? _contextClosed || (_close != null && _close.Status == TaskStatus.RanToCompletion)
+                        : (_castStop == null || _castStop.IsCompleted) && (_castDetach == null || _castDetach.IsCompleted);
+                    bool quiet = _castClosed && !_subscribing && !_castEndPending && _castCallbacks == 0 && castEnded;
                     if (!quiet) return false;
-                    _ended = true;
+                    _castEndPending = true;
                 }
                 _owner._ingress.EndSubscription();
+                lock (_owner._gate)
+                {
+                    _ended = true;
+                    _castEndPending = false;
+                }
                 return true;
             }
 

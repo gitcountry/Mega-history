@@ -26,6 +26,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             MonotonicCut cut, CancellationToken cancellation, out IRecordFile file);
     }
 
+    //◆ One operation at a time: the owner of a file serializes its reads, appends, flushes, truncation and close.
     internal interface IRecordFile
     {
         FileReadAnswer ReadAt(long offset, int maximumBytes, MonotonicCut cut, CancellationToken cancellation);

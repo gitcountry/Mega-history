@@ -240,8 +240,18 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
             try
             {
                 RunRetireAnswer answer = RunControl.Retire(new RunRetireRequest(Cut()), CancellationToken.None);
+                //◆ Retirement joins owners and never ends a live execution: while an acknowledged activation has
+                //◆  not released it answers Owed and touches nothing. A case that left its execution live has it
+                //◆  ended here through the public End, and only the attempt after that may join the owners.
+                string ending = "";
+                if (answer.Status == RunRetireStatus.Owed)
+                {
+                    EndAnswer ended = RunControl.End(EndRun("arrangement-end-" + Token()), CancellationToken.None);
+                    ending = " after end " + ended.Status + " [" + string.Join(", ", ended.Blockers) + "]";
+                    answer = RunControl.Retire(new RunRetireRequest(Cut()), CancellationToken.None);
+                }
                 retired = answer.Status == RunRetireStatus.Retired;
-                if (!retired) failures.Add("run retire status " + answer.Status);
+                if (!retired) failures.Add("run retire status " + answer.Status + ending);
             }
             catch (NotImplementedException) { failures.Add("run retire owed"); }
 

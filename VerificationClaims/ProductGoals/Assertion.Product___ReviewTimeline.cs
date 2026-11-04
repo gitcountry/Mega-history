@@ -11,28 +11,228 @@ using System.Text.Json;
 using Xunit;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.ProductGoals
 {
     public sealed class ReviewTimelineProductTest
     {
-        //◆ Copies the whole data root (truthfully: not a selected-prefix-only package; IRecordWork's own
-        //◆ CopyStablePrefixes is the stable-prefix-only alternative, not used here) to a sibling
-        //◆ destination, verified both directions against containing or being contained by the origin, then
-        //◆ removes the origin. Accepts one real QualifiedArtifact with structurally JPEG-shaped bytes on
-        //◆ disk (accepted-prequalified-input only; the native qualifier stays owed, so decodability is
-        //◆ never claimed). The shipping CLI, pointed only at the portable copy, must still extract those
-        //◆ exact bytes to a fresh --out-file (COMMAND-LINE.md requires it for evidence): a wrong
-        //◆ caller-supplied digest never publishes the destination; the same correct request right after
-        //◆ still succeeds and the extracted file matches byte for byte.
+        //◆ A malformed output format refuses before rendering. The same source can still answer a valid empty query.
         [Fact]
-        public void OfflineReview_ReadsPackagedSelectedSourcesAndQualifiedArtifactsWithoutOrigin()
+        public void OfflineReview_RefusesInvalidFormatAndStillReturnsValidEmptyJson()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                Dictionary<string, string> environment = command.CompleteEnvironment();
+                CommandRun refused = command.Run(environment, 30000,
+                    "--mega-review", "locate", "--run", "absent", "--format", "xml");
+                Assert.True(refused.Launch.NormalCompletion && refused.Launch.SingleProcess, refused.Describe());
+                Assert.Equal(2, refused.Launch.ExitCode);
+                Assert.True(string.IsNullOrEmpty(refused.Output), refused.Describe());
+
+                CommandRun valid = command.Run(environment, 30000,
+                    "--mega-review", "locate", "--run", "absent", "--format", "json");
+                Assert.True(valid.Launch.NormalCompletion && valid.Launch.SingleProcess, valid.Describe());
+                Assert.Equal(0, valid.Launch.ExitCode);
+                using (JsonDocument document = JsonDocument.Parse(valid.Output))
+                {
+                    JsonElement answer = document.RootElement.GetProperty("answer");
+                    Assert.Empty(answer.GetProperty("items").EnumerateArray());
+                    Assert.True(answer.GetProperty("traversalComplete").GetBoolean());
+                }
+            });
+        }
+
+        //◆ Distinguish absent selection from damaged bytes, then restore the exact record for a healthy follow-up.
+        [Fact]
+        public void OfflineReview_DistinguishesAbsentAndMalformedSourceAndReadsTheRestoredSource()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                var seed = new RecordedExecutionSeed(command.DataRoot, "invocation-malformed-source");
+                var arguments = new[] { "--mega-review", "rows", "--execution", seed.Binding.ExecutionId,
+                    "--activation", seed.Binding.ActivationId, "--format", "json" };
+                Dictionary<string, string> environment = command.CompleteEnvironment();
+                CommandRun absent = command.Run(environment, 30000, arguments);
+                Assert.True(absent.Launch.NormalCompletion && absent.Launch.SingleProcess, absent.Describe());
+                Assert.Equal(2, absent.Launch.ExitCode);
+                using (JsonDocument document = JsonDocument.Parse(absent.Output))
+                    Assert.Equal("Absent", document.RootElement.GetProperty("answer").GetProperty("status").GetString());
+                Assert.Equal(RecordOpenStatus.Opened, seed.Open().Status);
+                Assert.Equal(FactWriteStatus.Committed, seed.Activate().Status);
+                RecordCloseAnswer closed = seed.Close();
+                Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
+                string path = Path.Combine(command.DataRoot, seed.Binding.ExecutionId.ToLowerInvariant(), "commands.mrf");
+                byte[] original = File.ReadAllBytes(path);
+                byte[] damaged = (byte[])original.Clone();
+                damaged[0] ^= 0xff;
+                File.WriteAllBytes(path, damaged);
+                CommandRun refused = command.Run(environment, 30000, arguments);
+                Assert.True(refused.Launch.NormalCompletion && refused.Launch.SingleProcess, refused.Describe());
+                Assert.Equal(2, refused.Launch.ExitCode);
+                using (JsonDocument document = JsonDocument.Parse(refused.Output))
+                {
+                    JsonElement answer = document.RootElement.GetProperty("answer");
+                    Assert.Equal("Unavailable", answer.GetProperty("status").GetString());
+                    Assert.Equal("Corrupt", answer.GetProperty("fault").GetString());
+                    Assert.Equal("the execution record is damaged or unreadable", answer.GetProperty("reason").GetString());
+                    foreach (string field in new[] { "timeline", "index", "jobs", "triggers", "gaps" })
+                        Assert.Equal(JsonValueKind.Null, answer.GetProperty(field).ValueKind);
+                }
+                CheckSourcePage("series", 2, "Unavailable", JsonValueKind.Null, "samples", "gaps");
+                CheckSourcePage("failures", 2, "Unavailable", JsonValueKind.Null, "items");
+
+                var textArguments = new[] { "--mega-review", "rows", "--execution", seed.Binding.ExecutionId,
+                    "--activation", seed.Binding.ActivationId };
+                CommandRun refusedText = command.Run(environment, 30000, textArguments);
+                Assert.True(refusedText.Launch.NormalCompletion && refusedText.Launch.SingleProcess,
+                    refusedText.Describe());
+                Assert.Equal(2, refusedText.Launch.ExitCode);
+                Assert.Contains("status: Unavailable fault: Corrupt", refusedText.Output);
+                Assert.Contains("timeline: unknown index: unknown jobs: unknown triggers: unknown gaps: unknown unknownExcluded: unknown",
+                    refusedText.Output);
+
+                File.WriteAllBytes(path, original);
+                CommandRun restored = command.Run(environment, 30000, arguments);
+                Assert.True(restored.Launch.NormalCompletion && restored.Launch.SingleProcess, restored.Describe());
+                Assert.Equal(0, restored.Launch.ExitCode);
+                using (JsonDocument document = JsonDocument.Parse(restored.Output))
+                {
+                    JsonElement answer = document.RootElement.GetProperty("answer");
+                    Assert.Equal("Found", answer.GetProperty("status").GetString());
+                    Assert.Empty(answer.GetProperty("index").EnumerateArray());
+                }
+                CheckSourcePage("series", 0, "Found", JsonValueKind.Array, "samples", "gaps");
+                CheckSourcePage("failures", 0, "Found", JsonValueKind.Array, "items");
+
+                CommandRun restoredText = command.Run(environment, 30000, textArguments);
+                Assert.True(restoredText.Launch.NormalCompletion && restoredText.Launch.SingleProcess,
+                    restoredText.Describe());
+                Assert.Equal(0, restoredText.Launch.ExitCode);
+                Assert.Contains("status: Found fault: None", restoredText.Output);
+                Assert.Contains("index: 0 jobs: 0", restoredText.Output);
+
+                void CheckSourcePage(string view, int exitCode, string status, JsonValueKind kind,
+                    params string[] fields)
+                {
+                    CommandRun run = command.Run(environment, 30000, "--mega-review", view, "--execution",
+                        seed.Binding.ExecutionId, "--activation", seed.Binding.ActivationId, "--format", "json");
+                    Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
+                    Assert.Equal(exitCode, run.Launch.ExitCode);
+                    using (JsonDocument document = JsonDocument.Parse(run.Output))
+                    {
+                        JsonElement answer = document.RootElement.GetProperty("answer");
+                        Assert.Equal(status, answer.GetProperty("status").GetString());
+                        if (exitCode == 2)
+                        {
+                            Assert.Equal("Corrupt", answer.GetProperty("fault").GetString());
+                            Assert.Equal("the execution record is damaged or unreadable", answer.GetProperty("reason").GetString());
+                        }
+                        foreach (string field in fields)
+                        {
+                            JsonElement page = answer.GetProperty(field);
+                            Assert.Equal(kind, page.ValueKind);
+                            if (kind == JsonValueKind.Array) Assert.Empty(page.EnumerateArray());
+                        }
+                    }
+                }
+            });
+        }
+
+        //◆ An empty locate still returns a typed V2 answer and echoes the exact requested selector.
+        [Fact]
+        public void OfflineReview_LocateEchoesExactSelectorAndAnEmptyArray_WhenNoExecutionMatches()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                const string testName = "Café, prior attempt";
+                CommandRun run = command.Run(command.CompleteEnvironment(), 30000,
+                    "--mega-review", "locate", "--run", "scope-a", "--test", testName, "--attempt", "a1",
+                    "--max-items", "1", "--max-bytes", "1048576", "--format", "json");
+                Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
+                Assert.Equal(0, run.Launch.ExitCode);
+                using (JsonDocument document = JsonDocument.Parse(run.Output))
+                {
+                    JsonElement envelope = document.RootElement;
+                    Assert.Equal("mega.offline-review", envelope.GetProperty("schema").GetString());
+                    Assert.Equal(2, envelope.GetProperty("schemaVersion").GetInt32());
+                    Assert.Equal("locate", envelope.GetProperty("view").GetString());
+                    Assert.Equal(0, envelope.GetProperty("entryExit").GetInt32());
+                    JsonElement references = envelope.GetProperty("request").GetProperty("selector")
+                        .GetProperty("externalReferences");
+                    Assert.Equal("scope-a", references.GetProperty("run").GetString());
+                    Assert.Equal(testName, references.GetProperty("test").GetString());
+                    Assert.Equal("a1", references.GetProperty("attempt").GetString());
+                    JsonElement answer = envelope.GetProperty("answer");
+                    Assert.Equal(0, answer.GetProperty("items").GetArrayLength());
+                    Assert.True(answer.GetProperty("traversalComplete").GetBoolean());
+                }
+            });
+        }
+
+        //◆ A bounded public Locate follows its exact continuation and keeps same-name executions distinct.
+        [Fact]
+        public void OfflineReview_LocatePaginatesExactRepeatedEscapedNames()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                const string test = "Café \"quote\" \\ line\nnext";
+                const string runName = "named-run";
+                var expected = new HashSet<string>(StringComparer.Ordinal);
+                for (int i = 0; i < 3; i++)
+                {
+                    string suffix = i.ToString(CultureInfo.InvariantCulture);
+                    var seed = new RecordedExecutionSeed(command.DataRoot, "locate-page-" + suffix);
+                    Assert.Equal(RecordOpenStatus.Opened, seed.Open().Status);
+                    Assert.Equal(FactWriteStatus.Committed, seed.Activate(
+                        new ExternalReferences(runName, i == 1 ? test + " other" : test, "attempt-" + suffix)).Status);
+                    RecordCloseAnswer close = seed.Close();
+                    Assert.True(close.CommandsClosed && close.EvidenceClosed);
+                    if (i != 1) expected.Add(seed.Binding.ExecutionId);
+                }
+
+                Dictionary<string, string> environment = command.CompleteEnvironment();
+                string after = null;
+                int pages = 0;
+                do
+                {
+                    Assert.True(++pages <= 8);
+                    var arguments = new List<string> { "--mega-review", "locate", "--run", runName, "--test", test,
+                        "--max-items", "1", "--max-bytes", "1048576", "--format", "json" };
+                    if (after != null) { arguments.Add("--after"); arguments.Add(after); }
+                    CommandRun result = command.Run(environment, 30000, arguments.ToArray());
+                    Assert.True(result.Launch.NormalCompletion && result.Launch.SingleProcess, result.Describe());
+                    Assert.Equal(0, result.Launch.ExitCode);
+                    using (JsonDocument document = JsonDocument.Parse(result.Output))
+                    {
+                        JsonElement answer = document.RootElement.GetProperty("answer");
+                        foreach (JsonElement item in answer.GetProperty("items").EnumerateArray())
+                            Assert.True(expected.Remove(item.GetProperty("binding").GetProperty("executionId").GetString()));
+                        JsonElement continuation = answer.GetProperty("after");
+                        string next = continuation.ValueKind == JsonValueKind.Null ? null
+                            : (continuation.GetProperty("cleanSoFar").GetBoolean() ? "1:" : "0:")
+                                + continuation.GetProperty("afterFolder").GetString();
+                        Assert.NotEqual(after, next);
+                        after = next;
+                        if (after == null) Assert.True(answer.GetProperty("traversalComplete").GetBoolean());
+                    }
+                } while (after != null);
+                Assert.True(pages >= 2);
+                Assert.Empty(expected);
+            });
+        }
+
+        //◆ With only the whole-root copy, use the test name to retrieve its failure and exact artifact bytes.
+        //◇ The fixture uses prequalified bytes to isolate retrieval from native qualification.
+        [Fact]
+        public void OfflineReview_FindsFailureAndQualifiedArtifactByTestNameInCopiedDataRoot()
         {
             ShippingRuntimeCommand.WithRoots("data", command =>
             {
                 var seed = new RecordedExecutionSeed(command.DataRoot, "invocation-portable-seed");
                 Assert.Equal(RecordOpenStatus.Opened, seed.Open().Status);
                 Assert.Equal(FactWriteStatus.Committed, seed.Activate().Status);
+                seed.AdmitAndFail("portable-failure", "verify greeting", "missing greeting", 90000000000L);
                 byte[] payload = MinimalJpegBytes();
                 QualifiedArtifact artifact;
                 Assert.Equal(FactWriteStatus.Committed,
@@ -55,16 +255,98 @@ namespace Mega.Tests.ProductGoals
 
                 Dictionary<string, string> environment = command.CompleteEnvironment();
                 environment["MEGA_DATA_ROOT"] = portable;
-                string length = payload.Length.ToString(CultureInfo.InvariantCulture);
+                const string testName = "SuiteSeed.ProductGoals";
+                CommandRun locate = command.Run(environment, 30000, "--mega-review", "locate",
+                    "--test", testName, "--format", "json");
+                Assert.True(locate.Launch.NormalCompletion && locate.Launch.SingleProcess, locate.Describe());
+                Assert.Equal(0, locate.Launch.ExitCode);
+                string execution;
+                string activation;
+                using (JsonDocument document = JsonDocument.Parse(locate.Output))
+                {
+                    JsonElement answer = document.RootElement.GetProperty("answer");
+                    Assert.True(answer.GetProperty("traversalComplete").GetBoolean());
+                    JsonElement item = Assert.Single(answer.GetProperty("items").EnumerateArray());
+                    Assert.Equal(testName, item.GetProperty("activation").GetProperty("externalReferences")
+                        .GetProperty("test").GetString());
+                    JsonElement binding = item.GetProperty("binding");
+                    execution = binding.GetProperty("executionId").GetString();
+                    activation = binding.GetProperty("activationId").GetString();
+                    Assert.Equal(seed.Binding.ExecutionId, execution);
+                    Assert.Equal(seed.Binding.ActivationId, activation);
+                }
+
+                CommandRun failures = command.Run(environment, 30000, "--mega-review", "failures", "--execution",
+                    execution, "--activation", activation, "--format", "json");
+                Assert.True(failures.Launch.NormalCompletion && failures.Launch.SingleProcess, failures.Describe());
+                Assert.Equal(0, failures.Launch.ExitCode);
+                using (JsonDocument document = JsonDocument.Parse(failures.Output))
+                {
+                    JsonElement item = Assert.Single(document.RootElement.GetProperty("answer").GetProperty("items")
+                        .EnumerateArray());
+                    Assert.Equal("command-failed", item.GetProperty("kind").GetString());
+                    Assert.Equal("portable-failure", item.GetProperty("command").GetProperty("admissionId").GetString());
+                    Assert.Equal(JsonValueKind.Null, item.GetProperty("reason").ValueKind);
+                    Assert.Equal(JsonValueKind.Null, item.GetProperty("lifecycleIdentity").ValueKind);
+                }
+
+                CommandRun failuresText = command.Run(environment, 30000, "--mega-review", "failures", "--execution",
+                    execution, "--activation", activation, "--format", "text");
+                Assert.True(failuresText.Launch.NormalCompletion && failuresText.Launch.SingleProcess,
+                    failuresText.Describe());
+                Assert.Equal(0, failuresText.Launch.ExitCode);
+                Assert.Contains("items: 1", failuresText.Output);
+                Assert.Contains("failure: command-failed reason: - lifecycle: -", failuresText.Output);
+
+                CommandRun rows = command.Run(environment, 30000, "--mega-review", "rows", "--execution",
+                    execution, "--activation", activation, "--format", "json", "--max-items", "50");
+                Assert.True(rows.Launch.NormalCompletion && rows.Launch.SingleProcess, rows.Describe());
+                Assert.Equal(0, rows.Launch.ExitCode);
+                string artifactId;
+                string representation;
+                string rule;
+                string digest;
+                string length;
+                using (JsonDocument document = JsonDocument.Parse(rows.Output))
+                {
+                    JsonElement answer = document.RootElement.GetProperty("answer");
+                    Assert.Equal(JsonValueKind.Null, answer.GetProperty("after").ValueKind);
+                    JsonElement item = Assert.Single(answer.GetProperty("index").EnumerateArray());
+                    Assert.Equal("AdmittedStill", item.GetProperty("role").GetString());
+                    JsonElement selected = item.GetProperty("artifact");
+                    artifactId = selected.GetProperty("artifactId").GetString();
+                    representation = selected.GetProperty("representation").GetString();
+                    rule = selected.GetProperty("qualificationRule").GetString();
+                    digest = selected.GetProperty("content").GetProperty("sha256").GetString();
+                    length = selected.GetProperty("content").GetProperty("length").GetString();
+                    Assert.Equal(artifact.ArtifactId, artifactId);
+                    Assert.Equal(artifact.Content.Sha256, digest);
+                    Assert.Equal(payload.Length.ToString(CultureInfo.InvariantCulture), length);
+                }
                 string maxBytes = (payload.Length + 1).ToString(CultureInfo.InvariantCulture);
+                CommandRun textRows = command.Run(environment, 30000, "--mega-review", "rows", "--execution",
+                    execution, "--activation", activation, "--role", "AdmittedStill");
+                Assert.True(textRows.Launch.NormalCompletion && textRows.Launch.SingleProcess, textRows.Describe());
+                Assert.Equal(0, textRows.Launch.ExitCode);
+                Assert.Contains("source commands: ", textRows.Output);
+                Assert.Contains("artifact: " + artifactId + " role: AdmittedStill representation: " + representation
+                    + " rule: " + rule + " length: " + length + " sha256: " + digest, textRows.Output);
+
+                CommandRun overview = command.Run(environment, 30000, "--mega-review", "overview", "--execution",
+                    execution, "--activation", activation);
+                Assert.True(overview.Launch.NormalCompletion && overview.Launch.SingleProcess, overview.Describe());
+                Assert.Equal(0, overview.Launch.ExitCode);
+                Assert.Contains("readiness: Running pendingJobs: unknown", overview.Output);
+                Assert.Contains("final: false", overview.Output);
+
                 string wrongOut = Path.Combine(command.Root, "extracted-wrong.jpg");
                 string healthyOut = Path.Combine(command.Root, "extracted-healthy.jpg");
 
                 CommandRun wrong = command.Run(environment, 30000,
-                    "--mega-review", "evidence", "--execution", seed.Binding.ExecutionId, "--activation",
-                    seed.Binding.ActivationId, "--artifact", "artifact-seed", "--role", "AdmittedStill",
-                    "--representation", artifact.Representation, "--rule", artifact.QualificationRule,
-                    "--length", length, "--sha256", FlipLastHexDigit(artifact.Content.Sha256), "--offset", "0",
+                    "--mega-review", "evidence", "--execution", execution, "--activation",
+                    activation, "--artifact", artifactId, "--role", "AdmittedStill",
+                    "--representation", representation, "--rule", rule,
+                    "--length", length, "--sha256", FlipLastHexDigit(digest), "--offset", "0",
                     "--max-bytes", maxBytes, "--out-file", wrongOut, "--format", "json");
                 Assert.True(wrong.Launch.NormalCompletion && wrong.Launch.SingleProcess, wrong.Describe());
                 Assert.Equal(2, wrong.Launch.ExitCode);
@@ -75,22 +357,83 @@ namespace Mega.Tests.ProductGoals
                     Assert.NotEqual("Read", status);
                 }
 
-                CommandRun healthy = command.Run(environment, 30000,
+                string missingParent = Path.Combine(command.Root, "missing-destination-parent");
+                ReadTo(Path.Combine(missingParent, "evidence.jpg"), "Unavailable", 2);
+                Assert.False(Directory.Exists(missingParent));
+
+                byte[] existing = { 4, 3, 2, 1 };
+                File.WriteAllBytes(healthyOut, existing);
+                ReadTo(healthyOut, "AlreadyExists", 2);
+                Assert.Equal(existing, File.ReadAllBytes(healthyOut));
+                Assert.Empty(Directory.GetFiles(command.Root, "*.mega-partial"));
+                File.Delete(healthyOut);
+                ReadTo(healthyOut, "Written", 0);
+                Assert.Equal(payload, File.ReadAllBytes(healthyOut));
+                Assert.Empty(Directory.GetFiles(command.Root, "*.mega-partial"));
+
+                void ReadTo(string target, string expectedWrite, int expectedExit)
+                {
+                    CommandRun read = command.Run(environment, 30000,
+                        "--mega-review", "evidence", "--execution", execution, "--activation",
+                        activation, "--artifact", artifactId, "--role", "AdmittedStill",
+                        "--representation", representation, "--rule", rule,
+                        "--length", length, "--sha256", digest, "--offset", "0",
+                        "--max-bytes", maxBytes, "--out-file", target, "--format", "json");
+                    Assert.True(read.Launch.NormalCompletion && read.Launch.SingleProcess, read.Describe());
+                    Assert.Equal(expectedExit, read.Launch.ExitCode);
+                    using (JsonDocument document = JsonDocument.Parse(read.Output))
+                    {
+                        JsonElement answer = document.RootElement.GetProperty("answer");
+                        Assert.Equal("Read", answer.GetProperty("status").GetString());
+                        Assert.True(answer.GetProperty("wholeDigestMatched").GetBoolean());
+                        Assert.Equal(length, answer.GetProperty("content").GetProperty("length").GetString());
+                        JsonElement output = answer.GetProperty("output");
+                        Assert.Equal(target, output.GetProperty("requestedPath").GetString());
+                        Assert.Equal(expectedWrite, output.GetProperty("writeStatus").GetString());
+                    }
+                }
+
+                string copiedPayload = Path.Combine(portable, seed.Binding.ExecutionId.ToLowerInvariant(),
+                    artifact.RelativePath);
+                string damagedOut = Path.Combine(command.Root, "extracted-damaged-range.jpg");
+                byte[] damaged = (byte[])payload.Clone();
+                damaged[1] ^= 1;
+                try
+                {
+                    File.WriteAllBytes(copiedPayload, damaged);
+                    CommandRun changed = command.Run(environment, 30000,
+                        "--mega-review", "evidence", "--execution", seed.Binding.ExecutionId, "--activation",
+                        seed.Binding.ActivationId, "--artifact", "artifact-seed", "--role", "AdmittedStill",
+                        "--representation", artifact.Representation, "--rule", artifact.QualificationRule,
+                        "--length", length, "--sha256", artifact.Content.Sha256, "--offset", "1",
+                        "--max-bytes", "2", "--out-file", damagedOut, "--format", "json");
+                    Assert.True(changed.Launch.NormalCompletion && changed.Launch.SingleProcess, changed.Describe());
+                    Assert.Equal(2, changed.Launch.ExitCode);
+                    Assert.False(File.Exists(damagedOut));
+                    using (JsonDocument document = JsonDocument.Parse(changed.Output))
+                    {
+                        JsonElement answer = document.RootElement.GetProperty("answer");
+                        Assert.Equal("Changed", answer.GetProperty("status").GetString());
+                        Assert.False(answer.GetProperty("wholeDigestMatched").GetBoolean());
+                    }
+                }
+                finally { File.WriteAllBytes(copiedPayload, payload); }
+
+                string rangeOut = Path.Combine(command.Root, "extracted-healthy-range.jpg");
+                CommandRun range = command.Run(environment, 30000,
                     "--mega-review", "evidence", "--execution", seed.Binding.ExecutionId, "--activation",
                     seed.Binding.ActivationId, "--artifact", "artifact-seed", "--role", "AdmittedStill",
                     "--representation", artifact.Representation, "--rule", artifact.QualificationRule,
-                    "--length", length, "--sha256", artifact.Content.Sha256, "--offset", "0",
-                    "--max-bytes", maxBytes, "--out-file", healthyOut, "--format", "json");
-                Assert.True(healthy.Launch.NormalCompletion && healthy.Launch.SingleProcess, healthy.Describe());
-                Assert.Equal(0, healthy.Launch.ExitCode);
-                Assert.True(File.Exists(healthyOut), "the healthy extraction did not publish its destination");
-                Assert.Equal(payload, File.ReadAllBytes(healthyOut));
-                using (JsonDocument document = JsonDocument.Parse(healthy.Output))
+                    "--length", length, "--sha256", artifact.Content.Sha256, "--offset", "1",
+                    "--max-bytes", "2", "--out-file", rangeOut, "--format", "json");
+                Assert.True(range.Launch.NormalCompletion && range.Launch.SingleProcess, range.Describe());
+                Assert.Equal(0, range.Launch.ExitCode);
+                Assert.Equal(new byte[] { payload[1], payload[2] }, File.ReadAllBytes(rangeOut));
+                using (JsonDocument document = JsonDocument.Parse(range.Output))
                 {
                     JsonElement answer = document.RootElement.GetProperty("answer");
                     Assert.Equal("Read", answer.GetProperty("status").GetString());
                     Assert.True(answer.GetProperty("wholeDigestMatched").GetBoolean());
-                    Assert.Equal(length, answer.GetProperty("content").GetProperty("length").GetString());
                     Assert.Equal("Written", answer.GetProperty("output").GetProperty("writeStatus").GetString());
                 }
 
@@ -107,6 +450,24 @@ namespace Mega.Tests.ProductGoals
                     string status = document.RootElement.GetProperty("answer").GetProperty("status").GetString();
                     Assert.NotEqual("Found", status);
                     Assert.NotEqual("Partial", status);
+                }
+
+                string refusedOut = Path.Combine(command.Root, "wrong-activation.jpg");
+                CommandRun refusedEvidence = command.Run(environment, 30000,
+                    "--mega-review", "evidence", "--execution", execution, "--activation", activation + "-wrong",
+                    "--artifact", artifactId, "--role", "AdmittedStill", "--representation", representation,
+                    "--rule", rule, "--length", length, "--sha256", digest, "--offset", "0",
+                    "--max-bytes", maxBytes, "--out-file", refusedOut, "--format", "json");
+                Assert.True(refusedEvidence.Launch.NormalCompletion && refusedEvidence.Launch.SingleProcess,
+                    refusedEvidence.Describe());
+                Assert.Equal(2, refusedEvidence.Launch.ExitCode);
+                Assert.False(File.Exists(refusedOut));
+                using (JsonDocument document = JsonDocument.Parse(refusedEvidence.Output))
+                {
+                    JsonElement answer = document.RootElement.GetProperty("answer");
+                    Assert.NotEqual("Read", answer.GetProperty("status").GetString());
+                    Assert.Equal(JsonValueKind.Null, answer.GetProperty("byteCount").ValueKind);
+                    Assert.Equal(JsonValueKind.Null, answer.GetProperty("output").GetProperty("writeStatus").ValueKind);
                 }
             });
         }
@@ -141,6 +502,217 @@ namespace Mega.Tests.ProductGoals
                 CopyDirectory(directory, Path.Combine(destination, Path.GetFileName(directory)));
         }
 
+        //◆ Follow the returned cursor through an empty page and retain both matching rows from the same source.
+        [Fact]
+        public void OfflineReview_RowsFollowsTheReturnedContinuationAcrossAnEmptyFilteredPage()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                const string session = "session \"été\"";
+                var seed = new RecordedExecutionSeed(command.DataRoot, "invocation-filtered-rows");
+                Assert.Equal(RecordOpenStatus.Opened, seed.Open().Status);
+                Assert.Equal(FactWriteStatus.Committed, seed.Activate().Status);
+                Assert.Equal(FactWriteStatus.Committed, seed.SessionDiagnosticsClean("first-match",
+                    new ObservedSession(session, 1), 90000000000L).Status);
+                Assert.Equal(FactWriteStatus.Committed, seed.SessionDiagnosticsClean("different-session",
+                    new ObservedSession("another session", 1), 90000000001L).Status);
+                Assert.Equal(FactWriteStatus.Committed, seed.SessionDiagnosticsClean("last-match",
+                    new ObservedSession(session, 2), 90000000002L).Status);
+                RecordCloseAnswer closed = seed.Close();
+                Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
+
+                Dictionary<string, string> environment = command.CompleteEnvironment();
+                environment["MEGA_REVIEW_SOURCE_PAGE_FACTS"] = "1";
+                //◇ One source fact per request makes the nonmatching row consume its own page.
+                var seenContinuations = new HashSet<string>(StringComparer.Ordinal);
+                var identities = new List<string>();
+                var occurrences = new List<int>();
+                bool emptyBetweenMatches = false;
+                string source = null;
+                string after = null;
+                string status = null;
+                int pages = 0;
+                do
+                {
+                    Assert.True(++pages <= 10, "the filtered traversal did not finish");
+                    var arguments = new List<string> { "--mega-review", "rows", "--execution",
+                        seed.Binding.ExecutionId, "--activation", seed.Binding.ActivationId, "--format", "json",
+                        "--session", session, "--max-items", "10", "--max-bytes", "65536" };
+                    if (after != null) { arguments.Add("--after"); arguments.Add(after); }
+                    CommandRun run = command.Run(environment, 30000, arguments.ToArray());
+                    Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
+                    Assert.Equal(0, run.Launch.ExitCode);
+                    using (JsonDocument document = JsonDocument.Parse(run.Output))
+                    {
+                        JsonElement answer = document.RootElement.GetProperty("answer");
+                        Assert.Equal(session, answer.GetProperty("applied").GetProperty("sessionIds")[0].GetString());
+                        JsonElement selected = answer.GetProperty("source");
+                        Assert.Equal(JsonValueKind.Object, selected.GetProperty("commands").ValueKind);
+                        Assert.Equal(JsonValueKind.Object, selected.GetProperty("evidence").ValueKind);
+                        if (source == null) source = selected.GetRawText();
+                        else Assert.Equal(source, selected.GetRawText());
+
+                        status = answer.GetProperty("status").GetString();
+                        after = answer.GetProperty("after").GetString();
+                        if (after != null)
+                            Assert.True(after.Length > 0 && seenContinuations.Add(after), "the continuation did not advance");
+                        JsonElement timeline = answer.GetProperty("timeline");
+                        if (timeline.ValueKind == JsonValueKind.Null) continue;
+                        if (timeline.GetArrayLength() == 0 && after != null && identities.Count == 1)
+                            emptyBetweenMatches = true;
+                        foreach (JsonElement row in timeline.EnumerateArray())
+                        {
+                            Assert.Equal("Evidence", row.GetProperty("stream").GetString());
+                            JsonElement diagnostics = row.GetProperty("diagnostics");
+                            identities.Add(diagnostics.GetProperty("identity").GetString());
+                            JsonElement recordedSession = diagnostics.GetProperty("session");
+                            Assert.Equal(session, recordedSession.GetProperty("sessionId").GetString());
+                            occurrences.Add(recordedSession.GetProperty("occurrence").GetInt32());
+                        }
+                    }
+                } while (after != null);
+
+                Assert.Equal("Found", status);
+                Assert.True(emptyBetweenMatches, "no empty resumable page separated the two matches");
+                Assert.Equal(new[] { "first-match", "last-match" }, identities);
+                Assert.Equal(new[] { 1, 2 }, occurrences);
+            });
+        }
+
+        //◆ Series and Failures carry the overview's capacity refusal and read when the bound is restored.
+        [Fact]
+        public void OfflineReview_SeriesAndFailuresPreserveTheOverviewCapacityRefusal()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                var seed = new RecordedExecutionSeed(command.DataRoot, "invocation-source-capacity");
+                Assert.Equal(RecordOpenStatus.Opened, seed.Open().Status);
+                Assert.Equal(FactWriteStatus.Committed, seed.Activate().Status);
+                seed.AdmitAndFail("source-capacity-failure", "verify greeting", "missing greeting", 90000000000L);
+                RecordCloseAnswer closed = seed.Close();
+                Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
+
+                Dictionary<string, string> environment = command.CompleteEnvironment();
+                string sourcePageBytes = environment["MEGA_REVIEW_SOURCE_PAGE_BYTES"];
+                environment["MEGA_REVIEW_SOURCE_PAGE_BYTES"] = "1";
+                string reason;
+                using (JsonDocument overview = Read("overview", 2))
+                {
+                    JsonElement answer = overview.RootElement.GetProperty("answer");
+                    Assert.Equal("Unavailable", answer.GetProperty("status").GetString());
+                    Assert.Equal("Capacity", answer.GetProperty("fault").GetString());
+                    reason = answer.GetProperty("reason").GetString();
+                    Assert.False(string.IsNullOrEmpty(reason));
+                }
+                foreach (string view in new[] { "series", "failures" })
+                {
+                    using (JsonDocument response = Read(view, 2))
+                    {
+                        JsonElement answer = response.RootElement.GetProperty("answer");
+                        Assert.Equal("Unavailable", answer.GetProperty("status").GetString());
+                        Assert.Equal("Capacity", answer.GetProperty("fault").GetString());
+                        Assert.Equal(reason, answer.GetProperty("reason").GetString());
+                        Assert.Equal(JsonValueKind.Null, answer.GetProperty(view == "series" ? "samples" : "items").ValueKind);
+                    }
+                }
+
+                environment["MEGA_REVIEW_SOURCE_PAGE_BYTES"] = sourcePageBytes;
+                foreach (string view in new[] { "overview", "series", "failures" })
+                {
+                    using (JsonDocument response = Read(view, 0))
+                    {
+                        JsonElement answer = response.RootElement.GetProperty("answer");
+                        Assert.Equal("Found", answer.GetProperty("status").GetString());
+                        if (view == "failures") Assert.Single(answer.GetProperty("items").EnumerateArray());
+                    }
+                }
+
+                JsonDocument Read(string view, int exitCode)
+                {
+                    CommandRun run = command.Run(environment, 30000, "--mega-review", view, "--execution",
+                        seed.Binding.ExecutionId, "--activation", seed.Binding.ActivationId, "--format", "json");
+                    Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
+                    Assert.Equal(exitCode, run.Launch.ExitCode);
+                    return JsonDocument.Parse(run.Output);
+                }
+            });
+        }
+
+        //◆ The shipping fold limit refuses excess filtered metadata and returns a cursor that advances.
+        [Fact]
+        public void OfflineReview_RowsRefusesExcessFoldMetadataAndResumesWithinConfiguredLimit()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                var seed = new RecordedExecutionSeed(command.DataRoot, "invocation-bounded-fold");
+                Assert.Equal(RecordOpenStatus.Opened, seed.Open().Status);
+                Assert.Equal(FactWriteStatus.Committed, seed.Activate().Status);
+                byte[] payload = MinimalJpegBytes();
+                for (int index = 0; index < 8; index++)
+                {
+                    string id = "fold-still-" + index.ToString(CultureInfo.InvariantCulture);
+                    Assert.Equal(FactWriteStatus.Committed,
+                        seed.DefineArtifact(id, "stills\\" + id + ".jpg", payload, out _).Status);
+                }
+                RecordCloseAnswer closed = seed.Close();
+                Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
+
+                Dictionary<string, string> environment = command.CompleteEnvironment();
+                string source;
+                using (JsonDocument document = Read(null))
+                {
+                    JsonElement answer = document.RootElement.GetProperty("answer");
+                    Assert.Equal("Found", answer.GetProperty("status").GetString());
+                    Assert.Equal("None", answer.GetProperty("fault").GetString());
+                    Assert.Equal(JsonValueKind.Null, answer.GetProperty("after").ValueKind);
+                    Assert.Empty(answer.GetProperty("index").EnumerateArray());
+                    source = answer.GetProperty("source").GetRawText();
+                }
+
+                environment["MEGA_REVIEW_MAX_FOLD_ENTRIES"] = "3";
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                string after = null;
+                for (int page = 0; page < 8; page++)
+                {
+                    using (JsonDocument document = Read(after))
+                    {
+                        JsonElement answer = document.RootElement.GetProperty("answer");
+                        Assert.Equal(source, answer.GetProperty("source").GetRawText());
+                        after = answer.GetProperty("after").GetString();
+                        if (answer.GetProperty("status").GetString() == "Found")
+                        {
+                            Assert.NotEmpty(seen);
+                            Assert.Equal("None", answer.GetProperty("fault").GetString());
+                            Assert.Null(after);
+                            Assert.Empty(answer.GetProperty("index").EnumerateArray());
+                            return;
+                        }
+                        Assert.Equal("Unavailable", answer.GetProperty("status").GetString());
+                        Assert.Equal("Capacity", answer.GetProperty("fault").GetString());
+                        Assert.Equal(JsonValueKind.Null, answer.GetProperty("index").ValueKind);
+                        Assert.False(string.IsNullOrEmpty(after));
+                        Assert.True(seen.Add(after), "the capacity cursor did not advance");
+                    }
+                }
+                Assert.True(false, "the finite folded selection did not finish");
+
+                JsonDocument Read(string cursor)
+                {
+                    var arguments = new List<string> { "--mega-review", "rows", "--execution",
+                        seed.Binding.ExecutionId, "--activation", seed.Binding.ActivationId, "--format", "json",
+                        "--availability", "Retained", "--max-items", "10", "--max-bytes", "1048576" };
+                    if (cursor != null) { arguments.Add("--after"); arguments.Add(cursor); }
+                    CommandRun run = command.Run(environment, 30000, arguments.ToArray());
+                    Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
+                    JsonDocument document = JsonDocument.Parse(run.Output);
+                    string status = document.RootElement.GetProperty("answer").GetProperty("status").GetString();
+                    Assert.True((status == "Found" && run.Launch.ExitCode == 0)
+                        || (status == "Unavailable" && run.Launch.ExitCode == 2), run.Describe());
+                    return document;
+                }
+            });
+        }
+
         //◆ Seeds one real execution (RecordedExecutionSeed), then paginates Rows to completion (--after
         //◆ until status != Partial: Evidence is not guaranteed on page 1) and locates rows by their own
         //◆ AdmissionId/Identity, never a raw substring (RecordPrefix also has its own "stream" key).
@@ -156,7 +728,8 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(RecordOpenStatus.Opened, seed.Open().Status);
                 Assert.Equal(FactWriteStatus.Committed, seed.Activate().Status);
                 const long tick = 90000000000L;
-                seed.AdmitAndFail("admission-seed", "café résumé", "\ud800", tick);
+                const string commandText = "café résumé \"quoted\" \\ \n\t \u0001 \U0001F642";
+                seed.AdmitAndFail("admission-seed", commandText, "\ud800", tick);
                 Assert.Equal(FactWriteStatus.Committed, seed.SessionDiagnosticsLossy(tick + 20).Status);
                 Assert.Equal(FactWriteStatus.Committed, seed.SessionDiagnosticsClean(tick + 40).Status);
                 RecordCloseAnswer closed = seed.Close();
@@ -207,7 +780,8 @@ namespace Mega.Tests.ProductGoals
                 JsonElement meaning = command1.GetProperty("admission").GetProperty("meaning");
                 Assert.Equal("ContinuationPermitted",
                     command1.GetProperty("admission").GetProperty("classification").GetString());
-                Assert.Equal("café résumé", meaning.GetProperty("originalCommand").GetString());
+                Assert.Equal(commandText, meaning.GetProperty("originalCommand").GetString());
+                Assert.Equal(JsonValueKind.Null, meaning.GetProperty("collectionRowKey").ValueKind);
                 JsonElement target = meaning.GetProperty("originalTarget");
                 Assert.Equal(JsonValueKind.Object, target.ValueKind);
                 Assert.Equal("utf16le-base64", target.GetProperty("encoding").GetString());
@@ -248,6 +822,15 @@ namespace Mega.Tests.ProductGoals
                     JsonElement answer = document.RootElement.GetProperty("answer");
                     Assert.True(answer.GetProperty("status").GetString() == "Found"
                         || answer.GetProperty("status").GetString() == "Partial", answer.ToString());
+                    JsonElement policy = answer.GetProperty("overview").GetProperty("activation").GetProperty("policy");
+                    Assert.Equal("Resolved", policy.GetProperty("kind").GetString());
+                    Assert.Equal("policy-digest-seed", policy.GetProperty("digest").GetString());
+                    Assert.Equal("None", policy.GetProperty("invalidReason").GetString());
+                    JsonElement terms = policy.GetProperty("terms");
+                    JsonElement obligation = Assert.Single(terms.GetProperty("obligations").EnumerateArray());
+                    Assert.Equal("ResourceSeries", obligation.GetProperty("source").GetString());
+                    Assert.Equal("Required", obligation.GetProperty("requirement").GetString());
+                    Assert.Equal(JsonValueKind.Null, obligation.GetProperty("triggerClass").ValueKind);
                     overviewSourceId = answer.GetProperty("overview").GetProperty("source")
                         .GetProperty("commands").GetProperty("sourceId").GetString();
                 }
@@ -266,6 +849,77 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
+        //◆ A stored lifecycle participant spans output chunks and retains two independent clock domains.
+        [Fact]
+        public void OfflineReview_PreservesLongLifecycleTextAndIndependentSourceClockCoordinates()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                var seed = new RecordedExecutionSeed(command.DataRoot, "invocation-lifecycle-clock");
+                Assert.Equal(RecordOpenStatus.Opened, seed.Open().Status);
+                Assert.Equal(FactWriteStatus.Committed, seed.Activate().Status);
+                const string identity = "lifecycle-clock-proof";
+                const long observedTick = 9007199254740993L;
+                const long sourceTick = 9007199254741011L;
+                const long sourceReceipt = 9007199254741053L;
+                string role = new string('R', 12000) + " \"clock\" \U0001F642";
+                DateTimeOffset birth = new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero);
+                var source = new ObservationTime("provider-clock", true, sourceTick, sourceReceipt,
+                    Disposition.Observed, birth.AddSeconds(2), birth.AddSeconds(3), TimeShape.Interval,
+                    TimeSpan.FromSeconds(1));
+                var lifecycle = new LifecycleFact(identity, LifecycleFactKind.BoundaryObservation,
+                    BoundaryKind.Chrome, BoundaryObservationKind.Disconnected, ObservedEffect.Unknown,
+                    TerminalDeliveryStanding.None, "participant-clock",
+                    new ParticipantIdentity(1234, birth, role), null, seed.Observed(observedTick), source,
+                    null, OwnClosureScope.None, null, null, 0);
+                Assert.Equal(FactWriteStatus.Committed, seed.RecordLifecycle(lifecycle).Status);
+                RecordCloseAnswer closed = seed.Close();
+                Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
+
+                Dictionary<string, string> environment = command.CompleteEnvironment();
+                Assert.True(role.Length > int.Parse(environment["MEGA_REVIEW_OUTPUT_BUFFER_BYTES"],
+                    CultureInfo.InvariantCulture));
+                CommandRun run = command.Run(environment, 30000, "--mega-review", "rows",
+                    "--execution", seed.Binding.ExecutionId, "--activation", seed.Binding.ActivationId,
+                    "--format", "json", "--max-items", "50", "--max-bytes", "1048576");
+                Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess && run.Launch.ExitCode == 0,
+                    run.Describe());
+                using (JsonDocument document = JsonDocument.Parse(run.Output))
+                {
+                    JsonElement answer = document.RootElement.GetProperty("answer");
+                    Assert.Equal("Found", answer.GetProperty("status").GetString());
+                    Assert.Equal(JsonValueKind.Null, answer.GetProperty("after").ValueKind);
+                    JsonElement fact = default;
+                    foreach (JsonElement row in answer.GetProperty("timeline").EnumerateArray())
+                    {
+                        JsonElement item = row.GetProperty("lifecycle");
+                        if (item.ValueKind != JsonValueKind.Object || item.GetProperty("identity").GetString() != identity)
+                            continue;
+                        Assert.Equal(JsonValueKind.Undefined, fact.ValueKind);
+                        fact = item;
+                    }
+                    Assert.Equal(JsonValueKind.Object, fact.ValueKind);
+                    Assert.Equal("BoundaryObservation", fact.GetProperty("kind").GetString());
+                    Assert.Equal("Chrome", fact.GetProperty("boundary").GetString());
+                    Assert.Equal("Disconnected", fact.GetProperty("observation").GetString());
+                    JsonElement participant = fact.GetProperty("participant");
+                    Assert.Equal(1234, participant.GetProperty("pid").GetInt32());
+                    Assert.Equal(birth, participant.GetProperty("startTime").GetDateTimeOffset());
+                    Assert.Equal(role, participant.GetProperty("role").GetString());
+                    JsonElement observed = fact.GetProperty("observed");
+                    Assert.Equal("seed-clock-1", observed.GetProperty("clockDomain").GetString());
+                    Assert.Equal("9007199254740993", observed.GetProperty("receiptTick").GetString());
+                    JsonElement rawSource = fact.GetProperty("source");
+                    Assert.Equal("provider-clock", rawSource.GetProperty("clockDomain").GetString());
+                    Assert.True(rawSource.GetProperty("sourceKnown").GetBoolean());
+                    Assert.Equal("9007199254741011", rawSource.GetProperty("sourceTick").GetString());
+                    Assert.Equal("9007199254741053", rawSource.GetProperty("receiptTick").GetString());
+                    Assert.Equal(birth.AddSeconds(2), rawSource.GetProperty("utcBefore").GetDateTimeOffset());
+                    Assert.Equal(birth.AddSeconds(3), rawSource.GetProperty("utcAfter").GetDateTimeOffset());
+                }
+            });
+        }
+
         //◆ One field far past the configured output buffer whose trailing lone surrogate makes the whole
         //◆ field ill-formed, so the raw UTF16 fallback carries all of it over several bounded chunk flushes.
         //◆ The oracle decodes those bytes itself, so normalization, truncation or a reordered chunk fails.
@@ -278,7 +932,7 @@ namespace Mega.Tests.ProductGoals
                 var seed = new RecordedExecutionSeed(command.DataRoot, "invocation-long-utf16-seed");
                 Assert.Equal(RecordOpenStatus.Opened, seed.Open().Status);
                 Assert.Equal(FactWriteStatus.Committed, seed.Activate().Status);
-                seed.AdmitAndFail("admission-long-utf16", longField, "short-target", 90000000000L);
+                seed.AdmitAndFail("admission-long-utf16", longField, "", 90000000000L);
                 RecordCloseAnswer closed = seed.Close();
                 Assert.True(closed.CommandsClosed && closed.EvidenceClosed, "course did not close cleanly");
 
@@ -320,6 +974,10 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(JsonValueKind.Object, original.ValueKind);
                 Assert.Equal("utf16le-base64", original.GetProperty("encoding").GetString());
                 AssertExactUtf16Roundtrip(longField, original.GetProperty("data").GetString());
+                JsonElement target = row.GetProperty("command").GetProperty("admission").GetProperty("meaning")
+                    .GetProperty("originalTarget");
+                Assert.Equal(JsonValueKind.String, target.ValueKind);
+                Assert.Equal("", target.GetString());
             });
         }
 
@@ -347,9 +1005,8 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ Observed zero and Unavailable zero share one literal recordedValue, so conflating them fails; a
-        //◆ third field is Absent. The unknown source keeps SourceTick 0 beside a known receipt above 2^53,
-        //◆ read back as exact decimal text, never a Double. Controlled typed input, not measured resources.
+        //◆ Preserve typed machine and process readings, raw clock coordinates and a missing interval across pages.
+        //◇ Controlled Record input exercises the formatter independently of machine load and sampling cadence.
         [Fact]
         public void OfflineReview_SeriesPreservesLiteralDispositionsAndSourceCoordinatesAbove2Pow53()
         {
@@ -363,6 +1020,13 @@ namespace Mega.Tests.ProductGoals
                 ObservationTime observed = new ObservationTime("series-seed-clock-literal", false, 0L, receiptTick,
                     Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point,
                     TimeSpan.FromTicks(1));
+                var birth = new DateTimeOffset(2026, 11, 2, 12, 0, 0, TimeSpan.Zero);
+                var process = new ProcessResources(new ParticipantIdentity(1234, birth, "owned-process"),
+                    new Measured<double>(Disposition.Observed, 12.5),
+                    new Measured<TimeSpan>(Disposition.Observed, TimeSpan.FromTicks(12345L)),
+                    new Measured<long>(Disposition.Observed, 234567L),
+                    new Measured<long>(Disposition.Unavailable, 0L),
+                    new Measured<long>(Disposition.Observed, 9007199254740995L));
                 ResourceSample sample = new ResourceSample("tick-series-literal-1",
                     new Measured<double>(Disposition.Unavailable, 0.0),
                     new Measured<TimeSpan>(Disposition.Absent, TimeSpan.Zero),
@@ -370,53 +1034,50 @@ namespace Mega.Tests.ProductGoals
                     new Measured<long>(Disposition.Observed, 123456789L),
                     new Measured<long>(Disposition.Observed, 0L),
                     new Measured<long>(Disposition.Unavailable, 0L),
-                    ImmutableArray<ProcessResources>.Empty, observed);
+                    ImmutableArray.Create(process), observed);
                 Assert.Equal(FactWriteStatus.Committed, seed.RecordSample(sample).Status);
+                ObservationTime from = seed.Observed(receiptTick + 1);
+                ObservationTime to = seed.Observed(receiptTick + 2);
+                var gap = new GapFact("series-missing-tick", "resource", GapKind.Missing, "sample not available",
+                    null, null, new MissingExtent(from, to, "one missed sample"),
+                    new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null), from);
+                Assert.Equal(FactWriteStatus.Committed, seed.RecordGap(gap).Status);
+                var nextSample = new ResourceSample("tick-series-literal-3", sample.CpuPercent, sample.CpuBusyTime,
+                    sample.CpuCapacityTime, sample.MemoryInUseBytes, sample.MemoryAvailableBytes,
+                    sample.FreeDiskBytes, ImmutableArray<ProcessResources>.Empty, seed.Observed(receiptTick + 3));
+                Assert.Equal(FactWriteStatus.Committed, seed.RecordSample(nextSample).Status);
                 RecordCloseAnswer closed = seed.Close();
                 Assert.True(closed.CommandsClosed && closed.EvidenceClosed, "course did not close cleanly");
 
                 Dictionary<string, string> environment = command.CompleteEnvironment();
-                CommandRun series = command.Run(environment, 30000,
-                    "--mega-review", "series", "--execution", seed.Binding.ExecutionId, "--activation",
-                    seed.Binding.ActivationId, "--format", "json", "--max-items", "50", "--max-bytes", "1048576");
-                Assert.True(series.Launch.NormalCompletion && series.Launch.SingleProcess, series.Describe());
-                Assert.Equal(0, series.Launch.ExitCode);
-                using (JsonDocument document = JsonDocument.Parse(series.Output))
+                string firstAfter;
+                string source;
+                using (JsonDocument document = ReadPage(null))
                 {
                     JsonElement answer = document.RootElement.GetProperty("answer");
-                    string status = answer.GetProperty("status").GetString();
-                    Assert.True(status == "Found" || status == "Partial", "series status: " + status);
-                    JsonElement found = default(JsonElement);
-                    bool located = false;
-                    foreach (JsonElement candidate in answer.GetProperty("samples").EnumerateArray())
-                    {
-                        if (candidate.GetProperty("tickId").GetString() != "tick-series-literal-1") continue;
-                        found = candidate;
-                        located = true;
-                        break;
-                    }
-                    Assert.True(located, "no series sample named tick-series-literal-1");
+                    firstAfter = answer.GetProperty("after").GetString();
+                    Assert.False(string.IsNullOrEmpty(firstAfter));
+                    source = answer.GetProperty("source").GetRawText();
+                    Assert.Empty(answer.GetProperty("gaps").EnumerateArray());
+                    JsonElement found = Assert.Single(answer.GetProperty("samples").EnumerateArray());
+                    Assert.Equal("tick-series-literal-1", found.GetProperty("tickId").GetString());
+                    CheckReading(found, "cpuPercent", "Unavailable", "percent-of-machine", "0");
+                    CheckReading(found, "cpuBusyTime", "Absent", "tick100ns", "0");
+                    CheckReading(found, "cpuCapacityTime", "Observed", "tick100ns", "100000000");
+                    CheckReading(found, "memoryAvailableBytes", "Observed", "byte", "0");
+                    CheckReading(found, "freeDiskBytes", "Unavailable", "byte", "0");
+                    CheckReading(found, "memoryInUseBytes", "Observed", "byte", "123456789");
 
-                    JsonElement cpuPercent = found.GetProperty("cpuPercent");
-                    Assert.Equal("Unavailable", cpuPercent.GetProperty("disposition").GetString());
-                    Assert.Equal("percent-of-machine", cpuPercent.GetProperty("unit").GetString());
-                    Assert.Equal("0", cpuPercent.GetProperty("recordedValue").GetString());
-
-                    JsonElement cpuBusyTime = found.GetProperty("cpuBusyTime");
-                    Assert.Equal("Absent", cpuBusyTime.GetProperty("disposition").GetString());
-                    Assert.Equal("0", cpuBusyTime.GetProperty("recordedValue").GetString());
-
-                    JsonElement memoryAvailable = found.GetProperty("memoryAvailableBytes");
-                    Assert.Equal("Observed", memoryAvailable.GetProperty("disposition").GetString());
-                    Assert.Equal("0", memoryAvailable.GetProperty("recordedValue").GetString());
-
-                    JsonElement freeDisk = found.GetProperty("freeDiskBytes");
-                    Assert.Equal("Unavailable", freeDisk.GetProperty("disposition").GetString());
-                    Assert.Equal("0", freeDisk.GetProperty("recordedValue").GetString());
-
-                    JsonElement memoryInUse = found.GetProperty("memoryInUseBytes");
-                    Assert.Equal("Observed", memoryInUse.GetProperty("disposition").GetString());
-                    Assert.Equal("123456789", memoryInUse.GetProperty("recordedValue").GetString());
+                    JsonElement own = Assert.Single(found.GetProperty("own").EnumerateArray());
+                    JsonElement identity = own.GetProperty("process");
+                    Assert.Equal(1234, identity.GetProperty("pid").GetInt32());
+                    Assert.Equal(birth, identity.GetProperty("startTime").GetDateTimeOffset());
+                    Assert.Equal("owned-process", identity.GetProperty("role").GetString());
+                    CheckReading(own, "cpuPercentOfMachine", "Observed", "percent-of-machine", "12.5");
+                    CheckReading(own, "processorTime", "Observed", "tick100ns", "12345");
+                    CheckReading(own, "privateBytes", "Observed", "byte", "234567");
+                    CheckReading(own, "ioReadBytes", "Unavailable", "byte", "0");
+                    CheckReading(own, "ioWriteBytes", "Observed", "byte", "9007199254740995");
 
                     JsonElement observedTime = found.GetProperty("observed");
                     Assert.Equal("series-seed-clock-literal", observedTime.GetProperty("clockDomain").GetString());
@@ -424,6 +1085,73 @@ namespace Mega.Tests.ProductGoals
                     Assert.Equal("0", observedTime.GetProperty("sourceTick").GetString());
                     Assert.Equal("9007199254740993", observedTime.GetProperty("receiptTick").GetString());
                     Assert.Equal("Unavailable", observedTime.GetProperty("utcDisposition").GetString());
+                }
+
+                string secondAfter;
+                using (JsonDocument document = ReadPage(firstAfter))
+                {
+                    JsonElement answer = document.RootElement.GetProperty("answer");
+                    Assert.Equal(source, answer.GetProperty("source").GetRawText());
+                    secondAfter = answer.GetProperty("after").GetString();
+                    Assert.False(string.IsNullOrEmpty(secondAfter));
+                    Assert.NotEqual(firstAfter, secondAfter);
+                    Assert.Empty(answer.GetProperty("samples").EnumerateArray());
+                    JsonElement missing = Assert.Single(answer.GetProperty("gaps").EnumerateArray());
+                    Assert.Equal("series-missing-tick", missing.GetProperty("identity").GetString());
+                    Assert.Equal("Missing", missing.GetProperty("kind").GetString());
+                    Assert.Equal("sample not available", missing.GetProperty("reason").GetString());
+                    Assert.Equal("resource", missing.GetProperty("source").GetString());
+                    Assert.Equal(JsonValueKind.Null, missing.GetProperty("command").ValueKind);
+                    Assert.Equal(JsonValueKind.Null, missing.GetProperty("windowId").ValueKind);
+                    JsonElement extent = missing.GetProperty("extent");
+                    Assert.Equal("9007199254740994", extent.GetProperty("from").GetProperty("receiptTick").GetString());
+                    Assert.Equal("9007199254740995", extent.GetProperty("to").GetProperty("receiptTick").GetString());
+                    Assert.Equal("one missed sample", extent.GetProperty("reason").GetString());
+                    Assert.Equal("9007199254740994", missing.GetProperty("observed").GetProperty("receiptTick").GetString());
+                    JsonElement obligation = missing.GetProperty("obligation");
+                    Assert.Equal("ResourceSeries", obligation.GetProperty("source").GetString());
+                    Assert.Equal("Required", obligation.GetProperty("requirement").GetString());
+                    Assert.Equal(JsonValueKind.Null, obligation.GetProperty("triggerClass").ValueKind);
+                }
+
+                CommandRun textPage = command.Run(environment, 30000, "--mega-review", "series", "--execution",
+                    seed.Binding.ExecutionId, "--activation", seed.Binding.ActivationId, "--format", "text",
+                    "--max-items", "1", "--max-bytes", "1048576", "--after", firstAfter);
+                Assert.True(textPage.Launch.NormalCompletion && textPage.Launch.SingleProcess, textPage.Describe());
+                Assert.Equal(0, textPage.Launch.ExitCode);
+                Assert.Contains("samples: 0 gaps: 1", textPage.Output);
+                Assert.Contains("gap: series-missing-tick kind: Missing", textPage.Output);
+
+                using (JsonDocument document = ReadPage(secondAfter))
+                {
+                    JsonElement answer = document.RootElement.GetProperty("answer");
+                    Assert.Equal(source, answer.GetProperty("source").GetRawText());
+                    Assert.Equal("Found", answer.GetProperty("status").GetString());
+                    Assert.Equal(JsonValueKind.Null, answer.GetProperty("after").ValueKind);
+                    Assert.Empty(answer.GetProperty("gaps").EnumerateArray());
+                    JsonElement found = Assert.Single(answer.GetProperty("samples").EnumerateArray());
+                    Assert.Equal("tick-series-literal-3", found.GetProperty("tickId").GetString());
+                    Assert.Empty(found.GetProperty("own").EnumerateArray());
+                }
+
+                JsonDocument ReadPage(string after)
+                {
+                    var arguments = new List<string> { "--mega-review", "series", "--execution",
+                        seed.Binding.ExecutionId, "--activation", seed.Binding.ActivationId, "--format", "json",
+                        "--max-items", "1", "--max-bytes", "1048576" };
+                    if (after != null) { arguments.Add("--after"); arguments.Add(after); }
+                    CommandRun series = command.Run(environment, 30000, arguments.ToArray());
+                    Assert.True(series.Launch.NormalCompletion && series.Launch.SingleProcess, series.Describe());
+                    Assert.Equal(0, series.Launch.ExitCode);
+                    return JsonDocument.Parse(series.Output);
+                }
+
+                void CheckReading(JsonElement row, string field, string disposition, string unit, string value)
+                {
+                    JsonElement reading = row.GetProperty(field);
+                    Assert.Equal(disposition, reading.GetProperty("disposition").GetString());
+                    Assert.Equal(unit, reading.GetProperty("unit").GetString());
+                    Assert.Equal(value, reading.GetProperty("recordedValue").GetString());
                 }
             });
         }

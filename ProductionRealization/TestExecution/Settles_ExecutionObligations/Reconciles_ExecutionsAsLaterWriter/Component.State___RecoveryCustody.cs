@@ -21,6 +21,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆  cursor alike. It exists only for that actual lifetime fact; a pass or cursor already held keeps its
         //◆  custody across it.
         private bool _admissionClosed;
+        private bool _cleanupWithheld;
+
+        internal bool CleanupWithheld
+        {
+            get { lock (_gate) { return _cleanupWithheld; } }
+        }
 
         //◆ Keep these actual offers before opening; a bounded return never abandons or rebinds their native holdings.
         //◆ The first Retain for an execution wins: an exact retry leaves the original offers unreplaced, and a
@@ -111,8 +117,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆ Claim this held course's own pass slot for retirement's own work, on the same terms as a pass except
         //◆  that closed admission does not refuse it: closing admission stops a NEW pass from starting and does
         //◆  not end one already running, so retirement must still claim this slot rather than assume it.
-        //◆ Refuses while a pass of this course is in flight, while either stream's cursor still owes a close,
-        //◆  or while a media attempt may still be acting. The caller releases it through ReleasePass.
+        //◆ Refuses while a pass is in flight or either cursor still owes a close.
+        //◆ After both media owners retire, clears only this course's attempt and reserves its pass.
         //◇ It performs no IO and decides nothing about what retirement then does; it only establishes that no
         //◇ other work of this exact course is acting while that work runs.
         internal bool TryReserveCleanup(ExecutionBinding binding, IRecordControl control)
@@ -124,13 +130,44 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 for (int i = 0; i < _held.Count; i++)
                 {
                     if (!Same(_held[i].Binding, binding) || !ReferenceEquals(_held[i].Control, control)) continue;
-                    if (_held[i].PassReserved || _held[i].Cursor != null || _held[i].CommandCursor != null
-                        || _held[i].Attempt != null) return false;
-                    _held[i] = _held[i].Reserving(true);
+                    if (_held[i].PassReserved || _held[i].Cursor != null || _held[i].CommandCursor != null) return false;
+                    _held[i] = _held[i].Attempting(null).Reserving(true);
                     return true;
                 }
             }
             return false;
+        }
+
+        internal bool CleanupIsWithheld(ExecutionBinding binding, IRecordControl control, bool withhold)
+        {
+            lock (_gate)
+            {
+                for (int i = 0; i < _held.Count; i++)
+                {
+                    Held course = _held[i];
+                    if (!Same(course.Binding, binding) || !ReferenceEquals(course.Control, control)) continue;
+                    if (withhold && !course.Withheld) _held[i] = course.Withholding();
+                    return course.Withheld || withhold;
+                }
+                return false;
+            }
+        }
+
+        internal RecordPrefix KeepCleanupPrefix(ExecutionBinding binding, IRecordControl control, RecordPrefix prefix)
+        {
+            lock (_gate)
+            {
+                for (int i = 0; i < _held.Count; i++)
+                {
+                    Held course = _held[i];
+                    if (!Same(course.Binding, binding) || !ReferenceEquals(course.Control, control)) continue;
+                    if (!course.PassReserved) return null;
+                    if (course.CleanupPrefix != null || prefix == null) return course.CleanupPrefix;
+                    _held[i] = course.BindingCleanupPrefix(prefix);
+                    return prefix;
+                }
+            }
+            return null;
         }
 
         //◆ End this course's pass. An owed cursor is tracked separately and keeps its own custody, so releasing
@@ -397,8 +434,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             }
         }
 
-        //◆ The exact pair this attempt already authored for that job, or false where it authored none. A caller
-        //◆  given true submits precisely these again; a caller given false authors the facts once.
+        //◆ The exact terminal write and any artifact it needs. The caller retries them without reauthoring.
         internal bool TryReadPending(ExecutionBinding binding, string jobId, out QualifiedArtifact artifact,
             out JobProgress completion)
         {
@@ -411,7 +447,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     if (!string.Equals(_held[i].Attempt.JobId, jobId, StringComparison.Ordinal)) continue;
                     artifact = _held[i].Attempt.Artifact;
                     completion = _held[i].Attempt.Completion;
-                    return artifact != null && completion != null;
+                    return completion != null && (artifact != null || completion.Standing == JobStanding.Irrecoverable);
                 }
             }
             artifact = null;
@@ -520,6 +556,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     if (!Same(_held[i].Binding, binding) || !ReferenceEquals(_held[i].Control, control)) continue;
                     if (_held[i].PassReserved || _held[i].Cursor != null
                         || _held[i].CommandCursor != null) return false;
+                    _cleanupWithheld |= _held[i].Withheld;
                     _held.RemoveAt(i);
                     return true;
                 }
@@ -575,14 +612,16 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         {
             internal Held(ExecutionBinding binding, IRecordControl control, IRecordCommands commands,
                 IRecordWork work)
-                : this(binding, control, commands, work, false, null, null, null, null, null)
+                : this(binding, control, commands, work, false, null, null, null, null, null, null, false)
             {
             }
 
             private Held(ExecutionBinding binding, IRecordControl control, IRecordCommands commands,
                 IRecordWork work, bool passReserved, IEvidenceFactReader cursor, ICommandFactReader commandCursor,
-                RecordOpenAnswer opened, MediaAttempt attempt, ObservationTime closure)
+                RecordOpenAnswer opened, MediaAttempt attempt, ObservationTime closure, RecordPrefix cleanupPrefix, bool withheld)
             {
+                CleanupPrefix = cleanupPrefix;
+                Withheld = withheld;
                 Closure = closure;
                 Attempt = attempt;
                 Binding = binding;
@@ -614,43 +653,57 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             //◆ The observation this course's own recording closure was first authored with, held until that
             //◆  closure is acknowledged so a same-tenure retry submits the identical payload.
             internal ObservationTime Closure { get; }
+            internal RecordPrefix CleanupPrefix { get; }
+            internal bool Withheld { get; }
 
             //◆ The same held offers with one slot replaced, so a slot moves only by replacing the whole entry
             //◆  and the offers or accepted open it holds can never be rebound.
             internal Held Reserving(bool passReserved)
             {
                 return new Held(Binding, Control, Commands, Work, passReserved, Cursor, CommandCursor, Opened,
-                    Attempt, Closure);
+                    Attempt, Closure, CleanupPrefix, Withheld);
             }
 
             internal Held Holding(IEvidenceFactReader cursor)
             {
                 return new Held(Binding, Control, Commands, Work, PassReserved, cursor, CommandCursor, Opened,
-                    Attempt, Closure);
+                    Attempt, Closure, CleanupPrefix, Withheld);
             }
 
             internal Held HoldingCommands(ICommandFactReader cursor)
             {
                 return new Held(Binding, Control, Commands, Work, PassReserved, Cursor, cursor, Opened, Attempt,
-                    Closure);
+                    Closure, CleanupPrefix, Withheld);
             }
 
             internal Held Accepting(RecordOpenAnswer opened)
             {
                 return new Held(Binding, Control, Commands, Work, PassReserved, Cursor, CommandCursor, opened,
-                    Attempt, Closure);
+                    Attempt, Closure, CleanupPrefix, Withheld);
             }
 
             internal Held Attempting(MediaAttempt attempt)
             {
                 return new Held(Binding, Control, Commands, Work, PassReserved, Cursor, CommandCursor, Opened,
-                    attempt, Closure);
+                    attempt, Closure, CleanupPrefix, Withheld);
+            }
+
+            internal Held BindingCleanupPrefix(RecordPrefix prefix)
+            {
+                return new Held(Binding, Control, Commands, Work, PassReserved, Cursor, CommandCursor, Opened,
+                    Attempt, Closure, prefix, Withheld);
+            }
+
+            internal Held Withholding()
+            {
+                return new Held(Binding, Control, Commands, Work, PassReserved, Cursor, CommandCursor, Opened,
+                    Attempt, Closure, CleanupPrefix, true);
             }
 
             internal Held Closing(ObservationTime closure)
             {
                 return new Held(Binding, Control, Commands, Work, PassReserved, Cursor, CommandCursor, Opened,
-                    Attempt, closure);
+                    Attempt, closure, CleanupPrefix, Withheld);
             }
         }
     }

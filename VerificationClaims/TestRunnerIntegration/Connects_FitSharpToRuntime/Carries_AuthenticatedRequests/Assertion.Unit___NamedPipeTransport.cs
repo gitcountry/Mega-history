@@ -425,12 +425,16 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 var transport = new NamedPipeTransport(Clock);
                 child.Release = () => transport.Close(Cut(10), CancellationToken.None);
                 Assert.Equal(TransportStatus.Done, transport.Accept(endpoint, Identity(child), Digest, Cut(30), CancellationToken.None).Status);
+                Assert.False(transport.TryReadPeerExit(out _));
                 child.Kill();
+                Assert.True(transport.TryReadPeerExit(out DateTimeOffset? exit));
+                Assert.NotNull(exit);
                 Assert.Equal(TransportStatus.Disconnected, transport.Write(ImmutableArray.Create<byte>(1, 2, 3), Cut(5), CancellationToken.None).Status);
                 Assert.Equal(TransportStatus.Disconnected, transport.Write(ImmutableArray.Create<byte>(4), Cut(1), CancellationToken.None).Status);
                 Stopwatch took = Stopwatch.StartNew();
                 Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(2), CancellationToken.None));
                 Assert.True(took.Elapsed < TimeSpan.FromSeconds(2));
+                Assert.False(transport.TryReadPeerExit(out _));
                 child.Complete();
             }
         }

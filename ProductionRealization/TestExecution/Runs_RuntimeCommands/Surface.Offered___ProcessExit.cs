@@ -25,5 +25,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     {
         //◆ No normal return while any owner is Owed; each bounded observation retains the original acting resource.
         void AwaitRetired();
+
+        //◆ True after independent owners finish when worker retirement established a failure.
+        bool AwaitWorkerRetirementFailure();
     }
 }

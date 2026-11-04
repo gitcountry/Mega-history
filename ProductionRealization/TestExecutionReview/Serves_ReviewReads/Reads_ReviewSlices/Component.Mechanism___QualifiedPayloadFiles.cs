@@ -1,6 +1,6 @@
 //◆ Own digest-checked payload range I/O and its actual close.
 //◆ Best-known arts: bounded streaming; exact content binding; resource ownership.
-//◇ Minimal sufficiency: only accepted JPEG/MP4 ranges are read and no payload is requalified or recopied into a store.
+//◇ Minimal sufficiency: one streamed digest verifies each range without a second index or requalification.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -19,7 +19,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         private const int MaximumNameLength = 96;
         private const int MaximumRelativeLength = 240;
         //◆ One range's own transfer ceiling, so a caller's Int64 bound can never ask for an array this process
-        //◆ could not hold. It bounds one call and is never a stored buffer, pool or reused allocation.
+        //◆ could not hold. This bounds returned bytes; the original cut bounds the streamed verification work.
         private const long MaximumRangeBytes = 64L * 1024 * 1024;
 
         private readonly TimeProvider time;
@@ -137,33 +137,54 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             long available = length - offset;
             long wanted = maximumBytes < available ? maximumBytes : available;
             if (wanted > MaximumRangeBytes) return Refused();
-            //◆ Read a second time immediately before the allocation and the transfer: the open above may itself
-            //◆ have waited, and no range is submitted on a cut that has since been spent.
+            //◆ A partial transfer still requires the accepted whole digest, on this same open handle.
             CutEnd before = End(cut, cancellation);
             if (before != CutEnd.None) return Ended(before);
             byte[] bytes = new byte[wanted];
-            stream.Seek(offset, SeekOrigin.Begin);
-            int filled = 0;
-            while (filled < bytes.Length)
+            string digest;
+            if (offset == 0 && wanted == length)
             {
-                int taken = stream.Read(bytes, filled, bytes.Length - filled);
-                if (taken <= 0) break;
-                filled = filled + taken;
+                int filled = 0;
+                while (filled < bytes.Length)
+                {
+                    before = End(cut, cancellation);
+                    if (before != CutEnd.None) return Ended(before);
+                    int taken = stream.Read(bytes, filled, bytes.Length - filled);
+                    if (taken <= 0) return ChangedLength(filled);
+                    filled += taken;
+                }
+                digest = Sha256Hex(bytes);
             }
-            //◆ A file that ends inside its own stated length changed under this read; a short range is not
-            //◆ presented as the bytes that were asked for.
-            if (filled < bytes.Length) return ChangedLength(offset + filled);
-            //◆ Whole-file knowledge only when this call actually held the whole file: offset zero and the entire
-            //◆ accepted length in hand. Any other range leaves it null, because a range is not a new artifact and
-            //◆ nothing here rehashes a video to answer a question about one part of it.
-            string digest = offset == 0L && filled == length ? Sha256Hex(bytes) : null;
-            bool? whole = digest == null
-                ? (bool?)null : string.Equals(digest, expected.Sha256, StringComparison.OrdinalIgnoreCase);
+            else
+            {
+                using (var sha = new SHA256Managed())
+                {
+                    byte[] block = new byte[64 * 1024];
+                    long scanned = 0;
+                    while (scanned < length)
+                    {
+                        before = End(cut, cancellation);
+                        if (before != CutEnd.None) return Ended(before);
+                        int taken = stream.Read(block, 0, (int)Math.Min(block.Length, length - scanned));
+                        if (taken <= 0) return ChangedLength(scanned);
+                        sha.TransformBlock(block, 0, taken, null, 0);
+                        long first = Math.Max(scanned, offset);
+                        long end = Math.Min(scanned + taken, offset + wanted);
+                        if (first < end)
+                            Buffer.BlockCopy(block, (int)(first - scanned), bytes, (int)(first - offset),
+                                (int)(end - first));
+                        scanned += taken;
+                    }
+                    sha.TransformFinalBlock(block, 0, 0);
+                    digest = Hex(sha.Hash);
+                }
+            }
+            before = End(cut, cancellation);
+            if (before != CutEnd.None) return Ended(before);
             ContentBinding actual = new ContentBinding(length, digest);
-            //◆ A whole file that is not the accepted content is this path's bytes but not this artifact's, so its
-            //◆ bytes are not served and the disagreement is stated instead.
-            if (whole == false) return new PayloadRead(PayloadReadStatus.Changed, null, actual, false);
-            return new PayloadRead(PayloadReadStatus.Read, bytes, actual, whole);
+            if (!string.Equals(digest, expected.Sha256, StringComparison.OrdinalIgnoreCase))
+                return new PayloadRead(PayloadReadStatus.Changed, null, actual, false);
+            return new PayloadRead(PayloadReadStatus.Read, bytes, actual, true);
         }
 
         //◆ One owned ending for every exit of a range read: the handle is released only when its own close
@@ -306,6 +327,11 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             {
                 hash = sha.ComputeHash(bytes);
             }
+            return Hex(hash);
+        }
+
+        private static string Hex(byte[] hash)
+        {
             const string Digits = "0123456789abcdef";
             char[] hex = new char[hash.Length * 2];
             for (int i = 0; i < hash.Length; i++)

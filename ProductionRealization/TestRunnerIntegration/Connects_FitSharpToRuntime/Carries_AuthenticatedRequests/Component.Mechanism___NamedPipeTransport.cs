@@ -60,6 +60,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         private int _acting;
         private int _peerPid;
         private SafePipeHandle _handle;
+        private IntPtr _peerExitHandle;
         private PipeStream _stream;
         private PipeOp _readOp;
         private PipeOp _writeOp;
@@ -76,6 +77,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         public TransportOutcome Accept(string endpoint, ProcessRef expectedPeer, string authenticationDigest, MonotonicCut cut, CancellationToken cancellation)
         {
             if (!BeginSetup()) return Outcome(TransportStatus.Disconnected);
+            IntPtr provisional = IntPtr.Zero;
             try
             {
                 TransportStatus admitted = Admit(cut, cancellation);
@@ -94,7 +96,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 if (connected != TransportStatus.Done) return Outcome(connected);
                 if (connect.Failure != null) return Ended(TransportStatus.Disconnected);
                 int pid;
-                Identity identity = Peer(true, expectedPeer, out pid);
+                Identity identity = Peer(true, expectedPeer, out pid, out provisional);
                 if (identity == Identity.Unknown) return Ended(TransportStatus.Disconnected);
                 if (identity == Identity.Other)
                 {
@@ -112,10 +114,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 }
                 TransportStatus answered = WriteFrame(new byte[] { 1 }, cut, cancellation);
                 if (answered != TransportStatus.Done) return Ended(answered);
-                return Authenticated(pid);
+                TransportOutcome accepted = Authenticated(pid, provisional);
+                if (accepted.Status == TransportStatus.Done) provisional = IntPtr.Zero;
+                return accepted;
             }
             finally
             {
+                if (provisional != IntPtr.Zero) CloseHandle(provisional);
                 EndActing();
             }
         }
@@ -143,7 +148,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 }
                 if (!Adopt(opened, false)) return Outcome(TransportStatus.Disconnected);
                 int pid;
-                Identity identity = Peer(false, expectedPeer, out pid);
+                Identity identity = Peer(false, expectedPeer, out pid, out _);
                 if (identity == Identity.Unknown) return Ended(TransportStatus.Disconnected);
                 if (identity == Identity.Other) return Ended(TransportStatus.Refused);
                 TransportStatus presented = WriteFrame(Utf16(credential), cut, cancellation);
@@ -233,16 +238,20 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         {
             PipeStream stream;
             SafePipeHandle handle;
+            IntPtr peer;
             lock (_gate)
             {
                 stream = _stream;
                 handle = _handle;
+                peer = _peerExitHandle;
+                _peerExitHandle = IntPtr.Zero;
             }
             bool disposed = true;
             try { if (stream != null) stream.Dispose(); }
             catch (Exception) { disposed = false; }
             try { if (handle != null) handle.Dispose(); }
             catch (Exception) { disposed = false; }
+            if (peer != IntPtr.Zero && !CloseHandle(peer)) disposed = false;
             if (disposed) _released.TrySetResult(true);
         }
 
@@ -273,11 +282,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             }
         }
 
-        private TransportOutcome Authenticated(int pid)
+        private TransportOutcome Authenticated(int pid, IntPtr exitHandle = default(IntPtr))
         {
             lock (_gate)
             {
                 if (_ended) return new TransportOutcome(TransportStatus.Disconnected, 0);
+                _peerExitHandle = exitHandle;
                 _authenticated = true;
                 _peerPid = pid;
                 return new TransportOutcome(TransportStatus.Done, pid);
@@ -503,9 +513,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
 
         //◆ The pipe peer's PID and creation time against expectedPeer; Unknown when either could not be
         //◆  read, never a match.
-        private Identity Peer(bool host, ProcessRef expectedPeer, out int pid)
+        private Identity Peer(bool host, ProcessRef expectedPeer, out int pid, out IntPtr exitHandle)
         {
             pid = 0;
+            exitHandle = IntPtr.Zero;
             SafePipeHandle handle;
             lock (_gate) handle = _handle;
             uint peer;
@@ -514,19 +525,45 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             catch (ObjectDisposedException) { return Identity.Unknown; }
             if (!known || peer == 0 || peer > int.MaxValue) return Identity.Unknown;
             pid = (int)peer;
-            IntPtr process = OpenProcess(ProcessQueryLimitedInformation, false, pid);
+            IntPtr process = host
+                ? OpenProcess(ProcessQueryLimitedInformation | Synchronize, false, pid) : IntPtr.Zero;
+            bool canObserveExit = process != IntPtr.Zero;
+            if (!canObserveExit) process = OpenProcess(ProcessQueryLimitedInformation, false, pid);
             if (process == IntPtr.Zero) return Identity.Unknown;
             try
             {
                 long created, exited, kernel, user;
                 if (!GetProcessTimes(process, out created, out exited, out kernel, out user)) return Identity.Unknown;
                 long startTicks = DateTime.FromFileTimeUtc(created).Ticks;
-                return pid == expectedPeer.Pid && startTicks == expectedPeer.StartTime.UtcTicks ? Identity.Expected : Identity.Other;
+                if (pid != expectedPeer.Pid || startTicks != expectedPeer.StartTime.UtcTicks) return Identity.Other;
+                if (canObserveExit) exitHandle = process;
+                return Identity.Expected;
             }
             finally
             {
-                CloseHandle(process);
+                if (exitHandle == IntPtr.Zero) CloseHandle(process);
             }
+        }
+
+        //◆ Borrow the authenticated pin through the same release arbitration as pipe I/O.
+        public bool TryReadPeerExit(out DateTimeOffset? exitTime, uint waitMilliseconds = 0)
+        {
+            exitTime = null;
+            IntPtr peer;
+            lock (_gate)
+            {
+                peer = _peerExitHandle;
+                if (_closing || peer == IntPtr.Zero) return false;
+                _acting++;
+            }
+            try
+            {
+                if (WaitForSingleObject(peer, Math.Min(waitMilliseconds, 20u)) != 0) return false;
+                if (GetProcessTimes(peer, out _, out long exited, out _, out _) && exited > 0)
+                    exitTime = new DateTimeOffset(DateTime.FromFileTimeUtc(exited));
+                return true;
+            }
+            finally { EndActing(); }
         }
 
         private static byte[] Utf16(string text)
@@ -588,6 +625,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         private const uint SecuritySqosPresent = 0x00100000;
         private const uint SecurityIdentification = 0x00010000;
         private const uint ProcessQueryLimitedInformation = 0x1000;
+        private const uint Synchronize = 0x00100000;
         private const int ErrorFileNotFound = 2;
         private const int ErrorPipeBusy = 231;
 
@@ -611,6 +649,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool GetProcessTimes(IntPtr process, out long created, out long exited, out long kernel, out long user);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
 
         [DllImport("kernel32.dll")]
         private static extern bool CloseHandle(IntPtr handle);

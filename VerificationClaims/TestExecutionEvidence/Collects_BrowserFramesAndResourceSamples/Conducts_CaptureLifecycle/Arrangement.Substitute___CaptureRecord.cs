@@ -1,6 +1,6 @@
 //◆ Scripts each append's answer or one known storage failure, keeping the exact value and cut it was handed.
 //◆ Best-known arts: one-collaborator protocol substitute; recorded interaction; deterministic fault injection.
-//◇ Minimal sufficiency: scripted statuses, one held call and one thrown failure; no append course or file.
+//◇ Minimal sufficiency: scripted statuses, controlled append holds and known failures; no append course or file.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -27,8 +27,12 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private readonly object _gate = new object();
         private ManualResetEventSlim _entered;
         private ManualResetEventSlim _release;
+        private ManualResetEventSlim _stillEntered;
+        private ManualResetEventSlim _stillRelease;
         private bool _throwOnWindow;
         private bool _throwOnSample;
+        private bool _busyOnWindow;
+        private bool _busyOnStill;
 
         internal CaptureRecord(CaptureLifecycleArrangement.Calls journal)
         {
@@ -73,6 +77,12 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal void ThrowOnceOnSample() { lock (_gate) { _throwOnSample = true; } }
 
+        //◆ Answers the next window or still append Refused with RecordFault.Busy, as the real Evidence slot does
+        //◆  while another Evidence operation acts, and behaves normally afterwards. The call is still retained.
+        internal void BusyOnceOnWindow() { lock (_gate) { _busyOnWindow = true; } }
+
+        internal void BusyOnceOnStill() { lock (_gate) { _busyOnStill = true; } }
+
         //◆ Holds the next window append inside this port: it signals `entered` and waits for `release` before
         //◆  answering, so a case can observe whether another public call of the subject progresses meanwhile.
         //◆ It is a controlled hold at a real port boundary on another test thread; it is not an operating-system
@@ -90,6 +100,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         {
             ManualResetEventSlim entered;
             ManualResetEventSlim release;
+            FactWriteAnswer answer;
+            bool busy;
             lock (_gate)
             {
                 if (_throwOnWindow)
@@ -103,22 +115,54 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 _release = null;
                 Windows.Add(window);
                 WindowCuts.Add(cut);
+                answer = Answer(_windowScript, Windows.Count);
+                busy = _busyOnWindow;
+                _busyOnWindow = false;
             }
             _journal.Note("record.window");
+            if (busy) return new FactWriteAnswer(FactWriteStatus.Refused, RecordFault.Busy, null);
             if (entered != null)
             {
                 entered.Set();
                 release.Wait();
                 _journal.Note("record.window.released");
             }
-            return Answer(_windowScript, Windows.Count);
+            return answer;
+        }
+
+        internal void HoldNextStill(ManualResetEventSlim entered, ManualResetEventSlim release)
+        {
+            lock (_gate)
+            {
+                _stillEntered = entered;
+                _stillRelease = release;
+            }
         }
 
         public FactWriteAnswer RecordStill(StillFact still, MonotonicCut cut, CancellationToken cancellation)
         {
-            lock (_gate) { Stills.Add(still); }
+            ManualResetEventSlim entered;
+            ManualResetEventSlim release;
+            FactWriteAnswer answer;
+            lock (_gate)
+            {
+                Stills.Add(still);
+                answer = _busyOnStill
+                    ? new FactWriteAnswer(FactWriteStatus.Refused, RecordFault.Busy, null)
+                    : Answer(_stillScript, Stills.Count);
+                _busyOnStill = false;
+                entered = _stillEntered;
+                release = _stillRelease;
+                _stillEntered = null;
+                _stillRelease = null;
+            }
             _journal.Note("record.still");
-            return Answer(_stillScript, Stills.Count);
+            if (entered != null)
+            {
+                entered.Set();
+                release.Wait();
+            }
+            return answer;
         }
 
         public FactWriteAnswer RecordSample(ResourceSample sample, MonotonicCut cut,
@@ -138,9 +182,30 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return Answer(_sampleScript, Samples.Count);
         }
 
+        internal bool RefuseNextGapAsBusy { get; set; }
+        internal bool LeaveNextGapUncertain { get; set; }
+        internal string ConflictingGapId { get; set; }
+        internal List<GapFact> GapAttempts { get; } = new List<GapFact>();
+
         public FactWriteAnswer RecordGap(GapFact gap, MonotonicCut cut, CancellationToken cancellation)
         {
-            lock (_gate) { Gaps.Add(gap); }
+            lock (_gate)
+            {
+                GapAttempts.Add(gap);
+                if (gap.Identity == ConflictingGapId)
+                    return new FactWriteAnswer(FactWriteStatus.Conflict, RecordFault.Invalid, null);
+                if (RefuseNextGapAsBusy)
+                {
+                    RefuseNextGapAsBusy = false;
+                    return new FactWriteAnswer(FactWriteStatus.Refused, RecordFault.Busy, null);
+                }
+                if (LeaveNextGapUncertain)
+                {
+                    LeaveNextGapUncertain = false;
+                    return new FactWriteAnswer(FactWriteStatus.Uncertain, RecordFault.IoFailure, null);
+                }
+                Gaps.Add(gap);
+            }
             _journal.Note("record.gap");
             return Answer(null, Gaps.Count);
         }

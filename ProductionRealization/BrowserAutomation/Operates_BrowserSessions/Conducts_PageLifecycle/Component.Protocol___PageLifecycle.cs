@@ -452,13 +452,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp, closing.Timestamp), cancellation.IsCancellationRequested);
             if (!course.ProviderWork)
             {
-                if (end == CutEnd.Expired) return Session(course, SessionStatus.Expired, closing.Observed);
+                if (end == CutEnd.Expired) return Session(course, SessionStatus.Expired, closing.Observed, budgetExpired: true);
                 if (end == CutEnd.Withdrawn) return Session(course, SessionStatus.Cancelled, closing.Observed);
                 if (course.NotStarted) return Session(course, SessionStatus.NotStarted, closing.Observed);
                 if (course.Stopped) return RefusedSession(course, BrowserRefusal.SessionClosed);
                 return Session(course, SessionStatus.Unknown, closing.Observed);
             }
-            if (end == CutEnd.Expired) return Session(course, SessionStatus.Failed, closing.Observed);
+            if (end == CutEnd.Expired) return Session(course, SessionStatus.Failed, closing.Observed, budgetExpired: true);
             if (course.FinalSucceeded) return Session(course, SessionStatus.Established, closing.Observed);
             if (course.FinalFailed) return Session(course, SessionStatus.Failed, closing.Observed);
             return Session(course, SessionStatus.Unknown, closing.Observed);
@@ -475,7 +475,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private EffectFacts DecideEffectAt(Course course, MonotonicCut cut, CancellationToken cancellation, ClockReading closing)
         {
             CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp, closing.Timestamp), cancellation.IsCancellationRequested);
-            if (end == CutEnd.Expired) return Effect(course, EffectStatus.Concluded, closing.Observed, course.Wait ? ObjectiveResultKind.WaitExpired : ObjectiveResultKind.Failed);
+            if (end == CutEnd.Expired) return Effect(course, EffectStatus.Concluded, closing.Observed, course.Wait ? ObjectiveResultKind.WaitExpired : ObjectiveResultKind.Failed, budgetExpired: true);
             if (!course.ProviderWork)
             {
                 if (end == CutEnd.Withdrawn) return Effect(course, EffectStatus.Cancelled, closing.Observed);
@@ -530,10 +530,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return new EffectFacts(EffectStatus.Refused, null, false, false, null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.NotCollected, ImmutableArray<PollRecord>.Empty, null, null, refusal, course.IssueAnswer, course.Issued, 0);
         }
 
-        private SessionAnswer Session(Course course, SessionStatus status, ObservationTime observed)
+        private SessionAnswer Session(Course course, SessionStatus status, ObservationTime observed, bool budgetExpired = false)
         {
             FinishDiagnostics(course);
-            return new SessionAnswer(status, course.Session, course.Members, course.Capture, course.ProviderCode, course.Started, course.DeliveryObserved, course.CompletionObserved, observed, BrowserRefusal.None, course.IssueAnswer, course.Issued, course.EndedByLoss, course.Diagnostics(), course.Collection());
+            return new SessionAnswer(status, course.Session, course.Members, course.Capture, course.ProviderCode, course.Started, course.DeliveryObserved, course.CompletionObserved, observed, BrowserRefusal.None, course.IssueAnswer, course.Issued, course.EndedByLoss, course.Diagnostics(), course.Collection(), budgetExpired);
         }
         private static SessionEndAnswer EndAnswer(SessionAnswer answer)
         {
@@ -548,7 +548,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 case SessionStatus.NotStarted: status = SessionEndStatus.NotStarted; break;
                 default: status = SessionEndStatus.Unknown; break;
             }
-            return new SessionEndAnswer(status, null, answer.Started, answer.DeliveryObserved, answer.CompletionObserved, answer.Observed, answer.Refusal, answer.IssueAnswer, answer.Issued, answer.EndedByLoss, answer.Diagnostics, answer.DiagnosticsCollection);
+            return new SessionEndAnswer(status, null, answer.Started, answer.DeliveryObserved, answer.CompletionObserved, answer.Observed, answer.Refusal, answer.IssueAnswer, answer.Issued, answer.EndedByLoss, answer.Diagnostics, answer.DiagnosticsCollection, answer.BudgetExpired);
         }
 
         private EffectFacts Effect(Course course, EffectStatus status, ObservationTime ended)
@@ -557,10 +557,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return new EffectFacts(status, null, course.DeliveryObserved, course.CompletionObserved, course.ProviderCode, course.Details, course.Diagnostics(), course.Collection(), course.Polls(), course.Started, ended, BrowserRefusal.None, course.IssueAnswer, course.Issued, course.EndedByLoss);
         }
 
-        private EffectFacts Effect(Course course, EffectStatus status, ObservationTime ended, ObjectiveResultKind conclusion)
+        private EffectFacts Effect(Course course, EffectStatus status, ObservationTime ended, ObjectiveResultKind conclusion, bool budgetExpired = false)
         {
             FinishDiagnostics(course);
-            return new EffectFacts(status, conclusion, course.DeliveryObserved, course.CompletionObserved, course.ProviderCode, course.Details, course.Diagnostics(), course.Collection(), course.Polls(), course.Started, ended, BrowserRefusal.None, course.IssueAnswer, course.Issued, course.EndedByLoss);
+            return new EffectFacts(status, conclusion, course.DeliveryObserved, course.CompletionObserved, course.ProviderCode, course.Details, course.Diagnostics(), course.Collection(), course.Polls(), course.Started, ended, BrowserRefusal.None, course.IssueAnswer, course.Issued, course.EndedByLoss, budgetExpired);
         }
 
         private static bool StateChanging(CommandIntent intent)

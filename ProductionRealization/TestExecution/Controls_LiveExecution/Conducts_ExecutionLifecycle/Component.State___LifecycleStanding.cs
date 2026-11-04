@@ -47,6 +47,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //◆ pass, so without this latch the same disclosure would be appended again and again; with it, an
         //◆ accepted gap also stops that unknown blocking this execution's close forever.
         private int _diagnosticsUnknownDisclosed;
+        //◆ Admission and the sealing barrier share one gate. No record I/O runs under it.
+        private readonly object _runnerLossGate = new object();
+        private LifecycleFact _runnerLoss;
+        private bool _runnerLossRecorded;
+        private LifecycleFact _runnerExit;
+        private bool _runnerExitRecorded;
+        private bool _runnerLossClosed;
         private LifecycleFact _endingCause;
         private ObservationTime _admissionClosure;
         private ICommandFactReader _outstandingReader;
@@ -118,6 +125,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             //◆ of the same acknowledgement, so the next drain does not read it again and propose a second policy
             //◆ decision for a boundary this owner already committed.
             if (pending.BoundarySequence > 0) AdvanceBoundaryCursor(pending.BoundarySequence);
+            lock (_runnerLossGate)
+            {
+                if (_runnerLoss != null && ReferenceEquals(_runnerLoss, pending.Lifecycle))
+                    _runnerLossRecorded = true;
+                if (_runnerExit != null && ReferenceEquals(_runnerExit, pending.Lifecycle))
+                    _runnerExitRecorded = true;
+            }
             _pending = null;
             return true;
         }
@@ -183,8 +197,56 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         internal long ReadDiagnosticsCursor()
         { return Interlocked.CompareExchange(ref _diagnosticsCursor, 0, 0); }
 
-        //◆ End/deadline observations latch before commit contention; unread boundary facts stay at their actual
-        //◆ producer.
+        internal bool TryRetainRunnerLoss(LifecycleFact loss, LifecycleFact exit, out ObservationAnswer declined)
+        {
+            lock (_runnerLossGate)
+            {
+                declined = ObservationAnswer.Ignored;
+                if (_runnerLossClosed) return false;
+                if (_runnerLoss != null)
+                {
+                    if (!string.Equals(_runnerLoss.Identity, loss.Identity, StringComparison.Ordinal))
+                        declined = ObservationAnswer.Owed;
+                    return false;
+                }
+                _runnerLoss = loss;
+                _runnerExit = exit;
+                return true;
+            }
+        }
+
+        internal LifecycleFact ReadOwedRunnerLoss()
+        {
+            lock (_runnerLossGate)
+                return !_runnerLossRecorded ? _runnerLoss : _runnerExitRecorded ? null : _runnerExit;
+        }
+
+        //◆ A pre-append capacity refusal settles only the exact supplemental exit. The exit stays unestablished.
+        internal bool TrySettleUnwrittenRunnerExit(PendingCommandCommit pending, FactWriteAnswer answer)
+        {
+            if (answer.Status != FactWriteStatus.Refused || answer.Fault != RecordFault.Capacity) return false;
+            lock (_runnerLossGate)
+            {
+                if (_runnerExit == null || !ReferenceEquals(_pending, pending)
+                    || !ReferenceEquals(_runnerExit, pending.Lifecycle)) return false;
+                _runnerExit = null;
+                _pending = null;
+                return true;
+            }
+        }
+
+        internal bool TryCloseRunnerLossAdmission()
+        {
+            lock (_runnerLossGate)
+            {
+                if ((_runnerLoss != null && !_runnerLossRecorded) || (_runnerExit != null && !_runnerExitRecorded))
+                    return false;
+                _runnerLossClosed = true;
+                return true;
+            }
+        }
+
+        //◆ End and deadline observations latch before commit contention.
         internal void RetainEndingCause(LifecycleFact cause)
         { Interlocked.CompareExchange(ref _endingCause, cause, null); }
         internal LifecycleFact ReadEndingCause()

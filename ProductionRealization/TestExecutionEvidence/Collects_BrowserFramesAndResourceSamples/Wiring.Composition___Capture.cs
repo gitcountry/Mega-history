@@ -26,11 +26,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
     }
     public sealed class CaptureOffer
     {
-        public CaptureOffer(ICaptureControl control, IWindowRules bounds, IWindowUnion union)
-        { Control = control; Bounds = bounds; Union = union; }
+        public CaptureOffer(ICaptureControl control, IWindowRules bounds)
+        { Control = control; Bounds = bounds; }
         public ICaptureControl Control { get; }
         public IWindowRules Bounds { get; }
-        public IWindowUnion Union { get; }
     }
     public static class CaptureBox
     {
@@ -56,8 +55,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
             ISeriesControl samples = Samples_MachineAndOwnProcessResources.UnitFactory.Create(observation, own,
                 time);
             ICaptureControl control = Conducts_CaptureLifecycle.UnitFactory.Create(record, stream, sink, protection,
-                frames, retirement, samples, bounds, union, time);
-            return new CaptureOffer(control, bounds, union);
+                frames, retirement, samples, bounds, time);
+            return new CaptureOffer(control, bounds);
         }
 
         //◆ The shared pure window union alone, from the same rule unit Capture itself receives, so a later

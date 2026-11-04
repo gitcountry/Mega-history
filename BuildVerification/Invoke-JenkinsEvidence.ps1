@@ -291,7 +291,8 @@ function Completion-Ready($Value) {
 }
 function Check-References($Value,$Occurrence) {
  Keys $Value @('run','test','attempt')
- if(-not (Same-Text $Value['run'] $Occurrence['externalRun']) -or -not (Same-Text $Value['test'] $Occurrence['testName']) -or -not (Same-Text $Value['attempt'] $Occurrence['externalAttempt'])){Fail 'external-reference-mismatch'}
+ $test=if($Occurrence.ContainsKey('externalTest')){$Occurrence['externalTest']}else{$Occurrence['testName']}
+ if(-not (Same-Text $Value['run'] $Occurrence['externalRun']) -or -not (Same-Text $Value['test'] $test) -or -not (Same-Text $Value['attempt'] $Occurrence['externalAttempt'])){Fail 'external-reference-mismatch'}
 }
 function Check-Binding($Value,$Occurrence) {
  Check-Object $Value
@@ -308,9 +309,9 @@ function Check-Envelope($Value,$Occurrence,$Completion) {
  return (Completion-Ready $Completion) -and $Value['entryExit'] -eq 0
 }
 function Check-Occurrence($Value) {
- Keys $Value @('occurrenceId','testName','caseProfile','runnerId','iteration','attemptId','invocationId','externalRun','externalAttempt','executionId','activationId','assertion','fitSharp','process','reads','evidence')
+ Keys $Value @('occurrenceId','testName','caseProfile','runnerId','iteration','attemptId','invocationId','externalRun','externalAttempt','executionId','activationId','assertion','fitSharp','process','reads','evidence') @('externalTest')
  foreach($field in @('occurrenceId','runnerId','attemptId','invocationId')){Check-Id $Value[$field]}
- [void](Text $Value['testName']);[void](Text $Value['externalRun']);[void](Text $Value['externalAttempt']);[void](Decimal-Text $Value['iteration'])
+ [void](Text $Value['testName']);[void](Text $Value['externalRun']);[void](Text $Value['externalAttempt']);if($Value.ContainsKey('externalTest')){[void](Text $Value['externalTest'])};[void](Decimal-Text $Value['iteration'])
  foreach($field in @('executionId','activationId')){if($null -ne $Value[$field] -and ($Value[$field] -isnot [string] -or $Value[$field].Length -eq 0)){Fail 'invalid-execution-identity'}}
  Keys $Value['caseProfile'] @('variantId','oracleSha256','parametersSha256')
  Check-Id $Value['caseProfile']['variantId'];Check-Hash $Value['caseProfile']['oracleSha256'];Check-Hash $Value['caseProfile']['parametersSha256']
@@ -500,30 +501,31 @@ function Review-Projection($Reads,$Occurrence,$Commands) {
    if($null -ne $answer['gaps']){foreach($gap in $answer['gaps']){$gaps.Add([ordered]@{sourcePath=$read['path'];sourceSha256=$read['sha256'];gap=$gap})}}
   }
   if($envelope['view'] -ceq 'series'){
-   [void](Decimal-Text $envelope['request']['fromIndex']);[void](Decimal-Text $answer['total']);[void](Flag $answer['exhausted'])
    $series.Add([ordered]@{sourcePath=$read['path'];sourceSha256=$read['sha256'];request=$envelope['request'];answer=$answer})
    if($null -ne $answer['samples']){
     $offset=0L
     foreach($sample in (Array-Value $answer['samples'])){
-     $position=[decimal]$envelope['request']['fromIndex']+[decimal]$offset
-     if($position -gt [long]::MaxValue){Fail 'series-sample-position-overflow'}
-     if($null -ne $sample){Check-Time $sample['observed'];$samples.Add([ordered]@{sourcePath=$read['path'];sourceSha256=$read['sha256'];index=$position.ToString([Globalization.CultureInfo]::InvariantCulture);sample=$sample})}
+     if($null -ne $sample){Check-Time $sample['observed'];$samples.Add([ordered]@{sourcePath=$read['path'];sourceSha256=$read['sha256'];index=$offset.ToString([Globalization.CultureInfo]::InvariantCulture);sample=$sample})}
      $offset++
     }
    }
   }
  }
- $wholeSeries=$series.Count -gt 0;$nextIndex=0L;$seriesPin=$null;$lastExhausted=$false
+ $wholeSeries=$series.Count -gt 0;$seriesPin=$null;$next=$null;$pageNumber=0
  foreach($page in $series){
-  if($page['answer']['status'] -cne 'Read' -or $null -eq $page['answer']['samples'] -or $page['request']['fromIndex'] -cne $nextIndex.ToString([Globalization.CultureInfo]::InvariantCulture) -or $null -eq $page['request']['expected']){$wholeSeries=$false}
-  if($null -ne $page['request']['expected']){
-   $pin=Json-Text $page['request']['expected'];if($seriesPin -eq $null){$seriesPin=$pin}elseif($seriesPin -cne $pin){$wholeSeries=$false}
-   if($page['request']['expected']['count'] -cne $page['answer']['total']){$wholeSeries=$false}
+  $answer=$page['answer'];$request=$page['request']
+  if($pageNumber -gt 0 -and $null -eq $next){$wholeSeries=$false}
+  if($answer['status'] -cne 'Found' -or $answer['fault'] -cne 'None' -or $null -eq $answer['samples'] -or
+    $null -eq $answer['source'] -or -not (Same-Text $request['after'] $next)){$wholeSeries=$false}
+  if($null -ne $answer['source']){
+   $pin=Json-Text $answer['source']
+   if($null -eq $seriesPin){$seriesPin=$pin}elseif($seriesPin -cne $pin){$wholeSeries=$false}
+   if((Json-Text $request['source']) -cne $pin){$wholeSeries=$false}
   }
-  if($null -ne $page['answer']['samples']){$nextIndex+=$page['answer']['samples'].Length}
-  $lastExhausted=$page['answer']['exhausted']
+  $next=Text $answer['after'] -Nullable
+  $pageNumber++
  }
- if($series.Count -gt 0 -and ($nextIndex.ToString([Globalization.CultureInfo]::InvariantCulture) -cne $series[$series.Count-1]['answer']['total'] -or -not $lastExhausted)){$wholeSeries=$false}
+ if($null -ne $next){$wholeSeries=$false}
  $seriesStanding=$(if($wholeSeries){'WholePinnedReturnedSeries'}else{'ReturnedPagesOnlyOrUnavailable'})
  $around=[Collections.Generic.List[object]]::new()
  foreach($failure in $Occurrence['assertion']['failures']){
@@ -581,12 +583,14 @@ function Measure-Occurrence($Occurrence) {
 }
 function Readiness-Standing($Occurrence) {
  $answer=$Occurrence['overview'];$readiness=$null;$final=$null;$completeness=$null;$coverage=$null
- if($null -ne $answer){$readiness=$answer['readiness'];$final=$answer['final'];if($null -ne $answer['overview']){$completeness=$answer['overview']['spine']['completeness'];$coverage=$answer['overview']['spine']['coverageLimits']}}
+ if($null -ne $answer){$readiness=$answer['readiness'];$final=$answer['final'];if($null -ne $answer['overview']){$completeness=$answer['overview']['completeness']['completeness'];$coverage=$answer['overview']['completeness']['items']}}
  $standing=$null
  if($null -ne $readiness){
   $pending=$null;if($null -ne $readiness['pendingJobs']){$pending=@($readiness['pendingJobs']|ForEach-Object{$_['reason']}|Sort-Object)}
-  $failureReason=$null;$failureItems=$null
-  if($null -ne $readiness['failure']){$failureReason=$readiness['failure']['reason'];if($null -ne $readiness['failure']['items']){$failureItems=$readiness['failure']['items'].Length.ToString([Globalization.CultureInfo]::InvariantCulture)}}
+  $failureReason=$readiness['reason'];$failureItems=$null
+  if($null -ne $answer['failureItems'] -and $null -ne $answer['failureItems']['total']){
+   $failureItems=Decimal-Text $answer['failureItems']['total']
+  }
   $standing=[ordered]@{kind=$readiness['kind'];unavailable=$readiness['unavailable'];pending=$readiness['pending'];pendingJobReasons=$pending;failureReason=$failureReason;failureItemCount=$failureItems}
  }
  return [ordered]@{readiness=$standing;final=$final;completeness=$completeness;coverageLimits=$coverage}
@@ -649,12 +653,7 @@ function Report([switch]$InspectOnly) {
    if($InspectOnly){$mediaRelative=$asset['path']}else{Copy-Checked $source (Relative-Path $runRoot $mediaRelative) $ref['sha256'];$url=Artifact-Url $input['context']['buildUrl'] ($runRelative+'/'+$mediaRelative)}
    $evidence.Add([ordered]@{role=$asset['role'];status='Available';path=$mediaRelative;url=$url;reason=$null;reference=$ref})
   }
-  $overviews=@($reads.ToArray()|Where-Object{$_['qualified'] -and $_['envelope']['view'] -ceq 'overview'})
-  $overview=$null;if($overviews.Length -gt 0){$overview=$overviews[$overviews.Length-1]['envelope']['answer']}
-  if($null -ne $overview -and $null -ne $overview['overview']){
-   if($overview['overview']['spine']['executionId'] -cne $occurrence['executionId']){Fail 'overview-execution-mismatch'}
-   Check-References $overview['overview']['spine']['externalReferences'] $occurrence
-  }
+  $overview=Overview-Projection $reads.ToArray() $occurrence
   $gate=[Collections.Generic.List[object]]::new()
   if(-not (Completion-Ready $occurrence['process'])){$gate.Add('process-completion-or-cleanup-unproved')}
   if(-not $occurrence['process']['launcherConsoleAttached']){$gate.Add('outside-calibrated-console-profile')}
@@ -662,7 +661,7 @@ function Report([switch]$InspectOnly) {
   if($null -eq $overview -or -not $overview['final']){$gate.Add('final-overview-unproved')}
   $comparisonKey=Comparison-Key $nameKey $occurrence['caseProfile'] $input['context']
   $dossier=$null;$dossierUrl=$null;if(-not $InspectOnly){$dossier=$relative+'/index.html';$dossierUrl=Artifact-Url $input['context']['buildUrl'] ($runRelative+'/'+$dossier)}
-  $facts.Add([ordered]@{occurrenceId=$occurrence['occurrenceId'];testName=$occurrence['testName'];testKey=$nameKey;comparisonKey=$comparisonKey;caseProfile=$occurrence['caseProfile'];runnerId=$occurrence['runnerId'];iteration=$occurrence['iteration'];attemptId=$occurrence['attemptId'];invocationId=$occurrence['invocationId'];externalRun=$occurrence['externalRun'];externalAttempt=$occurrence['externalAttempt'];executionId=$occurrence['executionId'];activationId=$occurrence['activationId'];assertion=$occurrence['assertion'];fitSharp=$occurrence['fitSharp'];process=$occurrence['process'];overview=$overview;reads=$reads.ToArray();evidence=$evidence.ToArray();http=$http;review=$review;artifactLimits=$gate.ToArray();dossierPath=$dossier;dossierUrl=$dossierUrl})
+  $facts.Add([ordered]@{occurrenceId=$occurrence['occurrenceId'];testName=$occurrence['testName'];testKey=$nameKey;comparisonKey=$comparisonKey;caseProfile=$occurrence['caseProfile'];runnerId=$occurrence['runnerId'];iteration=$occurrence['iteration'];attemptId=$occurrence['attemptId'];invocationId=$occurrence['invocationId'];externalRun=$occurrence['externalRun'];externalTest=$(if($occurrence.ContainsKey('externalTest')){$occurrence['externalTest']}else{$occurrence['testName']});externalAttempt=$occurrence['externalAttempt'];executionId=$occurrence['executionId'];activationId=$occurrence['activationId'];assertion=$occurrence['assertion'];fitSharp=$occurrence['fitSharp'];process=$occurrence['process'];overview=$overview;reads=$reads.ToArray();evidence=$evidence.ToArray();http=$http;review=$review;artifactLimits=$gate.ToArray();dossierPath=$dossier;dossierUrl=$dossierUrl})
  }
  $jenkins=[ordered]@{status='UnboundLocalSource';apiUrl=$null}
  if($null -ne $input['context']['buildUrl']){$jenkins=[ordered]@{status='UnknownUntilCompletedBuildApi';apiUrl=($input['context']['buildUrl']+'api/json')}}
@@ -735,15 +734,27 @@ function Render($Model,[string]$Root) {
  Write-New (Join-Path $Root 'http.jsonl') (($httpLines.ToArray() -join "`n")+"`n")
 }
 
+function Overview-Projection($Reads,$Occurrence) {
+ $overviews=@($Reads|Where-Object{$_['qualified'] -and $_['envelope']['view'] -ceq 'overview'})
+ if($overviews.Length -eq 0){return $null}
+ $answer=$overviews[$overviews.Length-1]['envelope']['answer']
+ if($null -ne $answer -and $null -ne $answer['overview']){
+  $activation=$answer['overview']['activation']
+  if($null -eq $activation -or $null -eq $activation['binding']){Fail 'overview-activation-binding-missing'}
+  Check-Binding $activation['binding'] $Occurrence
+  Check-References $activation['externalReferences'] $Occurrence
+ }
+ return $answer
+}
 function Check-Model($Model) {
  Keys $Model @('schema','schemaVersion','context','course','tool','jenkinsResult','occurrences')
  if(-not (Is-Token $Model['schema'] 'mega.jenkins-evidence') -or (Number $Model['schemaVersion']) -ne 1){Fail 'unsupported-archived-facts'}
  Check-Context $Model['context'];$seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
  foreach($item in (Array-Value $Model['occurrences'])){
-  Keys $item @('occurrenceId','testName','testKey','comparisonKey','caseProfile','runnerId','iteration','attemptId','invocationId','externalRun','externalAttempt','executionId','activationId','assertion','fitSharp','process','overview','reads','evidence','http','review','artifactLimits','dossierPath','dossierUrl')
+  Keys $item @('occurrenceId','testName','testKey','comparisonKey','caseProfile','runnerId','iteration','attemptId','invocationId','externalRun','externalAttempt','executionId','activationId','assertion','fitSharp','process','overview','reads','evidence','http','review','artifactLimits','dossierPath','dossierUrl') @('externalTest')
   if(-not $seen.Add($item['occurrenceId'])){Fail 'duplicate-archived-occurrence'}
   $original=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
-  foreach($key in @('occurrenceId','testName','caseProfile','runnerId','iteration','attemptId','invocationId','externalRun','externalAttempt','executionId','activationId','assertion','fitSharp','process')){$original.Add($key,$item[$key])};$original.Add('reads',@());$original.Add('evidence',@());Check-Occurrence $original
+  foreach($key in @('occurrenceId','testName','caseProfile','runnerId','iteration','attemptId','invocationId','externalRun','externalAttempt','executionId','activationId','assertion','fitSharp','process')){$original.Add($key,$item[$key])};if($item.ContainsKey('externalTest')){$original.Add('externalTest',$item['externalTest'])};$original.Add('reads',@());$original.Add('evidence',@());Check-Occurrence $original
   if((Name-Key $item['testName']) -cne $item['testKey']){Fail 'archived-name-key-mismatch'}
   $comparison=Comparison-Key $item['testKey'] $item['caseProfile'] $Model['context']
   if($comparison -cne $item['comparisonKey']){Fail 'archived-comparison-key-mismatch'}
@@ -754,6 +765,8 @@ function Check-Model($Model) {
    if($read['path'] -cnotmatch ('^occurrences/'+[Regex]::Escape($item['occurrenceId'])+'/sources/read-[0-9]+\.json$') -or $read['url'] -cne (Artifact-Url $Model['context']['buildUrl'] ('run/'+$Model['context']['runId']+'/'+$read['path']))){Fail 'foreign-source-link'}
    if((Check-Envelope $read['envelope'] $item $read['completion']) -ne $read['qualified']){Fail 'archived-read-qualification-mismatch'}
   }
+  $overview=Overview-Projection $item['reads'] $item
+  if((Json-Text $overview) -cne (Json-Text $item['overview'])){Fail 'archived-overview-projection-mismatch'}
   $projection=Http-Projection $item['reads'] $item
   if((Json-Text $projection) -cne (Json-Text $item['http'])){Fail 'archived-http-projection-mismatch'}
   $review=Review-Projection $item['reads'] $item $projection['commands']

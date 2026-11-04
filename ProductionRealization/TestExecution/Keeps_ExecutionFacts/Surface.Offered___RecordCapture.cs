@@ -31,7 +31,5 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         FactWriteAnswer RecordSessionDiagnostics(UnassignedDiagnostics diagnostics, MonotonicCut cut,
             CancellationToken cancellation);
         FactWriteAnswer CloseCapture(CaptureClosure closure, MonotonicCut cut, CancellationToken cancellation);
-        //◆ Job definitions follow CaptureClosed and reference canonical WindowIds, never a second frame catalog.
-        FactWriteAnswer DefineJob(VideoJob job, MonotonicCut cut, CancellationToken cancellation);
     }
 }

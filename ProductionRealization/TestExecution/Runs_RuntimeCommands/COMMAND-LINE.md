@@ -32,6 +32,7 @@ EXE is the separate evidence that an implementation still meets it.
   one, and reached pending work, an untrusted read or holding the queued successor
   place all close it. Zero means census once more and stop.
   A missing kicked target or extra argument is refusal, not census-only fallback.
+  Worker exit 3 reports a confirmed shutdown failure after independent cleanup has finished.
 - Exact recovery request: `--mega-recover EXECUTION ACTIVATION`.
   This requests one independent worker launch through IWorkKick. Admitted never
   means recovered, encoded, finalized or published; actual readiness remains the
@@ -81,6 +82,10 @@ Represented coordinates use `DOMAIN:TICK`, where TICK is invariant signed Int64;
 split on the last colon and retain the original nonempty domain. They name stored
 source coordinates, not the reading process clock. No producer, generation,
 inventory revision, from-start or manual source end/chain flags are accepted.
+
+Exact review reads return exit 2 with `Corrupt` when the Commands record is
+damaged or its intact head declares an unsupported Record format. The latter
+message directs the operator to a fresh data root.
 
 Evidence additionally requires `--artifact`, `--role AdmittedStill|VideoOutput`,
 `--representation`, `--rule`, `--length`, `--sha256`, `--offset`,

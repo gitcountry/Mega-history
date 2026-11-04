@@ -21,6 +21,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         //◆ executionCut is the sources' lifetime; cut is this request's admission budget.
         CaptureAnswer StartCapture(ActivationSnapshot activation, MonotonicCut executionCut, MonotonicCut cut,
             CancellationToken cancellation);
+        //◆ The caller serializes command boundaries with RetireCapture.
         CaptureAnswer RecordCommandBoundary(CommandReference command, BoundaryPhase phase, TriggerClass? triggerClass,
             bool verification, TimeSpan lineTimeout, ObservationTime observed, MonotonicCut cut,
             CancellationToken cancellation);
@@ -34,14 +35,17 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         //◆ retired or never-started capture refuses truthfully rather than recording late footage.
         //◆ Repeating ONE cause while the capture runs is safe for a caller whose own acknowledgement was lost:
         //◆ that cause's window is answered from what it already is, Owed while unsettled and Recorded once
-        //◆ accepted, and no repeat rebuilds its extent, re-borrows frames or appends a second time. This is
-        //◆ idempotence while the capture runs only: after retirement the refusal above governs, because a
-        //◆ closed capture is not reopened to re-answer anything.
+        //◆ accepted, and neither repeat rebuilds its extent, re-borrows frames or appends a second time. Only
+        //◆ after an original that settled as not appended does a repeat build and submit it again, and one
+        //◆ that lands withdraws that loss. This is idempotence while the capture runs only: after retirement
+        //◆ the refusal above governs, because a closed capture is not reopened to re-answer anything.
         CaptureAnswer RecordExecutionBoundary(LifecycleFact cause, MonotonicCut cut, CancellationToken cancellation);
         //◆ Request-only and nonblocking; no record I/O, collaborator join, expired cut or cancellation can postpone
         //◆ stop.
+        //◆ A stop before start closes admission for this capture.
         CaptureAnswer StopCaptureSources(ObservationTime sourceCutoff);
-        //◆ Join sources; commit CaptureClosed before merged jobs. Owed or unconfirmed custody never permits deletion.
+        //◆ Join sources and commit CaptureClosed. Recovery forms jobs from it. Unconfirmed custody forbids deletion.
+        //◆ Owed includes unestablished gaps or member losses. Retry on the existing pass with the same terminal.
         CaptureAnswer RetireCapture(TerminalSnapshot terminal, ObservationTime sourceCutoff, MonotonicCut cut,
             CancellationToken cancellation);
     }

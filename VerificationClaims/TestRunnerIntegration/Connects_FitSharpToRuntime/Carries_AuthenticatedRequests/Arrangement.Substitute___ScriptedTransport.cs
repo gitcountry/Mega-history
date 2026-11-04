@@ -34,6 +34,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         internal TransportStatus AcceptAnswer = TransportStatus.Done;
         internal Exception AcceptFailure;
         internal int AcceptCalls;
+        internal bool PeerExited { get; set; }
+
+        public bool TryReadPeerExit(out DateTimeOffset? exitTime, uint waitMilliseconds = 0)
+        {
+            exitTime = null;
+            return PeerExited;
+        }
         internal string AcceptEndpoint;
         internal ProcessRef AcceptPeer;
         internal string AcceptDigest;

@@ -30,6 +30,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         private readonly long oversizedSequence;
         private readonly FinalizedFact finalized;
         private readonly RecordPrefix finalizedCommands;
+        private bool evidenceCloseOwed;
         private int commandExpiries;
         private int open;
 
@@ -45,7 +46,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             ImmutableArray<RecordedCommand> commandFacts, ImmutableArray<RecordedEvidence> evidenceFacts,
             long factBytes, int owedCommandCloses, RecordReadStatus sourceStatus, RecordFault sourceFault,
             bool evidenceReadable, int commandExpiries, long oversizedSequence,
-            FinalizedFact finalized = null, RecordPrefix finalizedCommands = null)
+            FinalizedFact finalized = null, RecordPrefix finalizedCommands = null, bool evidenceCloseOwed = false)
         {
             this.finalized = finalized;
             this.finalizedCommands = finalizedCommands;
@@ -60,6 +61,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             this.sourceStatus = sourceStatus;
             this.sourceFault = sourceFault;
             this.evidenceReadable = evidenceReadable;
+            this.evidenceCloseOwed = evidenceCloseOwed;
         }
 
         internal static CountedRecordSource Healthy(RecordPrefix commands, RecordPrefix evidence,
@@ -106,8 +108,10 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 
         //◆ When Evidence is unreadable the producer may still hand back a live handle with the failing status; the
         //◆ read must keep that handle's custody either way.
-        public RecordReadStatus OpenEvidence(StorageRoot readRoot, RecordPrefix prefix, out IEvidenceFactReader reader, MonotonicCut cut, CancellationToken cancellation)
+        public RecordReadStatus OpenEvidence(StorageRoot readRoot, RecordPrefix prefix, out IEvidenceFactReader reader, out RecordFault fault, out ReaderCloseAnswer close, MonotonicCut cut, CancellationToken cancellation)
         {
+            fault = RecordFault.None;
+            close = null;
             this.EvidenceOpens = this.EvidenceOpens + 1;
             if (this.open > 0) this.Stacked = true;
             this.open = this.open + 1;
@@ -253,6 +257,11 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             }
             public ReaderCloseAnswer Close(MonotonicCut cut, CancellationToken cancellation)
             {
+                if (this.owner.evidenceCloseOwed)
+                {
+                    this.owner.evidenceCloseOwed = false;
+                    return new ReaderCloseAnswer(ReaderCloseStatus.Owed, RecordFault.None);
+                }
                 this.owner.NoteClosed();
                 return new ReaderCloseAnswer(ReaderCloseStatus.Retired, RecordFault.None);
             }

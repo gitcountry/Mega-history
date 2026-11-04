@@ -15,6 +15,8 @@
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecutionEvidence\Resolves_EvidenceSettings\Resolves_EvidenceSettings.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecutionEvidence\Collects_BrowserFramesAndResourceSamples\BuffersAndProtects_TemporaryFrames\BuffersAndProtects_TemporaryFrames.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecutionEvidence\Collects_BrowserFramesAndResourceSamples\Samples_MachineAndOwnProcessResources\Samples_MachineAndOwnProcessResources.csproj" />
+    <!-- The scripted clock a case moves to lapse a cut is the shared test-time facility, not a box unit. -->
+    <ProjectReference Include="..\..\..\TestFacilities\Controls_TestTime\Controls_TestTime.Tests.csproj" />
   </ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
 </Project>

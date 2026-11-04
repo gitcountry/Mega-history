@@ -14,6 +14,8 @@
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Settles_ExecutionObligations\Settles_ExecutionObligations.Composition.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Settles_ExecutionObligations\Settles_ExecutionObligations.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionEvidence\Collects_BrowserFramesAndResourceSamples\Collects_BrowserFramesAndResourceSamples.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionEvidence\Collects_BrowserFramesAndResourceSamples\Collects_BrowserFramesAndResourceSamples.Composition.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionEvidence\Qualifies_EvidenceBytes\Qualifies_EvidenceBytes.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionEvidence\Resolves_EvidenceSettings\Resolves_EvidenceSettings.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\SharedPrimitives\SharedPrimitives.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Controls_LiveExecution\Controls_LiveExecution.csproj" />

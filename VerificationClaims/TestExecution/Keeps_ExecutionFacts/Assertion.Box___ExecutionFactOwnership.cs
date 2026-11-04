@@ -261,7 +261,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(heldSample.Prefix.End, after.Evidence.End);
                 IEvidenceFactReader evidenceReader;
                 Assert.Equal(RecordReadStatus.Read, held.Read.OpenEvidence(arrangement.Root, after.Evidence,
-                    out evidenceReader, arrangement.Cut(), CancellationToken.None));
+                    out evidenceReader, out _, out _, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(evidenceReader);
                 EvidencePage samples = evidenceReader.ReadNext(20, arrangement.MaximumRowBytes * 4,
                     arrangement.Cut(), CancellationToken.None);
@@ -697,7 +697,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(committed.Prefix.End, after.Evidence.End);
                 IEvidenceFactReader reader;
                 Assert.Equal(RecordReadStatus.Read, subject.Read.OpenEvidence(arrangement.Root, after.Evidence,
-                    out reader, arrangement.ScheduledCut(TimeSpan.FromMinutes(2)), CancellationToken.None));
+                    out reader, out _, out _, arrangement.ScheduledCut(TimeSpan.FromMinutes(2)), CancellationToken.None));
                 arrangement.Retain(reader);
                 EvidencePage samples = reader.ReadNext(20, arrangement.MaximumRowBytes * 4,
                     arrangement.ScheduledCut(TimeSpan.FromMinutes(2)), CancellationToken.None);

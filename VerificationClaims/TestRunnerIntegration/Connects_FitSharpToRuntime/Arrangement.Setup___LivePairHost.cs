@@ -32,10 +32,15 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         private const long MaximumRowBytes = 256 * 1024;
         private readonly string _base;
         private readonly ExecutionFactsOffer _facts;
+        private readonly List<IEvidenceFactReader> _evidenceReaders = new List<IEvidenceFactReader>();
         private readonly List<ICommandFactReader> _readers = new List<ICommandFactReader>();
         private readonly TimeProvider _time;
 
-        internal LivePairHost(string caseName, ProcessRef self, TimeProvider time)
+        internal LivePairHost(string caseName, ProcessRef self, TimeProvider time,
+            IFrameStreamControl frameLossSource = null,
+            Func<IRecordCapture, IRecordCapture> arrangeCapture = null,
+            Action<LifecycleFact> beforeLifecycleWrite = null,
+            Action<BoundaryObservationRequest, ObservationAnswer> observeBoundary = null)
         {
             _time = time;
             _base = Path.Combine(Path.GetTempPath(), "mi31-live-pair", caseName + "-" + Guid.NewGuid().ToString("N"));
@@ -49,14 +54,26 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             Neighbours = new PairNeighbours();
             //◆ The real clock owner, on the same TimeProvider as every cut and the record course, with one fresh
             //◆  context of its own: an activation is refused without an actual reading and its own clock domain.
-            IHostObservation clock = HostMachineBox.Create(new HostMachineOptions(time,
+            Clock = HostMachineBox.Create(new HostMachineOptions(time,
                 HostMachineBox.CreateClockContextSource().Acquire()));
-            Served = new ObservedRunControl(LiveExecutionBox.Create(Root, time, Opens, _facts.Commands, _facts.Capture, _facts.Read,
-                _facts.Outcome, Neighbours, Neighbours, Neighbours, Neighbours, Handoff, Neighbours, Processes,
-                Processes, clock));
+            ICaptureControl captureControl = Neighbours;
+            if (frameLossSource != null)
+            {
+                Neighbours.ResolveFrameLossPolicy = true;
+                captureControl = CaptureBox.Create(new CaptureOptions(Root, time),
+                    arrangeCapture == null ? _facts.Capture : arrangeCapture(_facts.Capture),
+                    frameLossSource, Clock, Processes, new NoFrameBytes()).Control;
+            }
+            IRecordCommands commands = beforeLifecycleWrite == null
+                ? _facts.Commands : new HeldLifecycleWrite(_facts.Commands, beforeLifecycleWrite);
+            Served = new ObservedRunControl(LiveExecutionBox.Create(Root, time, Opens, commands, _facts.Capture, _facts.Read,
+                _facts.Outcome, Neighbours, Neighbours, Neighbours, captureControl, Handoff, Neighbours, Processes,
+                Processes, Clock), observeBoundary);
         }
 
         internal StorageRoot Root { get; }
+        internal IHostObservation Clock { get; }
+        internal IRecordCapture CaptureFacts { get { return _facts.Capture; } }
         //◆ the run controller the pairing's server is given: the real one, behind the passive witness.
         internal ObservedRunControl Served { get; }
         internal ObservedRecordControl Opens { get; }
@@ -74,26 +91,63 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 
         //◆ This execution's actual durable Commands facts, read through the public typed reader. Reading says
         //◆  what is durable; it never says the writer was acknowledged.
-        internal ImmutableArray<RecordedCommand> ReadCommandFacts(string invocationId)
+        internal ImmutableArray<RecordedCommand> ReadCommandFacts(string invocationId, bool requireComplete = false)
         {
             MonotonicCut cut = Cut();
             ExecutionBinding binding = Binding(invocationId);
             SourceRead sources = _facts.Read.ReadSources(Root, binding, cut, CancellationToken.None);
             if (sources.Status != RecordReadStatus.Read || sources.Commands == null)
-                return ImmutableArray<RecordedCommand>.Empty;
+                return EmptyCommandFacts(requireComplete);
             ICommandFactReader reader;
             if (_facts.Read.OpenCommands(Root, sources.Commands, out reader, cut, CancellationToken.None)
-                != RecordReadStatus.Read || reader == null) return ImmutableArray<RecordedCommand>.Empty;
+                != RecordReadStatus.Read || reader == null) return EmptyCommandFacts(requireComplete);
             _readers.Add(reader);
             var facts = new List<RecordedCommand>();
+            bool complete = false;
             for (int page = 0; page < 64; page++)
             {
                 CommandPage read = reader.ReadNext(256, 256 * 1024, cut, CancellationToken.None);
+                if (read.Status == RecordReadStatus.End) { complete = true; break; }
                 if (read.Status != RecordReadStatus.Read) break;
                 for (int at = 0; at < read.Facts.Length; at++) facts.Add(read.Facts[at]);
             }
             if (reader.Close(cut, CancellationToken.None).Status == ReaderCloseStatus.Retired) _readers.Remove(reader);
+            if (requireComplete && !complete) throw new InvalidDataException("Commands read did not reach End.");
             return ImmutableArray.Create(facts.ToArray());
+        }
+
+        private static ImmutableArray<RecordedCommand> EmptyCommandFacts(bool requireComplete)
+        {
+            if (requireComplete) throw new InvalidDataException("Commands source or cursor was unavailable.");
+            return ImmutableArray<RecordedCommand>.Empty;
+        }
+
+        internal ImmutableArray<RecordedEvidence> ReadEvidenceFacts(string invocationId)
+        {
+            MonotonicCut cut = Cut();
+            SourceRead sources = _facts.Read.ReadSources(Root, Binding(invocationId), cut, CancellationToken.None);
+            if (sources.Status != RecordReadStatus.Read || sources.Evidence == null
+                || _facts.Read.OpenEvidence(Root, sources.Evidence, out IEvidenceFactReader reader, out _, out _,
+                    cut, CancellationToken.None) != RecordReadStatus.Read || reader == null)
+                throw new InvalidDataException("Evidence source or cursor was unavailable.");
+            _evidenceReaders.Add(reader);
+            try
+            {
+                var facts = ImmutableArray.CreateBuilder<RecordedEvidence>();
+                for (int page = 0; page < 64; page++)
+                {
+                    EvidencePage read = reader.ReadNext(256, 256 * 1024, cut, CancellationToken.None);
+                    if (read.Status == RecordReadStatus.End) return facts.ToImmutable();
+                    if (read.Status != RecordReadStatus.Read) break;
+                    facts.AddRange(read.Facts);
+                }
+                throw new InvalidDataException("Evidence read did not reach End.");
+            }
+            finally
+            {
+                if (reader.Close(cut, CancellationToken.None).Status == ReaderCloseStatus.Retired)
+                    _evidenceReaders.Remove(reader);
+            }
         }
 
         //◆ Retire the run, which drives this host's own Record close, then remove the owned directory only once
@@ -108,6 +162,12 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                 if (reader.Close(cut, CancellationToken.None).Status != ReaderCloseStatus.Retired)
                     failures.Add("an abandoned Commands reader did not retire");
                 else _readers.Remove(reader);
+            }
+            foreach (IEvidenceFactReader reader in _evidenceReaders.ToArray())
+            {
+                if (reader.Close(cut, CancellationToken.None).Status != ReaderCloseStatus.Retired)
+                    failures.Add("an abandoned Evidence reader did not retire");
+                else _evidenceReaders.Remove(reader);
             }
             bool retired = false;
             try { retired = Served.Retire(new RunRetireRequest(Cut()), CancellationToken.None).Status == RunRetireStatus.Retired; }
@@ -157,7 +217,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         private readonly IRunControl _real;
         private readonly object _gate = new object();
 
-        internal ObservedRunControl(IRunControl real) { _real = real; }
+        private readonly Action<BoundaryObservationRequest, ObservationAnswer> _observeBoundary;
+
+        internal ObservedRunControl(IRunControl real,
+            Action<BoundaryObservationRequest, ObservationAnswer> observeBoundary = null)
+        {
+            _real = real;
+            _observeBoundary = observeBoundary;
+        }
 
         internal List<RunActivationRequest> Activations { get; } = new List<RunActivationRequest>();
         internal List<RunActivationAnswer> ActivationAnswers { get; } = new List<RunActivationAnswer>();
@@ -177,7 +244,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         { return _real.Execute(request, cancellation); }
 
         public ObservationAnswer ObserveBoundary(BoundaryObservationRequest request, CancellationToken cancellation)
-        { return _real.ObserveBoundary(request, cancellation); }
+        {
+            ObservationAnswer answer = _real.ObserveBoundary(request, cancellation);
+            _observeBoundary?.Invoke(request, answer);
+            return answer;
+        }
 
         public EndAnswer End(EndRequest request, CancellationToken cancellation)
         {
@@ -194,6 +265,56 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         public RunRetireAnswer Retire(RunRetireRequest request, CancellationToken cancellation)
         { return _real.Retire(request, cancellation); }
     }
+
+    //◆ Controls when the test calls the real lifecycle writer; all writes and answers belong to Record.
+    internal sealed class HeldLifecycleWrite : IRecordCommands
+    {
+        private readonly IRecordCommands _real;
+        private readonly Action<LifecycleFact> _beforeWrite;
+
+        internal HeldLifecycleWrite(IRecordCommands real, Action<LifecycleFact> beforeWrite)
+        {
+            _real = real;
+            _beforeWrite = beforeWrite;
+        }
+
+        public FactWriteAnswer RecordLifecycle(LifecycleFact fact, TerminalProposal terminal,
+            MonotonicCut cut, CancellationToken cancellation)
+        {
+            _beforeWrite(fact);
+            return _real.RecordLifecycle(fact, terminal, cut, cancellation);
+        }
+
+        public IssueAnswer Issue(CommandReference command, OperationBinding operation, string attemptId,
+            EffectReason reason, string justification, MonotonicCut cut, CancellationToken cancellation)
+        { return _real.Issue(command, operation, attemptId, reason, justification, cut, cancellation); }
+
+        public FactWriteAnswer Activate(ActivationSnapshot activation, MonotonicCut cut, CancellationToken cancellation)
+        { return _real.Activate(activation, cut, cancellation); }
+
+        public CommandWriteAnswer Admit(CommandAdmission command, MonotonicCut cut, CancellationToken cancellation)
+        { return _real.Admit(command, cut, cancellation); }
+
+        public CommandWriteAnswer RecordResult(CommandReference command, string attemptId, ObjectiveResult result,
+            ContinuationKind continuation, int softFailureCount, TerminalProposal terminal, MonotonicCut cut,
+            CancellationToken cancellation)
+        { return _real.RecordResult(command, attemptId, result, continuation, softFailureCount, terminal, cut, cancellation); }
+
+        public CommandWriteAnswer RecordUncertainty(CommandReference command, string attemptId,
+            UncertaintyKind uncertainty, CommandObservations observations, ContinuationKind continuation,
+            int softFailureCount, TerminalProposal terminal, MonotonicCut cut, CancellationToken cancellation)
+        {
+            return _real.RecordUncertainty(command, attemptId, uncertainty, observations, continuation,
+                softFailureCount, terminal, cut, cancellation);
+        }
+
+        public FactWriteAnswer CloseRecording(RecordingClosure closure, MonotonicCut cut, CancellationToken cancellation)
+        { return _real.CloseRecording(closure, cut, cancellation); }
+
+        public FactWriteAnswer BindHandoff(HandoffFact handoff, MonotonicCut cut, CancellationToken cancellation)
+        { return _real.BindHandoff(handoff, cut, cancellation); }
+    }
+
 
     //◆ The predecessor-settlement neighbour, answering only from state it actually read. It asks the real
     //◆  public record read about the predecessor's own root and reports Owed with the real blockers whenever that
@@ -308,8 +429,23 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             return new KickAnswer(KickStatus.Closed);
         }
 
+        internal bool ResolveFrameLossPolicy { get; set; }
+
         public PolicyResolutionResult ResolvePolicy(PolicyResolutionRequest request, CancellationToken cancellation)
         {
+            if (ResolveFrameLossPolicy)
+            {
+                var terms = new PolicyTerms(EvidenceSettingsSchema.Current, ImmutableArray.Create(
+                    new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
+                        TriggerClass.ExecutionTimeout)),
+                    new CaptureTerms(TimeSpan.FromMilliseconds(250), 1280, 720, 70, 400000L,
+                        TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), 404, 8, 4096, 805306368L, 0L,
+                        TimeSpan.FromSeconds(5), 64),
+                    new VideoSpecification(1280, 720, 4, 1200000, 300000000L),
+                    new AdmissionTerms(55, 85, "pair-video", TimeSpan.FromSeconds(30)));
+                return new PolicyResolutionResult(PolicyResolutionStatus.Resolved, "pair-frame-loss", terms,
+                    InvalidSettingsReason.None);
+            }
             return new PolicyResolutionResult(PolicyResolutionStatus.NoConfiguredCoverage, null, null,
                 InvalidSettingsReason.None);
         }

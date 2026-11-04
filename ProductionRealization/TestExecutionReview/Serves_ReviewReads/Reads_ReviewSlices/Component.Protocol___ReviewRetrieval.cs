@@ -356,7 +356,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         private void FoldEvidence(ReviewSource source, ReadReviewRequest request, Page page, long resume, long resumeOrdinal, CancellationToken cancellation)
         {
             IEvidenceFactReader reader;
-            RecordReadStatus opened = this.record.OpenEvidence(this.readRoot, source.Evidence, out reader, request.Cut, cancellation);
+            RecordReadStatus opened = this.record.OpenEvidence(this.readRoot, source.Evidence, out reader, out _, out _, request.Cut, cancellation);
             try
             {
                 if (opened != RecordReadStatus.Read) { page.Stop(opened, RecordFault.Unestablished); return; }
@@ -1077,7 +1077,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             CancellationToken cancellation)
         {
             IEvidenceFactReader reader;
-            RecordReadStatus opened = this.record.OpenEvidence(this.readRoot, source.Evidence, out reader, cut, cancellation);
+            RecordReadStatus opened = this.record.OpenEvidence(this.readRoot, source.Evidence, out reader, out _, out _, cut, cancellation);
             try
             {
                 if (opened != RecordReadStatus.Read) { sweep.StopEvidence(opened, RecordFault.Unestablished); return; }
@@ -1301,13 +1301,15 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     ImmutableArray.Create<QualifiedArtifact>(), ImmutableArray.Create<GapFact>(),
                     //◆ A fold that never ran read no activation, so the frozen allowance is unestablished, not a
                     //◆ guessed default.
-                    null, null, SourcesComplete(sources.Status), ObservedEffect.Unknown, null)
+                    null, null, SourcesComplete(sources.Status), ObservedEffect.Unknown, null, finalized: false)
                 : fold.Coverage(SourcesComplete(sources.Status));
             CompletenessAssessment assessed = this.completeness.Assess(coverage);
             return this.readiness.Derive(new ReadinessFacts(commandsStatus, commandsFault, evidenceStatus,
                 evidenceFault, fold == null ? null : fold.Activation, fold == null ? null : fold.Terminal,
                 fold == null ? null : fold.Handoff, fold == null ? null : fold.CaptureClosed,
-                fold == null ? ImmutableArray.Create<PendingJob>() : fold.PendingJobs(), assessed,
+                fold == null ? ImmutableArray.Create<PendingJob>()
+                    : fold.PendingJobs(!sweep.BudgetExhausted && sweep.Stopped == RecordReadStatus.Read
+                        && evidenceStatus == RecordReadStatus.Read), assessed,
                 fold == null ? null : fold.Finalized, fold == null ? null : fold.LocalPublication,
                 fold == null ? null : fold.ConfiguredPublication,
                 fold == null ? ObservedEffect.Unknown : fold.Cleanup,
@@ -1994,12 +1996,13 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     ImmutableArray.Create(this.artifactList.ToArray()),
                     ImmutableArray.Create(this.gapList.ToArray()),
                     this.resourceSamples, this.captureClosed == null ? (bool?)null : true, sourcesComplete,
-                    this.cleanup, frozenSoftFailureMaximum);
+                    this.cleanup, frozenSoftFailureMaximum, this.finalized != null);
             }
 
             //◆ A job whose latest recorded standing is still owed. An irrecoverable one is not pending: it is
             //◆ settled, and it is disclosed as a failure item instead.
-            public ImmutableArray<PendingJob> PendingJobs()
+            //◆ A completed evidence read establishes membership independently of the reader closing.
+            public ImmutableArray<PendingJob> PendingJobs(bool evidenceComplete)
             {
                 List<PendingJob> pending = new List<PendingJob>();
                 for (int i = 0; i < this.progressList.Count; i++)
@@ -2007,6 +2010,14 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     JobProgress progress = this.progressList[i];
                     if (progress.Standing != JobStanding.Pending && progress.Standing != JobStanding.Processing) continue;
                     pending.Add(new PendingJob(progress.JobId, progress.Standing, progress.Reason));
+                }
+                if (evidenceComplete)
+                {
+                    foreach (VideoJob job in this.jobList)
+                    {
+                        if (!this.progressSlots.ContainsKey(job.JobId))
+                            pending.Add(new PendingJob(job.JobId, JobStanding.Pending, "accepted; no progress recorded"));
+                    }
                 }
                 return ImmutableArray.Create(pending.ToArray());
             }

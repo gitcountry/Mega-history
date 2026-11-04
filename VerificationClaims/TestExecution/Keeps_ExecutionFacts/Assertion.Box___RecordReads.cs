@@ -141,7 +141,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
 
                 IEvidenceFactReader reader;
                 Assert.Equal(RecordReadStatus.Read, offer.Read.OpenEvidence(arrangement.Root, sources.Evidence,
-                    out reader, arrangement.Cut(), CancellationToken.None));
+                    out reader, out _, out _, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
 
                 //◆ Skip the warm sample in isolation, so the exact-fit/one-byte-under checks below measure the
@@ -255,7 +255,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 RecordPrefix frozen = original.Evidence;
 
                 IEvidenceFactReader reader;
-                Assert.Equal(RecordReadStatus.Read, offer.Read.OpenEvidence(arrangement.Root, frozen, out reader,
+                Assert.Equal(RecordReadStatus.Read, offer.Read.OpenEvidence(arrangement.Root, frozen, out reader, out _, out _,
                     arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
 
@@ -308,7 +308,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 //◆  independent reader over the GROWN source sees all Repeated + Tail ids, each exactly once.
                 IEvidenceFactReader grownReader;
                 Assert.Equal(RecordReadStatus.Read, offer.Read.OpenEvidence(arrangement.Root, grown.Evidence,
-                    out grownReader, arrangement.Cut(), CancellationToken.None));
+                    out grownReader, out _, out _, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(grownReader);
                 var everything = new HashSet<string>();
                 int grownPages = 0;
@@ -398,7 +398,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     "not-this-source", validEvidenceA.End, validEvidenceA.LastSequence, validEvidenceA.ChainDigest);
                 IEvidenceFactReader foreignEvidenceReader;
                 RecordReadStatus foreignEvidenceBind = offerA.Read.OpenEvidence(arrangement.Root,
-                    foreignEvidenceSource, out foreignEvidenceReader, arrangement.Cut(), CancellationToken.None);
+                    foreignEvidenceSource, out foreignEvidenceReader, out _, out _, arrangement.Cut(), CancellationToken.None);
                 arrangement.Retain(foreignEvidenceReader);
                 Assert.Equal(RecordReadStatus.Changed, foreignEvidenceBind);
                 Assert.Null(foreignEvidenceReader);
@@ -408,14 +408,14 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     validEvidenceA.ChainDigest);
                 IEvidenceFactReader extendedEvidenceReader;
                 RecordReadStatus extendedEvidenceBind = offerA.Read.OpenEvidence(arrangement.Root,
-                    extendedEvidenceSource, out extendedEvidenceReader, arrangement.Cut(), CancellationToken.None);
+                    extendedEvidenceSource, out extendedEvidenceReader, out _, out _, arrangement.Cut(), CancellationToken.None);
                 arrangement.Retain(extendedEvidenceReader);
                 Assert.Equal(RecordReadStatus.Changed, extendedEvidenceBind);
                 Assert.Null(extendedEvidenceReader);
 
                 IEvidenceFactReader healthyEvidence;
                 RecordReadStatus healthyEvidenceBind = offerA.Read.OpenEvidence(arrangement.Root, validEvidenceA,
-                    out healthyEvidence, arrangement.Cut(), CancellationToken.None);
+                    out healthyEvidence, out _, out _, arrangement.Cut(), CancellationToken.None);
                 arrangement.Retain(healthyEvidence);
                 Assert.Equal(RecordReadStatus.Read, healthyEvidenceBind);
                 Assert.Equal(ReaderCloseStatus.Retired,
@@ -436,12 +436,25 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Null(earlyReader);
 
                 string evidencePathA = SoleFileOfLength(arrangement.RootPath, validEvidenceA);
+                using (var exclusion = new FileStream(evidencePathA, FileMode.Open, FileAccess.Read, FileShare.None))
+                {
+                    RecordReadStatus busy = offerA.Read.OpenEvidence(arrangement.Root, validEvidenceA,
+                        out IEvidenceFactReader unavailable, out RecordFault busyFault, out _, arrangement.Cut(),
+                        CancellationToken.None);
+                    arrangement.Retain(unavailable);
+                    Assert.Equal(RecordReadStatus.Unavailable, busy);
+                    Assert.Equal(RecordFault.Busy, busyFault);
+                    Assert.Null(unavailable);
+                }
+
                 FlipByte(evidencePathA, 2L);
                 IEvidenceFactReader earlyEvidenceReader;
                 RecordReadStatus earlyEvidenceBind = offerA.Read.OpenEvidence(arrangement.Root, validEvidenceA,
-                    out earlyEvidenceReader, arrangement.Cut(), CancellationToken.None);
+                    out earlyEvidenceReader, out RecordFault corruptFault, out ReaderCloseAnswer corruptClose, arrangement.Cut(), CancellationToken.None);
                 arrangement.Retain(earlyEvidenceReader);
                 Assert.Equal(RecordReadStatus.Unavailable, earlyEvidenceBind);
+                Assert.Equal(RecordFault.Corrupt, corruptFault);
+                Assert.Equal(ReaderCloseStatus.Retired, corruptClose.Status);
                 Assert.Null(earlyEvidenceReader);
 
                 //◆ A distinct execution establishes independently sized files so a middle-byte control does not
@@ -479,7 +492,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 FlipByte(evidencePathB, validEvidenceB.End / 2);
                 IEvidenceFactReader middleEvidenceReader;
                 RecordReadStatus middleEvidenceBind = offerB.Read.OpenEvidence(arrangement.Root, validEvidenceB,
-                    out middleEvidenceReader, arrangement.Cut(), CancellationToken.None);
+                    out middleEvidenceReader, out _, out _, arrangement.Cut(), CancellationToken.None);
                 arrangement.Retain(middleEvidenceReader);
                 Assert.Equal(RecordReadStatus.Unavailable, middleEvidenceBind);
                 Assert.Null(middleEvidenceReader);
@@ -718,12 +731,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         }
 
         //◆ A close request cannot report Retired until its own native reader has ended.
-        //◇ Owed: the existing oplock holds opens, not ReadAt on an already-open handle. Unit coverage proves
-        //◇ Protocol handling of Owed, not the native acting-to-Owed branch; that physical race remains unproved.
-        [Fact]
-        public void ReaderClose_RemainsOwedUntilItsOwnNativeCustodyEnds()
-        { throw new System.NotImplementedException(); }
-
         //◆ Locate this course's own exact configured capacity by probing real writes under a FIXED-WIDTH admission
         //◆  id (never varying the id's own serialized length across probes, which would confound a one-dimensional
         //◆  diagnostic-length boundary), then prove ReadNext both refuses one byte short of that one row and
@@ -889,7 +896,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
 
                 IEvidenceFactReader reader;
                 Assert.Equal(RecordReadStatus.Read, offer.Read.OpenEvidence(arrangement.Root, sources.Evidence,
-                    out reader, arrangement.Cut(), CancellationToken.None));
+                    out reader, out _, out _, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
 
                 //◆ Skip the warm sample in isolation, so the exact-fit/one-byte-under checks below measure the

@@ -241,9 +241,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             ExecutionFactsOffer facts = ExecutionFactsBox.Create(time, deployment.Resources.MaximumRowBytes);
             ReviewReadsOffer reads = ReviewReadsBox.Create(deployment.DataRoot, facts.Read,
                 deployment.Resources.Review, time);
-            IReviewOutput output = new ReviewOutput(deployment.OperatorStageRoot, deployment.Resources.OutputBufferBytes,
-                deployment.Resources.MaximumOutputBytes, time);
             IOperatorOutputFile outputFile = new FileSystemOperatorOutput(time);
+            IReviewOutput output = new ReviewOutput(deployment.OperatorStageRoot, deployment.Resources.OutputBufferBytes,
+                deployment.Resources.MaximumOutputBytes, time, outputFile);
             IProcessExit exit = new ProcessExit(null, null, null, null, null, null, null, null, null, null,
                 reads.Retirements[0], reads.Retirements[1], reads.Retirements[2],
                 output, outputFile, CreateStartupPaths(time), time, deployment.RetirementBudget);

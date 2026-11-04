@@ -318,9 +318,21 @@ $edgeDoc | Add-Member NoteProperty Pairs $pairArray
 $edgeDoc | Add-Member NoteProperty DesignedForeignEdges $designed
 $edgeDoc | Add-Member NoteProperty Facts $edgeArray
 [IO.File]::WriteAllText((Join-Path $out 'edges.json'), (ConvertTo-Json -Depth 5 $edgeDoc))
-# Owed bodies (OWED001): each production member whose whole body is the owed sentinel; counted, never passed.
-$owedByKind = @($owed | Group-Object kind | Sort-Object Name | ForEach-Object { "$($_.Name) $($_.Count)" })
-[IO.File]::WriteAllText((Join-Path $out 'owed.json'), (ConvertTo-Json -Depth 4 ([pscustomobject]@{ Note = 'Derived from OWED001 facts: a member whose whole body is throw new System.NotImplementedException(). Owed, not implemented and not passing.'; Count = $owed.Count; ByKind = $owedByKind; Facts = $owed.ToArray() })))
+# Owed bodies (OWED001): a production member whose whole body is the no-argument owed sentinel (scope=Production,
+# unchanged meaning/Count/ByKind/Facts), and separately a declared [Fact]/[Theory] test method whose whole body is
+# the same sentinel, bare or with its one prescribed string message (scope=Test, kind=TestFact); neither is passed.
+# Every OWED001 fact must resolve to exactly one of those two scopes; an unrecognized or missing scope is a guard/
+# build mismatch and fails closed rather than being silently dropped from both counts.
+$unscopedOwed = @($owed | Where-Object { $_.scope -ne 'Production' -and $_.scope -ne 'Test' })
+if ($unscopedOwed.Count) { $fail.Add("OWED001 fact(s) with unrecognized or missing scope: $(($unscopedOwed | ForEach-Object { "$($_.owed) scope=$($_.scope)" }) -join '; ')") }
+$productionOwed = @($owed | Where-Object { $_.scope -eq 'Production' })
+$testOwed = @($owed | Where-Object { $_.scope -eq 'Test' })
+$owedByKind = @($productionOwed | Group-Object kind | Sort-Object Name | ForEach-Object { "$($_.Name) $($_.Count)" })
+[IO.File]::WriteAllText((Join-Path $out 'owed.json'), (ConvertTo-Json -Depth 4 ([pscustomobject]@{
+  Note = 'Derived from OWED001 facts: a member whose whole body is throw new System.NotImplementedException(). Owed, not implemented and not passing. Count/ByKind/Facts are production members only (scope=Production, no constructor argument), unchanged in meaning from before test scoping existed. TestCount/TestFacts are declared [Fact]/[Theory] test methods with the same whole-body sentinel, bare or with its one prescribed string message argument resolved to the exact NotImplementedException(string) constructor (scope=Test, kind=TestFact; always that one kind, so no separate ByKind breakdown); a private helper, substitute, non-Fact or lookalike-exception throw is never counted here. An OWED001 fact outside both scopes fails the build (see Failures).'
+  Count = $productionOwed.Count; ByKind = $owedByKind; Facts = $productionOwed
+  TestCount = $testOwed.Count; TestFacts = $testOwed
+})))
 
 $roles = $inventory | Group-Object Role | Sort-Object Name | ForEach-Object { "$($_.Name) $($_.Count)" }
 $summary = [pscustomobject]@{
@@ -334,7 +346,7 @@ $summary = [pscustomobject]@{
 Write-Output ("BUILD SCOPE: {0} {1}" -f $summary.Scope,$summary.SelectedProject)
 foreach ($i in $inventory) { Write-Output ("OK   {0} [{1}] ({2} files, {3} references)" -f $i.Assembly, $i.Role, @($i.Sources).Count, @($i.References).Count) }
 Write-Output ("{0} projects, {1} assemblies ({2}); {3} authored and {4} test sources each compiled once, {5} test-data specimen(s) never; {6} assembly edges; {7} box edges (production only)" -f $summary.Projects, $summary.Assemblies, ($roles -join ', '), $summary.AuthoredSources, $testSources.Count, $specimens.Count, $summary.AssemblyEdges, $summary.BoxEdges)
-Write-Output ("facts: {0} test methods, link facts {1}; {2} unit construction edges, {3} received foreign-box Contracts over {4} designed box edges; {5} PairTest(s) validated; {6} owed bodies ({7}); nothing executed" -f $testMethods.Count, ($strengths -join ', '), $edgeArray.Count, $received.Count, $designed.Count, $pairArray.Count, $owed.Count, ($owedByKind -join ', '))
+Write-Output ("facts: {0} test methods, link facts {1}; {2} unit construction edges, {3} received foreign-box Contracts over {4} designed box edges; {5} PairTest(s) validated; {6} production owed bodies ({7}); {8} test-owed [Fact]/[Theory] method(s); nothing executed" -f $testMethods.Count, ($strengths -join ', '), $edgeArray.Count, $received.Count, $designed.Count, $pairArray.Count, $productionOwed.Count, ($owedByKind -join ', '), $testOwed.Count)
 Write-Output ("route: SDK {0}; one output folder per project; {1} output-folder copies identical to their producers; longest generated path {2} characters" -f $resolved, $copiesChecked, $longestPath.Length)
 if ($fail.Count) { foreach ($f in $fail) { Write-Output "FAIL $f" }; exit 1 }
 Write-Output 'PASS clean build, guard supplied to and not skipped in every compilation with all its rules, membership exact, graphs acyclic'

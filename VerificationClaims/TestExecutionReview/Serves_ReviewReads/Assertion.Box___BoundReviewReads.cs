@@ -686,7 +686,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 Assert.Equal(3, rangeAnswer.Bytes.Length);
                 Assert.Equal(Encoding.ASCII.GetBytes("234"), rangeAnswer.Bytes.ToArray());
                 Assert.Equal(2L, rangeAnswer.Offset);
-                Assert.Null(rangeAnswer.WholeDigestMatched);
+                Assert.True(rangeAnswer.WholeDigestMatched);
 
                 //◆ A requested content binding this source never accepted for that artifact: refused before any
                 //◆  file is opened.

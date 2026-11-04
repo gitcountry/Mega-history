@@ -10,6 +10,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
@@ -187,11 +188,14 @@ namespace Mega.Tests.CooperationGuarantees
         //◆ A boundary window naming no command, carrying the reference to the lifecycle fact it was observed for.
         //◆  Its promised frames are an established empty set and its bounds are established, so the window's own
         //◆  selected-frame and timing inputs are known and only its job outcome decides coverage.
-        internal WindowFact BoundaryWindow(string windowId, TriggerClass triggerClass, string lifecycleFactIdentity)
+        internal WindowFact BoundaryWindow(string windowId, TriggerClass triggerClass, string lifecycleFactIdentity, bool hasFootage)
         {
             return new WindowFact(windowId, null, triggerClass, VideoObligation(triggerClass),
                 "profile-digest-coop", Observed(71000000L), Observed(72000000L), false, Observed(71500000L),
-                ImmutableArray<FrameReference>.Empty, ImmutableArray<MissingExtent>.Empty, lifecycleFactIdentity);
+                hasFootage ? ImmutableArray.Create(new FrameReference("boundary-frame", "frames/boundary.jpg",
+                    new ContentBinding(12, "boundary-frame-digest"), null, Observed(71500000L), Observed(71500000L),
+                    FrameRepresentation.Observed, 1L)) : ImmutableArray<FrameReference>.Empty,
+                ImmutableArray<MissingExtent>.Empty, lifecycleFactIdentity);
         }
 
         //◆ Capture's own closure over exactly the windows this case recorded, which a job definition requires.
@@ -322,21 +326,27 @@ namespace Mega.Tests.CooperationGuarantees
         //◆  the per-run resource one every execution owes is always present.
         internal ActivationSnapshot Activation(params EvidenceObligation[] additional)
         {
+            return Activation(new CaptureTerms(TimeSpan.FromMilliseconds(250), 1280, 720, 70, 400000L,
+                TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), 404, 8, 4096, 805306368L, 0L,
+                TimeSpan.FromSeconds(5), 64), "policy-digest-coop", additional);
+        }
+
+        internal ActivationSnapshot Activation(CaptureTerms capture, string policyDigest,
+            params EvidenceObligation[] additional)
+        {
             EvidenceObligation[] declared = new EvidenceObligation[1 + (additional == null ? 0 : additional.Length)];
             declared[0] = new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null);
             for (int at = 0; additional != null && at < additional.Length; at++)
                 declared[1 + at] = additional[at];
             ImmutableArray<EvidenceObligation> obligations = ImmutableArray.Create(declared);
             PolicyTerms terms = new PolicyTerms(EvidenceSettingsSchema.Current, obligations,
-                new CaptureTerms(TimeSpan.FromMilliseconds(250), 1280, 720, 70, 400000L,
-                    TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), 404, 8, 4096, 805306368L, 0L,
-                    TimeSpan.FromSeconds(5), 64),
+                capture,
                 new VideoSpecification(1280, 720, 4, 1200000, 300000000L),
                 new AdmissionTerms(55, 85, "mega-video", TimeSpan.FromSeconds(30)));
             return new ActivationSnapshot(Binding, "invocation-coop-1",
                 new ExternalReferences("run-coop-1", "SuiteCoop.ReadSelection", "attempt-1"),
                 new LifecycleSettings(TimeSpan.FromMinutes(20), false, 3, false),
-                new FrozenPolicyResolution(FrozenPolicyKind.Resolved, "policy-digest-coop", terms,
+                new FrozenPolicyResolution(FrozenPolicyKind.Resolved, policyDigest, terms,
                     InvalidSettingsReason.None),
                 new DeadlineCoordinates(880000000L, "coop-clock-1", TimeSpan.FromMinutes(20)),
                 new ParticipantIdentity(4120, Moment(8), "runtime-host"),

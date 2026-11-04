@@ -12,7 +12,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
 
     public enum VideoPendingReason { None, Cpu, Disk, EncoderBusy, Sharing, IoFailure, Unknown, NativeTail }
 
-    public enum CleanupOutcome { Removed, AlreadyAbsent, Remaining }
+    public enum CleanupOutcome { Removed, AlreadyAbsent, Remaining, RemovalUnconfirmed }
 
     public sealed class ProcessVideoRequest
     {

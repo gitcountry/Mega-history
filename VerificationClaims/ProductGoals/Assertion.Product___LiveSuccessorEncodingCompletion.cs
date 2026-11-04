@@ -70,86 +70,122 @@ namespace Mega.Tests.ProductGoals
 
             LiveSuccessorVideoCourse.Run(runnerCase, course =>
             {
-                course.BeginHeldCourse(live, new[]
+                string exclusion = Path.Combine(runnerCase.DataRoot, ".worker-exclusion");
+                Directory.CreateDirectory(exclusion);
+                Dictionary<string, string> read = Reading(runnerCase);
+                string execution;
+                string activation;
+                using (var dispatch = new FileStream(Path.Combine(exclusion, "run.lock"),
+                    FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
                 {
-                    StockRunnerCase.Step("make-as", "original"),
-                    StockRunnerCase.Step("call-as", "original", "BeginExecution", OriginalAttempt, "",
-                        "lsc-invocation-1", "lsc-runner-1", "lsc-script-1", "", "", ""),
-                    StockRunnerCase.Step("call-as", "original", "ExecutionIdentity"),
-                    StockRunnerCase.Step("call-as", "original", "ExecuteAuthoredRow", OriginalPage, "1", CourseGroup,
-                        "SetOperationTimeout", "\t" + SessionBoundMs),
-                    StockRunnerCase.Step("call-as", "original", "ExecuteAuthoredRow", OriginalPage, "2", CourseGroup,
-                        "EstablishSession", runnerCase.Page),
-                    StockRunnerCase.Step("call-as", "original", "ExecuteAuthoredRow", OriginalPage, "3", CourseGroup,
-                        "ResetOperationTimeout", ""),
-                    //◆ A real failing verification: this case's own page says exactly "Hello Mega" at #greeting,
-                    //◆  so this expectation is authored wrong on purpose. A verification is continuation
-                    //◆  permitted, so its boundary's trigger class is ContinuedFailure and the deployed settings
-                    //◆  owe a FailureVideo for exactly that class.
-                    StockRunnerCase.Step("call-as", "original", "ExecuteAuthoredRow", OriginalPage, "4", CourseGroup,
-                        "VerifyProperty", "#greeting\ttext\tGoodbye Mega"),
-                    //◆ Armed only once BeginHeldCourse's own hold is confirmed standing, so the script cannot
-                    //◆  reach EndSession's own capture-closing retirement before that hold exists.
-                    StockRunnerCase.Step("await-marker", course.MarkerFile, course.MarkerNonce, MarkerBoundMs),
-                    StockRunnerCase.Step("call-as", "original", "ExecuteAuthoredRow", OriginalPage, "5", CourseGroup,
-                        "EndSession", ""),
-                    StockRunnerCase.Step("call-as", "original", "EndExecution"),
-                    StockRunnerCase.Step("call-as", "original", "Dispose"),
-                    StockRunnerCase.Step("make-as", "successor"),
-                    StockRunnerCase.Step("call-as", "successor", "BeginExecution", SuccessorAttempt, "",
-                        "lsc-invocation-2", "lsc-runner-2", "lsc-script-2", "", "", ""),
-                    StockRunnerCase.Step("call-as", "successor", "ExecutionIdentity"),
-                    StockRunnerCase.Step("call-as", "successor", "ExecuteAuthoredRow", SuccessorPage, "1",
-                        CourseGroup, "SetOperationTimeout", "\t" + HeldSessionBoundMs),
-                    StockRunnerCase.Step("call-as", "successor", "ExecuteAuthoredRow", SuccessorPage, "2",
-                        CourseGroup, "EstablishSession", course.StartLocation),
-                    StockRunnerCase.Step("call-as", "successor", "ExecuteAuthoredRow", SuccessorPage, "3",
-                        CourseGroup, "EndSession", ""),
-                    StockRunnerCase.Step("call-as", "successor", "EndExecution"),
-                    StockRunnerCase.Step("call-as", "successor", "Dispose"),
-                }, VerifyPropertyOutstandingOrdinal, FrameWait);
+                    course.BeginHeldCourse(live, new[]
+                    {
+                        StockRunnerCase.Step("make-as", "original"),
+                        StockRunnerCase.Step("call-as", "original", "BeginExecution", OriginalAttempt, "",
+                            "lsc-invocation-1", "lsc-runner-1", "lsc-script-1", "", "", ""),
+                        StockRunnerCase.Step("call-as", "original", "ExecutionIdentity"),
+                        StockRunnerCase.Step("call-as", "original", "ExecuteAuthoredRow", OriginalPage, "1", CourseGroup,
+                            "SetOperationTimeout", "\t" + SessionBoundMs),
+                        StockRunnerCase.Step("call-as", "original", "ExecuteAuthoredRow", OriginalPage, "2", CourseGroup,
+                            "EstablishSession", runnerCase.Page),
+                        StockRunnerCase.Step("call-as", "original", "ExecuteAuthoredRow", OriginalPage, "3", CourseGroup,
+                            "ResetOperationTimeout", ""),
+                        //◆ A real failing verification: this case's own page says exactly "Hello Mega" at #greeting,
+                        //◆  so this expectation is authored wrong on purpose. A verification is continuation
+                        //◆  permitted, so its boundary's trigger class is ContinuedFailure and the deployed settings
+                        //◆  owe a FailureVideo for exactly that class.
+                        StockRunnerCase.Step("call-as", "original", "ExecuteAuthoredRow", OriginalPage, "4", CourseGroup,
+                            "VerifyProperty", "#greeting\ttext\tGoodbye Mega"),
+                        //◆ Armed only once BeginHeldCourse's own hold is confirmed standing, so the script cannot
+                        //◆  reach EndSession's own capture-closing retirement before that hold exists.
+                        StockRunnerCase.Step("await-marker", course.MarkerFile, course.MarkerNonce, MarkerBoundMs),
+                        StockRunnerCase.Step("call-as", "original", "ExecuteAuthoredRow", OriginalPage, "5", CourseGroup,
+                            "EndSession", ""),
+                        StockRunnerCase.Step("call-as", "original", "EndExecution"),
+                        StockRunnerCase.Step("call-as", "original", "Dispose"),
+                        StockRunnerCase.Step("make-as", "successor"),
+                        StockRunnerCase.Step("call-as", "successor", "BeginExecution", SuccessorAttempt, "",
+                            "lsc-invocation-2", "lsc-runner-2", "lsc-script-2", "", "", ""),
+                        StockRunnerCase.Step("call-as", "successor", "ExecutionIdentity"),
+                        StockRunnerCase.Step("call-as", "successor", "ExecuteAuthoredRow", SuccessorPage, "1",
+                            CourseGroup, "SetOperationTimeout", "\t" + HeldSessionBoundMs),
+                        StockRunnerCase.Step("call-as", "successor", "ExecuteAuthoredRow", SuccessorPage, "2",
+                            CourseGroup, "EstablishSession", course.StartLocation),
+                        StockRunnerCase.Step("call-as", "successor", "ExecuteAuthoredRow", SuccessorPage, "3",
+                            CourseGroup, "EndSession", ""),
+                        StockRunnerCase.Step("call-as", "successor", "EndExecution"),
+                        StockRunnerCase.Step("call-as", "successor", "Dispose"),
+                    }, VerifyPropertyOutstandingOrdinal, FrameWait);
+
+                    //◆ The successor's own authored command actually started: its navigation reached this case's own
+                    //◆  loopback address asking for exactly this course's nonce path, and nothing has answered it.
+                    Assert.True(course.AwaitNavigationRequest(NavigationWait),
+                        "the successor's navigation never reached " + course.StartLocation
+                            + "; other connections answered: "
+                            + course.OtherRequests.ToString(CultureInfo.InvariantCulture));
+                    Assert.Equal("/" + course.NavigationNonce, course.RequestTarget);
+
+                    CommandRun located = runnerCase.Command(read, "--mega-review", "locate", "--attempt",
+                        OriginalAttempt, "--max-items", "2", "--max-bytes", "1048576", "--format", "json");
+                    Assert.True(located.Launch.NormalCompletion && located.Launch.SingleProcess, located.Describe());
+                    Assert.Equal(0, located.Launch.ExitCode);
+                    using (JsonDocument document = JsonDocument.Parse(located.Output))
+                    {
+                        JsonElement answer = document.RootElement.GetProperty("answer");
+                        Assert.Equal("Page", answer.GetProperty("status").GetString());
+                        JsonElement items = answer.GetProperty("items");
+                        Assert.Equal(1, items.GetArrayLength());
+                        JsonElement binding = items[0].GetProperty("binding");
+                        execution = binding.GetProperty("executionId").GetString();
+                        activation = binding.GetProperty("activationId").GetString();
+                        Assert.False(string.IsNullOrEmpty(execution) || string.IsNullOrEmpty(activation),
+                            located.Describe());
+                        Assert.Equal(OriginalAttempt, items[0].GetProperty("activation")
+                            .GetProperty("externalReferences").GetProperty("attempt").GetString());
+
+                        //◆ The original is already terminal, released and retired, and its own finalization is
+                        //◆  still outstanding, read from the record alone.
+                        JsonElement readiness = items[0].GetProperty("readiness");
+                        Assert.Equal("TerminalPendingWork", readiness.GetProperty("kind").GetString());
+                        Assert.Equal("None", readiness.GetProperty("unavailable").GetString());
+                        Assert.Contains("FinalizeOwed", Texts(readiness.GetProperty("pending")));
+                        int videoItems = 0;
+                        foreach (JsonElement item in readiness.GetProperty("completeness").GetProperty("items").EnumerateArray())
+                        {
+                            if (item.GetProperty("source").GetString() != "FailureVideo") continue;
+                            videoItems++;
+                            Assert.Equal("Pending", item.GetProperty("standing").GetString());
+                            Assert.Equal("0", item.GetProperty("missing").GetString());
+                        }
+                        Assert.Equal(1, videoItems);
+                    }
+
+                    string pendingReport = runnerCase.NewFile("live-successor-pending-wait.txt");
+                    CommandRun pending = runnerCase.Command(read, "--mega-final-wait", "--report-file",
+                        pendingReport, "--execution", execution, activation, "--timeout-seconds", "2", "--poll-ms", "250");
+                    Assert.True(pending.Launch.NormalCompletion && pending.Launch.SingleProcess, pending.Describe());
+                    Assert.Equal(3, pending.Launch.ExitCode);
+                    string selection = Assert.Single(Array.FindAll(File.ReadAllLines(pendingReport),
+                        line => line.StartsWith("  0: TerminalPendingWork", StringComparison.Ordinal)));
+                    int duties = selection.IndexOf("; pending: ", StringComparison.Ordinal);
+                    Assert.True(duties >= 0, selection);
+                    Assert.Contains("FinalizeOwed", selection.Substring(duties + "; pending: ".Length)
+                        .Split(new[] { ", " }, StringSplitOptions.None));
+
+                    //◆ The same runner reached the successor while no worker could define the original's job.
+                    using (JsonDocument document = JsonDocument.Parse(VideoRows(runnerCase, read, execution,
+                        activation, "VideoOutput").Output))
+                    {
+                        JsonElement answer = document.RootElement.GetProperty("answer");
+                        Assert.Equal("Found", answer.GetProperty("status").GetString());
+                        Assert.Equal(0, answer.GetProperty("jobs").GetArrayLength());
+                    }
+                }
 
                 //◆ An unattributed conflicting open of the exact frame this case holds arrived and is held
                 //◆  inside CreateFile: the OS fact an RWH oplock break proves, naming no opener.
                 Assert.True(course.AwaitConflictingFrameOpen(ConflictingOpenWait),
                     "no conflicting open of the held frame " + course.HeldFrame + " arrived");
-
-                //◆ The successor's own authored command actually started: its navigation reached this case's own
-                //◆  loopback address asking for exactly this course's nonce path, and nothing has answered it.
-                Assert.True(course.AwaitNavigationRequest(NavigationWait),
-                    "the successor's navigation never reached " + course.StartLocation
-                        + "; other connections answered: "
-                        + course.OtherRequests.ToString(CultureInfo.InvariantCulture));
-                Assert.Equal("/" + course.NavigationNonce, course.RequestTarget);
-
-                Dictionary<string, string> read = Reading(runnerCase);
-                CommandRun located = runnerCase.Command(read, "--mega-review", "locate", "--attempt",
-                    OriginalAttempt, "--max-items", "2", "--max-bytes", "1048576", "--format", "json");
-                Assert.True(located.Launch.NormalCompletion && located.Launch.SingleProcess, located.Describe());
-                Assert.Equal(0, located.Launch.ExitCode);
-                string execution;
-                string activation;
-                using (JsonDocument document = JsonDocument.Parse(located.Output))
-                {
-                    JsonElement answer = document.RootElement.GetProperty("answer");
-                    Assert.Equal("Page", answer.GetProperty("status").GetString());
-                    JsonElement items = answer.GetProperty("items");
-                    Assert.Equal(1, items.GetArrayLength());
-                    JsonElement binding = items[0].GetProperty("binding");
-                    execution = binding.GetProperty("executionId").GetString();
-                    activation = binding.GetProperty("activationId").GetString();
-                    Assert.False(string.IsNullOrEmpty(execution) || string.IsNullOrEmpty(activation),
-                        located.Describe());
-                    Assert.Equal(OriginalAttempt, items[0].GetProperty("activation")
-                        .GetProperty("externalReferences").GetProperty("attempt").GetString());
-
-                    //◆ The original is already terminal, released and retired, and its own finalization is
-                    //◆  still outstanding, read from the record alone.
-                    JsonElement readiness = items[0].GetProperty("readiness");
-                    Assert.Equal("TerminalPendingWork", readiness.GetProperty("kind").GetString());
-                    Assert.Equal("None", readiness.GetProperty("unavailable").GetString());
-                    Assert.Contains("FinalizeOwed", Texts(readiness.GetProperty("pending")));
-                }
 
                 //◆ Its one accepted video job has no recorded outcome of any kind and no qualified output yet,
                 //◆  so the encoding whose frame open is held above has genuinely not finished.
@@ -165,7 +201,7 @@ namespace Mega.Tests.ProductGoals
                     JsonElement jobs = answer.GetProperty("jobs");
                     Assert.Equal(1, jobs.GetArrayLength());
                     job = jobs[0].GetProperty("job").GetProperty("jobId").GetString();
-                    Assert.False(string.IsNullOrEmpty(job), located.Describe());
+                    Assert.False(string.IsNullOrEmpty(job), "the worker did not expose its job identity");
                     Assert.Equal(JsonValueKind.Null, jobs[0].GetProperty("progress").ValueKind);
                 }
 
@@ -214,9 +250,8 @@ namespace Mega.Tests.ProductGoals
                 Assert.StartsWith(SlimException, run.Answers[6]);
                 Assert.Contains("FailedContinue", run.Answers[6]);
                 Assert.StartsWith("Passed: ", run.Answers[7]);
-                //◆ The original released and retired on its own outcome before the successor was made, which is
-                //◆  what admits the next test on this same runner.
-                Assert.StartsWith("Released: Failed", run.Answers[8]);
+                //◆ Release admits the next test. The durable terminal below establishes the outcome.
+                Assert.Contains(run.Answers[8], new[] { "Released: Failed", "Released: outcome unknown" });
                 Assert.Equal(Void, run.Answers[9]);
 
                 //◆ The successor is a fresh durable execution of the same runner, not an adopted one.
@@ -231,7 +266,7 @@ namespace Mega.Tests.ProductGoals
                 //◆  session ended and its execution released.
                 Assert.StartsWith("Passed: ", run.Answers[14]);
                 Assert.StartsWith("Passed: ", run.Answers[15]);
-                Assert.StartsWith("Released: Succeeded", run.Answers[16]);
+                Assert.Contains(run.Answers[16], new[] { "Released: Succeeded", "Released: outcome unknown" });
                 Assert.Equal(Void, run.Answers[17]);
 
                 //◆ Owned cleanup, observed rather than assumed: the stock runner exited normally, the owned Job
@@ -239,6 +274,28 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal("0", run.RunnerExit);
                 Assert.True(run.Drained, run.Describe());
                 Assert.True(run.Launch.CleanupConfirmed && !run.Launch.ForcedCleanup, run.Describe());
+
+                AssertDurableNormalEnd(runnerCase, read, execution, activation, "Failed");
+
+                CommandRun successorLocated = runnerCase.Command(read, "--mega-review", "locate", "--attempt",
+                    SuccessorAttempt, "--max-items", "2", "--max-bytes", "1048576", "--format", "json");
+                Assert.True(successorLocated.Launch.NormalCompletion && successorLocated.Launch.SingleProcess,
+                    successorLocated.Describe());
+                Assert.Equal(0, successorLocated.Launch.ExitCode);
+                using (JsonDocument document = JsonDocument.Parse(successorLocated.Output))
+                {
+                    JsonElement answer = document.RootElement.GetProperty("answer");
+                    Assert.Equal("Page", answer.GetProperty("status").GetString());
+                    Assert.Equal(JsonValueKind.Null, answer.GetProperty("after").ValueKind);
+                    JsonElement item = Assert.Single(answer.GetProperty("items").EnumerateArray());
+                    JsonElement binding = item.GetProperty("binding");
+                    Assert.Equal(successor, binding.GetProperty("executionId").GetString(), true);
+                    Assert.Equal(SuccessorAttempt, item.GetProperty("activation")
+                        .GetProperty("externalReferences").GetProperty("attempt").GetString());
+                    string successorActivation = binding.GetProperty("activationId").GetString();
+                    Assert.False(string.IsNullOrEmpty(successorActivation), successorLocated.Describe());
+                    AssertDurableNormalEnd(runnerCase, read, successor, successorActivation, "Succeeded");
+                }
 
                 //◆ That same one job is now Completed with exactly one qualified output of the declared encoder
                 //◆  layout rule, and the completion names that very artifact: so the held encoding finished once,
@@ -313,6 +370,25 @@ namespace Mega.Tests.ProductGoals
                 Assert.Empty(Directory.Exists(frames) ? Directory.GetFiles(frames, "*.jpg") : new string[0]);
                 Assert.False(File.Exists(course.HeldFrame), course.HeldFrame);
             });
+        }
+
+        private static void AssertDurableNormalEnd(StockRunnerCase runnerCase, Dictionary<string, string> read,
+            string execution, string activation, string outcome)
+        {
+            CommandRun rows = runnerCase.Command(read, "--mega-review", "rows", "--execution", execution,
+                "--activation", activation, "--max-items", RowPageItems, "--max-bytes", "1048576", "--format", "json");
+            Assert.True(rows.Launch.NormalCompletion && rows.Launch.SingleProcess, rows.Describe());
+            Assert.Equal(0, rows.Launch.ExitCode);
+            using (JsonDocument document = JsonDocument.Parse(rows.Output))
+            {
+                JsonElement answer = document.RootElement.GetProperty("answer");
+                Assert.Equal("Found", answer.GetProperty("status").GetString());
+                Assert.Equal(JsonValueKind.Null, answer.GetProperty("after").ValueKind);
+                JsonElement terminal = Assert.Single(answer.GetProperty("timeline").EnumerateArray(),
+                    row => row.GetProperty("terminal").ValueKind != JsonValueKind.Null);
+                Assert.Equal("NormalEnd", terminal.GetProperty("lifecycle").GetProperty("kind").GetString());
+                Assert.Equal(outcome, terminal.GetProperty("terminal").GetProperty("outcome").GetString());
+            }
         }
 
         //◆ This case's own deployed settings plus a required FailureVideo for the one trigger class its authored

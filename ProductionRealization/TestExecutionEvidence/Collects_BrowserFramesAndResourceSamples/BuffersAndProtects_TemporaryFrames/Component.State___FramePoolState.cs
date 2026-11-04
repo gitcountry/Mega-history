@@ -1,6 +1,6 @@
 //◆ Keep unique charge, bounded protections, promised retention, owed removals and one loss tally under a monitor.
 //◆ Best-known arts: explicit state invariants; bounded memory; unique ownership; reclaim only what is established.
-//◇ Minimal sufficiency: no per-frame pin list, record call, copied per-window graph or external registry.
+//◇ Minimal sufficiency: pending optional claims and two totals share the existing frame custody.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -23,10 +23,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆ One retained reference per accepted observation, in admission order: index 0 is the rolling end, and
         //◆  the same frame is never held twice however many windows promise it.
         private readonly List<FrameReference> _retained = new List<FrameReference>();
-        //◆ Accepted promises; eviction never considers them. A frame this list does not name is protected only
-        //◆  while a standing extent covers it: a selection borrows, it never pins, so an omitted MarkPromised
-        //◆  clears nothing and the caller's own extent is what keeps unknown acceptance safe.
+        //◆ Accepted promises block eviction, as do outstanding optional claims and standing extents.
         private readonly List<string> _promised = new List<string>();
+        //◆ One claim per frame per unsettled submission. Totals count each frame once across claims and promises.
+        private readonly List<string> _optionalClaims = new List<string>();
+        private long _pinnedBytes;
+        private int _pinnedFrames;
         //◆ Frames whose own file removal is owed: chosen for eviction and not established. Their reference and
         //◆  charge stay in this pool, so the custody still counts against the same bound and is never
         //◆  forgotten, and they are never selected or supplied again, because a refused removal cannot be told
@@ -141,8 +143,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             lock (_gate) { return Retaining(sequence); }
         }
 
-        //◆ Atomically marks the oldest retained frame that is neither promised, covered by a standing extent,
-        //◆  nor already owed for removal, and hands it back for its own file removal. It keeps its charge and
+        //◆ Atomically marks the oldest frame with no promise, claim, standing extent or removal debt.
+        //◆  It hands the frame back for file removal. The frame keeps its charge and
         //◆  leaves selection at once, so from this moment nothing can be supplied a frame whose file is being
         //◆  removed, and nothing can promise it. Null means nothing is evictable, a pool that stopped
         //◆  admitting included.
@@ -254,10 +256,83 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 for (int i = 0; i < frames.Length; i++)
                 {
                     string identity = frames[i].Identity;
-                    if (!_promised.Contains(identity)) _promised.Add(identity);
+                    if (_promised.Contains(identity)) continue;
+                    if (!_optionalClaims.Contains(identity))
+                        ChargePin(_retained[IndexOfRetained(identity)]);
+                    _promised.Add(identity);
                 }
                 return true;
             }
+        }
+
+        //◆ One optional submission claims its whole group, or leaves every prior claim and charge intact.
+        internal bool ClaimOptional(ImmutableArray<FrameReference> frames)
+        {
+            if (frames.IsDefault) return false;
+            if (frames.Length == 0) return true;
+            lock (_gate)
+            {
+                var identities = new Dictionary<string, byte>();
+                long newBytes = 0;
+                int newFrames = 0;
+                foreach (FrameReference frame in frames)
+                {
+                    if (frame == null) return false;
+                    if (identities.ContainsKey(frame.Identity)) continue;
+                    identities.Add(frame.Identity, 0);
+                    int at = IndexOfRetained(frame.Identity);
+                    if (at < 0 || _pendingRemovals.Contains(frame.Identity)) return false;
+                    FrameReference retained = _retained[at];
+                    if (Pinned(retained)) continue;
+                    newBytes += retained.Content.Length;
+                    newFrames++;
+                }
+                if (newFrames > 0 && !_nativeRetired && !LeavesRequiredReserve(newBytes, newFrames)) return false;
+                _pinnedBytes += newBytes;
+                _pinnedFrames += newFrames;
+                foreach (var identity in identities) _optionalClaims.Add(identity.Key);
+                return true;
+            }
+        }
+
+        internal void ReleaseOptional(ImmutableArray<FrameReference> frames)
+        {
+            if (frames.IsDefaultOrEmpty) return;
+            lock (_gate)
+            {
+                var identities = new Dictionary<string, byte>();
+                foreach (FrameReference frame in frames)
+                {
+                    if (identities.ContainsKey(frame.Identity)) continue;
+                    identities.Add(frame.Identity, 0);
+                    if (!_optionalClaims.Remove(frame.Identity) || Pinned(frame)) continue;
+                    _pinnedBytes -= _retained[IndexOfRetained(frame.Identity)].Content.Length;
+                    _pinnedFrames--;
+                }
+            }
+        }
+
+        //◆ Only a new optional pin spends headroom. Already pinned frames add no bytes or slot.
+        private bool LeavesRequiredReserve(long newBytes, int newFrames)
+        {
+            long reserve = _terms.RequiredReserveBytes;
+            if (reserve == 0) return true;
+            if (_terms.MaxJpegBytes <= 0) return false;
+            long bytes = Math.Min(reserve, _terms.EvidenceByteBound);
+            long frames = Math.Min((reserve - 1) / _terms.MaxJpegBytes + 1, _terms.MaxExecutionFrames);
+            return _pinnedBytes <= _terms.EvidenceByteBound - bytes - newBytes
+                && _pinnedFrames <= _terms.MaxExecutionFrames - frames - newFrames;
+        }
+
+        private bool Pinned(FrameReference frame)
+        {
+            return _promised.Contains(frame.Identity) || _optionalClaims.Contains(frame.Identity);
+        }
+
+        private void ChargePin(FrameReference frame)
+        {
+            _pinnedBytes += frame.Content.Length;
+            _pinnedFrames++;
         }
 
         internal int ActiveProtections { get { lock (_gate) { return _protectionKeys.Count; } } }
@@ -278,6 +353,18 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 _protectionFrom.Add(fromTick);
                 _protectionTo.Add(toTick);
                 return true;
+            }
+        }
+
+        internal ProtectionStanding ProtectBoundary(string key, string clockDomain, long fromTick,
+            long toTick, int maxExtents)
+        {
+            lock (_gate)
+            {
+                if (!_started) return ProtectionStanding.Refused;
+                if (_closed) return ProtectionStanding.EvictionClosed;
+                return Protect(key, clockDomain, fromTick, toTick, maxExtents)
+                    ? ProtectionStanding.Protected : ProtectionStanding.Refused;
             }
         }
 
@@ -416,7 +503,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
 
         private bool Evictable(FrameReference frame)
         {
-            if (_promised.Contains(frame.Identity)) return false;
+            if (Pinned(frame)) return false;
             if (_pendingRemovals.Contains(frame.Identity)) return false;
             return !WithinProtection(frame);
         }

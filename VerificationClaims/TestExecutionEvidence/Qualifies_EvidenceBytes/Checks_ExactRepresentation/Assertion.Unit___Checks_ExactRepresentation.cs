@@ -267,6 +267,10 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal(0, decoder.Decodes);
             Assert.Equal(QualificationRetirement.Retired, qualification.Retire(retireCut, CancellationToken.None));
             Assert.Equal(QualificationRetirement.Retired, qualification.Retire(retireCut, CancellationToken.None));
+            var stranded = new ScriptedDecodedImage(Decoded(1, 1), DecodeRetirement.Failed);
+            var failed = new RepresentationQualification(read, stranded, new ScriptedJpegFraming(), clock);
+            Assert.Equal(QualificationRetirement.Failed, failed.Retire(retireCut, CancellationToken.None));
+            Assert.Equal(QualificationRetirement.Failed, failed.Retire(retireCut, CancellationToken.None));
             Assert.Equal(QualificationRetirement.Expired, new RepresentationQualification(read, new ScriptedDecodedImage(Decoded(1, 1), DecodeRetirement.Expired), new ScriptedJpegFraming(), clock).Retire(retireCut, CancellationToken.None));
         }
 

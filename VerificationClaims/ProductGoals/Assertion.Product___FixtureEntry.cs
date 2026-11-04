@@ -1,9 +1,11 @@
-//◆ Checks real fixture refusal and forwarding; current V2 shipping-read joins remain owed.
+//◆ Checks real fixture refusal, forwarding and live-host facts through shipping review.
 //◆ Best-known arts: public-entry acceptance; independent authored inputs.
 //◇ Minimal sufficiency: Neutral refusal cases need no browser or evidence store.
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Text.Json;
 using Xunit;
 
 namespace Mega.Tests.ProductGoals
@@ -333,24 +335,202 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ Owed real V2 join: exact invocation/run/test/attempt, runner birth, duration/default/malformed override
-        //◆ and acknowledgement.
-        //◆ Observe actual owned host/closure, release and terminal through current shipping reads; no removed
-        //◆ catalog oracle.
-        //◆ Fields unavailable in shipping output need their own actual owner/wire proof, never invented Product
-        //◆ coverage.
+        //◆ The live host records exact caller labels, runner birth and the effective default or override.
         [Fact]
         public void FixtureEntryBegin_CarriesInvocationLabelsDurationAndTheExactRunner_ThroughTheLiveHost()
-        { throw new System.NotImplementedException(); }
+        {
+            const string invocation = "fixture-invocation";
+            const string runLabel = "fixture-run";
+            const string testLabel = "fixture-test";
+            const string attempt = "fixture-attempt";
+            string[] labels = { attempt, "", invocation, runLabel, testLabel, "", "", "" };
 
-        //◆ Owed V2 join preserves leading/trailing TAB, empty cells, untrimmed supplementary UTF16 and exact
-        //◆ forwarded row count.
-        //◆ Entry refusal sends nothing; supported failure continues as promised and final automation outcome stays
-        //◆ honest.
-        //◆ Typed fields and session/timeout mapping are read through actual V2 Record output, without copied V1 parser.
+            foreach (bool overridden in new[] { false, true })
+            {
+                var runner = new StockRunnerCase();
+                string[] begin = overridden
+                    ? new[] { "BeginExecutionWithDuration" }.Concat(labels).Append("30").ToArray()
+                    : new[] { "BeginExecution" }.Concat(labels).ToArray();
+                SlimRun run = runner.Run(
+                    StockRunnerCase.Step("make"),
+                    StockRunnerCase.Step("call", begin),
+                    StockRunnerCase.Step("await-host-exit", runner.RuntimeImage, "200"),
+                    StockRunnerCase.Step("call", "ExecutionIdentity"),
+                    StockRunnerCase.Step("call", "EndExecution"),
+                    StockRunnerCase.Step("call", "Dispose"),
+                    StockRunnerCase.Step("await-host-exit", runner.RuntimeImage, "20000"));
+                AssertSlimRan(run, 5);
+                string execution = run.Answers[2];
+                Assert.Equal("Mega " + execution, run.Answers[1]);
+                Assert.Contains(run.Answers[3], new[] { "Released: Succeeded", "Released: outcome unknown" });
+                string[][] host = run.Report.Where(line => line.StartsWith("host-exit ", StringComparison.Ordinal))
+                    .Select(line => line.Split(' ')).ToArray();
+                Assert.Equal(2, host.Length);
+                Assert.Equal("running", ChildText.Decode(host[0][4]));
+                Assert.Equal(ChildText.Decode(host[0][1]), ChildText.Decode(host[1][1]));
+                Assert.Equal(ChildText.Decode(host[0][2]), ChildText.Decode(host[1][2]));
+                string[] exit = host[1];
+                Assert.Equal("exited", ChildText.Decode(exit[4]));
+                Assert.Equal("0", ChildText.Decode(exit[5]));
+
+                Dictionary<string, string> read = FixtureReviewEnvironment(runner);
+                CommandRun located = runner.Command(read, "--mega-review", "locate", "--execution", execution, "--format", "json");
+                Assert.True(located.Launch.NormalCompletion && located.Launch.SingleProcess, located.Describe());
+                Assert.True(located.Launch.ExitCode == 0, located.Describe());
+                using (JsonDocument document = JsonDocument.Parse(located.Output))
+                {
+                    JsonElement item = Assert.Single(document.RootElement.GetProperty("answer").GetProperty("items").EnumerateArray());
+                    JsonElement binding = item.GetProperty("binding");
+                    Assert.Equal(execution, binding.GetProperty("executionId").GetString());
+                    string activation = binding.GetProperty("activationId").GetString();
+                    CommandRun overview = runner.Command(read, "--mega-review", "overview", "--execution", execution,
+                        "--activation", activation, "--format", "json");
+                    Assert.True(overview.Launch.NormalCompletion && overview.Launch.SingleProcess, overview.Describe());
+                    Assert.True(overview.Launch.ExitCode == 0, overview.Describe());
+                    using (JsonDocument review = JsonDocument.Parse(overview.Output))
+                    {
+                        JsonElement recorded = review.RootElement.GetProperty("answer").GetProperty("overview");
+                        JsonElement facts = recorded.GetProperty("activation");
+                        Assert.Equal(invocation, facts.GetProperty("invocationId").GetString());
+                        JsonElement references = facts.GetProperty("externalReferences");
+                        Assert.Equal(runLabel, references.GetProperty("run").GetString());
+                        Assert.Equal(testLabel, references.GetProperty("test").GetString());
+                        Assert.Equal(attempt, references.GetProperty("attempt").GetString());
+                        JsonElement settings = facts.GetProperty("settings");
+                        Assert.Equal(overridden, settings.GetProperty("durationOverridden").GetBoolean());
+                        Assert.Equal(TimeSpan.FromSeconds(overridden ? 30 : 1200).Ticks.ToString(CultureInfo.InvariantCulture),
+                            settings.GetProperty("executionDurationTicks").GetString());
+                        JsonElement owner = facts.GetProperty("runner");
+                        Assert.Equal(run.RunnerPid, owner.GetProperty("pid").GetInt32());
+                        Assert.Equal(run.RunnerCreatedTicks, owner.GetProperty("startTime").GetDateTimeOffset().UtcTicks);
+                        Assert.Equal("Succeeded", recorded.GetProperty("terminal").GetProperty("outcome").GetString());
+                    }
+                }
+            }
+
+            var malformed = new StockRunnerCase();
+            SlimRun refused = malformed.Run(
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", new[] { "BeginExecutionWithDuration" }.Concat(labels).Append("30.5").ToArray()),
+                StockRunnerCase.Step("call", "ExecutionIdentity"),
+                StockRunnerCase.Step("call", "Dispose"));
+            AssertSlimRan(refused, 4);
+            Assert.Contains("malformed DurationOverride", refused.Answers[1]);
+            Assert.Contains("no Activated answer", refused.Answers[2]);
+        }
+
+        //◆ Exact authored cells survive the real host, including empty cells and significant whitespace.
+        //◆ A supported failure continues; the rejected row and its successor never enter the record.
         [Fact]
         public void FixtureEntryRow_CarriesCommandAndTabSeparatedFieldsExactly_ThroughTheLiveHost()
-        { throw new System.NotImplementedException(); }
+        {
+            const string page = "Fixture rows";
+            const string group = "Exact fields";
+            const string value = "  different 𝄞  ";
+            var runner = new StockRunnerCase();
+            string[][] rows =
+            {
+                new[] { "SetOperationTimeout", "", "2500" },
+                new[] { "EstablishSession", runner.Page },
+                new[] { "VerifyProperty", "#greeting", "text", value },
+                new[] { "VerifyProperty", "#field", "value", "" },
+                new[] { "EndSession", "" },
+            };
+            var steps = new List<string>
+            {
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecution", "row-attempt", "", "row-invocation",
+                    "row-run", "row-test", "", "", ""),
+                StockRunnerCase.Step("call", "ExecutionIdentity"),
+            };
+            for (int i = 0; i < rows.Length; i++)
+                steps.Add(StockRunnerCase.Step("call", "ExecuteAuthoredRow", page,
+                    (i + 1).ToString(CultureInfo.InvariantCulture), group, rows[i][0], string.Join("	", rows[i].Skip(1))));
+            steps.Add(StockRunnerCase.Step("call", "ExecuteAuthoredRow", page, "bad", group, "EndSession", ""));
+            steps.Add(StockRunnerCase.Step("call", "ExecuteAuthoredRow", page, "7", group, "EndSession", ""));
+            steps.Add(StockRunnerCase.Step("call", "EndExecution"));
+            steps.Add(StockRunnerCase.Step("call", "Dispose"));
+
+            SlimRun run = runner.Run(steps.ToArray());
+            AssertSlimRan(run, steps.Count);
+            Assert.StartsWith("Passed: ", run.Answers[3]);
+            Assert.StartsWith("Passed: ", run.Answers[4]);
+            Assert.Equal("FailedContinue", Status(run.Answers[5]));
+            Assert.StartsWith("Passed: ", run.Answers[6]);
+            Assert.StartsWith("Passed: ", run.Answers[7]);
+            Assert.Contains("Mega row refused: sourceRow is not a decimal row number", run.Answers[8]);
+            Assert.Contains(RowsStopped, run.Answers[9]);
+            Assert.Contains(run.Answers[10], new[] { "Released: Failed", "Released: outcome unknown" });
+
+            string execution = run.Answers[2];
+            Dictionary<string, string> read = FixtureReviewEnvironment(runner);
+            CommandRun located = runner.Command(read, "--mega-review", "locate", "--execution", execution, "--format", "json");
+            Assert.True(located.Launch.NormalCompletion && located.Launch.SingleProcess && located.Launch.ExitCode == 0, located.Describe());
+            string activation;
+            using (JsonDocument document = JsonDocument.Parse(located.Output))
+            {
+                JsonElement item = Assert.Single(document.RootElement.GetProperty("answer").GetProperty("items").EnumerateArray());
+                JsonElement binding = item.GetProperty("binding");
+                Assert.Equal(execution, binding.GetProperty("executionId").GetString());
+                activation = binding.GetProperty("activationId").GetString();
+            }
+
+            CommandRun reviewed = runner.Command(read, "--mega-review", "rows", "--execution", execution,
+                "--activation", activation, "--format", "json");
+            Assert.True(reviewed.Launch.NormalCompletion && reviewed.Launch.SingleProcess && reviewed.Launch.ExitCode == 0, reviewed.Describe());
+            using (JsonDocument document = JsonDocument.Parse(reviewed.Output))
+            {
+                JsonElement answer = document.RootElement.GetProperty("answer");
+                Assert.Equal(JsonValueKind.Null, answer.GetProperty("after").ValueKind);
+                JsonElement[] meanings = answer.GetProperty("timeline").EnumerateArray()
+                    .Select(entry => entry.GetProperty("command"))
+                    .Where(command => command.ValueKind == JsonValueKind.Object && command.GetProperty("stage").GetString() == "Admitted")
+                    .Select(command => command.GetProperty("admission").GetProperty("meaning"))
+                    .OrderBy(meaning => meaning.GetProperty("row").GetInt32()).ToArray();
+                Assert.Equal(rows.Length, meanings.Length);
+                for (int i = 0; i < rows.Length; i++)
+                {
+                    JsonElement meaning = meanings[i];
+                    Assert.Equal(i + 1, meaning.GetProperty("row").GetInt32());
+                    Assert.Equal(rows[i][0], meaning.GetProperty("originalCommand").GetString());
+                    Assert.Equal(rows[i][0], meaning.GetProperty("intent").GetString());
+                    Assert.Equal(rows[i][1], meaning.GetProperty("originalTarget").GetString());
+                    Assert.Equal(rows[i], meaning.GetProperty("originalFields").EnumerateArray()
+                        .Select(field => field.GetString()).ToArray());
+                    Assert.Equal(page, meaning.GetProperty("page").GetString());
+                    Assert.Equal(group, meaning.GetProperty("group").GetString());
+                    Assert.Equal("25000000", meaning.GetProperty("effectiveTimeoutTicks").GetString());
+                    Assert.Equal("1", meaning.GetProperty("timeoutSource").GetString());
+                }
+                Assert.Equal("", meanings[1].GetProperty("sessionId").GetString());
+                string session = meanings[2].GetProperty("sessionId").GetString();
+                Assert.False(string.IsNullOrEmpty(session));
+                Assert.Equal(session, meanings[3].GetProperty("sessionId").GetString());
+                Assert.Equal(session, meanings[4].GetProperty("sessionId").GetString());
+                Assert.Equal("TextContent", meanings[2].GetProperty("readSelection").GetProperty("kind").GetString());
+                Assert.Equal("ControlValue", meanings[3].GetProperty("readSelection").GetProperty("kind").GetString());
+            }
+
+            CommandRun overview = runner.Command(read, "--mega-review", "overview", "--execution", execution,
+                "--activation", activation, "--format", "json");
+            Assert.True(overview.Launch.NormalCompletion && overview.Launch.SingleProcess && overview.Launch.ExitCode == 0, overview.Describe());
+            using (JsonDocument document = JsonDocument.Parse(overview.Output))
+                Assert.Equal("Failed", document.RootElement.GetProperty("answer").GetProperty("overview")
+                    .GetProperty("terminal").GetProperty("outcome").GetString());
+        }
+
+        private static Dictionary<string, string> FixtureReviewEnvironment(StockRunnerCase runner)
+        {
+            Dictionary<string, string> read = runner.CompleteEnvironment();
+            read["MEGA_REVIEW_MAX_CONCURRENT_READS"] = "4";
+            read["MEGA_REVIEW_PAGE_ITEMS"] = "100";
+            read["MEGA_REVIEW_PAGE_BYTES"] = "1048576";
+            read["MEGA_REVIEW_SOURCE_PAGE_FACTS"] = "2048";
+            read["MEGA_REVIEW_SOURCE_PAGE_BYTES"] = "65536";
+            read["MEGA_REVIEW_OUTPUT_BUFFER_BYTES"] = "8192";
+            read["MEGA_REVIEW_MAX_OUTPUT_BYTES"] = "16777216";
+            return read;
+        }
 
         private const string Void = "/__VOID__/";
         private const string SlimException = "__EXCEPTION__:";

@@ -32,11 +32,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆ JSON output is ASCII-safe by construction (FORMAT-JSON-V2.md), so UTF8 encoding of the text this
         //◆ owner builds never differs from its ASCII bytes; this is the one native transfer encoding.
         private static readonly UTF8Encoding Utf8NoBom = new UTF8Encoding(false, true);
-        //◇ Windows refuses CreateNew onto an existing name with these two system error codes; they are the
-        //◇ only ones that establish a competing destination rather than an indeterminate failure.
-        private const int ErrorFileExists = 80;
-        private const int ErrorAlreadyExists = 183;
-
+        private readonly IOperatorOutputFile _destination;
         private readonly string _stageRoot;
         private readonly int _bufferBytes;
         private readonly long _maximumOutputBytes;
@@ -67,12 +63,15 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆ bounded readback of the same single handle, never a second render or a whole-document array.
         private SHA256Managed _writeHash;
 
-        public ReviewOutput(string stageRoot, int bufferBytes, long maximumOutputBytes, TimeProvider time)
+        public ReviewOutput(string stageRoot, int bufferBytes, long maximumOutputBytes, TimeProvider time,
+            IOperatorOutputFile destination)
         {
             if (string.IsNullOrEmpty(stageRoot)) throw new ArgumentException("stageRoot is required", "stageRoot");
             if (bufferBytes <= 0) throw new ArgumentOutOfRangeException("bufferBytes");
             if (maximumOutputBytes <= 0) throw new ArgumentOutOfRangeException("maximumOutputBytes");
             if (time == null) throw new ArgumentNullException("time");
+            if (destination == null) throw new ArgumentNullException("destination");
+            _destination = destination;
             _stageRoot = stageRoot;
             _bufferBytes = bufferBytes;
             _maximumOutputBytes = maximumOutputBytes;
@@ -168,7 +167,17 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 Readiness readiness = answer.Readiness[i];
                 string reason = readiness != null && !string.IsNullOrEmpty(readiness.Reason) ? " (" + readiness.Reason + ")" : "";
                 Emit("  " + i.ToString(CultureInfo.InvariantCulture) + ": "
-                    + (readiness == null ? "unknown" : readiness.Kind.ToString()) + reason + "\n");
+                    + (readiness == null ? "unknown" : readiness.Kind.ToString()) + reason);
+                if (readiness != null && !readiness.Pending.IsDefaultOrEmpty)
+                {
+                    Emit("; pending: ");
+                    for (int pending = 0; pending < readiness.Pending.Length; pending++)
+                    {
+                        if (pending != 0) Emit(", ");
+                        Emit(readiness.Pending[pending].ToString());
+                    }
+                }
+                Emit("\n");
             }
         }
 
@@ -279,118 +288,15 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             catch (IOException) { return OutputPublishStatus.FailedOrPartial; }
         }
 
-        //◆ PublishFile streams the same held verified stage, rewound, into one create-new destination file
-        //◆ in bounded chunks: never stdout, never a reopened source, never a whole-document array or a
-        //◆ second formatter. Written requires the destination's own flush and close to both actually
-        //◆ complete and the original cut to still hold once that finishes; a durable, fully written and
-        //◆ closed destination is never deleted merely because that final check reports Expired/Cancelled,
-        //◆ since the bytes it already holds are a genuinely completed fact. A partial destination from a
-        //◆ mid-copy failure is removed as this call's own owned cleanup. Never creates the parent directory
-        //◆ or adopts/replaces an existing name. Latched attempted before any destination byte, so a second
-        //◆ call never writes a second destination.
+        //◆ Lend the same verified stage once. The destination owner writes and retires its own scratch.
         public OutputWriteStatus PublishFile(string directory, string fileName)
         {
             if (!_completed || _stage == null || _publishFileAttempted) return OutputWriteStatus.Unavailable;
-            if (string.IsNullOrEmpty(directory) || string.IsNullOrEmpty(fileName)) return OutputWriteStatus.Invalid;
-            if (!FullyQualified(directory)) return OutputWriteStatus.Invalid;
-            string path;
-            try { path = Path.Combine(directory, fileName); }
-            catch (ArgumentException) { return OutputWriteStatus.Invalid; }
-            //◆ fileName is never allowed to escape directory (a rooted override or a ".." segment); this
-            //◆ is the one containment check, before any native call.
-            if (!Within(directory, path)) return OutputWriteStatus.Invalid;
-            CutEnd before = End(_cut, _cancellation);
-            if (before != CutEnd.None) return before == CutEnd.Withdrawn ? OutputWriteStatus.Cancelled : OutputWriteStatus.Expired;
             _publishFileAttempted = true;
-            FileStream destination;
-            try { destination = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read, _bufferBytes, FileOptions.None); }
-            catch (PathTooLongException) { return OutputWriteStatus.Invalid; }
-            catch (DirectoryNotFoundException) { return OutputWriteStatus.Unavailable; }
-            catch (IOException competing)
-            {
-                int code = competing.HResult & 0xFFFF;
-                return code == ErrorFileExists || code == ErrorAlreadyExists
-                    ? OutputWriteStatus.AlreadyExists : OutputWriteStatus.Unavailable;
-            }
+            try { _stage.Seek(0, SeekOrigin.Begin); }
+            catch (IOException) { return OutputWriteStatus.Unavailable; }
             catch (UnauthorizedAccessException) { return OutputWriteStatus.Unavailable; }
-            catch (ArgumentException) { return OutputWriteStatus.Invalid; }
-            try
-            {
-                _stage.Seek(0, SeekOrigin.Begin);
-                byte[] buffer = new byte[_bufferBytes];
-                long remaining = _written;
-                while (remaining > 0)
-                {
-                    CutEnd duringCopy = End(_cut, _cancellation);
-                    if (duringCopy != CutEnd.None)
-                    {
-                        DiscardDestination(destination, path);
-                        return duringCopy == CutEnd.Withdrawn ? OutputWriteStatus.Cancelled : OutputWriteStatus.Expired;
-                    }
-                    int want = remaining < buffer.Length ? (int)remaining : buffer.Length;
-                    int got = _stage.Read(buffer, 0, want);
-                    if (got <= 0) { DiscardDestination(destination, path); return OutputWriteStatus.Unavailable; }
-                    destination.Write(buffer, 0, got);
-                    remaining = remaining - got;
-                }
-                destination.Flush(true);
-            }
-            catch (IOException) { DiscardDestination(destination, path); return OutputWriteStatus.Unavailable; }
-            catch (UnauthorizedAccessException) { DiscardDestination(destination, path); return OutputWriteStatus.Unavailable; }
-            if (!Closed(destination)) return OutputWriteStatus.Unavailable;
-            CutEnd afterCopy = End(_cut, _cancellation);
-            if (afterCopy != CutEnd.None) return afterCopy == CutEnd.Withdrawn ? OutputWriteStatus.Cancelled : OutputWriteStatus.Expired;
-            return OutputWriteStatus.Written;
-        }
-
-        //◇ Only a confirmed-closed destination is safe to delete; this never touches a path this call did
-        //◇ not itself just create, and never the held stage.
-        private static void DiscardDestination(FileStream destination, string path)
-        {
-            if (!Closed(destination)) return;
-            try { File.Delete(path); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-        }
-
-        //◆ Path.IsPathRooted("C:foo") is true but names a path relative to drive C's current directory,
-        //◆ not that drive's actual root; a bare "\foo" is rooted but relative to the current drive. Only an
-        //◆ exact "X:\" (or "X:/") drive root or a "\\server\share" UNC root counts as fully qualified.
-        private static bool FullyQualified(string path)
-        {
-            if (string.IsNullOrEmpty(path)) return false;
-            if (path.Length >= 2 && char.IsLetter(path[0]) && path[1] == ':')
-                return path.Length >= 3 && (path[2] == '\\' || path[2] == '/');
-            if (!(path.Length >= 2 && IsSeparator(path[0]) && IsSeparator(path[1]))) return false;
-            //◆ A UNC root needs an actual nonempty server AND an actual nonempty share; two leading
-            //◆ separators alone (or a server with no share) is not yet that root.
-            int serverEnd = 2;
-            while (serverEnd < path.Length && !IsSeparator(path[serverEnd])) serverEnd++;
-            if (serverEnd == 2 || serverEnd >= path.Length) return false;
-            int shareEnd = serverEnd + 1;
-            while (shareEnd < path.Length && !IsSeparator(path[shareEnd])) shareEnd++;
-            return shareEnd > serverEnd + 1;
-        }
-        private static bool IsSeparator(char c) { return c == '\\' || c == '/'; }
-
-        //◇ The resolved candidate lies strictly inside the resolved container; an unresolvable path is not
-        //◇ contained. Mirrors the existing QualifiedPayloadFiles.Within/FileSystemOperatorOutput idiom.
-        private static bool Within(string container, string candidate)
-        {
-            if (string.IsNullOrEmpty(container) || string.IsNullOrEmpty(candidate)
-                || !Path.IsPathRooted(container) || !Path.IsPathRooted(candidate))
-                return false;
-            try
-            {
-                string enclosing = Path.GetFullPath(container).TrimEnd('\\', '/') + "\\";
-                string full = Path.GetFullPath(candidate);
-                return full.Length > enclosing.Length
-                    && full.StartsWith(enclosing, StringComparison.OrdinalIgnoreCase);
-            }
-            catch (ArgumentException) { return false; }
-            catch (NotSupportedException) { return false; }
-            catch (PathTooLongException) { return false; }
-            catch (System.Security.SecurityException) { return false; }
+            return _destination.CreateNew(directory, fileName, _stage, _written, _bufferBytes, _cut, _cancellation);
         }
 
         public OutputRetirement Abandon(MonotonicCut cut, CancellationToken cancellation)
@@ -423,9 +329,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         {
             if (_stagePath == null) return;
             try { File.Delete(_stagePath); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-            if (!File.Exists(_stagePath)) _stagePath = null;
+            catch (DirectoryNotFoundException) { }
+            catch (IOException) { return; }
+            catch (UnauthorizedAccessException) { return; }
+            _stagePath = null;
         }
 
         private OutputRetirement DrainRetained()
@@ -890,14 +797,36 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         }
 
         private static string TextOrDash(string value) { return string.IsNullOrEmpty(value) ? "-" : value; }
+        private static string TextCount<T>(ImmutableArray<T> values, bool established)
+        {
+            return established && !values.IsDefault
+                ? values.Length.ToString(CultureInfo.InvariantCulture) : "unknown";
+        }
+
+        private void WriteSourceText(ReviewSource source)
+        {
+            if (source == null) { Emit("source: unknown\n"); return; }
+            WritePrefixText("commands", source.Commands);
+            WritePrefixText("evidence", source.Evidence);
+            if (source.OperationalCommands != null)
+                WritePrefixText("operationalCommands", source.OperationalCommands);
+        }
+
+        private void WritePrefixText(string name, RecordPrefix prefix)
+        {
+            Emit("source " + name + ": ");
+            if (prefix == null) { Emit("unknown\n"); return; }
+            Emit(TextOrDash(prefix.SourceId) + " end: " + prefix.End.ToString(CultureInfo.InvariantCulture)
+                + " chain: " + TextOrDash(prefix.ChainDigest) + "\n");
+        }
         private void WriteLocateText(LocateRequest request, LocateAnswer answer, int exit)
         {
             Emit("view: locate\n");
             Emit("entryExit: " + exit.ToString(CultureInfo.InvariantCulture) + "\n");
             if (answer == null) { Emit("answer: none\n"); return; }
             Emit("status: " + answer.Status.ToString() + "\n");
-            int itemCount = answer.Items.IsDefault ? 0 : answer.Items.Length;
-            Emit("items: " + itemCount.ToString(CultureInfo.InvariantCulture) + "\n");
+            bool established = answer.Status == LocateStatus.Page || answer.Status == LocateStatus.Partial;
+            Emit("items: " + TextCount(answer.Items, established) + "\n");
             if (!answer.Items.IsDefault)
             {
                 for (int i = 0; i < answer.Items.Length; i++)
@@ -1444,17 +1373,15 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Emit("entryExit: " + exit.ToString(CultureInfo.InvariantCulture) + "\n");
             if (answer == null) { Emit("answer: none\n"); return; }
             Emit("status: " + answer.Status.ToString() + " fault: " + answer.Fault.ToString() + "\n");
-            int timelineCount = answer.Timeline.IsDefault ? 0 : answer.Timeline.Length;
-            int indexCount = answer.Index.IsDefault ? 0 : answer.Index.Length;
-            int jobsCount = answer.Jobs.IsDefault ? 0 : answer.Jobs.Length;
-            int triggersCount = answer.Triggers.IsDefault ? 0 : answer.Triggers.Length;
-            int gapsCount = answer.Gaps.IsDefault ? 0 : answer.Gaps.Length;
-            Emit("timeline: " + timelineCount.ToString(CultureInfo.InvariantCulture)
-                + " index: " + indexCount.ToString(CultureInfo.InvariantCulture)
-                + " jobs: " + jobsCount.ToString(CultureInfo.InvariantCulture)
-                + " triggers: " + triggersCount.ToString(CultureInfo.InvariantCulture)
-                + " gaps: " + gapsCount.ToString(CultureInfo.InvariantCulture)
-                + " unknownExcluded: " + answer.UnknownExcluded.ToString(CultureInfo.InvariantCulture) + "\n");
+            bool established = answer.Status == ReviewStatus.Found || answer.Status == ReviewStatus.Partial;
+            Emit("timeline: " + TextCount(answer.Timeline, established)
+                + " index: " + TextCount(answer.Index, established)
+                + " jobs: " + TextCount(answer.Jobs, established)
+                + " triggers: " + TextCount(answer.Triggers, established)
+                + " gaps: " + TextCount(answer.Gaps, established)
+                + " unknownExcluded: " + (established
+                    ? answer.UnknownExcluded.ToString(CultureInfo.InvariantCulture) : "unknown") + "\n");
+            WriteSourceText(answer.Source);
             //◆ Each position is printed qualified by its own stream (CONVENTIONS, Value.Data___Review.cs):
             //◆ never a bare number that could be misread as one shared coordinate across Commands/Evidence.
             if (!answer.Timeline.IsDefault)
@@ -1474,9 +1401,19 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                             + " callbacksActing=" + entry.Diagnostics.CallbacksActing.ToString(CultureInfo.InvariantCulture)
                             + "\n");
                 }
-            if (!answer.Gaps.IsDefault)
-                for (int i = 0; i < answer.Gaps.Length; i++)
-                    Emit("  gap: " + TextOrDash(answer.Gaps[i].Identity) + " kind: " + answer.Gaps[i].Kind.ToString() + "\n");
+            WriteGapLines(answer.Gaps);
+            if (!answer.Index.IsDefault)
+                for (int i = 0; i < answer.Index.Length; i++)
+                {
+                    IndexEntry entry = answer.Index[i];
+                    QualifiedArtifact artifact = entry.Artifact;
+                    if (artifact == null || artifact.Content == null) continue;
+                    Emit("  artifact: " + TextOrDash(artifact.ArtifactId) + " role: " + entry.Role.ToString()
+                        + " representation: " + TextOrDash(artifact.Representation)
+                        + " rule: " + TextOrDash(artifact.QualificationRule)
+                        + " length: " + artifact.Content.Length.ToString(CultureInfo.InvariantCulture)
+                        + " sha256: " + TextOrDash(artifact.Content.Sha256) + "\n");
+                }
             Emit("after: " + TextOrDash(answer.After) + "\n");
         }
 
@@ -1580,6 +1517,21 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Emit("status: " + answer.Status.ToString() + " fault: " + answer.Fault.ToString()
                 + " reason: " + TextOrDash(answer.Reason) + "\n");
             Emit("final: " + (answer.Final ? "true" : "false") + "\n");
+            WriteSourceText(answer.Overview == null ? null : answer.Overview.Source);
+            if (answer.Readiness != null)
+            {
+                Emit("readiness: " + answer.Readiness.Kind.ToString()
+                    + " pendingJobs: " + TextCount(answer.Readiness.PendingJobs,
+                        answer.Readiness.Kind == ReadinessKind.TerminalPendingWork
+                            || answer.Readiness.Kind == ReadinessKind.Published) + "\n");
+                if (!answer.Readiness.PendingJobs.IsDefault)
+                    for (int i = 0; i < answer.Readiness.PendingJobs.Length; i++)
+                    {
+                        PendingJob job = answer.Readiness.PendingJobs[i];
+                        Emit("  pending job: " + TextOrDash(job.JobId) + " standing: " + job.Standing.ToString()
+                            + " reason: " + TextOrDash(job.Reason) + "\n");
+                    }
+            }
             long? failureCount = answer.Overview == null || answer.Overview.Counts == null
                 ? (long?)null : answer.Overview.Counts.FailureItems;
             Emit("failureItemsCount: " + (failureCount.HasValue
@@ -1731,11 +1683,18 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Emit("entryExit: " + exit.ToString(CultureInfo.InvariantCulture) + "\n");
             if (answer == null) { Emit("answer: none\n"); return; }
             Emit("status: " + answer.Status.ToString() + " fault: " + answer.Fault.ToString() + "\n");
-            int sampleCount = answer.Samples.IsDefault ? 0 : answer.Samples.Length;
-            int gapCount = answer.Gaps.IsDefault ? 0 : answer.Gaps.Length;
-            Emit("samples: " + sampleCount.ToString(CultureInfo.InvariantCulture)
-                + " gaps: " + gapCount.ToString(CultureInfo.InvariantCulture) + "\n");
+            bool established = answer.Status == ReviewStatus.Found || answer.Status == ReviewStatus.Partial;
+            Emit("samples: " + TextCount(answer.Samples, established)
+                + " gaps: " + TextCount(answer.Gaps, established) + "\n");
+            WriteGapLines(answer.Gaps);
             Emit("after: " + TextOrDash(answer.After) + "\n");
+        }
+
+        private void WriteGapLines(ImmutableArray<GapFact> gaps)
+        {
+            if (gaps.IsDefault) return;
+            foreach (GapFact gap in gaps)
+                Emit("  gap: " + TextOrDash(gap.Identity) + " kind: " + gap.Kind.ToString() + "\n");
         }
 
         private void JReadReviewFailureItemsRequest(ReadReviewFailureItemsRequest value)
@@ -1764,8 +1723,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             if (answer == null) { Emit("answer: none\n"); return; }
             Emit("status: " + answer.Status.ToString() + " fault: " + answer.Fault.ToString() + "\n");
             Emit("total: " + (answer.Total.HasValue ? answer.Total.Value.ToString(CultureInfo.InvariantCulture) : "unknown") + "\n");
-            int itemCount = answer.Items.IsDefault ? 0 : answer.Items.Length;
-            Emit("items: " + itemCount.ToString(CultureInfo.InvariantCulture) + "\n");
+            bool established = answer.Status == ReviewStatus.Found || answer.Status == ReviewStatus.Partial;
+            Emit("items: " + TextCount(answer.Items, established) + "\n");
             if (!answer.Items.IsDefault)
                 for (int i = 0; i < answer.Items.Length; i++)
                 {

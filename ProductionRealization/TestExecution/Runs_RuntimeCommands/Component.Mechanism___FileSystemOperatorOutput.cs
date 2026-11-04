@@ -1,4 +1,4 @@
-//◆ Own create-new operator files, complete-byte flush and native close.
+//◆ Publish complete operator bytes without replacement and retain scratch until native cleanup.
 //◆ Best-known arts: resource ownership; no-replace publication.
 //◇ Minimal sufficiency: one admitted file write and its tail replace ad hoc output copying.
 using System;
@@ -33,9 +33,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 
         private readonly TimeProvider _time;
         private readonly object _gate = new object();
-        //◆ Every handle this owner opened and has not yet seen actually released, including one whose own
-        //◆ close threw; Retire keeps asking until each one actually closes.
-        private readonly List<FileStream> _retained = new List<FileStream>();
+        private readonly List<Scratch> _retained = new List<Scratch>();
         private int _acting;
         private bool _closed;
 
@@ -45,13 +43,32 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             _time = time;
         }
 
-        //◆ CreateNew never adopts or replaces an existing name and never creates a missing parent directory;
-        //◆ Written requires the write, durable flush and native close to all actually complete.
         public OutputWriteStatus CreateNew(string directory, string fileName, ImmutableArray<byte> bytes,
             MonotonicCut cut, CancellationToken cancellation)
         {
-            if (string.IsNullOrEmpty(directory) || string.IsNullOrEmpty(fileName) || bytes.IsDefault)
-                return OutputWriteStatus.Invalid;
+            if (bytes.IsDefault) return OutputWriteStatus.Invalid;
+            int offset = 0;
+            return CreateCore(directory, fileName, bytes.Length, CopyStepBytes, (buffer, count) =>
+            {
+                for (int i = 0; i < count; i++) buffer[i] = bytes[offset + i];
+                offset += count;
+                return count;
+            }, cut, cancellation);
+        }
+
+        public OutputWriteStatus CreateNew(string directory, string fileName, FileStream source, long length,
+            int bufferBytes, MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (source == null || length < 0 || bufferBytes <= 0) return OutputWriteStatus.Invalid;
+            return CreateCore(directory, fileName, length, bufferBytes, (buffer, count) => source.Read(buffer, 0, count),
+                cut, cancellation);
+        }
+
+        //◆ The caller's directory must admit the destination and its same-directory create-new scratch name.
+        private OutputWriteStatus CreateCore(string directory, string fileName, long length, int bufferBytes,
+            Func<byte[], int, int> fill, MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (string.IsNullOrEmpty(directory) || string.IsNullOrEmpty(fileName)) return OutputWriteStatus.Invalid;
             if (!FullyQualified(directory)) return OutputWriteStatus.Invalid;
             string path;
             try { path = Path.Combine(directory, fileName); }
@@ -66,7 +83,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 if (_closed) return OutputWriteStatus.Unavailable;
                 _acting = _acting + 1;
             }
-            try { return Create(path, bytes, cut, cancellation); }
+            try { return Create(path, length, bufferBytes, fill, cut, cancellation); }
             finally { lock (_gate) { if (_acting > 0) _acting = _acting - 1; } }
         }
 
@@ -113,97 +130,136 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◇ One ordinary bounded step, not a stored buffer or reused allocation across calls.
         private const int CopyStepBytes = 64 * 1024;
 
-        private OutputWriteStatus Create(string path, ImmutableArray<byte> bytes, MonotonicCut cut, CancellationToken cancellation)
+        private OutputWriteStatus Create(string path, long remaining, int bufferBytes, Func<byte[], int, int> fill,
+            MonotonicCut cut, CancellationToken cancellation)
         {
-            FileStream writing;
-            try { writing = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read); }
-            catch (PathTooLongException) { return OutputWriteStatus.Invalid; }
-            catch (DirectoryNotFoundException) { return OutputWriteStatus.Unavailable; }
-            catch (IOException competing)
-            {
-                int code = competing.HResult & 0xFFFF;
-                return code == ErrorFileExists || code == ErrorAlreadyExists
-                    ? OutputWriteStatus.AlreadyExists : OutputWriteStatus.Unavailable;
-            }
-            catch (UnauthorizedAccessException) { return OutputWriteStatus.Unavailable; }
-            catch (ArgumentException) { return OutputWriteStatus.Invalid; }
-            Retain(writing);
-            byte[] step = new byte[CopyStepBytes];
+            if (File.Exists(path)) return OutputWriteStatus.AlreadyExists;
+            if (Directory.Exists(path)) return OutputWriteStatus.Unavailable;
+
+            Scratch owned;
             try
             {
-                int offset = 0;
-                while (offset < bytes.Length)
+                string directory = Path.GetDirectoryName(Path.GetFullPath(path));
+                //◇ The private name preserves scratch identity after close against accidental collisions.
+                string leaf = "." + Guid.NewGuid().ToString("N").Substring(0, 16) + ".mega-partial";
+                owned = new Scratch(Path.Combine(directory, leaf));
+                owned.Stream = new FileStream(owned.Path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            }
+            catch (PathTooLongException) { return OutputWriteStatus.Invalid; }
+            catch (IOException) { return OutputWriteStatus.Unavailable; }
+            catch (UnauthorizedAccessException) { return OutputWriteStatus.Unavailable; }
+            catch (ArgumentException) { return OutputWriteStatus.Invalid; }
+            catch (NotSupportedException) { return OutputWriteStatus.Invalid; }
+            lock (_gate) { _retained.Add(owned); }
+
+            byte[] step = new byte[bufferBytes];
+            try
+            {
+                while (remaining > 0)
                 {
-                    //◆ Each chunk is its own admitted native write against the original cut, not one
-                    //◆ check before the whole transfer.
                     CutEnd duringWrite = End(cut, cancellation);
-                    if (duringWrite != CutEnd.None) { CleanupFailed(writing, path); return Ended(duringWrite); }
-                    int take = bytes.Length - offset < step.Length ? bytes.Length - offset : step.Length;
-                    for (int i = 0; i < take; i++) step[i] = bytes[offset + i];
-                    writing.Write(step, 0, take);
-                    offset = offset + take;
+                    if (duringWrite != CutEnd.None)
+                    {
+                        RemoveScratch(owned);
+                        return Ended(duringWrite);
+                    }
+                    int want = (int)Math.Min(remaining, step.Length);
+                    int got = fill(step, want);
+                    if (got <= 0)
+                    {
+                        RemoveScratch(owned);
+                        return OutputWriteStatus.Unavailable;
+                    }
+                    owned.Stream.Write(step, 0, got);
+                    remaining -= got;
                 }
-                writing.Flush(true);
+                owned.Stream.Flush(true);
             }
-            catch (IOException) { CleanupFailed(writing, path); return OutputWriteStatus.Unavailable; }
-            catch (UnauthorizedAccessException) { CleanupFailed(writing, path); return OutputWriteStatus.Unavailable; }
-            if (!Closed(writing)) return OutputWriteStatus.Unavailable;
-            Forget(writing);
-            //◆ The original cut is read once more after the native close actually returns; a durable,
-            //◆ fully written and closed file is never deleted merely because this final check reports
-            //◆ Expired/Cancelled, since the bytes it already holds are a genuinely completed fact.
-            CutEnd afterWrite = End(cut, cancellation);
-            if (afterWrite != CutEnd.None) return Ended(afterWrite);
-            return OutputWriteStatus.Written;
+            catch (IOException) { RemoveScratch(owned); return OutputWriteStatus.Unavailable; }
+            catch (UnauthorizedAccessException) { RemoveScratch(owned); return OutputWriteStatus.Unavailable; }
+
+            if (!CloseScratch(owned)) return OutputWriteStatus.Unavailable;
+            return PublishScratch(owned, path, cut, cancellation);
         }
 
-        //◇ Only a confirmed-closed handle is safe to delete; one whose close failed stays retained for Retire
-        //◇ instead, so a still-open handle is never targeted by a delete.
-        private void CleanupFailed(FileStream writing, string path)
+        //◆ Admit the move before retirement closes admission. An admitted move remains owned until it returns.
+        private OutputWriteStatus PublishScratch(Scratch owned, string path, MonotonicCut cut,
+            CancellationToken cancellation)
         {
-            if (!Closed(writing)) return;
-            Forget(writing);
-            try { File.Delete(path); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-        }
-
-        //◆ Retirement closes this owner first, so no further write starts, then asks every retained handle
-        //◆ again. Retired requires every handle to have actually released and no write still acting.
-        public OutputRetirement Retire(MonotonicCut cut, CancellationToken cancellation)
-        {
-            lock (_gate) { _closed = true; }
-            for (int i = RetainedCount() - 1; i >= 0; i--)
+            CutEnd beforeMove = End(cut, cancellation);
+            bool admitted;
+            lock (_gate) { admitted = !_closed; }
+            if (beforeMove != CutEnd.None || !admitted)
             {
-                FileStream held = RetainedAt(i);
-                if (held == null) continue;
-                if (Closed(held)) Release(held);
+                RemoveScratch(owned);
+                return beforeMove == CutEnd.None ? OutputWriteStatus.Unavailable : Ended(beforeMove);
             }
-            lock (_gate)
+
+            try { File.Move(owned.Path, path); }
+            catch (PathTooLongException) { RemoveScratch(owned); return OutputWriteStatus.Invalid; }
+            catch (IOException fault)
             {
-                if (_retained.Count == 0 && _acting == 0) return OutputRetirement.Retired;
+                RemoveScratch(owned);
+                int code = fault.HResult & 0xFFFF;
+                return (code == ErrorFileExists || code == ErrorAlreadyExists) && !Directory.Exists(path)
+                    ? OutputWriteStatus.AlreadyExists : OutputWriteStatus.Unavailable;
             }
-            return OutputRetirement.Owed;
+            catch (UnauthorizedAccessException) { RemoveScratch(owned); return OutputWriteStatus.Unavailable; }
+            catch (ArgumentException) { RemoveScratch(owned); return OutputWriteStatus.Invalid; }
+            catch (NotSupportedException) { RemoveScratch(owned); return OutputWriteStatus.Invalid; }
+
+            lock (_gate) { _retained.Remove(owned); }
+            //◆ A confirmed publication stays complete even if the final observation was late.
+            CutEnd afterMove = End(cut, cancellation);
+            return afterMove == CutEnd.None ? OutputWriteStatus.Written : Ended(afterMove);
         }
 
-        private static bool Closed(FileStream stream)
+        private static bool CloseScratch(Scratch owned)
         {
-            try { stream.Dispose(); return true; }
+            if (owned.Stream == null) return true;
+            try { owned.Stream.Dispose(); }
             catch (IOException) { return false; }
             catch (UnauthorizedAccessException) { return false; }
+            owned.Stream = null;
+            return true;
         }
 
-        private void Retain(FileStream stream) { lock (_gate) { _retained.Add(stream); } }
-        private void Release(FileStream stream) { lock (_gate) { Forget(stream); } }
-        private void Forget(FileStream stream)
+        //◇ This is the private create-new name, never the operator's destination.
+        private void RemoveScratch(Scratch owned)
         {
-            for (int i = _retained.Count - 1; i >= 0; i--)
-                if (object.ReferenceEquals(_retained[i], stream)) _retained.RemoveAt(i);
+            if (!CloseScratch(owned)) return;
+            try { File.Delete(owned.Path); }
+            catch (DirectoryNotFoundException) { }
+            catch (IOException) { return; }
+            catch (UnauthorizedAccessException) { return; }
+            lock (_gate) { _retained.Remove(owned); }
         }
-        private int RetainedCount() { lock (_gate) { return _retained.Count; } }
-        private FileStream RetainedAt(int index)
+
+        //◆ A failed scratch close or delete remains owned. Active operations drain their own native calls first.
+        public OutputRetirement Retire(MonotonicCut cut, CancellationToken cancellation)
         {
-            lock (_gate) { return index >= 0 && index < _retained.Count ? _retained[index] : null; }
+            lock (_gate)
+            {
+                _closed = true;
+                if (_acting != 0) return OutputRetirement.Owed;
+                if (_retained.Count == 0) return OutputRetirement.Retired;
+                _acting = 1;
+            }
+            try
+            {
+                for (int i = _retained.Count - 1; i >= 0; i--)
+                    RemoveScratch(_retained[i]);
+                return _retained.Count == 0 ? OutputRetirement.Retired : OutputRetirement.Owed;
+            }
+            finally { lock (_gate) { _acting = 0; } }
+        }
+
+        private sealed class Scratch
+        {
+            public readonly string Path;
+            public FileStream Stream;
+
+            public Scratch(string path) { Path = path; }
         }
 
         private CutEnd End(MonotonicCut cut, CancellationToken cancellation)

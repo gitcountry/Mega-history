@@ -203,7 +203,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         }
 
         [Fact]
-        public void Retire_AfterThePeerEnded_AsksRunControlThenStopsWithItsOwnBudget_RetiredOnlyWhenBothSettled()
+        public void Retire_AfterThePeerEnded_JoinsConnectionBeforeRetiringRunControl()
         {
             var h = new Harness();
             h.Serve();
@@ -216,10 +216,12 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             h.Run.RetireAnswer = RunRetireStatus.Retired;
             h.Connection.StopJoined = false;
             Assert.Equal(ServeRetireAnswer.Owed, h.Subject.Retire(new ServeRetireRequest(TimeSpan.FromSeconds(4)), CancellationToken.None));
+            Assert.Single(h.Run.Retires);
             h.Connection.StopJoined = true;
             Assert.Equal(ServeRetireAnswer.Retired, h.Subject.Retire(new ServeRetireRequest(TimeSpan.FromSeconds(5)), CancellationToken.None));
             Assert.Equal(TimeSpan.FromSeconds(5), h.Connection.StopCuts[2].Bound);
-            Assert.Equal(3, h.Run.Retires.Count);
+            Assert.Equal(2, h.Run.Retires.Count);
+            Assert.Equal(h.Connection.StopCuts[2].Bound, h.Run.Retires[1].Cut.Bound);
         }
 
         [Fact]
@@ -467,9 +469,12 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             var h = new Harness();
             h.Serve();
             h.Observation.Reading = null;
+            h.Transport.PeerExited = true;
             h.Connection.Lose();
             BoundaryObservationRequest report = h.Run.Boundaries.Single();
             Assert.Null(report.Observed);
+            Assert.True(report.RunnerExitObserved);
+            Assert.Null(report.RunnerExitUtc);
             Assert.Null(report.InvocationId);
             Assert.Null(report.Binding);
             Assert.Equal(1, h.Observation.Reads);
@@ -679,6 +684,45 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             {
                 Assert.Equal(ServeRetireAnswer.Retired, server.Retire(new ServeRetireRequest(TimeSpan.FromHours(1)), watchdog.Token));
             }
+        }
+
+        [Fact]
+        public void Retire_ReportsPeerLossAndLeavesLiveUntouchedUntilRealDispatchJoins()
+        {
+            var clock = new FakeTimeProvider(new DateTimeOffset(2026, 10, 25, 21, 0, 0, TimeSpan.Zero));
+            var transport = new ScriptedTransport();
+            var requests = new OutstandingRequests();
+            var run = new ScriptedRunControl();
+            var connection = new RunnerConnection(transport, requests, 4096, clock);
+            var server = new RuntimeChannelServer(run, new ScriptedObservation(), transport, requests,
+                connection, new PayloadCodec(4096), 4096, "endpoint-1", ExchangeBudget, clock);
+            run.ExecuteGate.Reset();
+            try
+            {
+                Assert.Equal(ServeAnswer.Serving, server.StartServing(new ServeRequest(Peer, "digest-1"),
+                    CancellationToken.None));
+                transport.QueueRead(TransportStatus.Done, ChannelEnvelope.EncodeRequest(
+                    Frame(ChannelFrameKind.Execute, "r1", PayloadVectors.ExecuteTimeout)).ToArray());
+                Assert.True(run.ExecuteEntered.Wait(ScriptedTransport.Watchdog));
+                transport.QueueRead(TransportStatus.Disconnected, null);
+                Assert.True(run.BoundaryReported.Wait(ScriptedTransport.Watchdog));
+                Assert.True(SpinWait.SpinUntil(() => requests.IsClosed, ScriptedTransport.Watchdog));
+
+                Assert.Equal(ServeRetireAnswer.Owed, server.Retire(new ServeRetireRequest(TimeSpan.Zero),
+                    CancellationToken.None));
+                Assert.Empty(run.Retires);
+            }
+            finally
+            {
+                run.ExecuteGate.Set();
+                using (var watchdog = new CancellationTokenSource(ScriptedTransport.Watchdog))
+                {
+                    Assert.Equal(ServeRetireAnswer.Retired,
+                        server.Retire(new ServeRetireRequest(TimeSpan.FromHours(1)), watchdog.Token));
+                }
+            }
+            Assert.Single(run.Boundaries);
+            Assert.Single(run.Retires);
         }
 
         //◆ One server over substitutes: Receive opens the request as the connection's reader would,

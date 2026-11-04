@@ -87,9 +87,11 @@ A Value checked in its own compilation is trusted as metadata by its consumers (
 
 ## Owed bodies
 
-A member whose **whole** body is `throw new System.NotImplementedException()` is owed. The exception type is resolved in the framework corlib, the expression has no arguments, and both block and expression bodies count. Every owed body emits one `OWED001` Info fact (`owed=<member>|kind=<kind>|file=<file>`), which `build.ps1` counts in `owed.json`.
+A production member whose **whole** body is `throw new System.NotImplementedException()` is owed. The exception type is resolved in the framework corlib, the expression has no arguments, and both block and expression bodies count. Every owed production body emits one `OWED001` Info fact (`owed=<member>|kind=<kind>|scope=Production|file=<file>`), which `build.ps1` counts in `owed.json`'s unchanged `Count`/`ByKind`/`Facts`.
 
-Owed means not implemented and not passing. A message argument, a nested or conditional throw, a same-named local type, field initializers and constructor initializers are ordinary code and are checked as such. Test methods keep their `NotImplementedException("owed: …")` text. They are assertions that fail, not owed production bodies.
+Owed means not implemented and not passing. A message argument, a nested or conditional throw, a same-named local type, field initializers and constructor initializers are ordinary code and are checked as such for a production member.
+
+A declared `[Fact]`/`[Theory]` test method (BoundaryGuard's own resolved `IsTestMethod` identity) whose whole body is the same corlib sentinel, bare or with its one prescribed string message argument resolved to the exact `NotImplementedException(string)` constructor overload (`NotImplementedException("owed: …")`; no message-text parsing), emits the same `OWED001` fact with `kind=TestFact|scope=Test`, counted separately in `owed.json`'s `TestCount`/`TestFacts`. It is an owed assertion, never an owed production body; selecting it still fails. A private helper, substitute or any non-`[Fact]`/`[Theory]` method that throws the same way, and a same-named lookalike exception type, emit no fact. Every emitted fact has exactly one of these two scopes; `build.ps1` fails the build on any other value.
 
 ## Test markers
 

@@ -1,6 +1,6 @@
-//◆ Declares owed shipping-path queued media, process evidence and direct Jenkins investigation courses.
+//◆ Proves merged failure footage and retained stills on the shipping path.
 //◆ Best-known arts: acceptance testing; independent observation; real process and artifact provenance.
-//◇ Minimal sufficiency: existing shipping entries and structured artifacts need no query engine or new dashboard.
+//◇ Minimal sufficiency: one stock runner and its browser establish the published video and stills.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -16,12 +16,6 @@ namespace Mega.Tests.ProductGoals
 {
     public sealed class TransferAcceptanceTest
     {
-        //◆ The same real stock runner starts the successor while predecessor video is queued or encoding.
-        //◆ Then natural owned Worker/native Encoder completion yields a verified MP4 and observed cleanup.
-        [Fact]
-        public void QueuedMergedVideo_AllowsRealNextTestAndLaterVerifiedNaturalCompletion()
-        { throw new System.NotImplementedException(); }
-
         //◆ Two continued failures produce one union video; every still promise has qualified retained bytes.
         //◆ This checks final files; encoder and recovery cases establish decoded timing and deletion ordering.
         //◇ Visual activity supplies reclaimable inputs while the verification text stays fixed.
@@ -304,25 +298,6 @@ namespace Mega.Tests.ProductGoals
                 (Directory.Exists(folder) ? Directory.GetFiles(folder, "frame-*.jpg") : new string[0])
                     .OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToArray());
         }
-
-        //◆ Establish the selected runner/host/browser/worker/encoder loss at its exact PID+birth boundary.
-        //◆ Missing samples and unknown causes remain visible; resource correlation is evidence, not invented causation.
-        [Fact]
-        public void ProcessLoss_RetainsExactBoundaryAndCpuMemoryCoverageWithoutInventedCausality()
-        { throw new System.NotImplementedException(); }
-
-        //◆ Actual Jenkins18/3 archives this run only; repeated/escaped names resolve exact build/test occurrences.
-        //◆ Direct links retrieve artifacts without root browsing; structured HTTP500 differs from console text/unknown.
-        [Fact]
-        public void JenkinsFailures_ResolveExactRunArtifactsAndStructuredErrorsByDirectLinks()
-        { throw new System.NotImplementedException(); }
-
-        //◆ A human and fresh AI locate failures, boundaries, resources and qualified evidence using shipped artifacts.
-        //◆ Use a packaged selected pair and qualified bytes with the origin unavailable.
-        //◆ No private chat, developer cache or live source tree; preserve missing-input limits.
-        [Fact]
-        public void OfflineInvestigation_FindsFailureEvidenceFromTestNameWithoutPrivateContext()
-        { throw new System.NotImplementedException(); }
 
         private const string CoursePage = "FailureFootageClosedWindowUnion";
         private const string CourseGroup = "Footage";

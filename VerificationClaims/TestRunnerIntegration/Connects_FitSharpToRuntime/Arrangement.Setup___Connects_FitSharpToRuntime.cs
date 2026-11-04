@@ -11,6 +11,7 @@ using System.Threading;
 using Mega.SharedPrimitives.Computes_ValueDigests;
 using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Controls_OwnedProcesses;
+using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
 using Xunit;
 
@@ -29,9 +30,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 
         //◆ The same pairing with an explicit run controller behind its server: a case needing the real
         //◆  IRunControl supplies it, and every case that supplies none keeps the default scripted one.
-        internal ChannelPairing Create(RunnerScope runner, IRunControl run)
+        internal ChannelPairing Create(RunnerScope runner, IRunControl run, IHostObservation observation = null)
         {
-            var pairing = new ChannelPairing(runner, run);
+            var pairing = new ChannelPairing(runner, run, observation);
             _owned.Add(pairing);
             return pairing;
         }
@@ -84,14 +85,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 
         internal ChannelPairing(RunnerScope runner) : this(runner, null) { }
 
-        internal ChannelPairing(RunnerScope runner, IRunControl run)
+        internal ChannelPairing(RunnerScope runner, IRunControl run, IHostObservation observation = null)
         {
             Self = SelfIdentity();
             Served = run ?? Run;
             Processes = new OwnProcessHost(Self);
             string credential = Credential();
             Bootstrap = new LaunchBootstrap("mega-d2-" + Guid.NewGuid().ToString("N"), credential, ValueDigest.Of(ImmutableArray.Create(credential)));
-            Server = FitSharpToRuntimeBox.CreateServer(new ServerOptions(Bootstrap.Endpoint, MaxFrameBytes, Budget, TimeProvider.System), Served, new ScriptedObservation());
+            Server = FitSharpToRuntimeBox.CreateServer(new ServerOptions(Bootstrap.Endpoint, MaxFrameBytes, Budget, TimeProvider.System), Served, observation ?? new ScriptedObservation());
             Fixture = FitSharpToRuntimeBox.CreateFixture(new FixtureOptions("C:\\not-launched\\host.exe", MaxFrameBytes, TimeProvider.System), Processes, Processes, runner);
         }
 

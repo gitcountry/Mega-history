@@ -17,6 +17,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 {
     internal sealed class EncodingAttempt : IVideoProcessing, IVideoRetirement
     {
+        private VideoProcessingAnswer _discardVerdict;
         private readonly IEncoder _encoder;
         private readonly IEncodingAdmission _admission;
         private readonly IHostObservation _observation;
@@ -109,6 +110,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             //◆  establishes nothing - which is exactly what this owner knows.
             if (_unknownAcquisition)
                 return Keep(held, session, Answer(VideoProcessingStatus.Uncertain, VideoPendingReason.None));
+
+            if (_discardVerdict != null) return ContinueDiscard(held, session, cut, cancellation);
 
             ImmutableArray<TimelineInterval> represented = EncodeTimeline.Represented(held.Windows);
             if (represented.IsDefault)
@@ -234,7 +237,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆  so that very token stays this attempt's own and is offered again by the next release or retirement.
         //◆  Forgetting it first would let a later retirement read null, hand back nothing and still declare
         //◆  itself Retired while the collaborator was in fact still holding.
-        //◆ Precondition: this attempt's native work has actually ended and its own scratch is resolved.
+        //◆ Precondition: this attempt's native work has actually ended and its own scratch has a removal disposition.
         private VideoProcessingAnswer Finish(EncodeJob held, VideoProcessingAnswer answer)
         {
             if (_hold != null)
@@ -242,6 +245,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 _admission.Release(_hold);
                 _hold = null;
             }
+            _discardVerdict = null;
             _slot.ReleaseAfterRetirement(held);
             return answer;
         }
@@ -256,24 +260,37 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         }
 
         //◆ Ends this turn after attempting removal of this attempt's own scratch output, which is never an
-        //◆  accepted input. Custody ends only once that removal is actually established; an unestablished or
-        //◆  escaped removal is Remaining, so the exact attempt stays owed with its reason reported.
+        //◆  accepted input. Remaining or an escaped answer retains custody. RemovalUnconfirmed reports
+        //◆  unresolved disk cleanup after native custody ended, so the next attempt can proceed.
         private VideoProcessingAnswer Discard(EncodeJob held, IEncodeSession session, VideoProcessingAnswer answer,
             MonotonicCut cut, CancellationToken cancellation)
         {
-            CleanupOutcome removal;
-            try
+            _discardVerdict = new VideoProcessingAnswer(answer.Status, null, answer.Pending,
+                answer.IrrecoverableReason, CleanupOutcome.Remaining);
+            return ContinueDiscard(held, session, cut, cancellation);
+        }
+
+        private VideoProcessingAnswer ContinueDiscard(EncodeJob held, IEncodeSession session,
+            MonotonicCut cut, CancellationToken cancellation)
+        {
+            VideoProcessingAnswer verdict = _discardVerdict;
+            if (verdict.Scratch == CleanupOutcome.Remaining)
             {
-                removal = _encoder.RemoveScratch(held.ScratchLocator, cut, cancellation);
+                CleanupOutcome removal = RemoveDiscardScratch(held, cut, cancellation);
+                if (removal == CleanupOutcome.Remaining)
+                    return Keep(held, session, new VideoProcessingAnswer(VideoProcessingStatus.Pending, null,
+                        VideoPendingReason.NativeTail, null, removal));
+                verdict = new VideoProcessingAnswer(verdict.Status, null, verdict.Pending,
+                    verdict.IrrecoverableReason, removal);
+                _discardVerdict = verdict;
             }
-            catch (Exception)
-            {
-                removal = CleanupOutcome.Remaining;
-            }
-            var settled = new VideoProcessingAnswer(answer.Status, null, answer.Pending, answer.IrrecoverableReason,
-                removal);
-            if (removal == CleanupOutcome.Remaining) return Keep(held, session, settled);
-            return Finish(held, settled);
+            return Finish(held, verdict);
+        }
+
+        private CleanupOutcome RemoveDiscardScratch(EncodeJob held, MonotonicCut cut, CancellationToken cancellation)
+        {
+            try { return _encoder.RemoveScratch(held.ScratchLocator, cut, cancellation); }
+            catch (Exception) { return CleanupOutcome.Remaining; }
         }
 
         //◆ One fresh machine observation on this attempt's own scratch volume, opened at this unit's own
@@ -406,7 +423,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             //◆  rather than decode underneath a native owner, or end a tenure this route never took. Ending the
             //◆  attempt while a hold stands would let another job enter and run under THIS job's token - a
             //◆  token granted for this scope, which no admission ever granted that other job.
-            if (session != null || _hold != null)
+            if (session != null || _hold != null || _discardVerdict != null)
             {
                 _slot.Retain(asked, session);
                 return Answer(VideoProcessingStatus.Busy, VideoPendingReason.EncoderBusy);
@@ -492,15 +509,32 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆  native owner and may still hand back a hold it actually holds, but an Acquire that escaped before
         //◆  returning a token left a tenure that may or may not exist, with no token to hand back and nothing
         //◆  in this API able to witness which. Such an owner keeps owing its exact attempt for as long as it
-        //◆  runs: it never claims Retired and never frees the attempt, because either would assert an end it
-        //◆  cannot establish. Termination of this process is the remaining cleanup and the actual limit here.
+        //◆  runs. After the native join it reports Failed with the exact attempt retained.
         public VideoRetirement Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             _slot.CloseAdmission();
             EncoderRetirement retirement = _encoder.Retire(cut, cancellation);
-            if (retirement != null && retirement.Status == EncoderRetirementStatus.Retired && !_slot.InCall
-                && !_unknownAcquisition)
+            if (retirement != null && !_slot.InCall &&
+                (retirement.Status == EncoderRetirementStatus.Retired || retirement.Status == EncoderRetirementStatus.Failed))
             {
+                bool failed = retirement.Status == EncoderRetirementStatus.Failed || _unknownAcquisition;
+                EncodeJob discarding = _slot.ReadActive();
+                if (!failed && _discardVerdict != null && _discardVerdict.Scratch == CleanupOutcome.Remaining)
+                {
+                    CleanupOutcome removal = RemoveDiscardScratch(discarding, cut, cancellation);
+                    if (removal == CleanupOutcome.Remaining)
+                    {
+                        CutEnd cleanupEnd = cut.End(_time.GetElapsedTime(cut.EntryTimestamp),
+                            cancellation.IsCancellationRequested);
+                        VideoRetirementStatus cleanupStatus = cleanupEnd == CutEnd.Expired ? VideoRetirementStatus.Expired
+                            : cleanupEnd == CutEnd.Withdrawn ? VideoRetirementStatus.Cancelled : VideoRetirementStatus.Owed;
+                        return new VideoRetirement(cleanupStatus, discarding.Binding, discarding.Job.JobId,
+                            discarding.AttemptId);
+                    }
+                    _discardVerdict = new VideoProcessingAnswer(_discardVerdict.Status, null,
+                        _discardVerdict.Pending, _discardVerdict.IrrecoverableReason, removal);
+                }
+
                 //◆ The same order Finish keeps: this exact hold is forgotten only once its release has
                 //◆  actually returned, so an escaped release leaves this retirement unresolved and offers that
                 //◆  very token again, instead of claiming Retired over a collaborator that may still hold it.
@@ -528,6 +562,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                         kept == null ? null : kept.AttemptId);
                 }
                 EncodeJob last = _slot.ReadActive();
+                if (failed || _discardVerdict?.Scratch == CleanupOutcome.RemovalUnconfirmed)
+                    return new VideoRetirement(VideoRetirementStatus.Failed, last?.Binding, last?.Job?.JobId, last?.AttemptId);
+                _discardVerdict = null;
                 if (last != null) _slot.ReleaseAfterRetirement(last);
                 return new VideoRetirement(VideoRetirementStatus.Retired, null, null, null);
             }

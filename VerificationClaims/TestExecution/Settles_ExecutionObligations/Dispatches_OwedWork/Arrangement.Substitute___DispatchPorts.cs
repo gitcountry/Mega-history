@@ -70,8 +70,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         { throw new NotSupportedException("a dispatch pass opens no commands reader"); }
 
         public RecordReadStatus OpenEvidence(StorageRoot readRoot, RecordPrefix prefix,
-            out IEvidenceFactReader reader, MonotonicCut cut, CancellationToken cancellation)
-        { throw new NotSupportedException("a dispatch pass opens no evidence reader"); }
+            out IEvidenceFactReader reader, out RecordFault fault, out ReaderCloseAnswer close, MonotonicCut cut, CancellationToken cancellation)
+        {
+            fault = RecordFault.None;
+            close = null; throw new NotSupportedException("a dispatch pass opens no evidence reader"); }
     }
 
     //◆ A scripted recovery, not a reconciliation: nothing is opened, recovered or published here, so no case

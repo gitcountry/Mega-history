@@ -30,6 +30,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal ScriptedRecordCourse(ExecutionBinding binding)
         { _binding = binding; }
 
+        internal Action<LifecycleFact> BeforeLifecycleWrite { get; set; }
+        internal RecordFault LifecycleRefusalFault { get; set; } = RecordFault.Busy;
+        internal Action BeforeRecordingClose { get; set; }
         internal List<string> Calls { get; } = new List<string>();
         internal List<CommandAdmission> Admitted { get; } = new List<CommandAdmission>();
         internal List<ResultSubmission> Results { get; } = new List<ResultSubmission>();
@@ -84,11 +87,14 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             EffectReason reason, string justification, MonotonicCut cut, CancellationToken cancellation)
         { throw new NotSupportedException("The lifecycle never asks for an effect issuance."); }
 
+        internal Action DuringActivationAppend { get; set; }
+
         public FactWriteAnswer Activate(ActivationSnapshot activation, MonotonicCut cut,
             CancellationToken cancellation)
         {
             Calls.Add("activate");
             Activations.Add(activation);
+            DuringActivationAppend?.Invoke();
             FactWriteStatus status = Decide("activation", activation != null ? activation.MeaningDigest : null);
             if (Accepted(status))
                 Append(CommandFactKind.Activation, activation, null, null, null, null, null);
@@ -170,11 +176,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         public FactWriteAnswer RecordLifecycle(LifecycleFact fact, TerminalProposal terminal, MonotonicCut cut,
             CancellationToken cancellation)
         {
+            BeforeLifecycleWrite?.Invoke(fact);
             Calls.Add("lifecycle");
             Lifecycles.Add(new LifecycleSubmission(fact, terminal, cut));
             string key = KeyOf("lifecycle", fact.Identity);
             FactWriteStatus status = Decide(key, CanonicalLifecycle(fact, terminal));
-            if (!Accepted(status)) return new FactWriteAnswer(status, FaultOf(status), CommandsPrefix());
+            if (!Accepted(status)) return new FactWriteAnswer(status,
+                status == FactWriteStatus.Refused ? LifecycleRefusalFault : FaultOf(status), CommandsPrefix());
             LatchTerminal(terminal, new TerminalBasis(BasisKind.Lifecycle, fact.Identity));
             Append(CommandFactKind.Lifecycle, null, null, fact, _latched, null, null);
             return new FactWriteAnswer(status, RecordFault.None, CommandsPrefix());
@@ -183,6 +191,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         public FactWriteAnswer CloseRecording(RecordingClosure closure, MonotonicCut cut,
             CancellationToken cancellation)
         {
+            BeforeRecordingClose?.Invoke();
             Calls.Add("close-recording");
             Closures.Add(closure);
             FactWriteStatus status = Decide(KeyOf("close-recording", closure.Identity), closure.Identity);
@@ -245,8 +254,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
 
         public RecordReadStatus OpenEvidence(StorageRoot readRoot, RecordPrefix prefix,
-            out IEvidenceFactReader reader, MonotonicCut cut, CancellationToken cancellation)
-        { throw new NotSupportedException("No Evidence read is reached by this increment."); }
+            out IEvidenceFactReader reader, out RecordFault fault, out ReaderCloseAnswer close, MonotonicCut cut, CancellationToken cancellation)
+        {
+            fault = RecordFault.None;
+            close = null; throw new NotSupportedException("No Evidence read is reached by this increment."); }
 
         internal RecordPrefix CommandsPrefix()
         {

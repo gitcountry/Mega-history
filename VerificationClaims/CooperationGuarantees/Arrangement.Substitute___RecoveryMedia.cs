@@ -1,6 +1,6 @@
-//◆ Write known bytes where the real WorkFiles named the scratch, and answer this host's own identity and clock.
+//◆ Write known bytes where the real WorkFiles named the scratch; answer host identity, clock and departed producer.
 //◆ Best-known arts: controlled producer at one seam; real artefact under test; explicit substitution boundary.
-//◇ Minimal sufficiency: one produced file and two read-only facts; no frame is decoded and no encoder runs.
+//◇ Minimal sufficiency: one produced file and three read-only facts; no frame is decoded and no encoder runs.
 using System;
 using System.Collections.Immutable;
 using System.IO;
@@ -9,6 +9,7 @@ using System.Threading;
 using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Controls_OwnedProcesses;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
 
@@ -32,12 +33,14 @@ namespace Mega.Tests.CooperationGuarantees
             new System.Collections.Generic.List<string>();
 
         internal int Verifications { get; private set; }
+        internal VideoProcessingAnswer Failure { get; set; }
 
         public VideoProcessingAnswer ProcessVideo(ProcessVideoRequest request, CancellationToken cancellation)
         {
             if (request == null || string.IsNullOrEmpty(request.ScratchLocator))
                 return new VideoProcessingAnswer(VideoProcessingStatus.Refused, null, VideoPendingReason.None,
                     null, null);
+            if (Failure != null) return Failure;
             File.WriteAllBytes(request.ScratchLocator, _bytes);
             this.Wrote.Add(request.ScratchLocator);
             return new VideoProcessingAnswer(VideoProcessingStatus.Verified,
@@ -87,8 +90,15 @@ namespace Mega.Tests.CooperationGuarantees
 
     //◆ One clock reading in this test's own named domain, so a fact this worker authors carries a persisted
     //◆  observation of its own rather than an absent one.
+    //◆ And the host's standing of the one producer the course departed: the activation's runtime host, whose
+    //◆  exact pid and birth no process on this host holds, so it reads NotPresent, as the real exact-identity
+    //◆  reader would answer it. Any other identity is not this claim's and is refused loudly.
     internal sealed class ControlledHostClock : IHostObservation
     {
+        private readonly ParticipantIdentity _departed;
+
+        internal ControlledHostClock(ParticipantIdentity departed) { _departed = departed; }
+
         public ClockReading ReadClock()
         {
             DateTimeOffset now = new DateTimeOffset(2026, 11, 1, 12, 0, 0, TimeSpan.Zero);
@@ -99,7 +109,24 @@ namespace Mega.Tests.CooperationGuarantees
         public ObserveProcessesResult ObserveProcesses(ObserveProcessesRequest request,
             CancellationToken cancellation)
         {
-            throw new InvalidOperationException("recovery observes no foreign process in this claim");
+            if (request == null || request.Processes.IsDefault || request.Processes.Length == 0)
+                throw new InvalidOperationException("recovery asked an empty process observation in this claim");
+            var standings = new ProcessStanding[request.Processes.Length];
+            for (int i = 0; i < standings.Length; i++)
+            {
+                ProcessRef asked = request.Processes[i];
+                if (asked == null || asked.Pid != _departed.Pid
+                    || asked.StartTime.UtcTicks != _departed.StartTime.UtcTicks)
+                    throw new InvalidOperationException("recovery observes only the departed producer in this claim");
+                //◆ Nonpresence carries no exit code and no occurrence; only this reading's own finding.
+                ObservationTime found = this.ReadClock().Observed;
+                standings[i] = new ProcessStanding(asked, ProcessState.NotPresent,
+                    new Measured<int>(Disposition.Unavailable, 0),
+                    new ObservationTime(null, false, 0L, found.ReceiptTick, Disposition.Unavailable,
+                        default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, found.Precision),
+                    found);
+            }
+            return new ObserveProcessesResult(ReadingStatus.Found, ImmutableArray.Create(standings));
         }
 
         public MachineSampleResult SampleMachine(MachineSampleRequest request, CancellationToken cancellation)

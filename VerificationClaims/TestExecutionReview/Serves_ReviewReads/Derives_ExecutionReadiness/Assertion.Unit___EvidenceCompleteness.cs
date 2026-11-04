@@ -115,7 +115,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             long? resourceSamples = null,
             bool? captureClosed = null,
             bool? sourcesComplete = null,
-            int? frozenSoftFailureMaximum = null)
+            int? frozenSoftFailureMaximum = null, bool finalized = false)
         {
             return new CompletenessFacts(
                 policy,
@@ -132,7 +132,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 captureClosed,
                 sourcesComplete,
                 ObservedEffect.None,
-                frozenSoftFailureMaximum);
+                frozenSoftFailureMaximum, finalized);
         }
 
         //◆ A genuinely clean reading by default -- exact counts, zero loss, no acting tail -- so every existing
@@ -517,13 +517,23 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(EvidenceCompleteness.Owed, oldShapeCase.Completeness);
 
             //◆ The reference alone is not the promise: the same matched window whose job was never accepted is
-            //◆ this cause's own Missing footage, so Complete needs both the reference and the accepted output.
+            //◆ pending before finalization and missing after it. Complete needs both the reference and the output.
             CompletenessAssessment noJobCase = _subject.Assess(Facts(
                 Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout)),
                 lifecycle: ImmutableArray.Create(Deadline()), windows: ImmutableArray.Create(referenced),
                 jobProgress: ImmutableArray<JobProgress>.Empty, resourceSamples: 1, captureClosed: true,
                 sourcesComplete: true));
-            CoverageItem noJobItem = Find(noJobCase, EvidenceSourceKind.FailureVideo);
+            CoverageItem pendingJob = Find(noJobCase, EvidenceSourceKind.FailureVideo);
+            Assert.Equal(0, pendingJob.Present);
+            Assert.Equal(0, pendingJob.Missing);
+            Assert.Equal(CoverageStanding.Pending, pendingJob.Standing);
+
+            CompletenessAssessment finalizedWithoutOutput = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout)),
+                lifecycle: ImmutableArray.Create(Deadline()), windows: ImmutableArray.Create(referenced),
+                jobProgress: ImmutableArray<JobProgress>.Empty, resourceSamples: 1, captureClosed: true,
+                sourcesComplete: true, finalized: true));
+            CoverageItem noJobItem = Find(finalizedWithoutOutput, EvidenceSourceKind.FailureVideo);
             Assert.Equal(1, noJobItem.Expected);
             Assert.Equal(0, noJobItem.Present);
             Assert.Equal(1, noJobItem.Missing);

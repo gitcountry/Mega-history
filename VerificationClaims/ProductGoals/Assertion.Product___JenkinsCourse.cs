@@ -174,7 +174,18 @@ namespace Mega.Tests.ProductGoals
                     try
                     {
                         bool coverageHealthy;
-                        retained5xx = CountRetained5xxResponses(t10.Timeline, out coverageHealthy);
+                        retained5xx = CountRetained5xxResponses(t10.Timeline, probe.Url, born3, done3, out coverageHealthy);
+                        string copiedRoot = runner3.NewFile("t10-portable-data");
+                        string executionFolder = t10.ExecutionId.ToLowerInvariant();
+                        string copiedExecution = Path.Combine(copiedRoot, executionFolder);
+                        Directory.CreateDirectory(copiedExecution);
+                        foreach (string stream in new[] { "commands.mrf", "evidence.mrf" })
+                            File.Copy(Path.Combine(runner3.DataRoot, executionFolder, stream),
+                                Path.Combine(copiedExecution, stream));
+                        List<JsonElement> copiedTimeline = JenkinsCourseReview.RowsWithReads(runner3, t10.ExecutionId,
+                            t10.ActivationId, Path.Combine(manifestRoot, OccurrenceId(t10), "copied"),
+                            new List<JenkinsCourseRead>(), copiedRoot);
+                        Assert.Equal(DiagnosticRows(t10.Timeline), DiagnosticRows(copiedTimeline));
                         //◇ Only infra (coverage) problems join t10.Problems; the real 200-vs-500 mismatch itself
                         //◇ is tracked separately so the one intended red never shares AssertNoProblems' message.
                         if (!coverageHealthy)
@@ -245,6 +256,7 @@ namespace Mega.Tests.ProductGoals
                         ["attemptId"] = occ.AttemptId,
                         ["invocationId"] = occ.InvocationId,
                         ["externalRun"] = occ.RunnerId,
+                        ["externalTest"] = occ.ScriptId,
                         ["externalAttempt"] = occ.AttemptId,
                         ["executionId"] = occ.ExecutionId,
                         ["activationId"] = occ.ActivationId,
@@ -416,10 +428,13 @@ namespace Mega.Tests.ProductGoals
             return occ;
         }
 
-        //◆ Exports the authored Unicode source group through a separate public read.
+        //◆ Exports the authored Unicode source group through a separate public read. The test name itself needs
+        //◆  HTML, URL and non-ASCII escaping (including an astral code point), so the course produces an escaped
+        //◆  name for the shipping report. This Fact does not read the name back: the campaign's exact-name query
+        //◆  and the owed TransferAcceptance Jenkins case are its oracle.
         private static ScriptOccurrence BuildT09(List<string> steps, string runnerId, string page)
         {
-            ScriptOccurrence occ = NewScript(steps, "T09", "Jenkins.Script.T09EscapedNonAsciiIdentity", runnerId);
+            ScriptOccurrence occ = NewScript(steps, "T09", "Jenkins.Script.T09 escaped <&\"'> %2F#? café 雪 \U0001F642", runnerId);
             occ.Script.EstablishSessionWithColdStartTimeout(page, runnerId);
             occ.Script.Row(page, "jenkins-café-résumé-雪-\U0001F642", "VerifyProperty", "#greeting", "text", "Hello Mega");
             occ.Script.Row(page, runnerId, "EndSession", "");
@@ -498,37 +513,87 @@ namespace Mega.Tests.ProductGoals
             throw new InvalidOperationException("no settled VerifyProperty row was found for execution " + executionId);
         }
 
-        //◆ Only kind "mega.http.response.v1" counts; a kind-"console"/other diagnostic carrying literal "500"
-        //◆ text is structurally never read as an HTTP fact. coverageHealthy is true only when at least one
-        //◆ real mega.http.collection.v1 end marker was observed, attached and not interrupted.
-        private static int CountRetained5xxResponses(List<JsonElement> timeline, out bool coverageHealthy)
+        //◆ Read the execution's time-based diagnostics and require the unrelated console control.
+        private static int CountRetained5xxResponses(List<JsonElement> timeline, string probeUrl,
+            DateTime runnerBorn, DateTime runnerDone, out bool coverageHealthy)
         {
             int retained = 0;
             bool healthy = false;
+            bool consoleControl = false;
             foreach (JsonElement entry in timeline)
+            foreach ((JsonElement diagnostics, bool unassigned) in DiagnosticCarriers(entry))
             {
-                JsonElement command;
-                if (!entry.TryGetProperty("command", out command) || command.ValueKind == JsonValueKind.Null) continue;
-                JsonElement result;
-                if (!command.TryGetProperty("result", out result) || result.ValueKind == JsonValueKind.Null) continue;
-                JsonElement diagnostics;
-                if (!result.GetProperty("observations").TryGetProperty("diagnostics", out diagnostics) || diagnostics.ValueKind != JsonValueKind.Array) continue;
                 foreach (JsonElement diagnostic in diagnostics.EnumerateArray())
                 {
-                    string kind = diagnostic.GetProperty("kind").GetString();
-                    string message = diagnostic.GetProperty("message").GetString();
-                    if (kind == "mega.http.response.v1") { retained++; continue; }
-                    if (kind != "mega.http.collection.v1") continue;
+                    string kind = JenkinsCourseReview.DecodeText(diagnostic.GetProperty("kind"));
+                    string message = JenkinsCourseReview.DecodeText(diagnostic.GetProperty("message"));
+                    if (kind == "console.log" && message == "500 (control console text only; never an HTTP fact)")
+                    {
+                        Assert.Equal(JsonValueKind.Object, diagnostic.GetProperty("observed").ValueKind);
+                        Assert.True(unassigned, "the console control must have no command");
+                        consoleControl = true;
+                    }
+                    if (kind != "mega.http.response.v1" && kind != "mega.http.collection.v1") continue;
                     using (JsonDocument payload = JsonDocument.Parse(message))
                     {
                         JsonElement root = payload.RootElement;
-                        if (root.GetProperty("phase").GetString() != "end") continue;
-                        if (root.GetProperty("attached").GetBoolean() && !root.GetProperty("interrupted").GetBoolean()) healthy = true;
+                        if (kind == "mega.http.response.v1")
+                        {
+                            if (root.GetProperty("endpoint").GetString() != probeUrl) continue;
+                            Assert.True(root.GetProperty("endpointComplete").GetBoolean());
+                            Assert.Equal(500, root.GetProperty("status").GetInt32());
+                            JsonElement observed = diagnostic.GetProperty("observed");
+                            Assert.False(string.IsNullOrEmpty(observed.GetProperty("clockDomain").GetString()));
+                            Assert.True(long.TryParse(observed.GetProperty("receiptTick").GetString(),
+                                NumberStyles.Integer, CultureInfo.InvariantCulture, out _));
+                            DateTimeOffset before = observed.GetProperty("utcBefore").GetDateTimeOffset();
+                            DateTimeOffset after = observed.GetProperty("utcAfter").GetDateTimeOffset();
+                            Assert.InRange(before, new DateTimeOffset(runnerBorn), after);
+                            Assert.InRange(after, before, new DateTimeOffset(runnerDone));
+                            retained++;
+                        }
+                        else if (root.GetProperty("phase").GetString() == "end"
+                            && root.GetProperty("attached").GetBoolean()
+                            && !root.GetProperty("interrupted").GetBoolean())
+                        {
+                            healthy = true;
+                        }
                     }
                 }
             }
+            Assert.True(consoleControl, "the time-based console control was not retained");
             coverageHealthy = healthy;
             return retained;
+        }
+
+        private static IEnumerable<(JsonElement Diagnostics, bool Unassigned)> DiagnosticCarriers(JsonElement entry)
+        {
+            JsonElement command;
+            bool hasCommand = entry.TryGetProperty("command", out command) && command.ValueKind == JsonValueKind.Object;
+            JsonElement batch;
+            JsonElement diagnostics;
+            if (entry.TryGetProperty("diagnostics", out batch) && batch.ValueKind == JsonValueKind.Object
+                && batch.TryGetProperty("diagnostics", out diagnostics) && diagnostics.ValueKind == JsonValueKind.Array)
+            {
+                Assert.False(hasCommand, "a time-based diagnostic row must have no command");
+                yield return (diagnostics, true);
+            }
+
+            JsonElement result;
+            JsonElement observations;
+            if (hasCommand && command.TryGetProperty("result", out result) && result.ValueKind == JsonValueKind.Object
+                && result.TryGetProperty("observations", out observations) && observations.ValueKind == JsonValueKind.Object
+                && observations.TryGetProperty("diagnostics", out diagnostics) && diagnostics.ValueKind == JsonValueKind.Array)
+                yield return (diagnostics, false);
+        }
+
+        private static List<string> DiagnosticRows(List<JsonElement> timeline)
+        {
+            var rows = new List<string>();
+            foreach (JsonElement entry in timeline)
+            foreach ((JsonElement diagnostics, bool unassigned) in DiagnosticCarriers(entry))
+                rows.Add((unassigned ? "unassigned:" : "command:") + diagnostics.GetRawText());
+            return rows;
         }
 
         private static string Sha256File(string path)

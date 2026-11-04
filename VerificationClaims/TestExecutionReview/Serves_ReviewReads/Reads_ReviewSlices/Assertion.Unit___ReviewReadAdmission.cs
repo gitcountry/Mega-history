@@ -963,6 +963,55 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(3, source.CommandCloseAttempts);
         }
 
+        //◆ Accepted membership alone establishes unfinished work after a complete fixed-prefix read.
+        [Fact]
+        public void OpenReview_ReportsAnAcceptedJobWithoutProgressAsPending()
+        {
+            CheckAcceptedJobStanding(evidenceCloseOwed: false);
+        }
+
+        //◆ A complete read establishes job membership even while the reader's own close remains owed.
+        [Fact]
+        public void OpenReview_PreservesAnAcceptedPendingJob_WhenEvidenceReaderCloseIsOwed()
+        {
+            CheckAcceptedJobStanding(evidenceCloseOwed: true);
+        }
+
+        private static void CheckAcceptedJobStanding(bool evidenceCloseOwed)
+        {
+            ExecutionBinding binding = ReviewFacts.Binding();
+            MonotonicCut cut = new MonotonicCut(0L, TimeSpan.FromSeconds(30));
+            RecordPrefix commands = ReviewFacts.Commands(binding, 4096, 0);
+            RecordPrefix evidence = ReviewFacts.Evidence(binding, 2048, 0);
+            var job = new VideoJob("job-awaiting-progress", "profile", "clock", 0L, 1L,
+                ImmutableArray.Create("window-1"));
+            var recorded = new RecordedEvidence(0L, EvidenceFactKind.Job, null, null, null, null, null,
+                job, null, null, null, null);
+            var source = new CountedRecordSource(commands, evidence,
+                ImmutableArray.Create(ReviewFacts.Activation(0, FrozenSoftFailureMaximum)),
+                ImmutableArray.Create(recorded), FactBytes, 0, RecordReadStatus.Read, RecordFault.None, true, 0, -1,
+                evidenceCloseOwed: evidenceCloseOwed);
+            var assessments = new RecordedAssessments();
+            UnitFactory.Create(ReviewFacts.Root(), source, assessments, assessments,
+                new ReviewReadLimits(2, 4, 64, 65536, 8, 4096), TimeProvider.System,
+                out IReviewRead read, out IReviewRetirement retirement);
+
+            ReviewAnswer answer = read.OpenReview(new OpenReviewRequest(binding, cut), CancellationToken.None);
+
+            Assert.Equal(evidenceCloseOwed ? ReviewStatus.Partial : ReviewStatus.Found, answer.Status);
+            Assert.Equal(evidenceCloseOwed ? ReviewFault.IoFailure : ReviewFault.None, answer.Fault);
+            Assert.Equal(RecordReadStatus.Read, assessments.Derived.EvidenceStatus);
+            Assert.Empty(assessments.Assessed.JobProgress);
+            PendingJob pending = Assert.Single(assessments.Derived.PendingJobs);
+            Assert.Equal(job.JobId, pending.JobId);
+            Assert.Equal(JobStanding.Pending, pending.Standing);
+            Assert.Equal("accepted; no progress recorded", pending.Reason);
+            Assert.Equal(evidenceCloseOwed ? 1 : 2, source.Closes);
+            Assert.Equal(ReaderCloseStatus.Retired, retirement.Retire(cut, CancellationToken.None).Status);
+            Assert.Equal(2, source.Closes);
+        }
+
+
         //◆ The overview binds the exact fixed pair and charges one fold entry per recorded entity: repeated history
         //◆ for one entity charges nothing more, and an aggregate category charges nothing at all.
         [Fact]
@@ -1873,9 +1922,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 Assert.Equal(accepted.Length, whole.Content.Length);
                 Assert.Equal(accepted.Sha256, whole.Content.Sha256);
 
-                //◆ A mid-range of the same artifact: the bytes are exactly that part, the observed length is
-                //◆ still real knowledge, and the whole-file question is unestablished rather than re-answered by
-                //◆ rehashing the file. A range is not a new artifact.
+                //◆ A middle range returns only the requested bytes after verifying the accepted whole digest.
                 ReviewEvidenceAnswer middle = retrieval.ReadEvidence(new ReviewEvidenceRequest(
                     Artifact(root.Binding, ArtifactRole.VideoOutput, "art-1", accepted), 8L, 4L, cut),
                     CancellationToken.None);
@@ -1885,10 +1932,10 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 Assert.Equal((byte)8, middle.Bytes[0]);
                 Assert.Equal((byte)11, middle.Bytes[3]);
                 Assert.Equal(8L, middle.Offset);
-                Assert.Null(middle.WholeDigestMatched);
+                Assert.True(middle.WholeDigestMatched);
                 Assert.NotNull(middle.Content);
                 Assert.Equal(accepted.Length, middle.Content.Length);
-                Assert.Null(middle.Content.Sha256);
+                Assert.Equal(accepted.Sha256, middle.Content.Sha256);
 
                 //◆ Both ranges closed their own handle, so retirement joins an ended custody and the owned root
                 //◆ below removes cleanly, which is itself the evidence no handle was left open.
@@ -1952,6 +1999,21 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 Assert.False(otherDigest.WholeDigestMatched);
                 Assert.Equal(accepted.Sha256, otherDigest.Actual.Sha256);
 
+                //◆ Damage beyond the slice still invalidates the artifact's accepted whole digest.
+                byte[] damaged = (byte[])payload.Clone();
+                damaged[damaged.Length - 1] ^= 1;
+                try
+                {
+                    root.WritePayload(PayloadPath, damaged);
+                    PayloadRead changedRange = payloads.Read(root.Physical, root.Binding, PayloadPath, accepted,
+                        0L, 2L, cut, CancellationToken.None);
+                    Assert.Equal(PayloadReadStatus.Changed, changedRange.Status);
+                    Assert.Null(changedRange.Bytes);
+                    Assert.False(changedRange.WholeDigestMatched);
+                    Assert.Equal(QualifiedPayloadRoot.Sha256Hex(damaged), changedRange.Actual.Sha256);
+                }
+                finally { root.WritePayload(PayloadPath, payload); }
+
                 //◆ A spent cut is read before anything is opened: asked for a path that does not exist, a lapsed
                 //◆ call answers Expired rather than the Absent it would have discovered by opening it.
                 MonotonicCut lapsed = new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.Zero);
@@ -1974,6 +2036,40 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 Assert.True(healthy.WholeDigestMatched);
                 Assert.Equal(ReaderCloseStatus.Retired, payloads.Retire(cut, CancellationToken.None).Status);
             });
+        }
+
+        [Fact]
+        public void QualifiedPayloadFiles_ExpiresDuringVerificationAndThenServesAVerifiedCrossBlockRange()
+        {
+            new QualifiedPayloadRoot("payload-verification-cut").Run(root =>
+            {
+                byte[] payload = QualifiedPayloadRoot.Pattern(3 * 65536);
+                ContentBinding accepted = root.WritePayload(PayloadPath, payload);
+                var clock = new AdvancingReadClock();
+                var payloads = new QualifiedPayloadFiles(clock);
+
+                var shortCut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromMilliseconds(4));
+                PayloadRead expired = payloads.Read(root.Physical, root.Binding, PayloadPath, accepted,
+                    65535L, 2L, shortCut, CancellationToken.None);
+                Assert.Equal(PayloadReadStatus.Expired, expired.Status);
+                Assert.Null(expired.Bytes);
+                Assert.Null(expired.WholeDigestMatched);
+
+                var ample = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1));
+                PayloadRead healthy = payloads.Read(root.Physical, root.Binding, PayloadPath, accepted,
+                    65535L, 2L, ample, CancellationToken.None);
+                Assert.Equal(PayloadReadStatus.Read, healthy.Status);
+                Assert.Equal<byte>(new byte[] { payload[65535], payload[65536] }, healthy.Bytes);
+                Assert.True(healthy.WholeDigestMatched);
+                Assert.Equal(ReaderCloseStatus.Retired, payloads.Retire(ample, CancellationToken.None).Status);
+            });
+        }
+
+        private sealed class AdvancingReadClock : TimeProvider
+        {
+            private long timestamp;
+            public override long TimestampFrequency => 1000;
+            public override long GetTimestamp() => timestamp++;
         }
 
         //◆ One real payload file beneath one isolated physical read root, addressed as every retained payload is.

@@ -1,6 +1,7 @@
 //◆ Authenticates exact peers and carries bounded byte frames.
 //◆ Best-known arts: authenticated IPC; owned transport lifetime.
 //◇ Minimal sufficiency: one transport connection; no broker or routing service.
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Threading;
@@ -44,6 +45,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         //◆  Acting. It never answers Closed while a native operation may still act; a native operation the platform
         //◆  never completes stays Acting and visible, with no stall exception.
         TransportCloseStatus Close(MonotonicCut cut, CancellationToken cancellation);
+
+        //◆ False means exit is unproven. A signaled authenticated peer can have unknown exit time.
+        bool TryReadPeerExit(out DateTimeOffset? exitTime, uint waitMilliseconds = 0);
     }
 
     internal enum TransportCloseStatus { Closed, Acting }

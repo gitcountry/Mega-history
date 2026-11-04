@@ -104,6 +104,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.NotNull(execution);
                 AssertRowsCompleteness(caseRoot, expected);
                 AssertOverviewPublication(caseRoot, execution[0], execution[1], "Succeeded");
+                AssertPublishedSeries(caseRoot, execution[0], execution[1]);
                 AssertFinalWait(transcript);
             }
             finally
@@ -274,6 +275,7 @@ namespace Mega.Tests.ProductGoals
             Assert.True(pages.Length > 0, "the shipping series review read is empty");
             int sampleCount = 0;
             string lastStatus = null;
+            bool hasContinuation = false;
             foreach (string page in pages)
             {
                 using (JsonDocument document = JsonDocument.Parse(page))
@@ -282,8 +284,8 @@ namespace Mega.Tests.ProductGoals
                     lastStatus = answer.GetProperty("status").GetString();
                     string fault = answer.GetProperty("fault").GetString();
                     JsonElement afterElement = answer.GetProperty("after");
-                    bool terminal = afterElement.ValueKind == JsonValueKind.Null;
-                    Assert.True((lastStatus == "Found" && fault == "None") || (!terminal && lastStatus == "Partial" && fault == "Capacity"),
+                    hasContinuation = afterElement.ValueKind != JsonValueKind.Null;
+                    Assert.True((lastStatus == "Found" && fault == "None") || (hasContinuation && lastStatus == "Partial" && fault == "Capacity"),
                         "an unexpected series page status/fault: " + lastStatus + "/" + fault);
                     JsonElement binding = answer.GetProperty("source").GetProperty("evidence").GetProperty("binding");
                     Assert.Equal(execution, binding.GetProperty("executionId").GetString());
@@ -291,7 +293,8 @@ namespace Mega.Tests.ProductGoals
                     sampleCount += answer.GetProperty("samples").GetArrayLength();
                 }
             }
-            Assert.True("Found" == lastStatus, "the public series read never reached a complete (non-Partial) page: " + lastStatus);
+            Assert.Equal("Found", lastStatus);
+            Assert.False(hasContinuation, "the retained public series ended with a continuation");
             Assert.True(sampleCount >= 1, "no resource sample was ever published for this execution");
         }
 
@@ -320,14 +323,12 @@ namespace Mega.Tests.ProductGoals
                 var inputs = new List<JsonElement>();
                 var stills = new List<JsonElement>();
                 var continuedFailureTriggers = new List<JsonElement>();
-                string lastStatus = null;
                 bool gapsEstablished = false;
                 foreach (string page in pages)
                 {
                     JsonDocument document = JsonDocument.Parse(page);
                     documents.Add(document);
                     JsonElement answer = document.RootElement.GetProperty("answer");
-                    lastStatus = answer.GetProperty("status").GetString();
 
                     //◇ A page may fold a given array as null (not this page's question) rather than [];
                     //◇  only an actual array is ever walked.
@@ -349,11 +350,6 @@ namespace Mega.Tests.ProductGoals
                 //◆ Established honestly over the complete read, never forced from a page where gaps was
                 //◇  simply not this page's question: a real gap is not claimed impossible, only answered.
                 Assert.True(gapsEstablished, "gaps was never established (non-null) on any retained page");
-                //◆ The last retained page's own status is the terminal completeness signal here, matching
-                //◇  AssertRowsCompleteness's own law: an earlier page may answer Found while still carrying a
-                //◇  non-null "after" (more pages follow), so "after == null" alone is never the completeness
-                //◇  check.
-                Assert.True("Found" == lastStatus, "the public rows read never reached a complete (non-Partial) page: " + lastStatus);
 
                 Assert.Equal(1, jobsById.Count);
                 JsonElement job = default;
@@ -519,12 +515,14 @@ namespace Mega.Tests.ProductGoals
             {
                 var commands = new List<JsonElement>();
                 string lastStatus = null;
+                bool hasContinuation = false;
                 foreach (string page in pages)
                 {
                     JsonDocument document = JsonDocument.Parse(page);
                     documents.Add(document);
                     JsonElement answer = document.RootElement.GetProperty("answer");
                     lastStatus = answer.GetProperty("status").GetString();
+                    hasContinuation = answer.GetProperty("after").ValueKind != JsonValueKind.Null;
                     foreach (JsonElement entry in answer.GetProperty("timeline").EnumerateArray())
                     {
                         JsonElement commandElement;
@@ -534,7 +532,8 @@ namespace Mega.Tests.ProductGoals
                         commands.Add(commandElement);
                     }
                 }
-                Assert.True(lastStatus == "Found", "the public rows read never reached a complete (non-Partial) page: " + lastStatus);
+                Assert.Equal("Found", lastStatus);
+                Assert.False(hasContinuation, "the retained public rows ended with a continuation");
                 Assert.Equal(expected.Rows.Count, commands.Count);
                 for (int i = 0; i < expected.Rows.Count; i++)
                 {

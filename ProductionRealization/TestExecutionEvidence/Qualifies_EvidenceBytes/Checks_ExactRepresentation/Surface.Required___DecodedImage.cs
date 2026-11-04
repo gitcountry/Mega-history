@@ -20,7 +20,7 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
     }
 
     internal enum ImageDecodeStatus { Decoded, Undecodable, Unavailable, Expired, Unfinished, Busy }
-    internal enum DecodeRetirement { Retired, Owed, Expired }
+    internal enum DecodeRetirement { Retired, Owed, Expired, Failed }
 
     internal sealed class ImageDecodeFacts
     {

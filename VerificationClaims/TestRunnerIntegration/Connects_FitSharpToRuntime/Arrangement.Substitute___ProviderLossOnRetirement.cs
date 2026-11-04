@@ -1,0 +1,29 @@
+//◆ Reports one provider frame loss when the Capture test retires the frame stream.
+//◆ Best-known arts: deterministic boundary stimulus.
+//◇ Minimal sufficiency: One loss at retirement reaches Capture without native frame delivery.
+using System.Collections.Immutable;
+using System.Threading;
+using Mega.BrowserAutomation.Operates_BrowserSessions;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+
+namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
+{
+    internal sealed class ProviderLossOnRetirement : IFrameStreamControl
+    {
+        public FrameControlAnswer StartFrames(StartFramesRequest request, IFrameSink sink,
+            CancellationToken cancellation)
+        {
+            return new FrameControlAnswer(FrameControlStatus.Started, default(BrowserRefusal));
+        }
+
+        public long ReadAdmitted(ExecutionBinding binding) { return 0L; }
+
+        public FrameRetireAnswer RetireFrames(RetireFramesRequest request)
+        {
+            var loss = new FrameLoss(FrameLossStage.Provider, FrameLossGroup.Ordinary, FrameLossReason.Provider,
+                1L, true, 1, 0, 0L, false, null, null, null, null, 0);
+            return new FrameRetireAnswer(FrameRetireStatus.Retired, 0L, 0L, FrameOwedStage.None,
+                ImmutableArray.Create(loss));
+        }
+    }
+}

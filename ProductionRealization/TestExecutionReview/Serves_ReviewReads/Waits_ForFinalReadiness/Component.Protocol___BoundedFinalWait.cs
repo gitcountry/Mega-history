@@ -30,7 +30,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
             if (this.time == null) throw new ArgumentNullException("time");
         }
         //◆ One original cut from this unit's own clock and the caller's own budget, held unchanged across every
-        //◆ selected execution and every paced round. Readiness alone decides Ready; a missed or undelivered
+        //◆ selected execution and every paced round. The review establishes Ready; a missed or undelivered
         //◆ pause callback and a withdrawn caller can only end the wait, never manufacture it.
         //◇ An execution already settled is never re-read: only a still-pending selection is asked again, so a
         //◇ long selection costs one further real read per still-open item per round, not the whole set again.
@@ -87,14 +87,32 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
             if (answer == null) return SelectedStanding.Invalid;
             if (answer.Status == ReviewStatus.Expired || answer.Status == ReviewStatus.Cancelled)
                 return SelectedStanding.Pending;
+            if (answer.Status == ReviewStatus.Partial) return SelectedStanding.Invalid;
             Readiness readiness = answer.Readiness;
             if (readiness == null) return SelectedStanding.Invalid;
-            if (readiness.Kind == ReadinessKind.Published) return SelectedStanding.Ready;
+            if (readiness.Kind == ReadinessKind.Published || VerifiedLocalReview(answer))
+                return SelectedStanding.Ready;
             if (readiness.Kind == ReadinessKind.FinalizationFailed) return SelectedStanding.Failed;
             if (readiness.Kind == ReadinessKind.Running || readiness.Kind == ReadinessKind.TerminalPendingWork)
                 return SelectedStanding.Pending;
             return SelectedStanding.Invalid;
         }
+        //◆ Verified local review can stand while producer handoff or cleanup remains owed.
+        private static bool VerifiedLocalReview(ReviewAnswer answer)
+        {
+            if (answer.Status != ReviewStatus.Found || !answer.Final || answer.Overview == null
+                || answer.Readiness.Kind != ReadinessKind.TerminalPendingWork || answer.Readiness.Pending.IsDefaultOrEmpty)
+                return false;
+            PublicationFact publication = answer.Overview.LocalPublication;
+            if (publication == null || publication.Scope != PublicationScope.Local
+                || publication.Standing != PublicationStanding.Verified)
+                return false;
+            foreach (PendingWorkReason reason in answer.Readiness.Pending)
+                if (reason != PendingWorkReason.HandoffOwed && reason != PendingWorkReason.CleanupOwed)
+                    return false;
+            return true;
+        }
+
         //◆ A reading that established nothing is this selection's own structural invalidity only while the
         //◆ original budget was still live. The same reading returning after that one budget already ended is
         //◆ this wait's own deadline arriving mid-read -- an admitted read that ended late, not a defective

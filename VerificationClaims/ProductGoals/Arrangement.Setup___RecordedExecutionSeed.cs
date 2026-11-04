@@ -40,9 +40,9 @@ namespace Mega.Tests.ProductGoals
             return offer.Control.Open(Binding, RecordOpenPurpose.Live, Cut(), CancellationToken.None);
         }
 
-        internal FactWriteAnswer Activate()
+        internal FactWriteAnswer Activate(ExternalReferences external = null)
         {
-            return offer.Commands.Activate(Activation(), Cut(), CancellationToken.None);
+            return offer.Commands.Activate(Activation(external), Cut(), CancellationToken.None);
         }
 
         //◆ One admitted command whose own authored fields carry raw UTF16 content (non-ASCII and, separately,
@@ -124,7 +124,13 @@ namespace Mega.Tests.ProductGoals
         //◆ durable knowledge rather than an invented default.
         internal FactWriteAnswer SessionDiagnosticsClean(long tick)
         {
-            UnassignedDiagnostics diagnostics = new UnassignedDiagnostics("diag-clean", null,
+            return SessionDiagnosticsClean("diag-clean", null, tick);
+        }
+
+        //◆ Record the caller's exact diagnostic and session identities with zero known loss.
+        internal FactWriteAnswer SessionDiagnosticsClean(string identity, ObservedSession session, long tick)
+        {
+            UnassignedDiagnostics diagnostics = new UnassignedDiagnostics(identity, session,
                 ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.Observed, 0L, 0L, 0L, true, 0,
                 Observed(tick));
             return offer.Capture.RecordSessionDiagnostics(diagnostics, Cut(), CancellationToken.None);
@@ -153,12 +159,24 @@ namespace Mega.Tests.ProductGoals
             return offer.Work.RecordArtifact(artifact, Cut(), CancellationToken.None);
         }
 
+        //◆ Appends the supplied lifecycle fact through the public Record port.
+        internal FactWriteAnswer RecordLifecycle(LifecycleFact fact)
+        {
+            return offer.Commands.RecordLifecycle(fact, null, Cut(), CancellationToken.None);
+        }
+
         //◆ One literal ResourceSample appended through the real public Evidence capture port; every field
         //◆ value and Disposition is the caller's own, including the ObservationTime pairing — this seed
         //◆ licenses no fabricated nonzero SourceTick for an unknown source and asserts no scenario truth.
         internal FactWriteAnswer RecordSample(ResourceSample sample)
         {
             return offer.Capture.RecordSample(sample, Cut(), CancellationToken.None);
+        }
+
+        //◆ Preserve the caller's missing interval as a distinct published fact.
+        internal FactWriteAnswer RecordGap(GapFact gap)
+        {
+            return offer.Capture.RecordGap(gap, Cut(), CancellationToken.None);
         }
 
         private static string Hex(byte[] hash)
@@ -186,7 +204,7 @@ namespace Mega.Tests.ProductGoals
 
         private static DateTimeOffset Moment() { return new DateTimeOffset(2026, 11, 2, 12, 0, 0, TimeSpan.Zero); }
 
-        private ActivationSnapshot Activation()
+        private ActivationSnapshot Activation(ExternalReferences external)
         {
             ImmutableArray<EvidenceObligation> obligations = ImmutableArray.Create(
                 new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null));
@@ -196,7 +214,7 @@ namespace Mega.Tests.ProductGoals
                 new VideoSpecification(1280, 720, 4, 1200000, 300000000L),
                 new AdmissionTerms(55, 85, "mega-video-seed", TimeSpan.FromSeconds(30)));
             return new ActivationSnapshot(Binding, "invocation-seed",
-                new ExternalReferences("run-seed", "SuiteSeed.ProductGoals", "attempt-1"),
+                external ?? new ExternalReferences("run-seed", "SuiteSeed.ProductGoals", "attempt-1"),
                 new LifecycleSettings(TimeSpan.FromMinutes(20), false, 3, false),
                 new FrozenPolicyResolution(FrozenPolicyKind.Resolved, "policy-digest-seed", terms,
                     InvalidSettingsReason.None),

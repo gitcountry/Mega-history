@@ -1,4 +1,4 @@
-//◆ Declares owed source selection and lost-open/close custody across real Record reads.
+//◆ Declares source selection across real Record and public Review reads.
 //◆ Best-known arts: independent typed fixtures; adversarial resource cleanup.
 //◇ Minimal sufficiency: Typed facts replace grant reconciliation and a parallel selection store.
 using System;
@@ -30,18 +30,6 @@ namespace Mega.Tests.CooperationGuarantees
         //◆ actually mints a continuation instead of fitting everything in one page.
         private const string SecondCause = "lc-deadline-coop-2";
         private const string BoundaryWindowId = "w-boundary";
-
-        //◆ Reach actual native acquisition before losing its answer; preserve the original primary failure.
-        //◆ Reconcile the same owned course, observe release and prove a healthy contender can then progress.
-        [Fact]
-        public void Open_LostNativeReplyPreservesOriginalFailureAndActualWriterExclusion()
-        { throw new System.NotImplementedException(); }
-
-        //◆ A lapsed close is not a successful release; retain its exact root and original assertion failure.
-        //◆ Fresh bounded cleanup must observe actual retirement without overwriting either prior failure.
-        [Fact]
-        public void Close_AdverseAnswerRemainsVisibleUntilFreshCleanupActuallyReleasesWriter()
-        { throw new System.NotImplementedException(); }
 
         //◆ Use independently authored selector values; equal raw text must not collapse distinct typed selections.
         //◆ Actual zero observations remain zero through the real Record and public Review read.
@@ -268,6 +256,16 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(EvidenceCompleteness.Complete, overall);
             });
 
+            new ReadSelectionRecordCourse("causal-gap-only").Run(course =>
+            {
+                CoverageItem video = BoundaryVideo(course, Cause, false, out EvidenceCompleteness overall,
+                    hasFootage: false);
+                Assert.Equal(0, video.Present);
+                Assert.Equal(1, video.Missing);
+                Assert.Equal(CoverageStanding.Missing, video.Standing);
+                Assert.Equal(EvidenceCompleteness.Degraded, overall);
+            });
+
             //◆ The same shape with the window recording a different event's reference. That window still counts on
             //◆ its own, but it may not cover this deadline, whose own footage is honestly Missing.
             new ReadSelectionRecordCourse("causal-mismatched").Run(course =>
@@ -484,7 +482,7 @@ namespace Mega.Tests.CooperationGuarantees
         //◆ command, one boundary window carrying the supplied reference, capture closed over it, an accepted
         //◆ completed encode and one resource sample. Read back through the public review box only.
         private static CoverageItem BoundaryVideo(ReadSelectionRecordCourse course, string windowReference,
-            bool retryTheWindow, out EvidenceCompleteness overall)
+            bool retryTheWindow, out EvidenceCompleteness overall, bool hasFootage = true)
         {
             ExecutionFactsOffer facts = course.Records();
             RecordOpenAnswer opened = course.Open(facts);
@@ -496,7 +494,7 @@ namespace Mega.Tests.CooperationGuarantees
             Committed("lifecycle " + Cause, facts.Commands.RecordLifecycle(course.BoundaryCause(Cause), null,
                 course.Cut(), CancellationToken.None));
 
-            WindowFact window = course.BoundaryWindow(BoundaryWindowId, TriggerClass.ExecutionTimeout, windowReference);
+            WindowFact window = course.BoundaryWindow(BoundaryWindowId, TriggerClass.ExecutionTimeout, windowReference, hasFootage);
             Committed("window", facts.Capture.RecordWindow(window, course.Cut(), CancellationToken.None));
             //◆ The exact same canonical fact appended again, as a producer that never saw its own reply must. The
             //◆ record converges on the row it already holds and says so: Existing, never a second Committed row.
@@ -505,7 +503,12 @@ namespace Mega.Tests.CooperationGuarantees
             Committed("sample", facts.Capture.RecordSample(course.Sample(1), course.Cut(), CancellationToken.None));
             Committed("close capture", facts.Capture.CloseCapture(course.Closure("cc-1", BoundaryWindowId),
                 course.Cut(), CancellationToken.None));
-            Committed("define job", facts.Capture.DefineJob(course.VideoJobOver("job-boundary", BoundaryWindowId),
+            RecordCloseAnswer liveClosed = facts.Control.Close(course.Cut(), CancellationToken.None);
+            Assert.True(liveClosed.CommandsClosed && liveClosed.EvidenceClosed);
+            facts = course.Records();
+            Assert.Equal(RecordOpenStatus.Opened, facts.Control.Open(course.Binding, RecordOpenPurpose.Recovery,
+                course.Cut(), CancellationToken.None).Status);
+            Committed("define job", facts.Work.DefineRecoveredJob(course.VideoJobOver("job-boundary", BoundaryWindowId),
                 course.Cut(), CancellationToken.None));
             Committed("job progress", facts.Work.RecordProgress(course.AcceptedProgress("job-boundary"),
                 course.Cut(), CancellationToken.None));

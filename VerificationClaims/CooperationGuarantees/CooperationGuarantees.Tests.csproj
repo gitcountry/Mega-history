@@ -18,6 +18,8 @@
     <Reference Include="System.Drawing" />
     <PackageReference Include="System.Text.Json" Version="8.0.5" />
     <ProjectReference Include="..\TestFacilities\Controls_TestProcesses\Controls_TestProcesses.Tests.csproj" />
+    <!-- The writer handoff holds one real Windows oplock, so an actual Commands open is held inside the kernel. -->
+    <ProjectReference Include="..\TestFacilities\Controls_FileOplocks\Controls_FileOplocks.Tests.csproj" />
     <ProjectReference Include="..\..\ProductionRealization\BrowserAutomation\Operates_BrowserSessions\Operates_BrowserSessions.Composition.csproj" />
     <ProjectReference Include="..\..\ProductionRealization\BrowserAutomation\Operates_BrowserSessions\Operates_BrowserSessions.csproj" />
     <ProjectReference Include="..\..\ProductionRealization\SharedPrimitives\SharedPrimitives.csproj" />
