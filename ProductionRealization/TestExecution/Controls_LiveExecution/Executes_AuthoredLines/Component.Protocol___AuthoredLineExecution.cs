@@ -30,6 +30,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             internal ObservationTime Observed;
             internal long LossSequence;
             internal bool Performed;
+            internal bool BudgetExpired;
             //◆ False only when a stored result for this exact attempt already settles the command, so nothing of
             //◆ this owner's is written over it.
             internal bool SettlesCommand;
@@ -236,6 +237,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 cancellation);
 
             LineWork work = Work(binding, line, prepared, reference, lineCut, arrival, cancellation);
+            TimeSpan executionRemaining = storageCut.Remaining(_time.GetElapsedTime(storageCut.EntryTimestamp, arrival.Timestamp));
+            bool executionExpired = work.BudgetExpired && lineCut.Bound == executionRemaining
+                && !Succeeding(work, prepared.Classification);
+            if (executionExpired)
+            {
+                work.Result = null;
+                work.Note = "the execution deadline ended this operation";
+            }
 
             //◆ The ending is observed on the received persistence cut, the one this command's own settling fact is
             //◆ submitted under: an operation that legitimately concluded AT its own provider expiry must still be
@@ -243,7 +252,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             //◆ owner is no provider work. Nothing is restamped or extended, so an already lapsed or withdrawn
             //◆ execution still reaches this boundary with that exact ended value and records nothing.
             RecordBoundary(reference, Phase(work, prepared.Classification),
-                Trigger(work, prepared.Classification), verification, budget,
+                executionExpired ? null : Trigger(work, prepared.Classification), verification, budget,
                 work.Observed ?? arrival.Observed, storageCut, cancellation);
 
             //◆ Attribution comes from this command's own provider answer naming the loss that ended its call; it is
@@ -467,7 +476,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 answer.CompletionObserved, answer.Observed, arrival);
             return Settlement(Outcome(answer.Status), Conclusion(answer.Status), answer.DeliveryObserved,
                 answer.EndedByLoss, answer.IssueAnswer, IssuedAttempt(answer.Issued), true, observations,
-                answer.Observed, answer.Started != null);
+                answer.Observed, answer.Started != null, answer.BudgetExpired);
         }
 
         //◆ Ending one exact session ends neither another session nor the execution; only its own confirmed Ended
@@ -486,7 +495,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 answer.CompletionObserved, answer.Observed, arrival);
             return Settlement(Outcome(answer.Status), Conclusion(answer.Status), answer.DeliveryObserved,
                 answer.EndedByLoss, answer.IssueAnswer, IssuedAttempt(answer.Issued), true, observations,
-                answer.Observed, answer.Started != null);
+                answer.Observed, answer.Started != null, answer.BudgetExpired);
         }
 
         //◆ A read-only verification or wait asks for no issuance, so its attempt stays null while it does perform
@@ -510,7 +519,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 answer.CompletionObserved, _time.GetElapsedTime(arrival.Timestamp), answer.Ended);
             return Settlement(Outcome(answer.Status), answer.Conclusion, answer.DeliveryObserved,
                 answer.EndedByLoss, answer.IssueAnswer, IssuedAttempt(answer.Issued), !readOnly, observations,
-                answer.Ended, answer.Started != null);
+                answer.Ended, answer.Started != null, answer.BudgetExpired);
         }
 
         //◆ R1: the settlement fact names an attempt only where the record's own issuance receipt establishes one.
@@ -534,7 +543,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //◆ grant. A possible or existing issuance never permits another state-changing effect.
         private LineWork Settlement(ProviderOutcome outcome, ObjectiveResultKind? conclusion, bool delivery,
             long loss, IssueStatus? issue, string issuedAttempt, bool askedIssuance,
-            CommandObservations observations, ObservationTime observed, bool performed)
+            CommandObservations observations, ObservationTime observed, bool performed, bool budgetExpired)
         {
             LineWork work = new LineWork();
             work.AttemptId = issuedAttempt;
@@ -542,7 +551,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             work.Observed = observed;
             work.LossSequence = loss;
             work.Performed = performed;
+            work.BudgetExpired = budgetExpired;
             work.SettlesCommand = true;
+            work.Uncertainty = Uncertainty(loss, askedIssuance, delivery);
             if (outcome == ProviderOutcome.Concluded && conclusion.HasValue)
             {
                 work.Result = new ObjectiveResult(conclusion.Value, observations);
@@ -564,7 +575,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 work.Note = "a stored result for this exact command already settles it";
                 return work;
             }
-            work.Uncertainty = Uncertainty(loss, askedIssuance, delivery);
             work.Note = UnestablishedNote(outcome, issue);
             return work;
         }
@@ -815,8 +825,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return ProviderOutcome.Unknown;
         }
 
-        //◆ An establishment or end that lapsed within its own authored budget concluded a failure of that authored
-        //◆ operation (REQ-021/023); the execution deadline is answered before admission instead.
+        //◆ Establishment and end retain the browser's conclusion. Settlement separates an original execution lapse.
         private static ObjectiveResultKind? Conclusion(SessionStatus status)
         {
             if (status == SessionStatus.Established) return ObjectiveResultKind.Succeeded;

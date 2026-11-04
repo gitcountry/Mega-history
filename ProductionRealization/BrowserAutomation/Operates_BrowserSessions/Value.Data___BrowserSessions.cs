@@ -61,13 +61,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
     {
         public SessionAnswer(SessionStatus status, SessionRef session, ImmutableArray<ProcessRef> members, CaptureAttachment capture, string providerCode, ObservationTime started, bool deliveryObserved, bool completionObserved, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issueAnswer, EffectIssuance issued, long endedByLoss)
             : this(status, session, members, capture, providerCode, started, deliveryObserved, completionObserved, observed, refusal, issueAnswer, issued, endedByLoss, ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.NotCollected) { }
-        public SessionAnswer(SessionStatus status, SessionRef session, ImmutableArray<ProcessRef> members, CaptureAttachment capture, string providerCode, ObservationTime started, bool deliveryObserved, bool completionObserved, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issueAnswer, EffectIssuance issued, long endedByLoss, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection diagnosticsCollection)
-        { Status = status; Session = session; Members = members; Capture = capture; ProviderCode = providerCode; Started = started; DeliveryObserved = deliveryObserved; CompletionObserved = completionObserved; Observed = observed; Refusal = refusal; IssueAnswer = issueAnswer; Issued = issued; EndedByLoss = endedByLoss; Diagnostics = diagnostics; DiagnosticsCollection = diagnosticsCollection; }
+        public SessionAnswer(SessionStatus status, SessionRef session, ImmutableArray<ProcessRef> members, CaptureAttachment capture, string providerCode, ObservationTime started, bool deliveryObserved, bool completionObserved, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issueAnswer, EffectIssuance issued, long endedByLoss, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection diagnosticsCollection, bool budgetExpired = false)
+        { Status = status; Session = session; Members = members; Capture = capture; ProviderCode = providerCode; Started = started; DeliveryObserved = deliveryObserved; CompletionObserved = completionObserved; Observed = observed; Refusal = refusal; IssueAnswer = issueAnswer; Issued = issued; EndedByLoss = endedByLoss; Diagnostics = diagnostics; DiagnosticsCollection = diagnosticsCollection; BudgetExpired = budgetExpired; }
         //◆ actual returned diagnostics, including marked idle carry; collection describes this operation,
         //◆  not success, and retains the whole/partial/never-attached definitions.
         public ImmutableArray<DiagnosticEntry> Diagnostics { get; }
         public DiagnosticsCollection DiagnosticsCollection { get; }
         public SessionStatus Status { get; }
+        //◆ True when the supplied operation cut decided expiry at the closing reading.
+        public bool BudgetExpired { get; }
         public SessionRef Session { get; }
         //◆ exact members established by this attempt, on any status; not proof that no other process
         //◆  exists.
@@ -123,12 +125,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
     {
         public SessionEndAnswer(SessionEndStatus status, string providerCode, ObservationTime started, bool deliveryObserved, bool completionObserved, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issueAnswer, EffectIssuance issued, long endedByLoss)
             : this(status, providerCode, started, deliveryObserved, completionObserved, observed, refusal, issueAnswer, issued, endedByLoss, ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.NotCollected) { }
-        public SessionEndAnswer(SessionEndStatus status, string providerCode, ObservationTime started, bool deliveryObserved, bool completionObserved, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issueAnswer, EffectIssuance issued, long endedByLoss, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection diagnosticsCollection)
-        { Status = status; ProviderCode = providerCode; Started = started; DeliveryObserved = deliveryObserved; CompletionObserved = completionObserved; Observed = observed; Refusal = refusal; IssueAnswer = issueAnswer; Issued = issued; EndedByLoss = endedByLoss; Diagnostics = diagnostics; DiagnosticsCollection = diagnosticsCollection; }
+        public SessionEndAnswer(SessionEndStatus status, string providerCode, ObservationTime started, bool deliveryObserved, bool completionObserved, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issueAnswer, EffectIssuance issued, long endedByLoss, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection diagnosticsCollection, bool budgetExpired = false)
+        { Status = status; ProviderCode = providerCode; Started = started; DeliveryObserved = deliveryObserved; CompletionObserved = completionObserved; Observed = observed; Refusal = refusal; IssueAnswer = issueAnswer; Issued = issued; EndedByLoss = endedByLoss; Diagnostics = diagnostics; DiagnosticsCollection = diagnosticsCollection; BudgetExpired = budgetExpired; }
         //◆ as SessionAnswer.Diagnostics.
         public ImmutableArray<DiagnosticEntry> Diagnostics { get; }
         public DiagnosticsCollection DiagnosticsCollection { get; }
         public SessionEndStatus Status { get; }
+        //◆ True when the supplied operation cut decided expiry at the closing reading.
+        public bool BudgetExpired { get; }
         //◆ the provider's own code for the end, as SessionAnswer.ProviderCode; null when it gave none.
         public string ProviderCode { get; }
         //◆ the observed admission of this end's provider work, as SessionAnswer.Started.

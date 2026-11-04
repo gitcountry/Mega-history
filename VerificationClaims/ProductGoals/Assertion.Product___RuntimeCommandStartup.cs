@@ -386,6 +386,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(second.Launch.NormalCompletion && second.Launch.SingleProcess, second.Describe());
                 Assert.Equal(2, second.Launch.ExitCode);
                 Assert.Equal(original, File.ReadAllText(report));
+                Assert.Empty(Directory.GetFiles(command.Root, "*.mega-partial"));
             });
         }
 

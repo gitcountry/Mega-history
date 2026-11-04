@@ -492,6 +492,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             EffectFacts facts = run.Result();
             Assert.Equal(EffectStatus.Concluded, facts.Status);
             Assert.Equal(ObjectiveResultKind.Succeeded, facts.Conclusion);
+            Assert.False(facts.BudgetExpired);
             Assert.Equal(2, facts.Polls.Length);
             Assert.False(facts.Polls[0].Satisfied);
             Assert.True(facts.Polls[1].Satisfied);
@@ -522,6 +523,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             EffectFacts facts = run.Result();
             Assert.Equal(EffectStatus.Concluded, facts.Status);
             Assert.Equal(ObjectiveResultKind.Failed, facts.Conclusion);
+            Assert.True(facts.BudgetExpired);
             Assert.False(Assert.Single(facts.Polls).Satisfied);
             Assert.False(Assert.Single(Assert.Single(facts.Details).Cells).Matched);
             Assert.True(facts.CompletionObserved);
@@ -633,8 +635,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Empty(retired.StillOwned);
             Assert.Equal(0, retired.PageUsesActing);
             Assert.Equal(0, retired.OutstandingOperations);
+            int provider = world.Log.IndexOf("Retire");
+            Assert.InRange(provider, 0, world.Log.IndexOf("page1.Unsubscribe") - 1);
             Assert.True(world.Log.IndexOf("page1.Unsubscribe") < world.Log.IndexOf("page1.Close"));
-            Assert.True(world.Log.IndexOf("page1.Close") < world.Log.IndexOf("Retire"));
             Assert.Same(world.Scope, Assert.Single(world.Processes.RetiresOn(Thread.CurrentThread.ManagedThreadId)).Scope);
             Assert.Equal(BrowserRetireStatus.Retired, world.Pages.RetireBrowser(world.Retire(Budget), CancellationToken.None).Status);
             Assert.Equal(1, world.Log.Count("page1.Close"));
@@ -964,7 +967,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             world.Established();
             world.Pages.RetireBrowser(world.Retire(TimeSpan.FromSeconds(5)), CancellationToken.None);
             Assert.True(Assert.Single(world.Processes.LiveOn(Thread.CurrentThread.ManagedThreadId)));
-            Assert.True(world.Log.IndexOf("page1.Close") < world.Log.IndexOf("Retire"));
+            int provider = world.Log.IndexOf("Retire");
+            Assert.InRange(provider, 0, world.Log.IndexOf("page1.Close") - 1);
         }
 
         //◇ The request pass gives the owned-process stop no budget of its own, so it must not be left to a lapsed cut.
@@ -998,7 +1002,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             world.Pages.RetireBrowser(world.Retire(Budget), CancellationToken.None);
             Assert.True(world.Log.Count("page2.Unsubscribe") >= 1);
             Assert.True(world.Log.Count("page2.Close") >= 1);
-            Assert.True(world.Log.IndexOf("page2.Close") < world.Log.IndexOf("Retire"));
+            int provider = world.Log.IndexOf("Retire");
+            Assert.InRange(provider, 0, world.Log.IndexOf("page2.Close") - 1);
         }
 
         [Fact]

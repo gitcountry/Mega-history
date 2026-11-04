@@ -128,6 +128,25 @@ These belong to AI review, behavior tests and real-provider proof. The checks co
 | Native and provider behavior | Media Foundation and GDI owner-thread behavior, whether a native call can stay stuck permanently, MP4 timing outside the scoped C4 observation at EncodeTimeline.Compare, NTFS listing visibility, supported deployed FitNesse context policy, and product kill/recovery require appropriately scoped real-provider evidence; compilation establishes none of them. C4 retains observed timescale and sample quantization for this one host's software H.264 baseline/NV12/MPEG-4 profiles only; see that declaration and its saved raw series. |
 | Review basis at adoption | `BuildVerification/Test-ReviewBasis.ps1 -Candidate` holds an input whose basis is missing, whose source is unknown or stale, whose review artifact is absent, changed or naming neither its source nor its diff hash, whose reviewer is its author, or that is unresolved, and a record that does not list the candidate as a source. **Not enforced:** nothing forces it to run, so adoption stays manual and cites its pass line. It checks metadata against Git and file hashes only, not review quality, the artifact's actual verdict, whether a delta is narrow, or whether the inputs cover the whole candidate, and its ids and base are self-declared. |
 
+### Final external acceptance still owed
+
+The three obligations below are external acceptance checks. Each stays pending until its own final
+receipt binds the frozen candidate and proves the stated conditions. The two remaining executable
+placeholders are counted by OWED001 separately.
+
+- **Pending** `Mega.Tests.ProductGoals.TransferAcceptanceTest.ProcessLoss_RetainsExactBoundaryAndCpuMemoryCoverageWithoutInventedCausality()`
+  Establish the selected runner/host/browser/worker/encoder loss at its exact PID+birth boundary.
+  Missing samples and unknown causes remain visible; resource correlation is evidence, not invented causation.
+
+- **Pending** `Mega.Tests.ProductGoals.TransferAcceptanceTest.JenkinsFailures_ResolveExactRunArtifactsAndStructuredErrorsByDirectLinks()`
+  Actual Jenkins18/3 archives this run only; repeated/escaped names resolve exact build/test occurrences.
+  Direct links retrieve artifacts without root browsing; structured HTTP500 differs from console text/unknown.
+
+- **Pending** `Mega.Tests.ProductGoals.TransferAcceptanceTest.OfflineInvestigation_FindsFailureEvidenceFromTestNameWithoutPrivateContext()`
+  A human and fresh AI locate failures, boundaries, resources and qualified evidence using shipped artifacts.
+  Use a packaged selected pair and qualified bytes with the origin unavailable.
+  No private chat, developer cache or live source tree; preserve missing-input limits.
+
 ## Execution and native limits
 
 Scoped builds use ordinary MSBuild ProjectReference closure and label it explicitly. Membership is checked within reached owners, including illegal box-level files and nested orphan source; unselected boxes are not claimed checked. Whole-root checkpoints build every discovered project. Exact byte hashes bind source and artifacts; mtime alone is not identity.

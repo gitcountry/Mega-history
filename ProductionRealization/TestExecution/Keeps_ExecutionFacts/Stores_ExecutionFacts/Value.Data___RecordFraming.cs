@@ -50,19 +50,21 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
     internal sealed class StreamHeadDecode
     {
         internal StreamHeadDecode(bool valid, RecordStream stream, string rootIdentity, string executionId,
-            string activationId)
+            string activationId, bool unsupportedFormat = false)
         {
             Valid = valid;
             Stream = stream;
             RootIdentity = rootIdentity;
             ExecutionId = executionId;
             ActivationId = activationId;
+            UnsupportedFormat = unsupportedFormat;
         }
         internal bool Valid { get; }
         internal RecordStream Stream { get; }
         internal string RootIdentity { get; }
         internal string ExecutionId { get; }
         internal string ActivationId { get; }
+        internal bool UnsupportedFormat { get; }
     }
 
     //◆ What a row's fixed preamble states, read without decoding its body: its kind, the identity it is keyed by and

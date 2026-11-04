@@ -127,7 +127,7 @@ namespace Mega.Tests.ProductGoals
 
             //◆ The record as it actually stands with the worker dead and no later owner yet: one accepted job
             //◆  of this execution, no progress row of any standing, and no output. Nothing here infers a
-            //◆  native phase from metadata, and no Pending or Processing standing is claimed: between
+            //◆  native phase from metadata, and no Pending or Processing row is claimed: between
             //◆  acceptance and an outcome the product appends no progress row at all.
             string jobId;
             string authoredRows;
@@ -172,6 +172,14 @@ namespace Mega.Tests.ProductGoals
             //◆  execution's own frame folder: the promised membership outlived the loss.
             Assert.True(File.Exists(heldFrame), "the held promised frame did not outlive the killed worker: "
                 + heldFrame);
+
+            CommandRun pendingText = runnerCase.Command(read,
+                "--mega-review", "overview", "--execution", execution, "--activation", activation, "--format", "text");
+            Assert.True(pendingText.Launch.NormalCompletion && pendingText.Launch.SingleProcess, pendingText.Describe());
+            Assert.Equal(0, pendingText.Launch.ExitCode);
+            Assert.Contains("readiness: TerminalPendingWork pendingJobs: 1", pendingText.Output);
+            Assert.Contains("pending job: " + jobId + " standing: Pending reason: accepted; no progress recorded",
+                pendingText.Output);
 
             //◆ The ordinary shipping route to a later owner: one healthy next execution on this same data
             //◆  root, under the frozen zero-idle profile with no FailureVideo obligation of its own. Its own

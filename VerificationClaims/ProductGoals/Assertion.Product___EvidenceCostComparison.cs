@@ -44,6 +44,7 @@ namespace Mega.Tests.ProductGoals
         private const int CalibrationObserverJoinBoundMs = 240000;
         private const int CalibrationHostExitBoundMs = 30000;
         private const int CalibrationStepsBudgetMs = 150000;
+        private static readonly TimeSpan HeldDeadlineObservationAllowance = TimeSpan.FromSeconds(2);
         private const int CalibrationJobBoundMs = 270000;
 
         //◆ Compare the same real session/failure/release workload in two fresh independent hosts: one
@@ -58,7 +59,7 @@ namespace Mega.Tests.ProductGoals
         [Fact]
         public void RequiredFailureVideo_AndNoVideo_RunTheSameRows_WithPublicResourcesAndNormalOwnedCompletion()
         {
-            ArmResult video = RunArm("video", RequiredFailureVideoSettings);
+            ArmResult video = RunArm("video", course => RequiredFailureVideoSettings(course));
             ArmResult none = RunArm("none", null);
 
             AssertVideoArm(video);
@@ -378,6 +379,229 @@ namespace Mega.Tests.ProductGoals
             if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
         }
 
+        //◆ The original execution cut ends a live request and owns its single timeout window.
+        [Fact]
+        public void ExecutionDeadline_CutsTheHeldNavigationAtItsOriginalCutoffWithOneTimeoutWindowAndNoReplay()
+        {
+            var runnerCase = new StockRunnerCase();
+            using (var navigation = new HeldLoopbackNavigation("<html><body>Held navigation</body></html>"))
+            {
+                Dictionary<string, string> live = runnerCase.CompleteEnvironment();
+                live["MEGA_EVIDENCE_SETTINGS"] = RequiredFailureVideoSettings(runnerCase, "ExecutionTimeout");
+                Dictionary<string, string> read = LongCourseReadEnvironment(runnerCase);
+                string marker = runnerCase.NewFile("held-navigation-deadline-marker.txt");
+                string nonce = Guid.NewGuid().ToString("N");
+                StockRunnerAfterLabelObserver observer = null;
+                Exception failure = null;
+                string[] selection = null;
+                string observedDeadline = null;
+
+                try
+                {
+                    SlimRun run = runnerCase.RunWithin(live,
+                        reportPath => observer = new StockRunnerAfterLabelObserver(runnerCase, read, reportPath,
+                            "after-held-navigation", CalibrationLabelBoundMs, marker, nonce, "held-runner",
+                            "held-script", "held-attempt", (owner, environment, execution, activation) =>
+                            {
+                                JsonElement observed;
+                                try
+                                {
+                                    Assert.True(navigation.AwaitNavigationRequest(TimeSpan.Zero),
+                                        "The authored navigation never reached the owned responder.");
+                                    Assert.Equal("/" + navigation.NavigationNonce, navigation.RequestTarget);
+                                    Assert.Null(navigation.AnswerAttemptedUtc);
+                                    selection = new[] { "--execution", execution, "--activation", activation };
+                                    var wait = System.Diagnostics.Stopwatch.StartNew();
+                                    JsonElement overview;
+                                    do
+                                    {
+                                        overview = ReadHeldNavigationReview(owner, environment, "overview", selection);
+                                        if (overview.GetProperty("status").GetString() == "Found"
+                                            && overview.GetProperty("overview").GetProperty("terminal").ValueKind
+                                                != JsonValueKind.Null) break;
+                                        Assert.True(wait.Elapsed < TimeSpan.FromSeconds(15),
+                                            "The original deadline did not become durable before the response.");
+                                        System.Threading.Thread.Sleep(50);
+                                    } while (true);
+
+                                    JsonElement beforeResponse = ReadHeldNavigationReview(owner, environment, "rows", selection);
+                                    AssertAcceptedDeadlineTerminal(overview, beforeResponse, true,
+                                        ShortOverrideDurationSeconds * TimeSpan.TicksPerSecond);
+                                    JsonElement beforeResponseDeadline = HeldNavigationDeadline(beforeResponse);
+                                    observedDeadline = beforeResponseDeadline.GetRawText();
+                                    observed = beforeResponseDeadline.GetProperty("observed");
+                                    JsonElement armed = overview.GetProperty("overview").GetProperty("activation")
+                                        .GetProperty("deadline");
+                                    Assert.Equal(armed.GetProperty("clockDomain").GetString(),
+                                        observed.GetProperty("clockDomain").GetString());
+                                    long elapsed = ReadTicks(observed, "receiptTick") - ReadTicks(armed, "armedMonotonicTick");
+                                    long duration = ShortOverrideDurationSeconds * TimeSpan.TicksPerSecond;
+                                    Assert.Equal(duration, ReadTicks(armed, "durationTicks"));
+                                    Assert.InRange(elapsed, duration, duration + HeldDeadlineObservationAllowance.Ticks);
+                                    Assert.True(navigation.RequestArrivedUtc.Value < observed.GetProperty("utcBefore").GetDateTimeOffset());
+                                }
+                                finally { navigation.AnswerNavigation(); }
+                                Assert.True(navigation.AnswerAttemptedUtc.Value > observed.GetProperty("utcAfter").GetDateTimeOffset());
+                                //◇ Retirement may close the socket before the late response can be written.
+                            }),
+                        CalibrationJobBoundMs, CalibrationStepsBudgetMs,
+                        StockRunnerCase.Step("make"),
+                        StockRunnerCase.Step("observe-clock", "before-held-activation"),
+                        StockRunnerCase.Step("call", "BeginExecutionWithDuration", "held-attempt", "",
+                            "held-invocation", "held-runner", "held-script", "", "", "",
+                            ShortOverrideDurationSeconds.ToString(CultureInfo.InvariantCulture)),
+                        StockRunnerCase.Step("call", "ExecutionIdentity"),
+                        StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
+                            "SetOperationTimeout", "\t90000"),
+                        StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "2", CourseGroup,
+                            "EstablishSession", runnerCase.Page),
+                        StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "3", CourseGroup,
+                            "Navigate", navigation.StartLocation),
+                        StockRunnerCase.Step("observe-clock", "after-held-navigation"),
+                        StockRunnerCase.Step("await-marker", marker, nonce,
+                            CalibrationMarkerBoundMs.ToString(CultureInfo.InvariantCulture)),
+                        StockRunnerCase.Step("call", "Dispose"),
+                        StockRunnerCase.Step("await-host-exit", runnerCase.RuntimeImage,
+                            CalibrationHostExitBoundMs.ToString(CultureInfo.InvariantCulture)));
+
+                    Assert.NotNull(observer);
+                    observer.Stop();
+                    observer.Join(CalibrationObserverJoinBoundMs);
+                    Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
+                    Assert.Null(run.Transport);
+                    Assert.Equal(7, run.Answers.Length);
+                    Assert.StartsWith(PassedRow, run.Answers[3]);
+                    Assert.StartsWith(PassedRow, run.Answers[4]);
+                    Assert.StartsWith(SlimException, run.Answers[5]);
+                    Assert.Contains("the execution deadline ended this operation", run.Answers[5]);
+                    Assert.Equal("0", run.RunnerExit);
+                    Assert.True(run.Launch.NormalCompletion, run.Describe());
+                    Assert.True(run.Drained, run.Describe());
+                    Assert.InRange(DriverClockObservation.MillisecondsBetween(
+                        DriverClockObservation.Read(run.Report, "before-held-activation"),
+                        DriverClockObservation.Read(run.Report, "after-held-navigation")), 0, 60000);
+
+                    CommandRun finalWait = runnerCase.Command(read, "--mega-final-wait", "--report-file",
+                        runnerCase.NewFile("held-navigation-final-wait.txt"), "--execution", selection[1], selection[3],
+                        "--timeout-seconds", FinalWaitTimeoutSeconds, "--poll-ms", "250");
+                    Assert.True(finalWait.Launch.NormalCompletion && finalWait.Launch.SingleProcess, finalWait.Describe());
+                    Assert.Equal(0, finalWait.Launch.ExitCode);
+
+                    JsonElement rows = ReadHeldNavigationReview(runnerCase, read, "rows", selection);
+                    CompletePage(rows);
+                    JsonElement deadline = HeldNavigationDeadline(rows);
+                    Assert.Equal(observedDeadline, deadline.GetRawText());
+                    string deadlineId = deadline.GetProperty("identity").GetString();
+                    JsonElement trigger = Assert.Single(rows.GetProperty("triggers").EnumerateArray()
+                        .Where(item => item.GetProperty("class").GetString() == "ExecutionTimeout"));
+                    Assert.Equal(deadlineId, trigger.GetProperty("lifecycleIdentity").GetString());
+                    Assert.Equal(deadline.GetProperty("observed").GetRawText(),
+                        trigger.GetProperty("observed").GetRawText());
+                    string window = Assert.Single(rows.GetProperty("index").EnumerateArray()
+                        .Where(item => item.GetProperty("role").GetString() == "VideoInput")
+                        .SelectMany(item => item.GetProperty("windowIds").EnumerateArray())
+                        .Select(id => id.GetString()).Distinct());
+                    Assert.Equal("window-boundary-" + deadlineId + "-ExecutionTimeout", window);
+
+                    JsonElement jobEntry = Assert.Single(rows.GetProperty("jobs").EnumerateArray());
+                    JsonElement job = jobEntry.GetProperty("job");
+                    Assert.Equal(window, Assert.Single(job.GetProperty("windowIds").EnumerateArray()).GetString());
+                    JsonElement progress = jobEntry.GetProperty("progress");
+                    Assert.Equal("Completed", progress.GetProperty("standing").GetString());
+                    JsonElement artifact = Assert.Single(Roles(rows, "VideoOutput")).GetProperty("artifact");
+                    Assert.Equal(job.GetProperty("jobId").GetString(), artifact.GetProperty("jobId").GetString());
+                    Assert.Equal(progress.GetProperty("output").GetProperty("artifactId").GetString(),
+                        artifact.GetProperty("artifactId").GetString());
+                    Assert.Equal(RepresentationRules.Mp4V1RuleId, artifact.GetProperty("qualificationRule").GetString());
+                    string outputPath = Produced(runnerCase.DataRoot, selection[1], artifact.GetProperty("relativePath").GetString());
+                    using (FileStream output = File.OpenRead(outputPath))
+                    {
+                        Assert.Equal(artifact.GetProperty("content").GetProperty("length").GetString(),
+                            output.Length.ToString(CultureInfo.InvariantCulture));
+                        var signature = new byte[8];
+                        Assert.Equal(signature.Length, output.Read(signature, 0, signature.Length));
+                        Assert.Equal("ftyp", Encoding.ASCII.GetString(signature, 4, 4));
+                    }
+
+                    JsonElement[] navigationFacts = rows.GetProperty("timeline").EnumerateArray()
+                        .Select(entry => entry.GetProperty("command"))
+                        .Where(command => command.ValueKind != JsonValueKind.Null
+                            && command.GetProperty("admission").GetProperty("meaning")
+                                .GetProperty("originalCommand").GetString() == "Navigate").ToArray();
+                    Assert.Single(navigationFacts.Select(command => command.GetProperty("admission")
+                        .GetProperty("reference").GetProperty("admissionId").GetString()).Distinct());
+                    Assert.Single(navigationFacts.Where(command => command.GetProperty("stage").GetString() == "Issued"));
+                    Assert.DoesNotContain(navigationFacts, command => command.GetProperty("stage").GetString() == "Completed");
+                    JsonElement uncertain = Assert.Single(navigationFacts.Where(command =>
+                        command.GetProperty("stage").GetString() == "Uncertain"));
+                    Assert.Equal("DeliveryUnconfirmed", uncertain.GetProperty("uncertainty").GetString());
+                    JsonElement observation = uncertain.GetProperty("observations");
+                    //◇ The clipped Playwright call and Mega's wait can report the same lapse in either order.
+                    Assert.Contains(observation.GetProperty("providerCode").GetString(),
+                        new[] { "call:Expired", "call:timeout" });
+                    Assert.False(observation.GetProperty("effectObserved").GetBoolean());
+                    Assert.False(observation.GetProperty("completionObserved").GetBoolean());
+                    Assert.DoesNotContain(rows.GetProperty("triggers").EnumerateArray(),
+                        item => item.GetProperty("class").GetString() == "BlockingFailure");
+                    JsonElement finalOverview = ReadHeldNavigationReview(runnerCase, read, "overview", selection);
+                    Assert.DoesNotContain(finalOverview.GetProperty("failureItems").GetProperty("items").EnumerateArray(),
+                        item => item.GetProperty("kind").GetString() == "command-failed");
+                    JsonElement readiness = finalOverview.GetProperty("readiness");
+                    Assert.Equal("Published", readiness.GetProperty("kind").GetString());
+                    JsonElement video = CompletenessItem(readiness.GetProperty("completeness"), "FailureVideo");
+                    Assert.Equal("ExecutionTimeout", video.GetProperty("triggerClass").GetString());
+                    Assert.Equal("Complete", video.GetProperty("standing").GetString());
+                    Assert.Equal(0, navigation.RepeatedNonceRequests);
+                }
+                catch (Exception primary) { failure = primary; }
+                finally
+                {
+                    try
+                    {
+                        if (observer != null)
+                        {
+                            observer.Stop();
+                            observer.Join(CalibrationObserverJoinBoundMs);
+                        }
+                    }
+                    catch (Exception cleanup)
+                    {
+                        failure = failure == null ? cleanup
+                            : new AggregateException("The timeout course failed and its observer was not fully confirmed.",
+                                failure, cleanup);
+                    }
+                }
+                if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+            }
+        }
+
+        private static JsonElement ReadHeldNavigationReview(StockRunnerCase runnerCase,
+            Dictionary<string, string> read, string view, string[] selection)
+        {
+            var arguments = new List<string> { "--mega-review", view, "--format", "json" };
+            arguments.AddRange(selection);
+            if (view == "rows") arguments.AddRange(new[] { "--max-items", "2048", "--max-bytes", "33554432" });
+            CommandRun result = runnerCase.Command(read, arguments.ToArray());
+            Assert.True(result.Launch.NormalCompletion && result.Launch.SingleProcess, result.Describe());
+            Assert.Equal(0, result.Launch.ExitCode);
+            using (JsonDocument document = JsonDocument.Parse(result.Output))
+                return document.RootElement.GetProperty("answer").Clone();
+        }
+
+        private static JsonElement HeldNavigationDeadline(JsonElement rows)
+        {
+            return Assert.Single(rows.GetProperty("timeline").EnumerateArray()
+                .Select(entry => entry.GetProperty("lifecycle"))
+                .Where(lifecycle => lifecycle.ValueKind != JsonValueKind.Null
+                    && lifecycle.GetProperty("kind").GetString() == "Deadline"));
+        }
+
+        private static long ReadTicks(JsonElement element, string property)
+        {
+            return long.Parse(element.GetProperty(property).GetString(), CultureInfo.InvariantCulture);
+        }
+
+
         //◆ The deadline-mechanism witness both Facts share: terminal Failed with a Lifecycle basis, the
         //◆  exact duration-override shape, and a raw Deadline lifecycle fact in the timeline -- read before
         //◆  Dispose. A disabled timer elects nothing here, so that mutant REDs on this assertion alone.
@@ -576,10 +800,10 @@ namespace Mega.Tests.ProductGoals
         //◆  VerifyProperty actually produces: AuthoredCommandRules classifies it ContinuationPermitted, whose
         //◆  own trigger class is ContinuedFailure. The obligation line precedes end; every other term,
         //◆  including the zero worker-idle bound, stays this profile's own.
-        private static string RequiredFailureVideoSettings(StockRunnerCase runnerCase)
+        private static string RequiredFailureVideoSettings(StockRunnerCase runnerCase, string trigger = "ContinuedFailure")
         {
             var lines = new List<string>(StockRunnerCase.EvidenceSettings);
-            lines.Insert(lines.Count - 1, "obligation=FailureVideo,Required,ContinuedFailure");
+            lines.Insert(lines.Count - 1, "obligation=FailureVideo,Required," + trigger);
             string path = runnerCase.NewFile("evidence-settings-failure-video.txt");
             File.WriteAllText(path, string.Join("\n", lines) + "\n", new UTF8Encoding(false));
             return path;

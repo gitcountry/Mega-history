@@ -133,8 +133,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆  that reference after every wait; a consumed/replaced Work is Busy, never a new implicit opening. A
         //◆  partial owner's escaped failure stays observable without admitting work or replaying cleanup.
         //◆ Nothing native is submitted until the job is established as this owner's own: the configured
-        //◆  source root, the execution naming of every window and frame item, a scratch locator strictly under the
-        //◆  scratch root and the platform's frozen representation limits are all decided on the caller, where the
+        //◆  source root, any window command's execution, contained frame and scratch paths, and frozen
+        //◆  representation limits are decided before opening, where the
         //◆  original cut takes precedence over the refusal. The order, timing and disclosures come from the pure
         //◆  timeline, so an unrepresentable job is refused here instead of acquiring a substitute policy.
         public EncodeOutcome Begin(EncodeJob job, MonotonicCut cut, CancellationToken cancellation, out IEncodeSession session)
@@ -767,7 +767,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 .Append(':').Append(part).Append('|');
         }
 
-        //◆ The binding names the job's execution and so does every frame item; nothing is read otherwise.
+        //◆ The caller selects the accepted windows. A window with a command must name this job's execution.
         private static bool Bound(EncodeJob job)
         {
             if (job == null || job.Binding == null || job.Binding.Root == null || job.Job == null
@@ -778,9 +778,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             for (int w = 0; w < job.Windows.Length; w++)
             {
                 WindowFact window = job.Windows[w];
-                if (window == null || window.Command == null || string.IsNullOrEmpty(window.WindowId)
-                    || !string.Equals(window.Command.ExecutionId, job.Binding.ExecutionId, StringComparison.OrdinalIgnoreCase)
-                    || window.Frames.IsDefault)
+                if (window == null || string.IsNullOrEmpty(window.WindowId) || window.Frames.IsDefault
+                    || (window.Command != null
+                        && !string.Equals(window.Command.ExecutionId, job.Binding.ExecutionId, StringComparison.OrdinalIgnoreCase)))
                     return false;
                 for (int f = 0; f < window.Frames.Length; f++)
                 {

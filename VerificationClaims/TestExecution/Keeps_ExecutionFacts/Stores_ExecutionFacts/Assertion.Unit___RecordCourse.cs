@@ -3019,6 +3019,10 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 older[lastCharAt] = (byte)'2';
                 //◆ Fail closed on the stated version alone: no field is defaulted and no older head reads healthy.
                 Assert.False(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(older)).Valid);
+                Assert.True(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(older)).UnsupportedFormat);
+                older[lastCharAt] = (byte)'x';
+                Assert.False(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(older)).UnsupportedFormat);
+                older[lastCharAt] = (byte)'2';
 
                 //◆ At the public port the same substitution refuses the whole course and touches no byte.
                 IRecordControl control;
@@ -3049,7 +3053,9 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 //◆ Reading it is equally truthful: no activation is invented from a head this cut cannot read.
                 ActivationRead unread = olderRead.ReadActivation(arrangement.Root, arrangement.Binding,
                     arrangement.Cut(), CancellationToken.None);
-                Assert.NotEqual(RecordReadStatus.Read, unread.Status);
+                Assert.Equal(RecordReadStatus.Unavailable, unread.Status);
+                Assert.Equal(RecordFault.Corrupt, unread.Fault);
+                Assert.True(unread.UnsupportedFormat);
                 Assert.Null(unread.Activation);
 
                 //◆ A fresh execution under the same root records and reads normally, so the refusal is scoped to

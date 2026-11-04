@@ -948,7 +948,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             FileIoStanding standing;
             RecordFault fault;
             RecordPrefix actual = Scan(file, binding, RecordStream.Evidence, opened.Length, supplied.End, true, cut,
-                cancellation, out standing, out fault, out _, out _);
+                cancellation, out standing, out fault, out _, out _, out _);
             ReaderCloseAnswer released = Release(file, cut, cancellation);
             if (actual == null) return Answer(WriteStatusOf(standing, fault), fault);
             if (released.Status != ReaderCloseStatus.Retired)
@@ -1281,7 +1281,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             RecordFault fault;
             ScanFacts facts;
             RecordPrefix actual = Scan(file, binding, RecordStream.Commands, opened.Length, commands.End, false, cut,
-                cancellation, out standing, out fault, out facts, out _);
+                cancellation, out standing, out fault, out facts, out _, out _);
             Release(file, cut, cancellation);
             if (actual == null) return new ReleaseRead(ReleaseStatusOf(standing, fault), fault, null, null);
             if (!SamePrefix(actual, commands))
@@ -1333,7 +1333,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             ScanFacts facts;
             RecordPrefix trusted;
             RecordPrefix commandsPrefix = Scan(commandsFile, binding, RecordStream.Commands, commandsOpen.Length,
-                -1, true, cut, cancellation, out standing, out fault, out facts, out trusted);
+                -1, true, cut, cancellation, out standing, out fault, out facts, out trusted, out _);
             //◆ Only an exclusive recovery open may drop a torn tail, and only the one the walk itself proved. A live
             //◆  open answers exactly as it always has: Repaired leaves the walk's own standing and fault untouched
             //◆  for every stop it may not repair, including every stop of a live course.
@@ -1381,7 +1381,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             ScanFacts ignored;
             RecordPrefix trusted;
             RecordPrefix prefix = Scan(file, binding, RecordStream.Evidence, opened.Length, -1, true, cut,
-                cancellation, out standing, out fault, out ignored, out trusted);
+                cancellation, out standing, out fault, out ignored, out trusted, out _);
             //◆ The lazy Evidence acquisition takes the same repair as the Commands open, under the same purpose and
             //◆  the same single-writer exclusion over this execution's own second file, because it is the same
             //◆  acquiring walk of a stream this course exclusively owns.
@@ -1452,8 +1452,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆  the facts of the retained prefix without walking it again.
         private RecordPrefix Scan(IRecordFile file, ExecutionBinding binding, RecordStream stream, long length,
             long limit, bool fold, MonotonicCut cut, CancellationToken cancellation,
-            out FileIoStanding standing, out RecordFault fault, out ScanFacts facts, out RecordPrefix trusted)
+            out FileIoStanding standing, out RecordFault fault, out ScanFacts facts, out RecordPrefix trusted,
+            out bool unsupportedFormat)
         {
+            unsupportedFormat = false;
             standing = FileIoStanding.Completed;
             fault = RecordFault.None;
             facts = null;
@@ -1508,7 +1510,13 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 if (frame.Sequence == 0)
                 {
                     StreamHeadDecode stated = RecordFactPayloads.DecodeStreamHead(frame.Payload);
-                    if (!stated.Valid) { standing = FileIoStanding.Failed; fault = RecordFault.Corrupt; return null; }
+                    if (!stated.Valid)
+                    {
+                        unsupportedFormat = stated.UnsupportedFormat;
+                        standing = FileIoStanding.Failed;
+                        fault = RecordFault.Corrupt;
+                        return null;
+                    }
                     if (stated.Stream != stream) { standing = FileIoStanding.Failed; fault = RecordFault.ForeignBinding; return null; }
                     bound = Named(stated, binding, out bool agrees);
                     if (!agrees) { standing = FileIoStanding.Failed; fault = RecordFault.ForeignBinding; return null; }
@@ -1911,9 +1919,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             RecordFault fault;
             ScanFacts facts;
             RecordPrefix prefix = Scan(file, binding, RecordStream.Commands, opened.Length, -1, false, cut,
-                cancellation, out standing, out fault, out facts, out _);
+                cancellation, out standing, out fault, out facts, out _, out bool unsupportedFormat);
             Release(file, cut, cancellation);
-            if (prefix == null) return new ActivationRead(ReadStatusOf(standing, fault), fault, null, null);
+            if (prefix == null) return new ActivationRead(ReadStatusOf(standing, fault), fault, null, null, unsupportedFormat);
             if (facts.Activation == null)
                 return new ActivationRead(RecordReadStatus.NoActivation, RecordFault.None, null, prefix);
             return new ActivationRead(RecordReadStatus.Read, RecordFault.None, facts.Activation, prefix);
@@ -1934,7 +1942,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             if (opened.Standing != FileIoStanding.Completed)
             { standing = opened.Standing; fault = opened.Fault; return null; }
             RecordPrefix prefix = Scan(file, binding, stream, opened.Length, -1, false, cut, cancellation,
-                out standing, out fault, out facts, out _);
+                out standing, out fault, out facts, out _, out _);
             close = Release(file, cut, cancellation);
             return prefix;
         }
@@ -1968,7 +1976,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             RecordFault fault;
             ScanFacts ignored;
             RecordPrefix actual = Scan(opening, prefix.Binding, stream, opened.Length, prefix.End, false, cut,
-                cancellation, out standing, out fault, out ignored, out _);
+                cancellation, out standing, out fault, out ignored, out _, out _);
             if (actual == null)
             {
                 close = Release(opening, cut, cancellation);

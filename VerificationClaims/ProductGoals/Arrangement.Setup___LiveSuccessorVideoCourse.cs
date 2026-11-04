@@ -6,8 +6,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
-using System.Net;
-using System.Net.Sockets;
 using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Threading;
@@ -30,23 +28,13 @@ namespace Mega.Tests.ProductGoals
         //◆  frame order is admission order and the ordinally last name is this execution's own latest frame.
         private const string FramesFolder = "frames";
         private const string FramePattern = "frame-*.jpg";
-        private const int RequestReadBoundMs = 1000;
-        private const int RequestBytesBound = 8192;
         private const string HeldBody = "<!doctype html><html><head><meta charset=\"utf-8\"><title>Mega successor"
             + "</title></head><body><h1 id=\"greeting\">Hello successor</h1></body></html>";
         private static readonly TimeSpan FramePollStep = TimeSpan.FromMilliseconds(50);
-        private static readonly TimeSpan AcceptJoin = TimeSpan.FromSeconds(10);
         private static readonly TimeSpan DisposeCourseJoin = TimeSpan.FromMinutes(4);
 
         private readonly StockRunnerCase _runnerCase;
-        private readonly object _gate = new object();
-        private readonly ManualResetEvent _requested = new ManualResetEvent(false);
-        private readonly TcpListener _listener;
-        private readonly Thread _accepting;
-        private TcpClient _holding;
-        private string _requestTarget;
-        private int _otherRequests;
-        private bool _answered;
+        private readonly HeldLoopbackNavigation _navigation;
         private FileOpenOplock _hold;
         private Task<SlimRun> _course;
         private volatile string _reportPath;
@@ -61,14 +49,7 @@ namespace Mega.Tests.ProductGoals
             _runnerCase = runnerCase;
             MarkerFile = runnerCase.NewFile("live-successor-marker.txt");
             MarkerNonce = Guid.NewGuid().ToString("N");
-            NavigationNonce = Guid.NewGuid().ToString("N");
-            _listener = new TcpListener(IPAddress.Loopback, 0);
-            _listener.Start();
-            int port = ((IPEndPoint)_listener.LocalEndpoint).Port;
-            StartLocation = "http://127.0.0.1:" + port.ToString(CultureInfo.InvariantCulture) + "/" + NavigationNonce;
-            _accepting = new Thread(Accept);
-            _accepting.IsBackground = true;
-            _accepting.Start();
+            _navigation = new HeldLoopbackNavigation(HeldBody);
         }
 
         //◆ Constructs the course and runs body, then always disposes it exactly once: a body fault and a
@@ -102,21 +83,21 @@ namespace Mega.Tests.ProductGoals
 
         //◆ The nonce path only this course's own navigation can ask for, and the absolute location the
         //◆  successor's EstablishSession row is authored with.
-        internal string NavigationNonce { get; }
-        internal string StartLocation { get; }
+        internal string NavigationNonce { get { return _navigation.NavigationNonce; } }
+        internal string StartLocation { get { return _navigation.StartLocation; } }
 
         //◆ The actual promised frame this owner holds; null until the hold was taken.
         internal string HeldFrame { get; private set; }
 
         //◆ The request target of the one held navigation request, exactly as it arrived; null while none has.
-        internal string RequestTarget { get { lock (_gate) return _requestTarget; } }
+        internal string RequestTarget { get { return _navigation.RequestTarget; } }
 
         //◆ Every other connection this responder answered itself (a browser preconnect or a later asset ask),
         //◆  so a nonce request is never confused with one of them.
-        internal int OtherRequests { get { lock (_gate) return _otherRequests; } }
+        internal int OtherRequests { get { return _navigation.OtherRequests; } }
 
         //◆ Why the held response could not be written, or null when it was written whole.
-        internal string AnswerFault { get; private set; }
+        internal string AnswerFault { get { return _navigation.AnswerFault; } }
 
         //◆ Whether the background course has already ended, which no phase of this overlap may be waiting on.
         internal bool CourseEnded { get { return _course != null && _course.IsCompleted; } }
@@ -160,7 +141,7 @@ namespace Mega.Tests.ProductGoals
         //◆  the successor's authored navigation reaching the network; false when none arrived within the bound.
         internal bool AwaitNavigationRequest(TimeSpan bound)
         {
-            return _requested.WaitOne(bound);
+            return _navigation.AwaitNavigationRequest(bound);
         }
 
         //◆ Completes the break by closing the oplock handle, so the held conflicting open proceeds.
@@ -169,39 +150,7 @@ namespace Mega.Tests.ProductGoals
             if (_hold != null) _hold.Close();
         }
 
-        //◆ Answers the one held request with a complete small document and closes that connection, which is what
-        //◆  lets the successor's navigation load and its authored command settle. Idempotent; a socket that can no
-        //◆  longer carry the response is retained as AnswerFault rather than thrown over the caller's own course.
-        internal void AnswerNavigation()
-        {
-            TcpClient answering;
-            lock (_gate)
-            {
-                if (_answered) return;
-                _answered = true;
-                answering = _holding;
-            }
-            if (answering == null)
-            {
-                AnswerFault = "no navigation request was held to answer";
-                return;
-            }
-            try
-            {
-                byte[] body = Encoding.UTF8.GetBytes(HeldBody);
-                byte[] head = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8"
-                    + "\r\nContent-Length: " + body.Length.ToString(CultureInfo.InvariantCulture)
-                    + "\r\nConnection: close\r\n\r\n");
-                NetworkStream stream = answering.GetStream();
-                stream.Write(head, 0, head.Length);
-                stream.Write(body, 0, body.Length);
-                stream.Flush();
-            }
-            catch (IOException failure) { AnswerFault = failure.Message; }
-            catch (SocketException failure) { AnswerFault = failure.Message; }
-            catch (ObjectDisposedException failure) { AnswerFault = failure.Message; }
-            finally { answering.Close(); }
-        }
+        internal void AnswerNavigation() { _navigation.AnswerNavigation(); }
 
         //◆ Joins the owned course and answers the one real SlimRun it produced; a course that does not end
         //◆  within the bound, or that faulted, is that failure and never a completed run.
@@ -214,13 +163,7 @@ namespace Mega.Tests.ProductGoals
             return _course.Result;
         }
 
-        //◆ Attempts every release/answer/stop/join step once, each independently of an earlier step's own
-        //◆  fault, and never disposes _requested unless the accept thread's own bounded join actually confirmed
-        //◆  it stopped touching it. Idempotent. Every captured fault and every unconfirmed bounded wait is
-        //◆  combined into one AggregateException and thrown, never silently discarded: Run's own finally folds
-        //◆  this result together with any already-pending body failure.
-        //◇ Listener.Stop alone is a request, not a join; only the accept thread's own observed Join result
-        //◇ says it actually stopped, and a finite wait that times out stays reported, never ignored.
+        //◆ Attempts every owned release and join, preserving each fault for the caller.
         public void Dispose()
         {
             if (_disposed) return;
@@ -230,14 +173,8 @@ namespace Mega.Tests.ProductGoals
             catch (Exception failure) { faults.Add(failure); }
             try { ReleaseFrameRead(); }
             catch (Exception failure) { faults.Add(failure); }
-            try { _listener.Stop(); }
-            catch (SocketException failure) { faults.Add(failure); }
-            bool accepted;
-            try { accepted = _accepting.Join(Milliseconds(AcceptJoin)); }
-            catch (Exception failure) { faults.Add(failure); accepted = false; }
-            if (!accepted)
-                faults.Add(new InvalidOperationException("the accept thread did not join within "
-                    + Milliseconds(AcceptJoin).ToString(CultureInfo.InvariantCulture) + " ms"));
+            try { _navigation.Dispose(); }
+            catch (Exception failure) { faults.Add(failure); }
             if (_course != null)
             {
                 bool joined;
@@ -247,89 +184,8 @@ namespace Mega.Tests.ProductGoals
                     faults.Add(new InvalidOperationException("the stock-runner course did not join within "
                         + Milliseconds(DisposeCourseJoin).ToString(CultureInfo.InvariantCulture) + " ms"));
             }
-            //◆ Only a confirmed-ended accept thread can no longer reach this event; an unconfirmed one keeps
-            //◆  its own handle rather than risking Set() on a disposed one.
-            if (accepted) _requested.Dispose();
             if (faults.Count != 0)
                 throw new AggregateException("this course's own cleanup was not fully confirmed", faults);
-        }
-
-        //◆ One connection at a time on this owner's own thread: the first request whose target is exactly this
-        //◆  course's nonce path is retained unanswered, and every other connection is answered and closed at once
-        //◆  so nothing of the browser's waits on this responder.
-        private void Accept()
-        {
-            while (true)
-            {
-                TcpClient client;
-                try { client = _listener.AcceptTcpClient(); }
-                catch (SocketException) { return; }
-                catch (ObjectDisposedException) { return; }
-                catch (InvalidOperationException) { return; }
-                string target = Target(client);
-                bool held = false;
-                lock (_gate)
-                {
-                    if (!_answered && _holding == null && target != null
-                        && string.Equals(target, "/" + NavigationNonce, StringComparison.Ordinal))
-                    {
-                        _holding = client;
-                        _requestTarget = target;
-                        held = true;
-                        _requested.Set();
-                    }
-                    else _otherRequests++;
-                }
-                if (held) continue;
-                Refuse(client);
-            }
-        }
-
-        //◆ The request target of one HTTP request line, read within this responder's own short bound; null when
-        //◆  this connection carried no request line, which makes it no candidate for the held navigation.
-        //◇ The bound is short on purpose: this one thread accepts in turn, so an idle preconnect must not keep
-        //◇ the real navigation request waiting for long.
-        private static string Target(TcpClient client)
-        {
-            try
-            {
-                client.ReceiveTimeout = RequestReadBoundMs;
-                NetworkStream stream = client.GetStream();
-                stream.ReadTimeout = RequestReadBoundMs;
-                var text = new StringBuilder();
-                var buffer = new byte[512];
-                while (text.Length < RequestBytesBound)
-                {
-                    int read = stream.Read(buffer, 0, buffer.Length);
-                    if (read <= 0) return null;
-                    for (int at = 0; at < read; at++) text.Append((char)buffer[at]);
-                    string seen = text.ToString();
-                    int end = seen.IndexOf("\r\n", StringComparison.Ordinal);
-                    if (end < 0) continue;
-                    string[] parts = seen.Substring(0, end).Split(' ');
-                    return parts.Length >= 2 ? parts[1] : null;
-                }
-                return null;
-            }
-            catch (IOException) { return null; }
-            catch (SocketException) { return null; }
-            catch (ObjectDisposedException) { return null; }
-        }
-
-        private static void Refuse(TcpClient client)
-        {
-            try
-            {
-                byte[] response = Encoding.ASCII.GetBytes(
-                    "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-                NetworkStream stream = client.GetStream();
-                stream.Write(response, 0, response.Length);
-                stream.Flush();
-            }
-            catch (IOException) { }
-            catch (SocketException) { }
-            catch (ObjectDisposedException) { }
-            finally { client.Close(); }
         }
 
         //◆ The report's own next-call/next-make and answer line counts, counting only complete lines (the same

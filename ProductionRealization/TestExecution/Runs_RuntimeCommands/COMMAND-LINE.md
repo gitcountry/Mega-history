@@ -83,6 +83,10 @@ split on the last colon and retain the original nonempty domain. They name store
 source coordinates, not the reading process clock. No producer, generation,
 inventory revision, from-start or manual source end/chain flags are accepted.
 
+Exact review reads return exit 2 with `Corrupt` when the Commands record is
+damaged or its intact head declares an unsupported Record format. The latter
+message directs the operator to a fresh data root.
+
 Evidence additionally requires `--artifact`, `--role AdmittedStill|VideoOutput`,
 `--representation`, `--rule`, `--length`, `--sha256`, `--offset`,
 `--max-bytes` and `--out-file ABS`.

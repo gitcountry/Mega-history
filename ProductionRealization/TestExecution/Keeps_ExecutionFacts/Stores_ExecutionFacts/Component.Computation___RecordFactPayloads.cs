@@ -23,7 +23,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆ The exact format this cut reads and writes, stated in every stream's own authenticated head. A head
         //◆  naming any other version is refused outright: no field is ever defaulted from bytes that never carried
         //◆  it, so an older source reads as a refusal rather than as a fact with an invented part.
-        internal const string FormatId = "mega-record-frames/v3";
+        private const string FormatFamily = "mega-record-frames/v";
+        internal const string FormatId = FormatFamily + "3";
         //◆ Evidence families carry their own code band, so a Commands payload can never decode as an Evidence fact
         //◆  nor the reverse, even though the two streams share one frame format and one digest chain rule.
         private const int EvidenceCodeBase = 1000;
@@ -66,7 +67,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     if (reader.ReadInt32() != StreamHeadCode) return NoStreamHead();
                     //◆ Fail closed on the stated version before any later field is read: a head this cut does not
                     //◆  own is not established, and nothing beyond it is interpreted.
-                    if (!string.Equals(TakeText(reader, bytes.Length), FormatId)) return NoStreamHead();
+                    string format = TakeText(reader, bytes.Length);
+                    if (!string.Equals(format, FormatId, StringComparison.Ordinal))
+                        return NoStreamHead(IsRecordVersion(format));
                     var stream = (RecordStream)TakeCode(reader, 1);
                     string root = TakeText(reader, bytes.Length);
                     string executionId = TakeText(reader, bytes.Length);
@@ -606,9 +609,18 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 fact.Command.Issuance != null && fact.Command.Issuance.AttemptId != null, fact);
         }
 
-        private static StreamHeadDecode NoStreamHead()
+        private static bool IsRecordVersion(string format)
         {
-            return new StreamHeadDecode(false, RecordStream.Commands, null, null, null);
+            if (format == null || !format.StartsWith(FormatFamily, StringComparison.Ordinal)
+                || format.Length <= FormatFamily.Length || format.Length > FormatFamily.Length + 9) return false;
+            for (int i = FormatFamily.Length; i < format.Length; i++)
+                if (format[i] < '0' || format[i] > '9') return false;
+            return true;
+        }
+
+        private static StreamHeadDecode NoStreamHead(bool unsupportedFormat = false)
+        {
+            return new StreamHeadDecode(false, RecordStream.Commands, null, null, null, unsupportedFormat);
         }
 
         private static void Put(BinaryWriter writer, string text)

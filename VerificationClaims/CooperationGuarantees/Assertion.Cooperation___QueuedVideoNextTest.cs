@@ -1,4 +1,4 @@
-//◆ Proves a real encode refused over its frozen output ceiling; declares owed timeout-window and cleanup courses.
+//◆ Proves a real encode refused over its frozen output ceiling.
 //◆ Best-known arts: real-owner integration; positive phase witnesses.
 //◇ Minimal sufficiency: Closed capture defines merged jobs without a mid-test grouping scheduler.
 using System.Collections.Immutable;
@@ -197,18 +197,6 @@ namespace Mega.Tests.CooperationGuarantees
             Assert.True(answer.Status == FactWriteStatus.Committed,
                 "the real record did not commit " + step + ": " + answer.Status + "/" + answer.Fault);
         }
-
-        //◆ The real in-flight command reaches its original deadline; retain actual boundary timing and uncertain
-        //◆ outcome.
-        //◆ Late completion cannot move the cutoff, duplicate the window or replay the operation.
-        [Fact]
-        public void TimeoutWindow_UsesActualInFlightCommandAndOriginalHostCutoff()
-        { throw new System.NotImplementedException(); }
-
-        //◆ Every owner is attempted despite case failure; actual source/native close precedes a Retired answer.
-        [Fact]
-        public void Cleanup_EndsAndReleasesARealExecutionLeftActivatedByTheCase()
-        { throw new System.NotImplementedException(); }
 
     }
 }

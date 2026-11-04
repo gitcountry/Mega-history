@@ -308,12 +308,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             try { _operations.RequestStop(binding); }
             catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.StopOperations, fault, true); }
             var request = new MonotonicCut(_time.GetTimestamp(), TimeSpan.Zero);
-            ClosePages(request);
-            //◆ the stop fan-out runs before any scope retirement, so there is no owned-process answer to
-            //◆  relay and none is invented: this pass asks for stops only, on a zero cut, and the driver's exit
-            //◆  stays unestablished here.
+            //◆ admit provider retirement before the page fan-out so it owns context closure. This
+            //◆  zero-cut stop request precedes any owned-process result and supplies none.
             try { _chrome.Retire(null, null, request, CancellationToken.None); }
             catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.ProviderRetirement, fault, true); }
+            ClosePages(request);
         }
 
         private void ClosePages(MonotonicCut cut)

@@ -547,11 +547,13 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◇ release, never by its watchdog. Actual animated-page progress precedes arming; the held Frame's own
         //◇ completion, rather than a warmup frame, must precede the reservation's end.
         [Fact]
-        public void ChromeProvider_RetireStaysUnfinished_WhileAScreencastCallbackIsHeld_ThenJoinsIt()
+        public void ChromeProvider_RetireStaysUnfinished_UntilTheScreencastCallbackAndReservationEndJoin()
         {
             var launcher = new JobLaunchedChrome();
             var held = new Hold();
-            var ingress = new RecordingIngress();
+            var ending = new Hold();
+            var ingress = new RecordingIngress { HoldSubscriptionEnd = ending };
+            Background<ProviderCloseOutcome> retirement = null;
             ChromeProvider provider = null;
             BrowserLaunchTerms launch = null;
             var failures = new List<Exception>();
@@ -575,7 +577,16 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.True(early.CallbacksStillRunning > 0);
                 Assert.Equal(-1, ingress.HeldCompletionIndex(held));
                 held.Release();
-                ProviderCloseOutcome joined = provider.Retire(null, null, Cut(Budget), CancellationToken.None);
+                retirement = new Background<ProviderCloseOutcome>(
+                    () => provider.Retire(null, null, Cut(Budget), CancellationToken.None));
+                ending.AwaitEntered();
+                ProviderCloseOutcome beforeEnd = provider.Retire(null, null, Cut(TimeSpan.Zero), CancellationToken.None);
+                Assert.NotEqual(ProviderStatus.Done, beforeEnd.Status);
+                Assert.True(beforeEnd.CallbacksStillRunning > 0);
+                Assert.Equal(0, ingress.Ends);
+                ending.Release();
+                ProviderCloseOutcome joined = retirement.Result();
+                retirement = null;
                 Assert.Equal(ProviderStatus.Done, joined.Status);
                 Assert.Equal(0, joined.CallbacksStillRunning);
                 string[] order = ingress.Order();
@@ -591,13 +602,16 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             {
                 try { held.Release(); }
                 catch (Exception failure) { failures.Add(failure); }
+                ending.Release();
+                try { if (retirement != null) retirement.Result(); }
+                catch (Exception failure) { failures.Add(failure); }
                 try { RetiredWithAccountedCleanup(provider, launcher); }
                 catch (Exception failure) { failures.Add(failure); }
                 try { launcher.Dispose(); }
                 catch (Exception failure) { failures.Add(failure); }
             }
             if (failures.Count > 0)
-                throw new AggregateException("held callback case at " + (launch == null ? "profile not created" : launch.ProfileRoot), failures);
+                throw new AggregateException("held screencast cleanup at " + (launch == null ? "profile not created" : launch.ProfileRoot), failures);
         }
 
         //◆ actual frame identity/available bytes only; this is not a JPEG qualification.

@@ -1307,7 +1307,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return this.readiness.Derive(new ReadinessFacts(commandsStatus, commandsFault, evidenceStatus,
                 evidenceFault, fold == null ? null : fold.Activation, fold == null ? null : fold.Terminal,
                 fold == null ? null : fold.Handoff, fold == null ? null : fold.CaptureClosed,
-                fold == null ? ImmutableArray.Create<PendingJob>() : fold.PendingJobs(), assessed,
+                fold == null ? ImmutableArray.Create<PendingJob>()
+                    : fold.PendingJobs(!sweep.BudgetExhausted && sweep.Stopped == RecordReadStatus.Read
+                        && evidenceStatus == RecordReadStatus.Read), assessed,
                 fold == null ? null : fold.Finalized, fold == null ? null : fold.LocalPublication,
                 fold == null ? null : fold.ConfiguredPublication,
                 fold == null ? ObservedEffect.Unknown : fold.Cleanup,
@@ -1999,7 +2001,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 
             //◆ A job whose latest recorded standing is still owed. An irrecoverable one is not pending: it is
             //◆ settled, and it is disclosed as a failure item instead.
-            public ImmutableArray<PendingJob> PendingJobs()
+            //◆ A completed evidence read establishes membership independently of the reader closing.
+            public ImmutableArray<PendingJob> PendingJobs(bool evidenceComplete)
             {
                 List<PendingJob> pending = new List<PendingJob>();
                 for (int i = 0; i < this.progressList.Count; i++)
@@ -2007,6 +2010,14 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     JobProgress progress = this.progressList[i];
                     if (progress.Standing != JobStanding.Pending && progress.Standing != JobStanding.Processing) continue;
                     pending.Add(new PendingJob(progress.JobId, progress.Standing, progress.Reason));
+                }
+                if (evidenceComplete)
+                {
+                    foreach (VideoJob job in this.jobList)
+                    {
+                        if (!this.progressSlots.ContainsKey(job.JobId))
+                            pending.Add(new PendingJob(job.JobId, JobStanding.Pending, "accepted; no progress recorded"));
+                    }
                 }
                 return ImmutableArray.Create(pending.ToArray());
             }

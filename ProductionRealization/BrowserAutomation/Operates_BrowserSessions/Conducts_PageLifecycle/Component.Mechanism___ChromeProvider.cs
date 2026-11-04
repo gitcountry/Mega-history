@@ -2272,6 +2272,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             private ICDPSession _cast;
             private bool _reserved;
             private bool _castClosed;
+            private bool _castEndPending;
+            private bool _castEndsWithContext;
             private bool _ended;
             private bool _subscribing;
             private bool _starting;
@@ -2503,8 +2505,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
             //◆ the reserved subscription's registration; the subscribing flag is raised under the gate
             //◆  before the ingress reservation, so Retire never counts this page quiet while it is being reserved. A
-            //◆  stop requested before the session is published makes it detach that session and attach nothing; a stop
-            //◆  requested after it is published but before the start is submitted withholds the start; a stop
+            //◆  stop before publication attaches nothing and detaches unless retirement owns context closure.
+            //◆  A stop after publication but before start submission withholds the start; a stop
             //◆  requested while the start is being submitted is sent after it (by this call), so no start follows a
             //◆  stop. Each later submission is re-admitted on the call's cut and token.
             private ScreencastOutcome Subscribing(FrameBounds bounds, MonotonicCut cut, CancellationToken cancellation)
@@ -2515,24 +2517,23 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (create.Status != TaskStatus.RanToCompletion || create.Result == null) return new ScreencastOutcome(_owner.Disconnected() ? ProviderStatus.Closed : ProviderStatus.Failed, "cast-session:" + Describe(create.Exception));
                 ICDPSession cast = create.Result;
                 ended = _owner.Admitted(cut, cancellation);
-                if (ended != Ended.Completed)
-                {
-                    _owner.Run(() => cast.DetachAsync());
-                    return new ScreencastOutcome(ended == Ended.Expired ? ProviderStatus.Expired : ProviderStatus.Unknown, "cast-start-not-admitted:" + ended.ToString());
-                }
                 bool closing;
+                bool retiring;
                 lock (_owner._gate)
                 {
-                    closing = _closing || _castClosed;
-                    if (!closing)
+                    retiring = _owner._retired;
+                    closing = _closing || _castClosed || retiring;
+                    if (ended == Ended.Completed && !closing)
                     {
                         _cast = cast;
                         _starting = true;
                     }
                 }
-                if (closing)
+                if (ended != Ended.Completed || closing)
                 {
-                    _owner.Run(() => cast.DetachAsync());
+                    if (!retiring) _owner.Run(() => cast.DetachAsync());
+                    if (ended != Ended.Completed)
+                        return new ScreencastOutcome(ended == Ended.Expired ? ProviderStatus.Expired : ProviderStatus.Unknown, "cast-start-not-admitted:" + ended.ToString());
                     return new ScreencastOutcome(ProviderStatus.Unknown, "cast:closed-during-setup");
                 }
                 cast.Event(ScreencastFrameEvent).OnEvent += OnCastFrame;
@@ -2626,9 +2627,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 Ended ended = close == null ? Ended.Completed : _owner.Await(close, cut, cancellation);
                 Ended cast = AwaitCast(cut, cancellation);
                 int running = CastActing();
-                    bool closedContext;
+                bool closedContext;
                 lock (_owner._gate) closedContext = _contextClosed;
-                bool done = ended == Ended.Completed && cast == Ended.Completed && running == 0 && (close == null || close.Status == TaskStatus.RanToCompletion || closedContext);
+                bool done = ended == Ended.Completed && cast == Ended.Completed && running == 0 && close != null && (close.Status == TaskStatus.RanToCompletion || closedContext);
                 lock (_owner._gate)
                 {
                     if (done && _closureDuringOwnClose && !_crashed) _closure = new ProviderPageClosure(false, null);
@@ -2643,14 +2644,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 lock (_owner._gate) return _closure;
             }
 
-            //◆ requests the screencast stop and the context close once, without waiting; false when an
-            //◆  earlier call already requested them.
+            //◆ closes cast admission and requests context closure once, without waiting.
             internal bool RequestClose()
             {
                 RequestUnsubscribe();
                 lock (_owner._gate)
                 {
-                    if (_close != null) return false;
+                    if (_closing) return false;
                     _closing = true;
                 }
                 Task close = _owner.Run(() => _context.CloseAsync());
@@ -2681,34 +2681,39 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             private void RequestUnsubscribe()
             {
                 ICDPSession cast;
-                bool first;
-                bool starting;
                 lock (_owner._gate)
                 {
-                    first = _reserved && !_castClosed;
+                    if (_castClosed) return;
                     _castClosed = true;
                     cast = _cast;
-                    starting = _starting;
+                    if (cast == null) return;
+                    _castEndsWithContext = _owner._retired;
+                    _castEndPending = true;
+                    if (_starting) return;
                 }
-                if (!first || starting) return;
-                if (cast != null) EndCast(cast);
+                EndCast(cast);
             }
 
             private void EndCast(ICDPSession cast)
             {
                 cast.Event(ScreencastFrameEvent).OnEvent -= OnCastFrame;
-                Task stop = _owner.Run(() => cast.SendAsync("Page.stopScreencast", null));
-                Task detach = _owner.Run(() => cast.DetachAsync());
+                Task stop = null;
+                Task detach = null;
+                if (!_castEndsWithContext)
+                {
+                    stop = _owner.Run(() => cast.SendAsync("Page.stopScreencast", null));
+                    detach = _owner.Run(() => cast.DetachAsync());
+                }
                 lock (_owner._gate)
                 {
                     _castStop = stop;
                     _castDetach = detach;
+                    _castEndPending = false;
                 }
             }
 
-            //◆ the reservation ends exactly once, after the stop request, no callback inside this page's
-            //◆  cast handler, and the stop and detach tasks completed; a late callback sees the closed flag and
-            //◆  enqueues nothing.
+            //◆ ends the reservation after callbacks join and either stop/detach settle or context closure is
+            //◆  observed in provider retirement. The reservation stays owed until ingress accepts the end.
             private Ended AwaitCast(MonotonicCut cut, CancellationToken cancellation)
             {
                 while (true)
@@ -2727,11 +2732,19 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 lock (_owner._gate)
                 {
                     if (!_reserved || _ended) return true;
-                    bool quiet = _castClosed && !_subscribing && _castCallbacks == 0 && (_castStop == null || _castStop.IsCompleted) && (_castDetach == null || _castDetach.IsCompleted);
+                    bool castEnded = _castEndsWithContext
+                        ? _contextClosed || (_close != null && _close.Status == TaskStatus.RanToCompletion)
+                        : (_castStop == null || _castStop.IsCompleted) && (_castDetach == null || _castDetach.IsCompleted);
+                    bool quiet = _castClosed && !_subscribing && !_castEndPending && _castCallbacks == 0 && castEnded;
                     if (!quiet) return false;
-                    _ended = true;
+                    _castEndPending = true;
                 }
                 _owner._ingress.EndSubscription();
+                lock (_owner._gate)
+                {
+                    _ended = true;
+                    _castEndPending = false;
+                }
                 return true;
             }
 

@@ -1216,7 +1216,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 true, "chrome/wait", ImmutableArray<CommandDetail>.Empty,
                 ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.Observed,
                 ImmutableArray.Create(new PollRecord(1, false, At(401))), At(400), At(402), BrowserRefusal.None,
-                null, null, 0));
+                null, null, 0, budgetExpired: true));
             LineAnswer expired = world.Run("r-2", Line(CommandIntent.WaitCondition, authoredId: "2", row: 2,
                 command: "WaitCondition", wait: WaitIntent.Verification, target: "#row",
                 protectedValue: "text_equals/v1", expectedValues: ImmutableArray.Create("Ada"),
@@ -1275,6 +1275,48 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(LineStatus.Passed, healthy.Status);
             Assert.Equal(3, world.Facts.Admissions().Length);
         }
+
+        //◆ A verification poll can settle while the original execution cut still owns the line's expiry.
+        [Fact]
+        public void Run_RetainsTheSettledPollWithoutAFailureWindow_WhenTheExecutionCutExpires()
+        {
+            World world = NewWorld(TimeSpan.FromSeconds(20));
+            GiveSession(world, "S1", 1);
+            world.Clock.Advance(TimeSpan.FromSeconds(12));
+            world.Effects.ElapseOnPerform(world.Clock, TimeSpan.FromSeconds(8));
+            var poll = new PollRecord(1, false, At(410));
+            world.Effects.Script(new EffectFacts(EffectStatus.Concluded, ObjectiveResultKind.Failed, false,
+                true, "chrome/verify", ImmutableArray<CommandDetail>.Empty,
+                ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.Observed,
+                ImmutableArray.Create(poll), At(409), At(411), BrowserRefusal.None,
+                null, null, 0, budgetExpired: true));
+
+            LineAnswer ended = world.Run("r-2", Line(CommandIntent.VerifyProperty, authoredId: "2", row: 2,
+                command: "VerifyProperty", target: "#name", protectedValue: "text",
+                expectedValues: ImmutableArray.Create("Ada"),
+                readSelection: new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                    ImmutableArray<string>.Empty)));
+
+            Assert.Equal(LineStatus.Unestablished, ended.Status);
+            Assert.Equal(TimeSpan.FromSeconds(8), Assert.Single(world.Effects.Requests()).Cut.Bound);
+            Assert.Single(world.Facts.Results());
+            Assert.Null(world.Capture.Boundaries()[3].TriggerClass);
+            Assert.Empty(world.Capture.PromisedFailureWindows());
+
+            var endingCut = new MonotonicCut(world.Clock.GetTimestamp(), TimeSpan.FromSeconds(5));
+            Assert.Equal(OwedLineFacts.None,
+                world.Subject.SettleOwed(endingCut, System.Threading.CancellationToken.None));
+            RecordedUncertainty[] submitted = world.Facts.Uncertainties();
+            Assert.Equal(2, submitted.Length);
+            Assert.Same(submitted[0].Observations, submitted[1].Observations);
+            Assert.Equal("r-2", submitted[1].Command.AdmissionId);
+            Assert.Equal(UncertaintyKind.CompletionUnobserved, submitted[1].Uncertainty);
+            Assert.Null(submitted[1].AttemptId);
+            Assert.True(submitted[1].Observations.CompletionObserved);
+            Assert.False(Assert.Single(submitted[1].Observations.Polls).Satisfied);
+            Assert.Single(world.Effects.Requests());
+        }
+
 
         //◆ The received execution cut is a persistence budget, never a fresh one: when that original cut has itself
         //◆ lapsed, or its caller has withdrawn, the ending reaches the evidence owner on exactly that ended value

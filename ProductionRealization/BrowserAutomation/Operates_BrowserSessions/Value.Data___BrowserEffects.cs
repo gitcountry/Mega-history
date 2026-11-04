@@ -77,9 +77,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 
     public sealed class EffectFacts
     {
-        public EffectFacts(EffectStatus status, ObjectiveResultKind? conclusion, bool deliveryObserved, bool completionObserved, string providerCode, ImmutableArray<CommandDetail> details, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection diagnosticsCollection, ImmutableArray<PollRecord> polls, ObservationTime started, ObservationTime ended, BrowserRefusal refusal, IssueStatus? issueAnswer, EffectIssuance issued, long endedByLoss)
-        { Status = status; Conclusion = conclusion; DeliveryObserved = deliveryObserved; CompletionObserved = completionObserved; ProviderCode = providerCode; Details = details; Diagnostics = diagnostics; DiagnosticsCollection = diagnosticsCollection; Polls = polls; Started = started; Ended = ended; Refusal = refusal; IssueAnswer = issueAnswer; Issued = issued; EndedByLoss = endedByLoss; }
+        public EffectFacts(EffectStatus status, ObjectiveResultKind? conclusion, bool deliveryObserved, bool completionObserved, string providerCode, ImmutableArray<CommandDetail> details, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection diagnosticsCollection, ImmutableArray<PollRecord> polls, ObservationTime started, ObservationTime ended, BrowserRefusal refusal, IssueStatus? issueAnswer, EffectIssuance issued, long endedByLoss, bool budgetExpired = false)
+        { Status = status; Conclusion = conclusion; DeliveryObserved = deliveryObserved; CompletionObserved = completionObserved; ProviderCode = providerCode; Details = details; Diagnostics = diagnostics; DiagnosticsCollection = diagnosticsCollection; Polls = polls; Started = started; Ended = ended; Refusal = refusal; IssueAnswer = issueAnswer; Issued = issued; EndedByLoss = endedByLoss; BudgetExpired = budgetExpired; }
         public EffectStatus Status { get; }
+        //◆ True when the supplied operation cut decided expiry at the closing reading.
+        public bool BudgetExpired { get; }
         //◆ the operation's objective conclusion, decided once from its closing reading, elapsed first;
         //◆  null unless Concluded. Satisfied or matched within the cut: Succeeded. A provider failure, or the cut
         //◆  lapsing for an action or a verification (before or after its provider work, before issuance included, with
