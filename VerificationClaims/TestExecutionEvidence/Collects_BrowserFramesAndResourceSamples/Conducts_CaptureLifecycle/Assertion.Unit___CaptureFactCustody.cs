@@ -1973,7 +1973,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         }
 
         [Fact]
-        public void OptionalSuccessStill_LeavesAdmissionToAnAlreadySelectingRunnerLossWindow()
+        public void OptionalSuccessStill_YieldsAdmission_WhenARunnerLossWindowIsRegistered()
         {
             var arrangement = new CaptureLifecycleArrangement("runner-loss-before-still");
             arrangement.Run(() =>
@@ -2027,6 +2027,54 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(EvidenceRequirement.Optional, gap.Obligation.Requirement);
                 Assert.StartsWith("capture admission:", gap.Reason);
                 Assert.Equal(gap.Identity, Assert.Single(Assert.Single(arrangement.Record.Closures).GapIds));
+            });
+        }
+
+        [Fact]
+        public void RequiredSuccessStill_IsRetained_WhenARunnerLossWindowIsRegistered()
+        {
+            var arrangement = new CaptureLifecycleArrangement("runner-loss-before-required-still");
+            arrangement.Run(() =>
+            {
+                ICaptureControl control = arrangement.Capture();
+                arrangement.Rules.AnswerOnStart(arrangement.Protection(1000L, 100000L));
+                arrangement.Rules.AnswerOnExecutionBoundary(arrangement.Window(1000L, 9000L, false));
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(arrangement.Activation(64,
+                    CaptureLifecycleArrangement.Video(TriggerClass.InterruptionOrBoundaryLoss,
+                        EvidenceRequirement.Optional),
+                    CaptureLifecycleArrangement.Stills(EvidenceRequirement.Required)),
+                    arrangement.Cut(), arrangement.Cut(), CancellationToken.None).Standing);
+
+                CommandReference command = arrangement.Command("adm-1", 1L);
+                Assert.Equal(CaptureStanding.Protected, Boundary(control, arrangement, command,
+                    BoundaryPhase.Start, null, false, 1500L).Standing);
+                arrangement.Rules.InterleaveBeforeExecutionBoundaryAnswer(() =>
+                {
+                    arrangement.Pool.AnswerSelect(Borrowed(arrangement, 2L));
+                    Assert.Equal(CaptureStanding.Recorded, Boundary(control, arrangement, command,
+                        BoundaryPhase.EndSucceeded, null, true, 5000L).Standing);
+                    arrangement.Pool.AnswerSelect(Borrowed(arrangement, 1L));
+                });
+
+                LifecycleFact loss = Cause(arrangement, "life-runner-loss", LifecycleFactKind.BoundaryObservation,
+                    BoundaryKind.Runner, BoundaryObservationKind.Disconnected, OwnClosureScope.None, 9000L);
+                Assert.Equal(CaptureStanding.Recorded, control.RecordExecutionBoundary(
+                    loss, arrangement.Cut(), CancellationToken.None).Standing);
+                WindowFact window = Assert.Single(arrangement.Record.Windows);
+                Assert.Equal(1L, Assert.Single(window.Frames).Sequence);
+                StillFact still = Assert.Single(arrangement.Record.Stills);
+                Assert.Equal(command, still.Command);
+                Assert.Equal(EvidenceRequirement.Required, still.Obligation.Requirement);
+                Assert.Equal(2L, still.Frame.Sequence);
+                Assert.Equal(1, arrangement.Journal.Count("pool.claim-optional"));
+
+                Assert.Equal(CaptureStanding.Retired, control.RetireCapture(
+                    arrangement.Terminal(TerminalOutcome.Failed), arrangement.Sample(10000L), arrangement.Cut(),
+                    CancellationToken.None).Standing);
+                CaptureClosure closure = Assert.Single(arrangement.Record.Closures);
+                Assert.Equal(window.WindowId, Assert.Single(closure.WindowIds));
+                Assert.Equal(still.StillId, Assert.Single(closure.StillIds));
+                Assert.Empty(closure.GapIds);
             });
         }
 
