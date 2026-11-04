@@ -2730,7 +2730,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         {
             Wired(offers, read);
             return new ExecutionRecovery(Root, offers, read, outcomes, union, null, null, null, null, null, null,
-                null, null, null, null, custody, null, TimeProvider.System);
+                null, null, null, custody, null, TimeProvider.System);
         }
 
         //◆ The whole settling arrangement: the assessor, the media surface and the file surface an owner would
@@ -2753,7 +2753,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         {
             Wired(offers, read);
             return new ExecutionRecovery(Root, offers, read, outcomes, union, null, video,
-                new ScriptedVideoRetirement(), qualifier, null, completeness, null, processes, host, files,
+                new ScriptedVideoRetirement(), qualifier, null, completeness, processes, host, files,
                 custody, Destination, TimeProvider.System);
         }
 
@@ -2767,7 +2767,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         {
             Wired(offers, read);
             return new ExecutionRecovery(Root, offers, read, new ScriptedOutcomePolicy(), union, cleanup,
-                new ScriptedVideo(), encoder, new ScriptedQualifier(), qualifier, completeness, null,
+                new ScriptedVideo(), encoder, new ScriptedQualifier(), qualifier, completeness,
                 new ScriptedProcessRead(), new ScriptedHostObservation(), files, custody, Destination,
                 TimeProvider.System);
         }

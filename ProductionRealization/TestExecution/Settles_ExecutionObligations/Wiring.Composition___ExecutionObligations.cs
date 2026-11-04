@@ -84,11 +84,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
             IRecordRead read, IExecutionOutcomeRules outcomes, IWindowUnion union, ITemporaryFrameCleanup cleanup,
             IVideoProcessing video, IVideoRetirement videoRetirement, IRepresentationQualification qualifier,
             IQualificationRetirement qualificationRetirement, IEvidenceCompleteness completeness,
-            IOwnedProcessControl processes, IOwnedProcessRead processRead, IHostObservation observation)
+            IOwnedProcessRead processRead, IHostObservation observation)
         {
             IRecovery recovery = Reconciles_ExecutionsAsLaterWriter.UnitFactory.Create(options.Root, courses, read,
                 outcomes, union, cleanup, video, videoRetirement, qualifier, qualificationRetirement, completeness,
-                processes, processRead, observation, options.PublicationDestination, options.Time);
+                processRead, observation, options.PublicationDestination, options.Time);
             IWorkDispatch dispatch;
             IWorkDispatchRetirement dispatchRetirement;
             Dispatches_OwedWork.UnitFactory.CreateDispatch(options.Root, recovery, read,

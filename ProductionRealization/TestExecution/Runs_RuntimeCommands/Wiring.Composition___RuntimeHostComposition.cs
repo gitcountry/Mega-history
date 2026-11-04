@@ -201,7 +201,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 WorkerTerms(deployment, idleBound, time), facts.Courses, facts.Read, facts.Outcome,
                 CaptureBox.CreateWindowUnion(), CaptureBox.CreateCleanup(new CaptureOptions(deployment.DataRoot,
                     time)), videos.Processing, videos.Retirement, bytes.Qualification, bytes.Retirement,
-                ReviewReadsBox.CreateCompleteness(), own.Control, own.Read, observation);
+                ReviewReadsBox.CreateCompleteness(), own.Read, observation);
             //◆ The global video and qualification retirements are handed to the process exit as its own owners,
             //◆  each observed under its own fresh attempt so a slow one cannot spend the other's bound. They are
             //◆  not this root's only observer: Recovery's own retirement observes the same two before its

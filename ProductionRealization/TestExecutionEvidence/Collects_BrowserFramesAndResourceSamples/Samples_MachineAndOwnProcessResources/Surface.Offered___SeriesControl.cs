@@ -34,7 +34,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         //◆  the frozen policy's sample cadence, or at the owner's baseline cadence when that policy resolved to no
         //◆  configured coverage. Any other resolution yields no cadence: Degraded, with the whole series disclosed
         //◆  as an unavailable gap and no configured value invented.
-        //◆ Outcomes: Started; Degraded; Refused (no activation binding, no sink, or already started); Expired or
+        //◆ Outcomes: Started; Degraded; Refused (missing inputs or closed admission); Expired or
         //◆  Cancelled, decided elapsed-first against executionCut. Samples are read and offered on this owner's own
         //◆  activity under that one original cut, never on the caller's thread.
         CaptureAnswer Start(ActivationSnapshot activation, ISampleAdmission admission, MonotonicCut executionCut,

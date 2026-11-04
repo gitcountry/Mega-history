@@ -110,6 +110,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
             {
                 if (_started || _retired)
                     return Answer(CaptureStanding.Refused, "this resource series was already started");
+                if (_stopped)
+                    return Answer(CaptureStanding.Refused, "this resource series was stopped before it started");
                 _started = true;
                 _activation = activation;
                 _admission = admission;

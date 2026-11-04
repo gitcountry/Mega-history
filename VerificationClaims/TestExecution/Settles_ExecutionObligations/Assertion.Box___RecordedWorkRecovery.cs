@@ -187,7 +187,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             var options = new WorkerOptions(root, rootPath, TimeSpan.FromSeconds(30), 16, TimeSpan.FromSeconds(1),
                 null, TimeProvider.System);
             WorkerObligationsOffer worker = ExecutionObligationsBox.CreateWorker(options, facts.Courses, facts.Read,
-                facts.Outcome, CaptureBox.CreateWindowUnion(), null, null, null, null, null, null, null, null, null);
+                facts.Outcome, CaptureBox.CreateWindowUnion(), null, null, null, null, null, null, null, null);
             Assert.NotNull(worker.Recovery);
             return worker.Recovery;
         }

@@ -891,7 +891,7 @@ namespace Mega.Tests.CooperationGuarantees
                 TimeSpan.FromSeconds(1), course.PublicationRoot, course.Clock);
             WorkerObligationsOffer worker = ExecutionObligationsBox.CreateWorker(options, facts.Courses,
                 facts.Read, facts.Outcome, CaptureBox.CreateWindowUnion(), null, encoder, null, null, null,
-                ReviewReadsBox.CreateCompleteness(), null, new ControlledProcessRead(),
+                ReviewReadsBox.CreateCompleteness(), new ControlledProcessRead(),
                 new ControlledHostClock(course.Activation().Host));
             Assert.NotNull(worker.Recovery);
             return worker.Recovery;
@@ -905,7 +905,7 @@ namespace Mega.Tests.CooperationGuarantees
                 TimeSpan.FromSeconds(1), null, course.Clock);
             WorkerObligationsOffer worker = ExecutionObligationsBox.CreateWorker(options, facts.Courses,
                 facts.Read, facts.Outcome, CaptureBox.CreateWindowUnion(), null, null, null, null, null, null,
-                null, null, null);
+                null, null);
             Assert.NotNull(worker.Recovery);
             return worker.Recovery;
         }

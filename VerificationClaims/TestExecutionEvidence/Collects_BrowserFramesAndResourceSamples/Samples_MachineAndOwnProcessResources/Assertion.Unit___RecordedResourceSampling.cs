@@ -24,6 +24,25 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private static readonly TimeSpan Run = TimeSpan.FromMinutes(20);
         private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 
+        [Fact]
+        public void Start_RefusesWithNoTimer_WhenStopAlreadyClosedAdmission()
+        {
+            var owned = new ResourceSeriesUnderTest();
+            owned.Run(() =>
+            {
+                MonotonicCut execution = owned.Cut(Run);
+                Assert.Equal(CaptureStanding.StopRequested, owned.Series.Stop(null).Standing);
+
+                CaptureAnswer answer = owned.Series.Start(owned.Activation(Second), owned.Admission, execution,
+                    CancellationToken.None);
+
+                Assert.Equal(CaptureStanding.Refused, answer.Standing);
+                Assert.Null(owned.Clock.ArmedWake);
+                Assert.Equal(0, owned.Source.Requests);
+                Assert.Equal(0, owned.Admission.Offers);
+            });
+        }
+
         //◆ Keep machine and exact owned-process identity, units, clock domain and acquisition observations.
         [Fact]
         public void Sampling_RecordsOneOriginalCpuMemoryProcessSamplePerTick()

@@ -48,9 +48,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆ The frame cleanup is reached from retirement only, where a prior native retirement of both dependent
         //◆  owners is actually established, and its promised membership is built and dropped inside that one
         //◆  call. No membership is kept for a later pass or retirement.
-        //◆ Owed: the process control surface. Nothing here launches, adopts or stops a process.
-        //◇ That one parameter is deliberately not retained. A field nothing reads would claim a collaborator
-        //◇ this component does not use, so each increment adds the one its own body actually calls.
         internal ExecutionRecovery(StorageRoot root,
             IRecordCourseFactory courses,
             IRecordRead read,
@@ -60,7 +57,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             IVideoProcessing video,
             IVideoRetirement videoRetirement,
             IRepresentationQualification qualifier, IQualificationRetirement qualificationRetirement,
-            IEvidenceCompleteness completeness, IOwnedProcessControl processes, IOwnedProcessRead processRead,
+            IEvidenceCompleteness completeness, IOwnedProcessRead processRead,
             IHostObservation observation, IWorkFiles files, RecoveryCustody custody,
             string publicationDestination, TimeProvider time)
         {
