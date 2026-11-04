@@ -67,7 +67,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         //◆  owner the factory creates, reached only through the public control surface.
         internal ICaptureControl Capture()
         {
-            return UnitFactory.Create(Record, Stream, Pool, Pool, Pool, Pool, Series, Rules, Rules, Clock);
+            return UnitFactory.Create(Record, Stream, Pool, Pool, Pool, Pool, Series, Rules, Clock);
         }
 
         //◆ A separate pending-state owner for the cases that exercise the State owner's own priority

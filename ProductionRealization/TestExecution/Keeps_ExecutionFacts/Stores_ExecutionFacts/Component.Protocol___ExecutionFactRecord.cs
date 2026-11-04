@@ -564,14 +564,13 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         //◆ Persist one canonical job definition verbatim, after the capture it unions has closed: the persisted
         //◆  definition itself is what makes the background video owed, so no separate pending marker is written.
-        //◆  Every canonical window identity it names must be a window this record accepted (read from the
-        //◆  Evidence stream's own row keys); a window of another execution is simply not among them, which is
-        //◆  how a foreign scope is refused.
+        //◆ Every job member must belong to the exact accepted capture closure. A failed closure read preserves
+        //◆ its fault and admits no job.
         //◇ Record validates required shape and its own relationships only. Canonical identity, grouping, clock
         //◇  domain, profile and tick extent are IWindowUnion.Merge's own pure decision, never revalidated here
         //◇  -- a second opinion that could disagree with the producer would be worse than none -- and Record
         //◇  forms no frame catalogue, copy or identity of its own.
-        public FactWriteAnswer DefineJob(VideoJob job, MonotonicCut cut, CancellationToken cancellation)
+        private FactWriteAnswer DefineJob(VideoJob job, MonotonicCut cut, CancellationToken cancellation)
         {
             if (job == null || string.IsNullOrEmpty(job.JobId))
                 return Answer(FactWriteStatus.Refused, RecordFault.Invalid);
@@ -586,8 +585,28 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 if (!_state.Opened) return Answer(FactWriteStatus.Refused, RecordFault.Closed);
                 FactWriteAnswer ready = EvidenceReady(cut, cancellation);
                 if (ready != null) return ready;
-                if (!_state.CaptureClosed || !Recorded(EvidenceFactKind.Window, job.WindowIds))
+                RecordRow closureRow = _state.CaptureClosureRow;
+                if (closureRow == null)
                     return Answer(FactWriteStatus.Refused, RecordFault.PrerequisiteMissing);
+                FileIoStanding standing;
+                RecordFault fault;
+                RecordedEvidence closed = MaterializeEvidence(closureRow, cut, cancellation, out standing, out fault);
+                if (closed == null) return Answer(WriteStatusOf(standing, fault), fault);
+                if (closed.Kind != EvidenceFactKind.CaptureClosed || closed.CaptureClosed == null)
+                    return Answer(FactWriteStatus.Unavailable, RecordFault.Corrupt);
+                ImmutableArray<string> members = closed.CaptureClosed.WindowIds;
+                if (members.IsDefault) return Answer(FactWriteStatus.Refused, RecordFault.PrerequisiteMissing);
+                for (int i = 0; i < job.WindowIds.Length; i++)
+                {
+                    string identity = job.WindowIds[i];
+                    if (string.IsNullOrEmpty(identity))
+                        return Answer(FactWriteStatus.Refused, RecordFault.PrerequisiteMissing);
+                    int member = 0;
+                    while (member < members.Length && !string.Equals(members[member], identity, StringComparison.Ordinal))
+                        member++;
+                    if (member == members.Length)
+                        return Answer(FactWriteStatus.Refused, RecordFault.PrerequisiteMissing);
+                }
                 return WriteEvidenceRow(EvidenceFactKind.Job, job.JobId, RecordFactPayloads.BuildJob(job), cut,
                     cancellation);
             }
@@ -1656,7 +1675,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         private void AcceptEvidenceRow(EvidenceFactKind kind, string key, RecordRow row)
         {
             _state.AcceptEvidenceRow(key, row);
-            if (kind == EvidenceFactKind.CaptureClosed) _state.MarkCaptureClosed();
+            if (kind == EvidenceFactKind.CaptureClosed) _state.MarkCaptureClosed(row);
         }
 
         //◆ finalizedCommands is the accepted row's own post-append Commands extent, and is consulted only for a

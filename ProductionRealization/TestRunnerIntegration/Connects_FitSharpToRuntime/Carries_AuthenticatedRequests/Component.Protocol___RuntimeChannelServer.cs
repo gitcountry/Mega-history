@@ -64,7 +64,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         }
 
         //◆ Healthy connected peer means Owed, no closure; an unused admission may instead be atomically retired.
-        //◆ Actual closed admission permits run retirement then connection Stop under this call's one cut.
+        //◆ Closed admission permits a connection join before run retirement, under one shared cut.
         //◆ Retired requires both controller retirement and connection join; later attempts use new cuts.
         //◆ Quiescence belongs to the controller, process exit to Entry; silence is neither loss nor delivery.
         public ServeRetireAnswer Retire(ServeRetireRequest request, CancellationToken cancellation)
@@ -72,9 +72,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             var cut = new MonotonicCut(_time.GetTimestamp(), request.Budget);
             if (_standing.TryCloseUnusedAdmission()) _requests.Close();
             if (!_requests.IsClosed) return ServeRetireAnswer.Owed;
-            RunRetireAnswer retired = _run.Retire(new RunRetireRequest(cut), cancellation);
             ConnectionStop stopped = _connection.Stop(cut, cancellation);
-            return retired.Status == RunRetireStatus.Retired && stopped.Joined ? ServeRetireAnswer.Retired : ServeRetireAnswer.Owed;
+            if (!stopped.Joined) return ServeRetireAnswer.Owed;
+            RunRetireAnswer retired = _run.Retire(new RunRetireRequest(cut), cancellation);
+            return retired.Status == RunRetireStatus.Retired ? ServeRetireAnswer.Retired : ServeRetireAnswer.Owed;
         }
 
         //◆ Stamp a fresh exchange cut for the timeout notice; first answer wins without waiting for dispatch/storage.

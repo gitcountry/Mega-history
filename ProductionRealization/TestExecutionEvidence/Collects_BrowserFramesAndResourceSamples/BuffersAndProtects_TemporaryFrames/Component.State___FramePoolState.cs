@@ -281,6 +281,18 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             }
         }
 
+        internal ProtectionStanding ProtectBoundary(string key, string clockDomain, long fromTick,
+            long toTick, int maxExtents)
+        {
+            lock (_gate)
+            {
+                if (!_started) return ProtectionStanding.Refused;
+                if (_closed) return ProtectionStanding.EvictionClosed;
+                return Protect(key, clockDomain, fromTick, toTick, maxExtents)
+                    ? ProtectionStanding.Protected : ProtectionStanding.Refused;
+            }
+        }
+
         //◆ Dropping the extent lets rolling eviction reclaim the frames no window claimed. An unresolved
         //◆  ending keeps it standing instead, because footage whose membership is unestablished is never
         //◆  evicted; false means this command holds no active extent.

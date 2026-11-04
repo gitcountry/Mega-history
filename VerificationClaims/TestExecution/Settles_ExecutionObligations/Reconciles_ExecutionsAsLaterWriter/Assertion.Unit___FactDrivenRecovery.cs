@@ -1629,6 +1629,26 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(new[] { "frame-a", "frame-b" }, unknownFiles.Removed);
         }
 
+        [Fact]
+        public void ReconcileExecution_KeepsCompletedInputsAndLeavesFinalizationOwedWhenJobSetIsUnknown()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var video = new ScriptedVideo();
+            var files = new ScriptedWorkFiles();
+            video.ScriptAnswer(ScriptedVideo.Verified("C:\\data\\exec-01\\videos\\job-1-attempt-1.mp4",
+                PublishedBytes()));
+            Settling(read, ProgressRow(4, "job-1", "attempt-1", JobStanding.Completed));
+            var union = new ScriptedWindowUnion();
+            union.ScriptJobs(default(ImmutableArray<VideoJob>));
+            var answer = Recovery(offers, new RecoveryCustody(), read, union,
+                new ScriptedOutcomePolicy(), Assessed(), video, files)
+                .ReconcileExecution(Request(Binding("exec-01", "activation-01")), CancellationToken.None);
+            Assert.Equal(ReconcileStatus.Pending, answer.Status);
+            Assert.Empty(files.Removed);
+            Assert.Empty(offers.Created[0].Appends);
+        }
+
         //◆ Whole-execution frame cleanup happens in retirement only, and only once both dependent native owners
         //◆  have actually retired. An owed encoder retirement sweeps nothing at all.
         //◆ With both retired, ONE forward walk of this execution's own accepted evidence builds the exact
@@ -1758,6 +1778,75 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(2, video.Encodes.Count);
             Assert.Equal(video.Encodes[0].AttemptId, video.Encodes[1].AttemptId);
             Assert.Equal(video.Encodes[0].ScratchLocator, video.Encodes[1].ScratchLocator);
+        }
+
+        [Fact]
+        public void ReconcileExecution_AdvancesTheNextJob_WhenTheHeldCompletionIsReadBack()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var video = new ScriptedVideo();
+            var host = new ScriptedHostObservation();
+            host.ScriptAdvancing();
+            video.ScriptEncode(ScriptedVideo.Verified(@"C:\data\exec-01\.video-scratch\job-1-a.mp4",
+                new ContentBinding(2048, "sha-256-of-the-encoded-output")));
+            offers.ScriptProgressAnswers(new FactWriteAnswer(FactWriteStatus.Uncertain, RecordFault.IoFailure, null),
+                new FactWriteAnswer(FactWriteStatus.Existing, RecordFault.None, null));
+            VideoJob next = Job("job-2", "window-a");
+            Settling(read, JobRow(4, next));
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
+                new ScriptedOutcomePolicy(), Assessed(), video, new ScriptedWorkFiles(), new ScriptedQualifier(),
+                new ScriptedProcessRead(), host);
+            ReconcileRequest request = Request(Binding("exec-01", "activation-01"));
+
+            recovery.ReconcileExecution(request, CancellationToken.None);
+            var course = Assert.Single(offers.Created);
+            QualifiedArtifact artifact = Assert.Single(course.Artifacts);
+            JobProgress completed = Assert.Single(course.Progress);
+            Assert.Equal(JobStanding.Completed, completed.Standing);
+            Assert.Single(video.Encodes);
+
+            var artifactRow = new RecordedEvidence(5, EvidenceFactKind.QualifiedArtifact, null, null, null,
+                null, null, null, null, artifact, null, null);
+            var completionRow = new RecordedEvidence(6, EvidenceFactKind.JobProgress, null, null, null,
+                null, null, null, completed, null, null, null);
+            Settling(read, JobRow(4, next), artifactRow, completionRow);
+            recovery.ReconcileExecution(request, CancellationToken.None);
+
+            Assert.Same(course, Assert.Single(offers.Created));
+            Assert.Equal(2, video.Encodes.Count);
+            Assert.Equal("job-2", video.Encodes[1].Job.JobId);
+        }
+
+        [Fact]
+        public void ReconcileExecution_RetriesTheIrrecoverableVerdictWithoutEncodingAgain()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var video = new ScriptedVideo();
+            var host = new ScriptedHostObservation();
+            host.ScriptAdvancing();
+            video.ScriptEncode(new VideoProcessingAnswer(VideoProcessingStatus.Irrecoverable, null, VideoPendingReason.None,
+                "original encoder verdict", CleanupOutcome.RemovalUnconfirmed));
+            offers.ScriptProgressAnswers(new FactWriteAnswer(FactWriteStatus.Uncertain, RecordFault.IoFailure, null),
+                ScriptedCourse.Accepted());
+            Settling(read);
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
+                new ScriptedOutcomePolicy(), Assessed(), video, new ScriptedWorkFiles(), new ScriptedQualifier(),
+                new ScriptedProcessRead(), host);
+            ReconcileRequest request = Request(Binding("exec-01", "activation-01"));
+
+            recovery.ReconcileExecution(request, CancellationToken.None);
+            var course = Assert.Single(offers.Created);
+            JobProgress original = Assert.Single(course.Progress);
+            Assert.Equal(JobStanding.Irrecoverable, original.Standing);
+            Assert.Equal("original encoder verdict; scratch removal unconfirmed", original.Reason);
+
+            recovery.ReconcileExecution(request, CancellationToken.None);
+
+            Assert.Single(video.Encodes);
+            Assert.Equal(2, course.Progress.Count);
+            Assert.Same(original, course.Progress[1]);
         }
 
         //◆ A later writer whose tenure is positively exclusive records ONE genuinely new observation that the
@@ -2232,6 +2321,32 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assessed(), new ScriptedVideo(), new ScriptedWorkFiles(), new ScriptedQualifier(),
                 new ScriptedProcessRead(), laterHost), Request(Binding("exec-01", "activation-01")));
             Assert.Empty(again.Created[0].RecoveredLifecycles);
+        }
+
+        [Fact]
+        public void ReconcileExecution_LeavesCaptureOpen_WithoutAnExactHostLoss()
+        {
+            foreach (ProcessState state in new[] { ProcessState.Alive, ProcessState.Unknown, ProcessState.NotPresent })
+            {
+                var offers = new RecordCourseOffers();
+                var read = new ScriptedRecordRead();
+                var host = new ScriptedHostObservation();
+                offers.ScriptActivationHost(new ParticipantIdentity(777, HostBirth, "runtime-host"));
+                read.ScriptRows(Rows(WindowRow(1, "window-a")), RecordReadStatus.End);
+                if (state == ProcessState.Alive)
+                    host.ScriptStanding(777, HostBirth, state, null, Finding(9100000L));
+                if (state == ProcessState.NotPresent)
+                    host.ScriptMisnamedStanding(777, WorkerBirth, state);
+
+                //◆ The substitute throws on any unexpected closure call.
+                Observing(offers, read, host);
+
+                ProcessRef observedHost = Assert.Single(Assert.Single(host.Observed).Processes);
+                Assert.Equal(777, observedHost.Pid);
+                Assert.Equal(HostBirth, observedHost.StartTime);
+                Assert.Empty(Deaths(Assert.Single(offers.Created)));
+                Assert.Empty(offers.Created[0].DefinedJobs);
+            }
         }
 
         //◆ The whole settling arrangement with one scripted host reader, for the participant cases.

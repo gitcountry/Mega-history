@@ -204,7 +204,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
 
         //◆ Record preserves the supplied job; actual500-unit union and unique membership belong to Capture/Worker.
         [Fact]
-        public void DefineJob_PreservesCanonicalClosedWindowIdsWithoutASecondFrameCatalog()
+        public void DefineRecoveredJob_PreservesCanonicalClosedWindowIdsWithoutASecondFrameCatalog()
         {
             using (var arrangement = new BoxArrangement("define-job"))
             {
@@ -214,32 +214,33 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 offer.Capture.RecordWindow(Window(arrangement, "win-1"), arrangement.Cut(), CancellationToken.None);
                 offer.Capture.RecordWindow(Window(arrangement, "win-2"), arrangement.Cut(), CancellationToken.None);
 
+                offer = OpenRecovery(arrangement, offer);
                 //◆ No job formation before capture closes.
-                FactWriteAnswer early = offer.Capture.DefineJob(Job(arrangement, "job-1",
+                FactWriteAnswer early = offer.Work.DefineRecoveredJob(Job(arrangement, "job-1",
                     ImmutableArray.Create("win-1", "win-2")), arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Refused, early.Status);
                 Assert.Equal(RecordFault.PrerequisiteMissing, early.Fault);
 
-                Assert.Equal(FactWriteStatus.Committed, offer.Capture.CloseCapture(
+                Assert.Equal(FactWriteStatus.Committed, offer.Work.CloseRecoveredCapture(
                     Closure(arrangement, "close-1", windowIds: ImmutableArray.Create("win-1", "win-2")),
                     arrangement.Cut(), CancellationToken.None).Status);
 
                 VideoJob baseline = Job(arrangement, "job-1", ImmutableArray.Create("win-1", "win-2"));
                 Assert.Equal(FactWriteStatus.Committed,
-                    offer.Capture.DefineJob(baseline, arrangement.Cut(), CancellationToken.None).Status);
+                    offer.Work.DefineRecoveredJob(baseline, arrangement.Cut(), CancellationToken.None).Status);
 
                 VideoJob read = ReadEvidence(arrangement, offer, arrangement.Binding)
                     .Single(f => f.Kind == EvidenceFactKind.Job && f.Job.JobId == "job-1").Job;
                 Assert.Equal<string>(baseline.WindowIds, read.WindowIds);
 
                 //◆ No invented membership: a window this record never closed cannot be unioned by naming it.
-                FactWriteAnswer unresolved = offer.Capture.DefineJob(
+                FactWriteAnswer unresolved = offer.Work.DefineRecoveredJob(
                     Job(arrangement, "job-2", ImmutableArray.Create("win-bogus")), arrangement.Cut(),
                     CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Refused, unresolved.Status);
                 Assert.Equal(RecordFault.PrerequisiteMissing, unresolved.Fault);
 
-                FactWriteAnswer empty = offer.Capture.DefineJob(
+                FactWriteAnswer empty = offer.Work.DefineRecoveredJob(
                     new VideoJob("job-3", "profile-1", "clock-1", 1L, 2L, ImmutableArray<string>.Empty),
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Refused, empty.Status);
@@ -249,7 +250,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
 
         //◆ Compare independently authored job fields; cross-execution media separation belongs to Capture/Product.
         [Fact]
-        public void DefineJob_PreservesProfileClockExtentAndWindowOrderAcrossReadback()
+        public void DefineRecoveredJob_PreservesProfileClockExtentAndWindowOrderAcrossReadback()
         {
             using (var arrangement = new BoxArrangement("define-job-fields"))
             {
@@ -261,11 +262,12 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 offer.Capture.CloseCapture(Closure(arrangement, "close-1",
                     windowIds: ImmutableArray.Create("win-1", "win-2")), arrangement.Cut(), CancellationToken.None);
 
+                offer = OpenRecovery(arrangement, offer);
                 //◇ Window order is the producer's own union order, deliberately not win-1-first.
                 VideoJob baseline = new VideoJob("job-X", "profile-A", "clock-A", 100L, 200L,
                     ImmutableArray.Create("win-2", "win-1"));
                 Assert.Equal(FactWriteStatus.Committed,
-                    offer.Capture.DefineJob(baseline, arrangement.Cut(), CancellationToken.None).Status);
+                    offer.Work.DefineRecoveredJob(baseline, arrangement.Cut(), CancellationToken.None).Status);
 
                 VideoJob read = ReadEvidence(arrangement, offer, arrangement.Binding)
                     .Single(f => f.Kind == EvidenceFactKind.Job && f.Job.JobId == "job-X").Job;
@@ -295,7 +297,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 };
                 foreach (KeyValuePair<string, VideoJob> mutation in mutations)
                 {
-                    FactWriteAnswer answer = offer.Capture.DefineJob(mutation.Value, arrangement.Cut(),
+                    FactWriteAnswer answer = offer.Work.DefineRecoveredJob(mutation.Value, arrangement.Cut(),
                         CancellationToken.None);
                     Assert.True(FactWriteStatus.Conflict == answer.Status,
                         mutation.Key + " expected Conflict but was " + answer.Status);
@@ -305,7 +307,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
 
         //◆ Reopen actual accepted facts; the same JobId/meaning converges and a changed definition conflicts.
         [Fact]
-        public void DefineJob_ConvergesAfterLostReplyWithoutDuplicatingQueuedWork()
+        public void DefineRecoveredJob_ConvergesAfterLostReplyWithoutDuplicatingQueuedWork()
         {
             using (var arrangement = new BoxArrangement("define-job-retry"))
             {
@@ -315,9 +317,10 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 first.Capture.RecordWindow(Window(arrangement, "win-1"), arrangement.Cut(), CancellationToken.None);
                 first.Capture.CloseCapture(Closure(arrangement, "close-1",
                     windowIds: ImmutableArray.Create("win-1")), arrangement.Cut(), CancellationToken.None);
+                first = OpenRecovery(arrangement, first);
                 VideoJob baseline = Job(arrangement, "job-Y", ImmutableArray.Create("win-1"));
                 Assert.Equal(FactWriteStatus.Committed,
-                    first.Capture.DefineJob(baseline, arrangement.Cut(), CancellationToken.None).Status);
+                    first.Work.DefineRecoveredJob(baseline, arrangement.Cut(), CancellationToken.None).Status);
                 RecordCloseAnswer closed = first.Control.Close(arrangement.Cut(), CancellationToken.None);
                 Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
 
@@ -325,20 +328,30 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 //◇  reopened writer rather than the one that actually accepted the row.
                 ExecutionFactsOffer second = arrangement.Offer();
                 Assert.Equal(RecordOpenStatus.Opened, second.Control.Open(arrangement.Binding,
-                    RecordOpenPurpose.Live, arrangement.Cut(), CancellationToken.None).Status);
+                    RecordOpenPurpose.Recovery, arrangement.Cut(), CancellationToken.None).Status);
                 VideoJob retry = Job(arrangement, "job-Y", ImmutableArray.Create("win-1"));
                 Assert.NotSame(baseline, retry);
                 Assert.Equal(FactWriteStatus.Existing,
-                    second.Capture.DefineJob(retry, arrangement.Cut(), CancellationToken.None).Status);
+                    second.Work.DefineRecoveredJob(retry, arrangement.Cut(), CancellationToken.None).Status);
 
                 ImmutableArray<RecordedEvidence> facts = ReadEvidence(arrangement, second, arrangement.Binding);
                 Assert.Equal(1, facts.Count(f => f.Kind == EvidenceFactKind.Job && f.Job.JobId == "job-Y"));
 
-                FactWriteAnswer changed = second.Capture.DefineJob(
+                FactWriteAnswer changed = second.Work.DefineRecoveredJob(
                     new VideoJob("job-Y", "profile-2", "clock-1", 10L, 20L, ImmutableArray.Create("win-1")),
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Conflict, changed.Status);
             }
+        }
+
+        private static ExecutionFactsOffer OpenRecovery(BoxArrangement arrangement, ExecutionFactsOffer live)
+        {
+            RecordCloseAnswer closed = live.Control.Close(arrangement.Cut(), CancellationToken.None);
+            Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
+            ExecutionFactsOffer recovery = arrangement.Offer();
+            Assert.Equal(RecordOpenStatus.Opened, recovery.Control.Open(arrangement.Binding,
+                RecordOpenPurpose.Recovery, arrangement.Cut(), CancellationToken.None).Status);
+            return recovery;
         }
 
         //◆ Record preserves retained intent; Worker proves actual bytes survive completed-video cleanup.

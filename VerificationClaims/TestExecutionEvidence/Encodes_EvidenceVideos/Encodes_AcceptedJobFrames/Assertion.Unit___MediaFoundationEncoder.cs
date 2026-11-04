@@ -2127,6 +2127,30 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.True(OwnedEncoderRootsSetup.DirectoryPresent(roots.Scratch));
                     Assert.True(OwnedEncoderRootsSetup.DirectoryPresent(roots.Source));
 
+                    using (var denyDelete = new FileStream(scratch, FileMode.Open, FileAccess.Read, FileShare.Read))
+                    {
+                        CleanupOutcome residue = encoder.RemoveScratch(scratch, Cut(time, 120),
+                            CancellationToken.None);
+                        Assert.True(OwnedEncoderRootsSetup.FilePresent(scratch));
+                        Assert.Equal(CleanupOutcome.RemovalUnconfirmed, residue);
+
+                        //◇ The next job must finalize while removal of the first scratch is still denied.
+                        string second = roots.ScratchLocator("attempt-2.mp4");
+                        IEncodeSession next;
+                        Assert.Equal(EncodeStatus.Started, encoder.Begin(
+                            EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-2", "attempt-2",
+                                second, video, capture, window),
+                            Cut(time, 120), CancellationToken.None, out next).Status);
+                        Assert.True(next.EncodeFor(TimeSpan.FromSeconds(90), Cut(time, 120),
+                            CancellationToken.None).AllFramesWritten);
+                        Assert.Equal(EncodeStatus.Finalized,
+                            next.Finalize(Cut(time, 120), CancellationToken.None).Status);
+                        Assert.Equal(1, roots.OwnedDecoder().Decode(second, 3).Frames.Count);
+                        Assert.Equal(neighbourBytes, File.ReadAllBytes(neighbour));
+                        Assert.Equal(sentinelBytes, File.ReadAllBytes(sentinel));
+                        Assert.True(OwnedEncoderRootsSetup.FilePresent(scratch));
+                    }
+
                     //◇ Its own abandoned partial is removed, exactly once; a second call tells that
                     //◇  established absence from a removal, and the neighbour is still untouched.
                     Assert.Equal(CleanupOutcome.Removed,
@@ -2136,22 +2160,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         encoder.RemoveScratch(scratch, Cut(time, 120), CancellationToken.None));
                     Assert.True(OwnedEncoderRootsSetup.FilePresent(neighbour));
                     Assert.Equal(neighbourBytes, File.ReadAllBytes(neighbour));
-
-                    //◇ The abandonment released this owner for a DISTINCT job, which progresses to a real
-                    //◇  finalized output of its own on the same instance.
-                    string second = roots.ScratchLocator("attempt-2.mp4");
-                    IEncodeSession next;
-                    Assert.Equal(EncodeStatus.Started, encoder.Begin(
-                        EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-2", "attempt-2",
-                            second, video, capture, window),
-                        Cut(time, 120), CancellationToken.None, out next).Status);
-                    Assert.True(next.EncodeFor(TimeSpan.FromSeconds(90), Cut(time, 120),
-                        CancellationToken.None).AllFramesWritten);
-                    Assert.Equal(EncodeStatus.Finalized,
-                        next.Finalize(Cut(time, 120), CancellationToken.None).Status);
-                    Assert.Equal(1, roots.OwnedDecoder().Decode(second, 3).Frames.Count);
-                    Assert.Equal(neighbourBytes, File.ReadAllBytes(neighbour));
-                    Assert.Equal(sentinelBytes, File.ReadAllBytes(sentinel));
 
                     Assert.Equal(EncoderRetirementStatus.Retired,
                         encoder.Retire(Cut(time, 120), CancellationToken.None).Status);

@@ -154,7 +154,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
     {
         public CaptureClosure(
             string identity,
-            long admissionMark,
+            long? admissionMark,
             ObservationTime sourceCutoff,
             CaptureClosureReason reason,
             ImmutableArray<string> windowIds,
@@ -170,7 +170,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             GapIds = gapIds;
         }
         public string Identity { get; }
-        public long AdmissionMark { get; }
+        public long? AdmissionMark { get; }
         public ObservationTime SourceCutoff { get; }
         public CaptureClosureReason Reason { get; }
         public ImmutableArray<string> WindowIds { get; }

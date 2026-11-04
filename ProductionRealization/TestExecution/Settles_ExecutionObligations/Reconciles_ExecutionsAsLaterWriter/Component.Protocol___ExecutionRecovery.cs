@@ -632,21 +632,35 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             }
             //◆ Append ONE genuinely new observation of this later writer's own tenure ending the live
             //◆  ownership, carrying that elected terminal. The ORIGINAL cause row is never rewritten: its
-            //◆  payload and its time stay exactly as its own producer recorded them, and the terminal's basis
-            //◆  still names that original cause because the election was made from it.
+            //◆  payload and time stay unchanged. The basis names the fact the policy used.
             //◆ Nothing is appended without an elected terminal. A context-only event latches nothing, so a row
             //◆  carrying no terminal would be re-elected and re-stamped under its own identity by every later
             //◆  pass and conflict for ever.
             //◇ The accepted terminal is the idempotence fence: the record latches it atomically with this row,
             //◇ so the next pass returns above before re-electing or re-authoring anything, and an uncertain
             //◇ answer whose row did land converges on that same identity. No memory of it is kept here.
+            LifecycleFact takeover = null;
+            if (proposed == null && unestablished == null && recordingClosed == null)
+            {
+                LifecycleFact loss = LifecycleOf(folded, Identity("host-observed", binding));
+                if (ExactHostLoss(opened.Activation.Host, loss))
+                {
+                    takeover = Takeover(binding, loss, stamp);
+                    ExecutionDecision decision = _outcomes.Propose(
+                        Stated(summary, frontier, frontier, latest, distinct, opened), null, takeover);
+                    if (decision == null || decision.Terminal == null)
+                        return Answer(ReconcileStatus.Unavailable, true,
+                            "the outcome policy established no terminal for this execution's verified host loss");
+                    proposed = decision.Terminal;
+                }
+            }
             if (proposed != null)
             {
                 CutEnd ending = End(cut, cancellation);
                 if (ending != CutEnd.None)
                     return Answer(ending == CutEnd.Expired ? ReconcileStatus.Expired : ReconcileStatus.Cancelled,
                         true, "this execution's proposed outcome was not appended: the cut ended first");
-                FactWriteAnswer appended = work.RecordRecoveredLifecycle(Takeover(binding, elected, stamp),
+                FactWriteAnswer appended = work.RecordRecoveredLifecycle(takeover ?? Takeover(binding, elected, stamp),
                     proposed, cut, cancellation);
                 if (appended == null)
                     return Answer(ReconcileStatus.Unavailable, true,
@@ -655,6 +669,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     return Answer(ReportedWrite(appended.Status), true,
                         "this execution's recovered lifecycle was not accepted by its own record: "
                             + appended.Status + "/" + appended.Fault);
+                return Pending(ReconcilePending.FinalizationOwed,
+                    "the recovered terminal was accepted; finalization uses the next commands fold");
             }
             //◆ Durably blocked, not a transient read: this walk reached its ACCEPTED END, so the prefix is
             //◆  complete, and only this exclusive later writer may append to it while a live producer is held
@@ -673,11 +689,55 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             ObservationTime stamp, MonotonicCut cut, CancellationToken cancellation)
         {
             string disclosed;
+            LifecycleFact hostLoss;
             ReconcileAnswer unobserved = Participants(binding, work, opened, sources, folded, stamp,
-                out disclosed, cut, cancellation);
+                out disclosed, out hostLoss, cut, cancellation);
             if (unobserved != null) return unobserved;
+            LifecycleFact loss = hostLoss ?? LifecycleOf(folded, Identity("host-observed", binding));
+            ReconcileAnswer recovered = CloseLostCapture(binding, work, opened.Activation.Host, evidence, loss,
+                cut, cancellation);
+            if (recovered != null) return recovered;
+            if (folded.AcceptedTerminal == null && ExactHostLoss(opened.Activation.Host, hostLoss))
+                return Pending(ReconcilePending.FinalizationOwed,
+                    "the host loss was accepted; outcome election uses the next commands fold");
             return Settle(binding, control, work, opened, sources, evidence, folded, stamp, disclosed, cut,
                 cancellation);
+        }
+
+        private static bool ExactHostLoss(ParticipantIdentity host, LifecycleFact loss)
+        {
+            return Named(host) && loss != null && loss.Kind == LifecycleFactKind.Participant
+                && loss.Boundary == BoundaryKind.RuntimeHost
+                && (loss.Observation == BoundaryObservationKind.ProcessExitObserved
+                    || loss.Observation == BoundaryObservationKind.ProcessNotPresent)
+                && Named(loss.Participant) && SameParticipant(loss.Participant, host);
+        }
+
+        //◆ Close the complete accepted set only after observing the exact producer's exit or absence.
+        //◆ The producer's missing cutoff and admission mark stay unknown.
+        private static ReconcileAnswer CloseLostCapture(ExecutionBinding binding, IRecordWork work,
+            ParticipantIdentity host, FoldedEvidence evidence, LifecycleFact loss,
+            MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (evidence.CaptureClosed != false || !ExactHostLoss(host, loss))
+                return null;
+
+            var windows = new string[evidence.Windows.Length];
+            var stills = new string[evidence.Stills.Length];
+            var gaps = new string[evidence.Gaps.Length];
+            for (int i = 0; i < windows.Length; i++) windows[i] = evidence.Windows[i].WindowId;
+            for (int i = 0; i < stills.Length; i++) stills[i] = evidence.Stills[i].StillId;
+            for (int i = 0; i < gaps.Length; i++) gaps[i] = evidence.Gaps[i].Identity;
+            var closure = new CaptureClosure("capture-closed-" + binding.ExecutionId, null, null,
+                CaptureClosureReason.LostOwner, ImmutableArray.Create(windows), ImmutableArray.Create(stills),
+                ImmutableArray.Create(gaps));
+            FactWriteAnswer closed = work.CloseRecoveredCapture(closure, cut, cancellation);
+            if (closed == null)
+                return Answer(ReconcileStatus.Unavailable, true, "the record gave no recovered capture closure answer");
+            if (closed.Status != FactWriteStatus.Committed && closed.Status != FactWriteStatus.Existing)
+                return Answer(ReportedWrite(closed.Status), true, "the record did not accept the recovered capture closure");
+
+            return Pending(ReconcilePending.JobsPending, "the recovered capture closed; jobs follow from its next read");
         }
 
         //◆ Record what this execution's own prefix already knows about its process participants, as actually
@@ -700,9 +760,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◇ history pass, index, catalog or second record read.
         private ReconcileAnswer Participants(ExecutionBinding binding, IRecordWork work, RecordOpenAnswer opened,
             SourceRead sources, FoldedCommands folded, ObservationTime stamp, out string disclosed,
-            MonotonicCut cut, CancellationToken cancellation)
+            out LifecycleFact hostLoss, MonotonicCut cut, CancellationToken cancellation)
         {
             disclosed = null;
+            hostLoss = null;
             //◆ This worker's own identity is recorded BEFORE any observation of a predecessor and before this
             //◆  pass reaches media, so an attempt observed later has a durable producer in the record itself.
             ProcessRef self = Worker(binding);
@@ -824,12 +885,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     return Answer(ending == CutEnd.Expired ? ReconcileStatus.Expired : ReconcileStatus.Cancelled,
                         true, "this execution's observed participants were only partly appended: the cut ended"
                             + " first");
-                ReconcileAnswer rejected = Append(
-                    work.RecordRecoveredLifecycle(Participant(keys[i], boundaries[i], kind, subjects[i],
-                        Occurrence(standing, kind),
-                        standing.Observed != null ? standing.Observed : stamp), null, cut, cancellation),
+                LifecycleFact observation = Participant(keys[i], boundaries[i], kind, subjects[i],
+                    Occurrence(standing, kind), standing.Observed ?? stamp);
+                ReconcileAnswer rejected = Append(work.RecordRecoveredLifecycle(observation, null, cut, cancellation),
                     "this execution's observed process participant");
                 if (rejected != null) return rejected;
+                if (keys[i] == Identity("host-observed", binding)) hostLoss = observation;
             }
             return null;
         }
@@ -1015,12 +1076,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆  not admit would be refused by the record, and inventing one would attribute the end to work that
         //◆  did not cause it.
         //◆ Its identity is deterministic from this execution and that original cause under one fixed recovery
-        //◆  purpose, by this component's own existing identity convention. No clock, sequence or random part
-        //◆  enters it, because an exact retry must rebuild the same bytes rather than escape a conflict.
+        //◆  purpose. The accepted terminal prevents a later pass from restamping that row.
         //◆ Its observation is this new worker's own single reading of its own clock, or none where that clock
         //◆  established nothing. It is never a fabricated exit instant and never the original cause's time.
-        //◇ It requests no footage and elects nothing: the terminal it carries was elected from the original
-        //◇ cause by the one shared policy, and this fact is never that policy's input.
+        //◇ It requests no footage. For exact host loss the shared policy elects from this ownership end.
         private static LifecycleFact Takeover(ExecutionBinding binding, LifecycleFact cause,
             ObservationTime observed)
         {
@@ -1069,6 +1128,13 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             ObservationTime stamp, string disclosed, MonotonicCut cut, CancellationToken cancellation)
         {
             ActivationSnapshot activation = opened.Activation;
+            //◆ An unresolved closed job set cannot authorize media work, input removal or a new finalization.
+            bool jobSetKnown = !evidence.Rebuilt.IsDefault;
+            if (!jobSetKnown && sources.Finalized == null
+                && (evidence.CaptureClosed == true || (!evidence.Jobs.IsDefault && evidence.Jobs.Length != 0)))
+                return Pending(ReconcilePending.JobsPending,
+                    Merged("this execution's closed video job membership is not established", disclosed));
+
             ImmutableArray<VideoJob> jobs = AllJobs(evidence);
             bool grew = evidence.Appended;
             //◆ What this pass could not finish for a job, named exactly, so an unchanged deferral is visible in
@@ -1085,7 +1151,33 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 JobProgress standing = ProgressOf(evidence, job.JobId);
                 if (standing != null && (standing.Standing == JobStanding.Completed
                     || standing.Standing == JobStanding.Irrecoverable))
+                {
+                    QualifiedArtifact pendingArtifact;
+                    JobProgress pendingCompletion;
+                    if (_custody.TryReadPending(binding, job.JobId, out pendingArtifact, out pendingCompletion)
+                        && standing.Standing == pendingCompletion.Standing
+                        && string.Equals(standing.AttemptId, pendingCompletion.AttemptId, StringComparison.Ordinal))
+                    {
+                        //◆ Record owns exact payload comparison for the terminal key.
+                        FactWriteAnswer confirmed = work.RecordProgress(pendingCompletion, cut, cancellation);
+                        if (confirmed == null || confirmed.Status != FactWriteStatus.Existing)
+                            return Append(confirmed, "this execution's held job completion")
+                                ?? Pending(ReconcilePending.JobsPending, "the held job completion was not read back");
+                        _custody.ReleaseAttempt(binding, control, job.JobId);
+                    }
                     continue;
+                }
+                QualifiedArtifact heldArtifact;
+                JobProgress heldProgress;
+                if (_custody.TryReadPending(binding, job.JobId, out heldArtifact, out heldProgress)
+                    && heldProgress.Standing == JobStanding.Irrecoverable)
+                {
+                    ReconcileAnswer rejected = SettleIrrecoverable(binding, control, work, heldProgress,
+                        cut, cancellation);
+                    if (rejected != null) return rejected;
+                    grew = true;
+                    continue;
+                }
                 bool appended;
                 string arm;
                 ReconcileAnswer stopped = standing != null && standing.Output != null
@@ -1120,7 +1212,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             //◆  binds the bytes that completion names before deleting the only other copy of them. A binding
             //◆  this pass positively disproved never authorizes a deletion, however old the row that stands on
             //◆  it; an unestablished answer leaves that accepted row's own authority exactly as it was.
-            for (int i = 0; i < jobs.Length && _files != null; i++)
+            for (int i = 0; jobSetKnown && i < jobs.Length && _files != null; i++)
             {
                 VideoJob job = jobs[i];
                 if (job == null) continue;
@@ -1199,14 +1291,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             if (sources.Finalized == null && Unfinished(binding, evidence, jobs, out materializing))
                 return Pending(ReconcilePending.JobsPending,
                     materializing + (pending == null ? "" : "; " + pending));
-            //◆ No cause of its own was ever recorded and none was elected, so there is no boundary to finalize
-            //◆  on and no later pass can make one: the missing input is a producer's fact, not owed work here.
+            //◆ No accepted terminal stands in this fold, so there is no boundary to finalize.
             TerminalBasis basis = folded.AcceptedTerminal != null ? folded.AcceptedTerminal.Basis : null;
             if (basis == null)
                 return Blocked(ReconcilePending.FinalizationOwed,
                     Merged("no terminal stands for this execution yet, so there is no boundary to"
-                        + " finalize on, and no pass of this worker can elect one without a newly recorded"
-                        + " cause", disclosed));
+                        + " finalize on until an eligible cause is established", disclosed));
             //◆ A finalization this record already accepted names its own stable Commands boundary in the source
             //◆  read itself, so a converging retry publishes against that exact boundary and finalizes nothing
             //◆  again. Otherwise the boundary is this finalization's own post-append answer. Neither is a second
@@ -1727,13 +1817,15 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             }
             if (encoded.Status == VideoProcessingStatus.Irrecoverable)
             {
-                ReconcileAnswer rejected = Append(work.RecordProgress(new JobProgress(job.JobId, attemptId,
-                    JobStanding.Irrecoverable, null, null, encoded.IrrecoverableReason, null, stamp), cut,
-                    cancellation), "this execution's irrecoverable job standing");
-                if (rejected != null) return rejected;
-                appended = true;
-                _custody.ReleaseAttempt(binding, control, job.JobId);
-                return null;
+                var verdict = new JobProgress(job.JobId, attemptId, JobStanding.Irrecoverable,
+                    null, null, encoded.Scratch == CleanupOutcome.RemovalUnconfirmed
+                        && !string.IsNullOrEmpty(encoded.IrrecoverableReason)
+                        ? encoded.IrrecoverableReason + "; scratch removal unconfirmed"
+                        : encoded.IrrecoverableReason, null, stamp);
+                _custody.RememberPending(binding, control, job.JobId, null, verdict);
+                ReconcileAnswer rejected = SettleIrrecoverable(binding, control, work, verdict, cut, cancellation);
+                appended = rejected == null;
+                return rejected;
             }
             if (encoded.Status != VideoProcessingStatus.Verified)
             {
@@ -1749,6 +1841,16 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             }
             return Delivered(binding, control, work, activation, evidence, job, attemptId,
                 encoded.VerifiedOutput, stamp, out appended, out owed, cut, cancellation);
+        }
+
+        //◆ Retry the exact terminal verdict before doing any further work for this job.
+        private ReconcileAnswer SettleIrrecoverable(ExecutionBinding binding, IRecordControl control,
+            IRecordWork work, JobProgress verdict, MonotonicCut cut, CancellationToken cancellation)
+        {
+            ReconcileAnswer rejected = Append(work.RecordProgress(verdict, cut, cancellation),
+                "this execution's irrecoverable job standing");
+            if (rejected == null) _custody.ReleaseAttempt(binding, control, verdict.JobId);
+            return rejected;
         }
 
         //◆ Publish this attempt's own verified candidate no-replace, then record the qualified artifact of the
@@ -2156,7 +2258,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 evidence.Stills, jobs,
                 evidence.Progress, evidence.Artifacts, evidence.Gaps, evidence.ResourceSamples,
                 evidence.CaptureClosed, true, ObservedEffect.Unknown,
-                activation.Settings != null ? activation.Settings.SoftFailureMaximum : (int?)null);
+                activation.Settings != null ? activation.Settings.SoftFailureMaximum : (int?)null, finalized: true);
         }
 
         //◆ The jobs of this execution: the ones its prefix already holds durably, plus the ones this pass

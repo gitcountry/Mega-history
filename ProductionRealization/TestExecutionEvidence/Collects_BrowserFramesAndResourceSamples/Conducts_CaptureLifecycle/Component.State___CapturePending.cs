@@ -20,14 +20,16 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆  calls a surface, reads a clock or submits record/native work, so a held append never blocks the
         //◆  next command's own capture decision.
         private readonly object _gate = new object();
-        //◆ This capture's accepted window membership, in append order: the closure's WindowIds and the union's
-        //◆  input are exactly these facts. Bounded by the frozen MaxWindows the pool enforces on extents.
+        private readonly List<string> _boundarySubmissions = new List<string>();
+        //◆ This capture's accepted windows supply the closure's WindowIds. MaxWindows bounds membership.
         private readonly List<WindowFact> _windows = new List<WindowFact>();
         private readonly List<string> _stillIds = new List<string>();
         private readonly List<string> _gapIds = new List<string>();
         //◆ The observed loss of each window or still settled as not appended, kept until its own gap append
         //◆  lands. Retirement appends it, or skips it once that item landed after all, and never waits on it.
         private readonly List<GapFact> _pendingGaps = new List<GapFact>();
+        private GapFact _gapDisclosure;
+        private string _disclosedGapIdentity;
         //◆ Unsettled appends, unknown or (a command's window or still only) refused Busy, with the ORIGINAL cut
         //◆  each was submitted under, index-aligned. A retry resubmits that same immutable value under that same
         //◆  cut; nothing is re-identified, re-stamped or dropped while unknown, and a command item's own standing
@@ -64,7 +66,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         private bool _stopRequested;
         private bool _retired;
         //◆ Set only once a retirement actually established everything it owes: sources joined, membership
-        //◆  frozen, the closure appended and every merged job defined, with no append still unsettled.
+        //◆  frozen, and the closure appended, with no append still unsettled.
         //◆  _retired is raised far earlier, as soon as the sources joined, so it never means this.
         private bool _completed;
 
@@ -120,7 +122,34 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
 
         internal ObservationTime SourceCutoff { get { lock (_gate) { return _sourceCutoff; } } }
 
-        internal void MarkRetired() { lock (_gate) { _retired = true; } }
+        internal bool TryMarkRetired()
+        {
+            lock (_gate)
+            {
+                if (_boundarySubmissions.Count != 0) return false;
+                _retired = true;
+                return true;
+            }
+        }
+
+        //◆ The first submitter claims its identity before borrowing; retries claim only the exact owed value.
+        internal bool ClaimBoundarySubmission(string windowId, WindowFact retry)
+        {
+            lock (_gate)
+            {
+                int at = IndexOfOwedWindow(windowId);
+                if (retry == null ? _retired : at < 0 || !ReferenceEquals(_owedWindows[at], retry))
+                    return false;
+                if (_boundarySubmissions.Contains(windowId)) return false;
+                _boundarySubmissions.Add(windowId);
+                return true;
+            }
+        }
+
+        internal void ReleaseBoundarySubmission(string windowId)
+        {
+            lock (_gate) { _boundarySubmissions.Remove(windowId); }
+        }
 
         internal bool Completed { get { lock (_gate) { return _completed; } } }
 
@@ -218,7 +247,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         }
 
         //◆ One accepted window joins this capture's membership once; a repeated identity is not a second
-        //◆  member, so a retried append cannot duplicate a window in the closure or in the union's input.
+        //◆  member, so a retried append cannot duplicate a window in the closure.
         internal void RetainWindow(WindowFact window)
         {
             lock (_gate)
@@ -231,8 +260,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆ True once this capture accepted that window into its membership, which is what makes an accepted
         //◆  window's own identity answerable WITHOUT rebuilding it: the accepted value, its promised frames and
         //◆  its place in the closure are already established, so nothing may recompute or resubmit under it.
-        //◇ The same question HasGap answers for an appended gap, over the same accepted collection RetainWindow
-        //◇ already dedupes. No second collection, index or cache of accepted identities exists.
+        //◇ RetainWindow deduplicates this same accepted collection.
         internal bool HasWindow(string windowId)
         {
             lock (_gate) { return IndexOfWindow(windowId) >= 0; }
@@ -258,13 +286,44 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
         }
 
-        //◆ Keeps one observed loss for retirement's append: once per identity, and never one already appended.
-        internal void PendGap(GapFact gap)
+        //◆ Keep and return the first gap payload for this identity until its append is established.
+        internal GapFact PendGap(GapFact gap)
         {
             lock (_gate)
             {
-                if (gap == null || IndexOfGap(gap.Identity) >= 0 || IndexOfPendingGap(gap.Identity) >= 0) return;
+                if (gap == null || IndexOfGap(gap.Identity) >= 0 || IndexOfGap(GapDisclosureIdentity(gap.Identity)) >= 0)
+                    return null;
+                int pending = IndexOfPendingGap(gap.Identity);
+                if (pending >= 0) return _pendingGaps[pending];
                 _pendingGaps.Add(gap);
+                return gap;
+            }
+        }
+
+        //◆ Reserved prefix for a Capture gap-write disclosure, distinct from source and member gap IDs.
+        internal static string GapDisclosureIdentity(string original) { return "capture-gap-disclosure:" + original; }
+
+        internal GapFact GapDisclosure { get { lock (_gate) { return _gapDisclosure; } } }
+
+        internal void KeepGapDisclosure(string original, GapFact disclosure)
+        {
+            lock (_gate)
+            {
+                _disclosedGapIdentity = original;
+                _gapDisclosure = disclosure;
+            }
+        }
+
+        //◆ Once the disclosure lands, closure names it in place of the rejected gap.
+        internal void AcceptGapDisclosure()
+        {
+            lock (_gate)
+            {
+                _gapIds.Add(_gapDisclosure.Identity);
+                int pending = IndexOfPendingGap(_disclosedGapIdentity);
+                if (pending >= 0) _pendingGaps.RemoveAt(pending);
+                _gapDisclosure = null;
+                _disclosedGapIdentity = null;
             }
         }
 
@@ -275,13 +334,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 if (_pendingGaps.Count == 0) return ImmutableArray<GapFact>.Empty;
                 return ImmutableArray.Create(_pendingGaps.ToArray());
             }
-        }
-
-        //◆ True once this capture appended that gap, so a retried retirement appends each observed loss once
-        //◆  and an append that never landed is still retried.
-        internal bool HasGap(string identity)
-        {
-            lock (_gate) { return IndexOfGap(identity) >= 0; }
         }
 
         //◆ True while any owed window or still of this exact command is unsettled, so its protected extent is
@@ -517,7 +569,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         internal CaptureClosure Closure { get { lock (_gate) { return _closure; } } }
 
         //◆ This capture's accepted windows, in append order: Empty when none was accepted, never a default
-        //◆  (missing) array, so the union rule receives a complete set and not an unestablished one.
+        //◆  (missing) array, so membership checks distinguish a known empty set.
         internal ImmutableArray<WindowFact> Windows()
         {
             lock (_gate)

@@ -107,6 +107,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private readonly IHostObservation _observation;
         private readonly IFrameIngress _ingress;
         private readonly TimeProvider _time;
+        private readonly Func<string> _witnessAsset;
         private readonly object _gate = new object();
         private readonly List<Task> _pending = new List<Task>();
         private readonly List<SdkPage> _pages = new List<SdkPage>();
@@ -173,7 +174,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private OwnedScope _scope;
         private Task _observing;
 
-        internal ChromeProvider(IOwnedProcessControl processes, IHostObservation observation, IFrameIngress ingress, TimeProvider time)
+        internal ChromeProvider(IOwnedProcessControl processes, IHostObservation observation, IFrameIngress ingress, TimeProvider time,
+            Func<string> witnessAsset = null)
         {
             if (processes == null) throw new ArgumentNullException(nameof(processes));
             if (observation == null) throw new ArgumentNullException(nameof(observation));
@@ -183,6 +185,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             _observation = observation;
             _ingress = ingress;
             _time = time;
+            _witnessAsset = witnessAsset ?? WitnessAsset;
         }
 
         public ProviderStatus Open(BrowserLaunchTerms launch, OwnedScope scope, SessionRef session, MonotonicCut cut, CancellationToken cancellation, out IProviderPage page, out ImmutableArray<ProcessRef> members, out string providerCode, out ProviderDiagnostics diagnostics)
@@ -352,6 +355,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             providerCode = null;
             Ended admitted = Admitted(cut, cancellation);
             if (admitted != Ended.Completed) return Unsettled(admitted, "launch-not-admitted", ref providerCode);
+            string asset = _witnessAsset();
+            if (asset == null)
+            {
+                providerCode = "witness-asset-absent";
+                return ProviderStatus.Failed;
+            }
             string profile;
             try
             {
@@ -407,7 +416,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             string endpoint;
             ProviderStatus found = ReadEndpoint(profile, result.Process, cut, cancellation, out endpoint, out providerCode);
             if (found != ProviderStatus.Done) return found;
-            return Connect(endpoint, cut, cancellation, out browser, out providerCode);
+            return Connect(endpoint, asset, cut, cancellation, out browser, out providerCode);
         }
 
         //◆ The retained console and page-error observations after afterSequence, in this provider's own
@@ -726,14 +735,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         //◆ a connection that completes after its Open answered is never published: Retire disconnects it.
         //◆  A connection already lost when its handler attaches is recorded as a loss, never missed.
-        private ProviderStatus Connect(string endpoint, MonotonicCut cut, CancellationToken cancellation, out IBrowser browser, out string providerCode)
+        private ProviderStatus Connect(string endpoint, string asset, MonotonicCut cut, CancellationToken cancellation, out IBrowser browser, out string providerCode)
         {
             browser = null;
             providerCode = null;
             Ended admitted = Admitted(cut, cancellation);
             if (admitted != Ended.Completed) return Unsettled(admitted, "connect-not-admitted", ref providerCode);
             IPlaywright driver;
-            ProviderStatus started = StartDriver(cut, cancellation, out driver, out providerCode);
+            ProviderStatus started = StartDriver(asset, cut, cancellation, out driver, out providerCode);
             if (started != ProviderStatus.Done) return started;
             admitted = Admitted(cut, cancellation);
             if (admitted != Ended.Completed) return Unsettled(admitted, "connect-not-admitted", ref providerCode);
@@ -781,7 +790,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  yet answer into; that custody removes it itself and no later start ever adopts it.
         //◇ Start is already the provider's one serialized create phase (_startingBrowser), so no second gate
         //◇  is introduced for it.
-        private ProviderStatus StartDriver(MonotonicCut cut, CancellationToken cancellation, out IPlaywright driver, out string providerCode)
+        private ProviderStatus StartDriver(string asset, MonotonicCut cut, CancellationToken cancellation, out IPlaywright driver, out string providerCode)
         {
             driver = null;
             providerCode = null;
@@ -792,22 +801,20 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 driver = _driver;
                 if (driver != null) return ProviderStatus.Done;
                 scope = _scope;
-                _driverCreated = true;
             }
             Task<IPlaywright> starting;
             string staged = null;
             string priorOptions = null;
             string priorAdmission = null;
             bool admissionSet = false;
+            bool optionsSet = false;
             try
             {
-                string asset = WitnessAsset();
-                staged = asset == null ? null : StageWitnessDirectory();
+                staged = StageWitnessDirectory();
                 if (staged == null)
                 {
-                    RecordDriverIdentity(asset == null ? "witness-asset-absent" : "witness-stage-refused");
-                    starting = Run(() => Playwright.CreateAsync());
-                    lock (_gate) _startingDriver = starting;
+                    providerCode = "witness-stage-refused";
+                    return ProviderStatus.Failed;
                 }
                 else
                 {
@@ -817,12 +824,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     //◆  having read anything. An owner that only recorded a channel it then deleted would leave a
                     //◆  started driver with no channel and no identity at all, which is the state nothing can
                     //◆  resolve later. From here the channel's owner is that custody, on every path.
-                    Retain(new DriverCustody(staged));
                     priorOptions = Environment.GetEnvironmentVariable(NodeOptionsVariable);
                     priorAdmission = Environment.GetEnvironmentVariable(WitnessVariable);
                     Environment.SetEnvironmentVariable(WitnessVariable, Admission(staged, asset, priorOptions, cut));
-                    Environment.SetEnvironmentVariable(NodeOptionsVariable, Required(priorOptions, asset));
                     admissionSet = true;
+                    Environment.SetEnvironmentVariable(NodeOptionsVariable, Required(priorOptions, asset));
+                    optionsSet = true;
+                    Retain(new DriverCustody(staged));
+                    lock (_gate) _driverCreated = true;
                     starting = Run(() => Playwright.CreateAsync());
                     lock (_gate) _startingDriver = starting;
                     Identify(scope, cut, cancellation);
@@ -830,12 +839,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
             finally
             {
-                if (admissionSet)
+                try
                 {
-                    Environment.SetEnvironmentVariable(NodeOptionsVariable, priorOptions);
-                    Environment.SetEnvironmentVariable(WitnessVariable, priorAdmission);
+                    if (optionsSet) Environment.SetEnvironmentVariable(NodeOptionsVariable, priorOptions);
                 }
-                ReleaseStagedWitness(staged);
+                finally
+                {
+                    try
+                    {
+                        if (admissionSet) Environment.SetEnvironmentVariable(WitnessVariable, priorAdmission);
+                    }
+                    finally { ReleaseStagedWitness(staged); }
+                }
             }
             Ended ended = Await(starting, cut, cancellation);
             if (ended != Ended.Completed) return Unsettled(ended, "driver", ref providerCode);

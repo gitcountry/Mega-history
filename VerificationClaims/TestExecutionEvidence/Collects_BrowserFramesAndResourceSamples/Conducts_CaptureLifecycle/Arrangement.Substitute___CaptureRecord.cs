@@ -157,9 +157,30 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return Answer(_sampleScript, Samples.Count);
         }
 
+        internal bool RefuseNextGapAsBusy { get; set; }
+        internal bool LeaveNextGapUncertain { get; set; }
+        internal string ConflictingGapId { get; set; }
+        internal List<GapFact> GapAttempts { get; } = new List<GapFact>();
+
         public FactWriteAnswer RecordGap(GapFact gap, MonotonicCut cut, CancellationToken cancellation)
         {
-            lock (_gate) { Gaps.Add(gap); }
+            lock (_gate)
+            {
+                GapAttempts.Add(gap);
+                if (gap.Identity == ConflictingGapId)
+                    return new FactWriteAnswer(FactWriteStatus.Conflict, RecordFault.Invalid, null);
+                if (RefuseNextGapAsBusy)
+                {
+                    RefuseNextGapAsBusy = false;
+                    return new FactWriteAnswer(FactWriteStatus.Refused, RecordFault.Busy, null);
+                }
+                if (LeaveNextGapUncertain)
+                {
+                    LeaveNextGapUncertain = false;
+                    return new FactWriteAnswer(FactWriteStatus.Uncertain, RecordFault.IoFailure, null);
+                }
+                Gaps.Add(gap);
+            }
             _journal.Note("record.gap");
             return Answer(null, Gaps.Count);
         }

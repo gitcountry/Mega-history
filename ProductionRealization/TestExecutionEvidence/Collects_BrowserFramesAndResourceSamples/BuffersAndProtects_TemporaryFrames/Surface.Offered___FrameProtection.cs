@@ -20,6 +20,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆ One bounded extent per authored command is what later lets a window borrow frames; its span is
         //◆ refused above the frozen LeadIn plus active maximum, and outstanding extents are bounded by MaxWindows.
         ProtectionAnswer Protect(CommandReference command, ProtectionSpec protection);
+        //◆ Protected owns this exact extent. EvictionClosed owns nothing and permits ordinary selection.
+        ProtectionAnswer ProtectBoundary(string windowId, WindowDecision extent);
+        //◆ Selected requires the named frames to be promised before ending this extent.
+        ProtectionAnswer EndBoundaryProtection(string windowId, ProtectionStanding standing);
         //◆ The accepted membership is itself the promise: this unit protects exactly those physical frames and
         //◆ holds no window or still identity, which stays with the source record that owns it.
         ProtectionAnswer MarkPromised(ImmutableArray<FrameReference> acceptedFrames);

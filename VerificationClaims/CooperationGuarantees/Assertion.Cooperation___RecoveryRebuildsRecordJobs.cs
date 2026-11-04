@@ -117,6 +117,77 @@ namespace Mega.Tests.CooperationGuarantees
             });
         }
 
+        //◇ The host absence is a seeded observation; the record, takeover and job derivation are real.
+        [Fact]
+        public void Recovery_InterruptsAndRebuildsAcceptedVideo_WhenTheExactHostIsAbsentWithoutADurableFailure()
+        {
+            new ReadSelectionRecordCourse("RecoveryClosesLostCapture").Run(course =>
+            {
+                ExecutionFactsOffer facts = course.Records();
+                Windows(course, facts, new[] { Overlapping(course, WindowId, 100L, 600L) }, false);
+                ParticipantIdentity host = course.Activation().Host;
+                var absence = new LifecycleFact("recovered-host-observed-" + course.Binding.ExecutionId,
+                    LifecycleFactKind.Participant, BoundaryKind.RuntimeHost, BoundaryObservationKind.ProcessNotPresent,
+                    ObservedEffect.None, TerminalDeliveryStanding.None, "runtime-host", host, null,
+                    course.Observed(800L), null, null, OwnClosureScope.None, null, null, 1L);
+                Committed("host absence", facts.Commands.RecordLifecycle(absence, null, course.Cut(),
+                    CancellationToken.None));
+                Departed(course, facts);
+                Assert.DoesNotContain(PersistedRows(course, facts), row => row.CaptureClosed != null);
+                Assert.Empty(PersistedJobs(course, facts));
+
+                IRecovery recovery = Worker(course, facts);
+                Owed(recovery, course);
+                Owed(recovery, course);
+                Owed(recovery, course);
+                Owed(recovery, course);
+                RecordedEvidence closed = Assert.Single(PersistedRows(course, facts)
+                    .FindAll(row => row.CaptureClosed != null));
+                Assert.Equal(CaptureClosureReason.LostOwner, closed.CaptureClosed.Reason);
+                Assert.Null(closed.CaptureClosed.AdmissionMark);
+                Assert.Null(closed.CaptureClosed.SourceCutoff);
+                Assert.Equal(new[] { WindowId }, Names(closed.CaptureClosed.WindowIds));
+                VideoJob job = Assert.Single(PersistedJobs(course, facts));
+                Assert.Equal(new[] { WindowId }, Names(job.WindowIds));
+                RecordedCommand terminal = Assert.Single(Array.FindAll(PersistedCommands(course, facts), row => row.Terminal != null));
+                Assert.Equal(TerminalOutcome.Interrupted, terminal.Terminal.Outcome);
+                Assert.Equal(LifecycleFactKind.LiveOwnershipEnded, terminal.Lifecycle.Kind);
+                Assert.Null(terminal.Lifecycle.Command);
+                Assert.Equal(ReconcileStatus.Settled, recovery.Retire(course.Cut(), CancellationToken.None).Status);
+            });
+        }
+
+        [Fact]
+        public void Recovery_LeavesFinalizationPending_WhenItFirstObservesHostLossAfterCaptureClosed()
+        {
+            new ReadSelectionRecordCourse("RecoveryRetriesExactHostLoss").Run(course =>
+            {
+                ExecutionFactsOffer facts = course.Records();
+                Windows(course, facts, Array.Empty<WindowFact>(), false);
+                Committed("close capture", facts.Capture.CloseCapture(
+                    new CaptureClosure("closed-before-loss", 1L, course.Observed(700L), CaptureClosureReason.Ended,
+                        ImmutableArray<string>.Empty, ImmutableArray<string>.Empty, ImmutableArray<string>.Empty),
+                    course.Cut(), CancellationToken.None));
+                Departed(course, facts);
+
+                IRecovery recovery = Spine(course, facts, null);
+                ReconcileAnswer first = Reconciled(recovery, course, ReconcileStatus.Pending);
+                Assert.Contains(ReconcilePending.FinalizationOwed, first.Pending);
+                RecordedCommand[] observed = PersistedCommands(course, facts);
+                Assert.DoesNotContain(observed, row => row.Terminal != null);
+                LifecycleFact loss = Assert.Single(Array.FindAll(observed, row => row.Lifecycle != null
+                    && row.Lifecycle.Boundary == BoundaryKind.RuntimeHost)).Lifecycle;
+                Assert.Equal(BoundaryObservationKind.ProcessNotPresent, loss.Observation);
+                Assert.Equal(course.Activation().Host.Pid, loss.Participant.Pid);
+                Assert.Equal(course.Activation().Host.StartTime, loss.Participant.StartTime);
+                Owed(recovery, course);
+                RecordedCommand terminal = Assert.Single(Array.FindAll(PersistedCommands(course, facts),
+                    row => row.Terminal != null));
+                Assert.Equal(TerminalOutcome.Interrupted, terminal.Terminal.Outcome);
+                Assert.Equal(ReconcileStatus.Settled, recovery.Retire(course.Cut(), CancellationToken.None).Status);
+            });
+        }
+
         //◆ One real live producer: it activates, records its boundary cause and each window, closes its capture
         //◆ naming exactly those windows and departs by releasing both streams. It defines no job, so recovery is
         //◆ the first writer to form them.
@@ -141,7 +212,7 @@ namespace Mega.Tests.CooperationGuarantees
         }
 
         private static void Windows(ReadSelectionRecordCourse course, ExecutionFactsOffer facts,
-            WindowFact[] windows)
+            WindowFact[] windows, bool recordCause = true)
         {
             RecordOpenAnswer opened = course.Open(facts);
             Assert.True(opened.Status == RecordOpenStatus.Opened,
@@ -149,8 +220,9 @@ namespace Mega.Tests.CooperationGuarantees
             Committed("activate", facts.Commands.Activate(
                 course.Activation(course.VideoObligation(TriggerClass.ExecutionTimeout)), course.Cut(),
                 CancellationToken.None));
-            Committed("lifecycle", facts.Commands.RecordLifecycle(course.BoundaryCause(Cause), null, course.Cut(),
-                CancellationToken.None));
+            if (recordCause)
+                Committed("lifecycle", facts.Commands.RecordLifecycle(course.BoundaryCause(Cause), null, course.Cut(),
+                    CancellationToken.None));
             for (int at = 0; at < windows.Length; at++)
                 Committed("window " + windows[at].WindowId,
                     facts.Capture.RecordWindow(windows[at], course.Cut(), CancellationToken.None));
@@ -247,7 +319,12 @@ namespace Mega.Tests.CooperationGuarantees
                 var encoder = new ControlledEncoder(new byte[] { 7, 7, 7, 7, 7, 7, 7, 7 });
                 IRecovery recovery = Spine(course, facts, encoder);
 
-                //◆ One pass: rebuild the job, encode it, publish it, record its artifact and its completion.
+                //◆ The terminal write requires a fresh fold before media work can proceed.
+                Reconciled(recovery, course, ReconcileStatus.Pending);
+                Assert.Empty(encoder.Wrote);
+                RecordedCommand accepted = Assert.Single(Array.FindAll(PersistedCommands(course, facts),
+                    row => row.Terminal != null));
+                Assert.Equal(Cause, accepted.Terminal.Basis.FactId);
                 Reconciled(recovery, course, ReconcileStatus.Pending);
                 string scratch = Assert.Single(encoder.Wrote);
                 //◆ The scratch was the production file surface's own contained name under this execution's own
@@ -271,7 +348,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.True(File.Exists(Published(course, artifact.RelativePath)),
                     "the artifact's own relative path must name the published file");
 
-                //◆ Pass 2: nothing is appended, so the real shared assessor decides, the record is finalized on
+                //◆ After media settles, the shared assessor decides. The record is finalized on
                 //◆ its own verdict and the finalized pair is published. This is the whole spine settling.
                 Reconciled(recovery, course, ReconcileStatus.Settled);
                 //◆ No second attempt of a job whose completion already stands, and NO verification of it
@@ -303,6 +380,26 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(settled.Finalized.Terminal.FactId, received.Finalized.Terminal.FactId);
                 //◆ The real record COMMITTED this recording's logical closure, carrying the accepted terminal's
                 //◆ own basis, and the finalization stands on it rather than beside it.
+                ReviewReadsOffer local = ReviewReadsBox.Create(course.Root, facts.Read,
+                    new ReviewReadLimits(2, 256, 64, 8 * 1024 * 1024, 16, 1024 * 1024), TimeProvider.System);
+                try
+                {
+                    ReviewAnswer review = local.Review.OpenReview(new OpenReviewRequest(course.Binding, course.Cut()),
+                        CancellationToken.None);
+                    Assert.Equal(ReviewStatus.Found, review.Status);
+                    Assert.True(review.Final);
+                    Assert.Contains(PendingWorkReason.HandoffOwed, review.Readiness.Pending);
+                    Assert.Contains(PendingWorkReason.CleanupOwed, review.Readiness.Pending);
+                    FinalWaitAnswer waited = local.Wait.Wait(new FinalWaitRequest(ImmutableArray.Create(course.Binding),
+                        TimeSpan.FromSeconds(2), TimeSpan.FromMilliseconds(50)), CancellationToken.None);
+                    Assert.Equal(FinalWaitExit.Ready, waited.Exit);
+                }
+                finally
+                {
+                    foreach (IReviewRetirement retirement in local.Retirements)
+                        retirement.Retire(course.Cut(), CancellationToken.None);
+                }
+
                 RecordingClosure closedRecording = null;
                 RecordedCommand[] tail = PersistedCommands(course, facts);
                 for (int at = 0; at < tail.Length; at++)
@@ -359,6 +456,11 @@ namespace Mega.Tests.CooperationGuarantees
                 //◆ The first composition encodes, publishes and records this job's artifact and completion.
                 IRecovery original = Spine(course, facts, first);
                 Reconciled(original, course, ReconcileStatus.Pending);
+                Assert.Empty(first.Wrote);
+                RecordedCommand accepted = Assert.Single(Array.FindAll(PersistedCommands(course, facts),
+                    row => row.Terminal != null));
+                Assert.Equal(Cause, accepted.Terminal.Basis.FactId);
+                Reconciled(original, course, ReconcileStatus.Pending);
                 QualifiedArtifact durable = Assert.Single(PersistedArtifacts(course, facts));
                 JobProgress standing = Assert.Single(PersistedProgress(course, facts));
                 Assert.Equal(JobStanding.Completed, standing.Standing);
@@ -407,6 +509,48 @@ namespace Mega.Tests.CooperationGuarantees
 
                 Assert.Equal(ReconcileStatus.Settled,
                     reborn.Retire(course.Cut(), CancellationToken.None).Status);
+            });
+        }
+
+        [Fact]
+        public void Recovery_PreservesUnconfirmedScratchRemovalInTheRecordedFailureReview()
+        {
+            new ReadSelectionRecordCourse("RecoveryReportsScratchRemoval").Run(course =>
+            {
+                ExecutionFactsOffer facts = course.Records();
+                WriteClosedCapture(course, facts, Overlapping(course, WindowId, 100L, 600L));
+                var encoder = new ControlledEncoder(Array.Empty<byte>())
+                {
+                    Failure = new VideoProcessingAnswer(VideoProcessingStatus.Irrecoverable, null,
+                        VideoPendingReason.None, "encoder rejected the source", CleanupOutcome.RemovalUnconfirmed)
+                };
+
+                IRecovery recovery = Spine(course, facts, encoder);
+                try
+                {
+                    Reconciled(recovery, course, ReconcileStatus.Pending);
+                    JobProgress[] beforeVideo = PersistedProgress(course, facts);
+                    Assert.Empty(beforeVideo);
+                    ReconcileAnswer result = Reconciled(recovery, course, ReconcileStatus.Pending);
+                    JobProgress[] rows = PersistedProgress(course, facts);
+                    Assert.True(rows.Length == 1, "expected durable job progress: " + result.Reason + ", " + Pending(result));
+                    JobProgress progress = rows[0];
+                    Assert.Equal(JobStanding.Irrecoverable, progress.Standing);
+                    Assert.Empty(PersistedArtifacts(course, facts));
+
+                    Reconciled(recovery, course, ReconcileStatus.Settled);
+                }
+                finally
+                {
+                    Assert.Equal(ReconcileStatus.Settled, recovery.Retire(course.Cut(), CancellationToken.None).Status);
+                }
+
+                ReviewAnswer review = course.Reviews(facts.Read).Review.OpenReview(
+                    new OpenReviewRequest(course.Binding, course.Cut()), CancellationToken.None);
+                Assert.NotNull(review.FailureItems);
+                Assert.Contains(review.FailureItems.Items, item => item.Kind == "job-irrecoverable");
+                var failure = Assert.Single(review.FailureItems.Items, item => item.Kind == "job-irrecoverable");
+                Assert.Equal("encoder rejected the source; scratch removal unconfirmed", failure.Reason);
             });
         }
 

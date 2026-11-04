@@ -23,7 +23,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆ The exact format this cut reads and writes, stated in every stream's own authenticated head. A head
         //◆  naming any other version is refused outright: no field is ever defaulted from bytes that never carried
         //◆  it, so an older source reads as a refusal rather than as a fact with an invented part.
-        internal const string FormatId = "mega-record-frames/v2";
+        internal const string FormatId = "mega-record-frames/v3";
         //◆ Evidence families carry their own code band, so a Commands payload can never decode as an Evidence fact
         //◆  nor the reverse, even though the two streams share one frame format and one digest chain rule.
         private const int EvidenceCodeBase = 1000;
@@ -1371,7 +1371,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             writer.Write(value != null);
             if (value == null) return;
             Put(writer, value.Identity);
-            writer.Write(value.AdmissionMark);
+            writer.Write(value.AdmissionMark.HasValue);
+            if (value.AdmissionMark.HasValue) writer.Write(value.AdmissionMark.Value);
             PutTime(writer, value.SourceCutoff);
             writer.Write((int)value.Reason);
             PutTexts(writer, value.WindowIds);
@@ -1383,7 +1384,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         {
             if (!reader.ReadBoolean()) return null;
             string identity = TakeText(reader, cap);
-            long admissionMark = reader.ReadInt64();
+            long? admissionMark = reader.ReadBoolean() ? (long?)reader.ReadInt64() : null;
             ObservationTime sourceCutoff = TakeTime(reader, cap);
             var reason = (CaptureClosureReason)TakeCode(reader, 3);
             ImmutableArray<string> windowIds = TakeTexts(reader, cap);

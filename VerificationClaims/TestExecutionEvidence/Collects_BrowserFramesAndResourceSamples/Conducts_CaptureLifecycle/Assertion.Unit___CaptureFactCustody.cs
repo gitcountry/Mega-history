@@ -314,9 +314,156 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
+        [Fact]
+        public void Retire_KeepsClosureOwedUntilTheOriginalFinalGapIsRecorded()
+        {
+            var arrangement = new CaptureLifecycleArrangement("retire-gap-busy");
+            arrangement.Run(() =>
+            {
+                ICaptureControl control = arrangement.Capture();
+                arrangement.Stream.AnswerAdmitted(42L);
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(arrangement.Activation(64,
+                    CaptureLifecycleArrangement.Video(TriggerClass.BlockingFailure,
+                        EvidenceRequirement.Required)), arrangement.Cut(), arrangement.Cut(),
+                    CancellationToken.None).Standing);
+                GapFact gap = arrangement.Gap("gap-series-final", GapKind.Missing);
+                arrangement.Series.AnswerRetireGap(gap);
+                arrangement.Record.RefuseNextGapAsBusy = true;
+                var terminal = arrangement.Terminal(TerminalOutcome.Failed);
+                ObservationTime cutoff = arrangement.Sample(8000L);
+
+                CaptureAnswer first = control.RetireCapture(terminal, cutoff, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(CaptureStanding.Owed, first.Standing);
+                Assert.Empty(arrangement.Record.Closures);
+                Assert.Empty(arrangement.Record.Gaps);
+
+                CaptureAnswer retry = control.RetireCapture(terminal, cutoff, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(CaptureStanding.Retired, retry.Standing);
+                Assert.Same(gap, Assert.Single(arrangement.Record.Gaps));
+                Assert.Equal(gap.Identity, Assert.Single(Assert.Single(arrangement.Record.Closures).GapIds));
+            });
+        }
+
+        [Fact]
+        public void Retire_RetriesTheOriginalGapWhenItsAppendWasUncertain()
+        {
+            var arrangement = new CaptureLifecycleArrangement("retire-gap-uncertain");
+            arrangement.Run(() =>
+            {
+                ICaptureControl control = arrangement.Capture();
+                arrangement.Stream.AnswerAdmitted(42L);
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(arrangement.Activation(64,
+                    CaptureLifecycleArrangement.Video(TriggerClass.BlockingFailure,
+                        EvidenceRequirement.Required)), arrangement.Cut(), arrangement.Cut(),
+                    CancellationToken.None).Standing);
+                GapFact gap = arrangement.Gap("gap-series-final", GapKind.Missing);
+                arrangement.Series.AnswerRetireGap(gap);
+                arrangement.Record.LeaveNextGapUncertain = true;
+                var terminal = arrangement.Terminal(TerminalOutcome.Failed);
+                ObservationTime cutoff = arrangement.Sample(8000L);
+
+                CaptureAnswer first = control.RetireCapture(terminal, cutoff, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(CaptureStanding.Owed, first.Standing);
+                Assert.Empty(arrangement.Record.Closures);
+                Assert.Empty(arrangement.Record.Gaps);
+
+                arrangement.Series.AnswerRetireGap(arrangement.Gap(gap.Identity, GapKind.Unknown));
+                CaptureAnswer retry = control.RetireCapture(terminal, cutoff, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(CaptureStanding.Retired, retry.Standing);
+                Assert.Same(gap, Assert.Single(arrangement.Record.Gaps));
+                Assert.Equal(gap.Identity, Assert.Single(Assert.Single(arrangement.Record.Closures).GapIds));
+            });
+        }
+
+        [Fact]
+        public void Retire_ClosesOnlyAfterThePermanentGapRefusalIsDisclosed()
+        {
+            var arrangement = new CaptureLifecycleArrangement("retire-gap-disclosure");
+            arrangement.Run(() =>
+            {
+                ICaptureControl control = arrangement.Capture();
+                arrangement.Stream.AnswerAdmitted(42L);
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(arrangement.Activation(64,
+                    CaptureLifecycleArrangement.Video(TriggerClass.BlockingFailure,
+                        EvidenceRequirement.Required)), arrangement.Cut(), arrangement.Cut(),
+                    CancellationToken.None).Standing);
+                GapFact gap = arrangement.Gap("gap-series-final", GapKind.Missing);
+                arrangement.Series.AnswerRetireGap(gap);
+                arrangement.Record.ConflictingGapId = gap.Identity;
+                arrangement.Record.RefuseNextGapAsBusy = true;
+                var terminal = arrangement.Terminal(TerminalOutcome.Failed);
+                ObservationTime cutoff = arrangement.Sample(8000L);
+
+                CaptureAnswer first = control.RetireCapture(terminal, cutoff, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(CaptureStanding.Owed, first.Standing);
+                Assert.Equal(RecordFault.Busy, first.Fault);
+                Assert.Empty(arrangement.Record.Closures);
+                Assert.Equal(2, arrangement.Record.GapAttempts.Count);
+                GapFact disclosure = arrangement.Record.GapAttempts[1];
+                Assert.NotEqual(gap.Identity, disclosure.Identity);
+                Assert.Equal(gap.Kind, disclosure.Kind);
+                Assert.Same(gap.Obligation, disclosure.Obligation);
+
+                CaptureAnswer retry = control.RetireCapture(terminal, cutoff, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(CaptureStanding.Retired, retry.Standing);
+                Assert.Equal(3, arrangement.Record.GapAttempts.Count);
+                Assert.Same(disclosure, arrangement.Record.GapAttempts[2]);
+                Assert.Same(disclosure, Assert.Single(arrangement.Record.Gaps));
+                Assert.Equal(disclosure.Identity, Assert.Single(Assert.Single(arrangement.Record.Closures).GapIds));
+            });
+        }
+
+        [Fact]
+        public void Retire_KeepsClosureOwedWhenTheDisclosureItselfConflicts()
+        {
+            var arrangement = new CaptureLifecycleArrangement("retire-disclosure-conflict");
+            arrangement.Run(() =>
+            {
+                ICaptureControl control = arrangement.Capture();
+                arrangement.Stream.AnswerAdmitted(42L);
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(arrangement.Activation(64,
+                    CaptureLifecycleArrangement.Video(TriggerClass.BlockingFailure,
+                        EvidenceRequirement.Required)), arrangement.Cut(), arrangement.Cut(),
+                    CancellationToken.None).Standing);
+                GapFact gap = arrangement.Gap("gap-series-final", GapKind.Missing);
+                arrangement.Series.AnswerRetireGap(gap);
+                arrangement.Record.ConflictingGapId = gap.Identity;
+                arrangement.Record.RefuseNextGapAsBusy = true;
+                var terminal = arrangement.Terminal(TerminalOutcome.Failed);
+                ObservationTime cutoff = arrangement.Sample(8000L);
+
+                CaptureAnswer first = control.RetireCapture(terminal, cutoff, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(CaptureStanding.Owed, first.Standing);
+                Assert.Equal(RecordFault.Busy, first.Fault);
+                Assert.Empty(arrangement.Record.Closures);
+                Assert.Equal(2, arrangement.Record.GapAttempts.Count);
+                GapFact disclosure = arrangement.Record.GapAttempts[1];
+                Assert.NotEqual(gap.Identity, disclosure.Identity);
+                Assert.Equal(gap.Kind, disclosure.Kind);
+                Assert.Same(gap.Obligation, disclosure.Obligation);
+
+                arrangement.Record.ConflictingGapId = disclosure.Identity;
+                CaptureAnswer retry = control.RetireCapture(terminal, cutoff, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(CaptureStanding.Owed, retry.Standing);
+                Assert.Equal(RecordFault.Invalid, retry.Fault);
+                Assert.Equal(3, arrangement.Record.GapAttempts.Count);
+                Assert.Same(disclosure, arrangement.Record.GapAttempts[2]);
+                Assert.Empty(arrangement.Record.Gaps);
+                Assert.Empty(arrangement.Record.Closures);
+            });
+        }
+
         //◆ Crash between closure and job definition; recovery uses the same union rule and identities.
         [Fact]
-        public void Retire_CommitsClosureThenCanonicalJobsAndPreservesUnfinishedWork()
+        public void Retire_RetriesTheSameClosureAfterSourcesAndLossesSettle()
         {
             var arrangement = new CaptureLifecycleArrangement("retire-closure");
             arrangement.Run(() =>
@@ -368,22 +515,17 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(2, arrangement.Stream.Cutoffs.Count);
                 Assert.Same(cutoff, arrangement.Stream.Cutoffs[1]);
 
-                //◆ Joined sources, then the actually observed final losses, then the closure, then the jobs.
-                //◆  The job definition fails here, which must leave the closure standing and the jobs owed.
+                //◆ A refused closure leaves the same frozen membership owed after the sources have joined.
                 arrangement.Stream.AnswerRetired(ImmutableArray.Create(Loss(FrameLossStage.Provider, true)));
                 arrangement.Pool.AnswerLosses(
                     ImmutableArray.Create(Loss(FrameLossStage.TemporaryStorage, false)));
-                arrangement.Rules.AnswerJobs(ImmutableArray.Create(
-                    arrangement.Job("job-1", "window-adm-1-BlockingFailure", "window-adm-2-BlockingFailure")));
-                arrangement.Record.ScriptJob(FactWriteStatus.Unavailable, FactWriteStatus.Committed);
+                arrangement.Record.ScriptClose(FactWriteStatus.Unavailable, FactWriteStatus.Committed);
                 CaptureAnswer closed = control.RetireCapture(arrangement.Terminal(TerminalOutcome.Failed),
                     arrangement.Sample(9999L), arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(CaptureStanding.Owed, closed.Standing);
                 Assert.NotNull(closed.Closure);
                 Assert.True(arrangement.Journal.Before("pool.finish", "pool.losses"));
                 Assert.True(arrangement.Journal.Before("pool.losses", "record.close"));
-                Assert.True(arrangement.Journal.Before("record.close", "rules.merge"));
-                Assert.True(arrangement.Journal.Before("rules.merge", "record.job"));
                 //◆ Three observed losses, each appended once with its own typed kind: a counted comparable
                 //◆  envelope is Missing, an incomplete one stays Unknown, and the series' one FINAL frozen gap
                 //◆  is the only series gap in the record.
@@ -407,23 +549,13 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal<string>(new string[]
                     { "gap-frames-Provider-Ordinary", "gap-frames-TemporaryStorage-Ordinary",
                         "gap-series-final" }, closure.GapIds);
-                //◆ The union is the only source of jobs, over exactly this capture's two accepted windows.
-                Assert.Equal<WindowFact>(
-                    new WindowFact[] { arrangement.Record.Windows[0], arrangement.Record.Windows[1] },
-                    Assert.Single(arrangement.Rules.Merged));
-
-                //◆ A later attempt after that unfinished work re-establishes the same facts: the identical
-                //◆  frozen closure value, the same union input, the same job identities and no second gap.
+                //◆ Retry uses the same frozen closure without recording another loss.
                 CaptureAnswer retired = control.RetireCapture(arrangement.Terminal(TerminalOutcome.Failed),
                     arrangement.Sample(9999L), arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(CaptureStanding.Retired, retired.Standing);
                 Assert.Equal(2, arrangement.Record.Closures.Count);
                 Assert.Same(closure, arrangement.Record.Closures[1]);
                 Assert.Equal(3, arrangement.Record.Gaps.Count);
-                Assert.Equal(2, arrangement.Record.Jobs.Count);
-                Assert.Same(arrangement.Record.Jobs[0], arrangement.Record.Jobs[1]);
-                Assert.Equal(2, arrangement.Rules.Merged.Count);
-                Assert.Equal<WindowFact>(arrangement.Rules.Merged[0], arrangement.Rules.Merged[1]);
             });
         }
 
@@ -661,7 +793,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Same(cutoff, closure.SourceCutoff);
                 //◆ Nothing is invented for the absent cause: no gap, no job, no window and no admitted mark.
                 Assert.Empty(arrangement.Record.Gaps);
-                Assert.Empty(arrangement.Record.Jobs);
                 Assert.Empty(closure.WindowIds);
                 Assert.Equal(0L, closure.AdmissionMark);
             });
@@ -898,8 +1029,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Contains("has not settled", first.Reason);
                 Assert.Null(first.Closure);
                 Assert.Empty(unknown.Record.Closures);
-                Assert.Empty(unknown.Record.Jobs);
-                Assert.Empty(unknown.Rules.Merged);
                 //◆ The original is still exactly itself, promised to nobody, with its extent still standing.
                 Assert.Empty(unknown.Pool.Promised);
                 Assert.Equal(new ProtectionStanding[] { ProtectionStanding.Unresolved },
@@ -908,8 +1037,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
                 //◆ The next attempt settles that exact original under its own original cut, and only then is
                 //◆  one stable membership frozen, closed, and merged into one canonical job.
-                unknown.Rules.AnswerJobs(ImmutableArray.Create(
-                    unknown.Job("job-1", "window-adm-1-BlockingFailure")));
                 CaptureAnswer retired = control.RetireCapture(unknown.Terminal(TerminalOutcome.Failed),
                     unknown.Sample(8000L), unknown.Cut(), CancellationToken.None);
                 Assert.Equal(CaptureStanding.Retired, retired.Standing);
@@ -921,8 +1048,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 CaptureClosure closure = Assert.Single(unknown.Record.Closures);
                 Assert.Equal<string>(new string[] { "window-adm-1-BlockingFailure" }, closure.WindowIds);
                 Assert.Same(closure, retired.Closure);
-                Assert.Single(Assert.Single(unknown.Rules.Merged));
-                Assert.Single(unknown.Record.Jobs);
                 Assert.Equal(new ProtectionStanding[]
                     { ProtectionStanding.Unresolved, ProtectionStanding.Selected },
                     unknown.Pool.Endings.ToArray());
@@ -955,14 +1080,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     declined.Sample(8000L), declined.Cut(), CancellationToken.None);
                 Assert.Equal(RecordFault.PrerequisiteMissing, first.Fault);
                 Assert.Empty(declined.Record.Closures);
-                Assert.Empty(declined.Record.Jobs);
 
                 //◆ Once the pool accepts that promise the membership is stable, so the closure IS frozen and
                 //◆  committed and one job is defined, while the still unknown sample keeps the answer Owed
                 //◆  rather than blocking the closed membership.
                 declined.Pool.AcceptPromise();
-                declined.Rules.AnswerJobs(ImmutableArray.Create(
-                    declined.Job("job-1", "window-adm-1-BlockingFailure")));
                 CaptureAnswer closed = control.RetireCapture(declined.Terminal(TerminalOutcome.Failed),
                     declined.Sample(8000L), declined.Cut(), CancellationToken.None);
                 Assert.Equal(CaptureStanding.Owed, closed.Standing);
@@ -970,7 +1092,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 CaptureClosure closure = Assert.Single(declined.Record.Closures);
                 Assert.Same(closure, closed.Closure);
                 Assert.Equal<string>(new string[] { "window-adm-1-BlockingFailure" }, closure.WindowIds);
-                Assert.Single(declined.Record.Jobs);
             });
         }
 
@@ -1061,13 +1182,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     arrangement.Pool.Endings.ToArray());
                 //◆ One window reaches the membership and one job is defined: the declined attempt fabricated
                 //◆  no second window, no duplicate identity and no second job.
-                arrangement.Rules.AnswerJobs(ImmutableArray.Create(
-                    arrangement.Job("job-1", "window-adm-1-BlockingFailure")));
                 Assert.Equal(CaptureStanding.Retired, control.RetireCapture(
                     arrangement.Terminal(TerminalOutcome.Failed), arrangement.Sample(8000L),
                     arrangement.Cut(), CancellationToken.None).Standing);
-                Assert.Single(Assert.Single(arrangement.Rules.Merged));
-                Assert.Single(arrangement.Record.Jobs);
                 Assert.Equal<string>(new string[] { "window-adm-1-BlockingFailure" },
                     Assert.Single(arrangement.Record.Closures).WindowIds);
             });
@@ -1117,14 +1234,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     arrangement.UnknownSample("tick-2", 7000L), arrangement.Cut(),
                     CancellationToken.None).Standing);
                 Assert.Equal(2, arrangement.Record.Windows.Count);
-                arrangement.Rules.AnswerJobs(ImmutableArray.Create(
-                    arrangement.Job("job-1", "window-adm-1-BlockingFailure")));
                 Assert.Equal(CaptureStanding.Retired, control.RetireCapture(
                     arrangement.Terminal(TerminalOutcome.Failed), arrangement.Sample(8000L),
                     arrangement.Cut(), CancellationToken.None).Standing);
                 Assert.Equal<string>(new string[] { "window-adm-1-BlockingFailure" },
                     Assert.Single(arrangement.Record.Closures).WindowIds);
-                Assert.Single(arrangement.Record.Jobs);
             });
         }
 
@@ -1179,7 +1293,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     arrangement.Cut(), CancellationToken.None).Standing);
                 CaptureClosure closure = Assert.Single(arrangement.Record.Closures);
                 Assert.Empty(closure.WindowIds);
-                Assert.Empty(arrangement.Record.Jobs);
                 GapFact gap = Assert.Single(arrangement.Record.Gaps);
                 Assert.Equal("gap-window-adm-1-BlockingFailure", gap.Identity);
                 Assert.Same(command, gap.Command);
@@ -1280,7 +1393,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     arrangement.Terminal(TerminalOutcome.Failed), arrangement.Sample(8000L),
                     arrangement.Cut(), CancellationToken.None).Standing);
                 Assert.Empty(Assert.Single(arrangement.Record.Closures).WindowIds);
-                Assert.Empty(arrangement.Record.Jobs);
                 AssertWindowLoss(Assert.Single(arrangement.Record.Gaps), arrangement.Record.Windows[0], "Refused/Busy");
                 Assert.Equal(2, arrangement.Record.Windows.Count);
             });
@@ -1464,8 +1576,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(new ProtectionStanding[] { ProtectionStanding.Unresolved, ProtectionStanding.Selected },
                     arrangement.Pool.Endings.ToArray());
                 //◆ Nothing is left owed, so retirement closes both members once with no loss gap.
-                arrangement.Rules.AnswerJobs(ImmutableArray.Create(
-                    arrangement.Job("job-1", "window-adm-1-BlockingFailure")));
                 Assert.Equal(CaptureStanding.Retired, control.RetireCapture(
                     arrangement.Terminal(TerminalOutcome.Failed), arrangement.Sample(8000L),
                     arrangement.Cut(), CancellationToken.None).Standing);
@@ -1479,8 +1589,78 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ The boundary-window half of Busy custody: a boundary window holds no extent of its own to keep its
-        //◆ borrowed frames, so a Busy refusal settles it at once, nothing retries it, and its loss is recorded once.
+        [Fact]
+        public void RecordExecutionBoundary_WhileOriginalWriteActs_DoesNotRetryOrReplaceIt()
+        {
+            var arrangement = new CaptureLifecycleArrangement("boundary-acting");
+            arrangement.Run(() =>
+            {
+                ICaptureControl control = arrangement.Capture();
+                arrangement.Rules.AnswerOnExecutionBoundary(arrangement.Window(1000L, 9000L, false));
+                arrangement.Pool.AnswerSelect(Borrowed(arrangement, 1L));
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(arrangement.Activation(64,
+                    CaptureLifecycleArrangement.Video(TriggerClass.ExecutionTimeout, EvidenceRequirement.Required)),
+                    arrangement.Cut(), arrangement.Cut(), CancellationToken.None).Standing);
+                LifecycleFact cause = Deadline(arrangement, "life-deadline-1", 9000L);
+                ManualResetEventSlim entered = arrangement.Gate();
+                ManualResetEventSlim release = arrangement.Gate();
+                arrangement.Record.HoldNextWindow(entered, release);
+                CaptureAnswer original = null;
+                Thread holding = arrangement.Start(() => original = control.RecordExecutionBoundary(cause,
+                    arrangement.Cut(), CancellationToken.None));
+                try
+                {
+                    Assert.True(entered.Wait(GateBound));
+                    Assert.Equal(CaptureStanding.Owed, control.RecordExecutionBoundary(cause, arrangement.Cut(),
+                        CancellationToken.None).Standing);
+                    CaptureAnswer retiring = control.RetireCapture(arrangement.Terminal(TerminalOutcome.Failed),
+                        arrangement.Sample(10000L), arrangement.Cut(), CancellationToken.None);
+                    Assert.Equal(CaptureStanding.Owed, retiring.Standing);
+                    Assert.Empty(arrangement.Record.Closures);
+                    Assert.Equal(1, arrangement.Journal.Count("record.window"));
+                    Assert.Equal(0, arrangement.Journal.Count("pool.promise"));
+                    Assert.Equal(0, arrangement.Journal.Count("pool.boundary-end:Selected") + arrangement.Journal.Count("pool.boundary-end:Released"));
+                }
+                finally { release.Set(); }
+                Assert.True(arrangement.Joined(holding));
+                Assert.Equal(CaptureStanding.Recorded, original.Standing);
+                Assert.Single(arrangement.Record.Windows);
+                Assert.Single(arrangement.Pool.Promised);
+                Assert.Equal(1, arrangement.Journal.Count("pool.boundary-end:Selected"));
+                Assert.Equal(CaptureStanding.Retired, control.RetireCapture(
+                    arrangement.Terminal(TerminalOutcome.Failed), arrangement.Sample(10000L),
+                    arrangement.Cut(), CancellationToken.None).Standing);
+            });
+        }
+
+        [Fact]
+        public void RecordExecutionBoundary_WhenSelectionThrows_ReleasesProtectionAndCanRetry()
+        {
+            var arrangement = new CaptureLifecycleArrangement("boundary-select-fault");
+            arrangement.Run(() =>
+            {
+                ICaptureControl control = arrangement.Capture();
+                arrangement.Rules.AnswerOnExecutionBoundary(arrangement.Window(1000L, 9000L, false));
+                arrangement.Pool.AnswerSelect(Borrowed(arrangement, 1L));
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(arrangement.Activation(64,
+                    CaptureLifecycleArrangement.Video(TriggerClass.ExecutionTimeout, EvidenceRequirement.Required)),
+                    arrangement.Cut(), arrangement.Cut(), CancellationToken.None).Standing);
+                arrangement.Pool.InterleaveAtSelect(1, () => { throw new System.IO.IOException("selection fault"); });
+                LifecycleFact cause = Deadline(arrangement, "life-deadline-1", 9000L);
+                CaptureAnswer failed = control.RecordExecutionBoundary(cause, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(RecordFault.IoFailure, failed.Fault);
+                Assert.Empty(arrangement.Record.Windows);
+                Assert.Equal(1, arrangement.Journal.Count("pool.boundary-end:Released"));
+                Assert.Equal(CaptureStanding.Recorded, control.RecordExecutionBoundary(cause, arrangement.Cut(),
+                    CancellationToken.None).Standing);
+                Assert.Single(arrangement.Record.Windows);
+                Assert.Equal(1, arrangement.Journal.Count("pool.boundary-end:Selected"));
+            });
+        }
+
+        //◆ A definitive Busy refusal settles the boundary submission immediately and releases its extent.
+        //◆ Nothing retries that original, and its loss is recorded once.
         [Fact]
         public void RecordExecutionBoundary_SettlesItsWindowAtOnceAndRecordsItsLossWhenTheRecordAnswersBusy()
         {
@@ -1507,6 +1687,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     arrangement.Cut(), CancellationToken.None).Standing);
                 Assert.Single(arrangement.Record.Windows);
                 Assert.Empty(arrangement.Pool.Promised);
+                Assert.Equal(1, arrangement.Journal.Count("pool.boundary-end:Released"));
                 CaptureClosure closure = Assert.Single(arrangement.Record.Closures);
                 Assert.Empty(closure.WindowIds);
                 GapFact gap = Assert.Single(arrangement.Record.Gaps);
@@ -1795,8 +1976,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
                 //◆ Retirement then closes a membership that names that global window, and the merged union
                 //◆  sees it exactly once: no command identity was invented to carry it.
-                arrangement.Rules.AnswerJobs(ImmutableArray.Create(arrangement.Job("job-1",
-                    "window-boundary-life-deadline-1-ExecutionTimeout")));
                 Assert.Equal(CaptureStanding.Retired, control.RetireCapture(
                     arrangement.Terminal(TerminalOutcome.Failed), arrangement.Sample(9999L),
                     arrangement.Cut(), CancellationToken.None).Standing);
@@ -1804,8 +1983,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal<string>(
                     new string[] { "window-boundary-life-deadline-1-ExecutionTimeout" }, closure.WindowIds);
                 Assert.Same(cutoff, closure.SourceCutoff);
-                Assert.Single(Assert.Single(arrangement.Rules.Merged));
-                Assert.Single(arrangement.Record.Jobs);
 
                 //◆ After actual retirement the refusal is truthful: a later boundary records no late footage
                 //◆  into a closed capture, and the frozen membership is untouched.
@@ -1876,14 +2053,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Contains("has not settled", blocked.Reason);
                 Assert.Null(blocked.Closure);
                 Assert.Empty(arrangement.Record.Closures);
-                Assert.Empty(arrangement.Record.Jobs);
-                Assert.Empty(arrangement.Rules.Merged);
                 Assert.Equal(3, arrangement.Record.Windows.Count);
 
                 //◆ Healthy progress and cleanup: the next attempt settles that exact original, and only then
                 //◆  is one stable membership frozen, closed and merged into one canonical job.
-                arrangement.Rules.AnswerJobs(ImmutableArray.Create(arrangement.Job("job-1",
-                    "window-boundary-life-loss-1-InterruptionOrBoundaryLoss")));
                 CaptureAnswer retired = control.RetireCapture(arrangement.Terminal(TerminalOutcome.Failed),
                     arrangement.Sample(9800L), arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(CaptureStanding.Retired, retired.Standing);
@@ -1895,7 +2068,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     new string[] { "window-boundary-life-loss-1-InterruptionOrBoundaryLoss" },
                     closure.WindowIds);
                 Assert.Same(closure, retired.Closure);
-                Assert.Single(arrangement.Record.Jobs);
                 //◆ No gap and no command extent were ever created for a window that belongs to no command.
                 Assert.Empty(arrangement.Record.Gaps);
                 Assert.Equal(0, arrangement.Journal.Count("pool.protect"));
@@ -1999,9 +2171,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
                 //◆ The closed membership is the two accepted windows, each named once, and the first is still
                 //◆  the ORIGINAL value rather than a rebuilt one.
-                settles.Rules.AnswerJobs(ImmutableArray.Create(settles.Job("job-1",
-                    "window-boundary-life-deadline-1-ExecutionTimeout",
-                    "window-boundary-life-deadline-2-ExecutionTimeout")));
                 Assert.Equal(CaptureStanding.Retired, control.RetireCapture(
                     settles.Terminal(TerminalOutcome.Failed), settles.Sample(9999L), settles.Cut(),
                     CancellationToken.None).Standing);
@@ -2009,7 +2178,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal<string>(new string[]
                     { "window-boundary-life-deadline-1-ExecutionTimeout",
                         "window-boundary-life-deadline-2-ExecutionTimeout" }, closure.WindowIds);
-                Assert.Same(original.From, Assert.Single(settles.Rules.Merged)[0].From);
+                Assert.Same(original.From, settles.Record.Windows[0].From);
             });
 
             var recorded = new CaptureLifecycleArrangement("boundary-recorded-then-retry");
@@ -2053,8 +2222,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Empty(recorded.Record.Gaps);
 
                 //◆ That identity joins the closed membership exactly once.
-                recorded.Rules.AnswerJobs(ImmutableArray.Create(recorded.Job("job-1",
-                    "window-boundary-life-deadline-1-ExecutionTimeout")));
                 Assert.Equal(CaptureStanding.Retired, control.RetireCapture(
                     recorded.Terminal(TerminalOutcome.Failed), recorded.Sample(9999L), recorded.Cut(),
                     CancellationToken.None).Standing);
@@ -2105,7 +2272,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 arrangement.Stream.AnswerRetired(ImmutableArray<FrameLoss>.Empty);
                 arrangement.Pool.AnswerLosses(ImmutableArray<FrameLoss>.Empty);
                 arrangement.Series.AnswerRetireGap(arrangement.Gap("gap-series-final", GapKind.Missing));
-                arrangement.Rules.AnswerJobs(ImmutableArray<VideoJob>.Empty);
                 Assert.Equal(CaptureStanding.Retired, control.RetireCapture(
                     arrangement.Terminal(TerminalOutcome.Failed), arrangement.Sample(9999L),
                     arrangement.Cut(), CancellationToken.None).Standing);
@@ -2120,6 +2286,45 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         //◆ answer publishes nothing. Refusing here instead left the composing host's own exit course owed for
         //◆ ever, because its run control can never report Retired while this capture answers anything else.
         [Fact]
+        public void StartCapture_RefusesAnExpiredExecutionEvenWithAFreshCallerCut()
+        {
+            var arrangement = new CaptureLifecycleArrangement("late-capture-start");
+            arrangement.Run(() =>
+            {
+                ICaptureControl control = arrangement.Capture();
+                CaptureAnswer answer = control.StartCapture(arrangement.Activation(64,
+                    CaptureLifecycleArrangement.Video(TriggerClass.BlockingFailure,
+                        EvidenceRequirement.Required)), arrangement.Lapsed(), arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(CaptureStanding.Expired, answer.Standing);
+                Assert.Empty(arrangement.Series.Activations);
+                Assert.Empty(arrangement.Record.Closures);
+            });
+        }
+
+        [Fact]
+        public void StopCaptureSources_BeforeStartClosesAdmissionWithoutStartingSources()
+        {
+            var arrangement = new CaptureLifecycleArrangement("stop-before-start");
+            arrangement.Run(() =>
+            {
+                ICaptureControl control = arrangement.Capture();
+                ObservationTime cutoff = arrangement.Sample(9999L);
+                control.StopCaptureSources(cutoff);
+
+                Assert.Equal(CaptureStanding.Refused, control.StartCapture(arrangement.Activation(64,
+                    CaptureLifecycleArrangement.Video(TriggerClass.BlockingFailure,
+                        EvidenceRequirement.Required)), arrangement.Cut(), arrangement.Cut(),
+                    CancellationToken.None).Standing);
+                Assert.Empty(arrangement.Series.Activations);
+                CaptureAnswer retired = control.RetireCapture(null, cutoff, arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(CaptureStanding.Retired, retired.Standing);
+                Assert.Null(retired.Closure);
+                Assert.Empty(arrangement.Record.Closures);
+            });
+        }
+
+        [Fact]
         public void RetireCapture_RetiresAnUnusedCaptureWithNoFactAndRefusesEveryLaterStart()
         {
             var arrangement = new CaptureLifecycleArrangement("retire-unused-live");
@@ -2133,7 +2338,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(RecordFault.None, unused.Fault);
                 Assert.Empty(arrangement.Record.Closures);
                 Assert.Empty(arrangement.Record.Gaps);
-                Assert.Empty(arrangement.Record.Jobs);
                 Assert.Equal(0, arrangement.Series.RetireCalls);
                 Assert.Equal(0, arrangement.Pool.FinishCalls);
 
@@ -2186,27 +2390,22 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 arrangement.Stream.AnswerRetired(ImmutableArray<FrameLoss>.Empty);
                 arrangement.Pool.AnswerLosses(ImmutableArray<FrameLoss>.Empty);
                 arrangement.Series.AnswerRetireGap(arrangement.Gap("gap-series-final", GapKind.Missing));
-                arrangement.Rules.AnswerJobs(ImmutableArray.Create(
-                    arrangement.Job("job-1", "window-adm-1-BlockingFailure")));
                 //◆ The first close commits; the record is closed after it, so any second one is refused.
                 arrangement.Record.ScriptClose(FactWriteStatus.Committed, FactWriteStatus.Refused);
                 CaptureAnswer retired = control.RetireCapture(arrangement.Terminal(TerminalOutcome.Failed),
                     arrangement.Sample(9999L), arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(CaptureStanding.Retired, retired.Standing);
                 CaptureClosure closure = Assert.Single(arrangement.Record.Closures);
-                Assert.Single(arrangement.Record.Jobs);
                 int joinedSources = arrangement.Series.RetireCalls;
 
                 //◆ The settled answer: the same standing and the same frozen closure, with no second close,
-                //◆  no second job, no second source join and no second union pass.
+                //◆  and no second source join.
                 CaptureAnswer again = control.RetireCapture(arrangement.Terminal(TerminalOutcome.Failed),
                     arrangement.Sample(9999L), arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(CaptureStanding.Retired, again.Standing);
                 Assert.Equal(RecordFault.None, again.Fault);
                 Assert.Same(closure, again.Closure);
                 Assert.Single(arrangement.Record.Closures);
-                Assert.Single(arrangement.Record.Jobs);
-                Assert.Single(arrangement.Rules.Merged);
                 Assert.Equal(joinedSources, arrangement.Series.RetireCalls);
 
                 //◆ A call whose own cut ended reports that end even here: the completion this owner knows is
@@ -2224,10 +2423,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     Assert.Equal(CaptureStanding.Cancelled, cancelled.Standing);
                     Assert.Null(cancelled.Closure);
                 }
-                //◆ Neither ended call closed, defined, merged or joined anything.
+                //◆ Neither ended call closed the record or joined the sources again.
                 Assert.Single(arrangement.Record.Closures);
-                Assert.Single(arrangement.Record.Jobs);
-                Assert.Single(arrangement.Rules.Merged);
                 Assert.Equal(joinedSources, arrangement.Series.RetireCalls);
 
                 //◆ And the known completion survives them: the next live call is the same frozen Retired.

@@ -1,4 +1,4 @@
-//◆ Order source start/stop/join and append exact windows, stills, closed capture and merged jobs.
+//◆ Order source start/stop/join and append exact windows, stills and closed capture.
 //◆ Best-known arts: imperative shell; interface segregation; durable promise before reclamation.
 //◇ Minimal sufficiency: necessary submissions only; no producer registry, batch or generic queue.
 using System;
@@ -27,7 +27,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         private readonly IFramePoolRetirement _pool;
         private readonly ISeriesControl _samples;
         private readonly IWindowRules _bounds;
-        private readonly IWindowUnion _union;
         private readonly CapturePending _state;
         //◆ Supplied clock, read only to decide whether an operation's own cut has already ended before this
         //◆  unit submits or answers.
@@ -35,7 +34,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
 
         internal CaptureLifecycle(IRecordCapture record, IFrameStreamControl stream, IFrameSink sink,
             IFrameProtection protection, IWindowFrames frames, IFramePoolRetirement pool, ISeriesControl samples,
-            IWindowRules bounds, IWindowUnion union, CapturePending state, TimeProvider time)
+            IWindowRules bounds, CapturePending state, TimeProvider time)
         {
             _record = record;
             _stream = stream;
@@ -45,7 +44,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             _pool = pool;
             _samples = samples;
             _bounds = bounds;
-            _union = union;
             _state = state;
             _time = time;
         }
@@ -56,7 +54,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         {
             if (activation == null || activation.Binding == null)
                 return Refused("the activation names no execution binding");
-            CaptureAnswer ended = Ended(cut, cancellation, "this capture could start");
+            CaptureAnswer ended = Ended(executionCut, cancellation, "this capture could start")
+                ?? Ended(cut, cancellation, "this capture could start");
             if (ended != null) return ended;
             if (!_state.Begin(activation, executionCut))
                 return Refused("this capture is already started or retired");
@@ -179,6 +178,20 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             //◆ This window's identity is its own global scope, derived from the cause's own identity and class:
             //◆  deterministic for a retry, distinct from any command window's scope, and minting nothing.
             string windowId = BoundaryWindowId(cause, triggerClass.Value);
+            if (!_state.ClaimBoundarySubmission(windowId, null))
+            {
+                if (_state.Retired) return Refused("this capture is not running");
+                return new CaptureAnswer(CaptureStanding.Owed, null, RecordFault.Busy,
+                    "this boundary submission is already acting");
+            }
+            try { return SubmitBoundaryWindow(cause, triggerClass.Value, footage, observed, windowId, cut, cancellation); }
+            finally { _state.ReleaseBoundarySubmission(windowId); }
+        }
+
+        private CaptureAnswer SubmitBoundaryWindow(LifecycleFact cause, TriggerClass triggerClass,
+            EvidenceObligation footage, ObservationTime observed, string windowId, MonotonicCut cut,
+            CancellationToken cancellation)
+        {
             //◆ A retry of the SAME cause whose original is still owed recomputes nothing at all: that original
             //◆  value, its own extent and its own cut stay the only thing any flush resubmits, so no selection,
             //◆  no held-protection reading and no content of this window can be rebuilt behind it.
@@ -197,51 +210,53 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 return new CaptureAnswer(CaptureStanding.Recorded, null, RecordFault.None,
                     "this boundary window already stands for this cause, so nothing was recomputed or resubmitted");
             //◆ The extent is the shared pure rule's, over exactly the extents this capture holds now: no
-            //◆  fabricated execution start and no protection of this owner's own invention.
+            //◆  fabricated execution start. Its own protection uses that exact extent.
             WindowDecision extent = _bounds.OnExecutionBoundary(_state.Terms, _state.HeldProtections(), observed);
             if (extent == null || extent.Kind != WindowDecisionKind.Window || extent.From == null
                 || extent.To == null)
                 return Degraded("the window rule established no extent for this execution boundary");
-            long mark = _stream.ReadAdmitted(_state.Activation.Binding);
-            WindowFrames selected = _frames.Select(extent, mark, cut, cancellation);
-            bool borrowed = selected != null && selected.Standing == ProtectionStanding.Selected
-                && !selected.Frames.IsDefault;
-            //◆ The window references the cause's already-owned identity and carries NO command: a boundary that
-            //◆  belongs to no authored command impersonates none.
-            var window = new WindowFact(windowId, null, triggerClass.Value, footage, ProfileDigest(),
-                extent.From, extent.To, extent.Clamped, observed,
-                borrowed ? selected.Frames : ImmutableArray<FrameReference>.Empty, Missing(selected, extent),
-                cause.Identity);
-            //◆ Reserve before the effect, exactly as a command window does: what cannot be owned first is not
-            //◆  submitted, because that custody is the only thing that can retry it and the only thing the
-            //◆  closure barrier can see.
-            if (!_state.OweWindow(window, cut))
+            ProtectionAnswer protection = _protection.ProtectBoundary(windowId, extent);
+            bool held = protection != null && protection.Standing == ProtectionStanding.Protected;
+            bool selectable = held || (protection != null && protection.Standing == ProtectionStanding.EvictionClosed);
+            bool owed = false;
+            ProtectionStanding ending = ProtectionStanding.Released;
+            try
             {
-                //◆ The identity check above already answered the owed case, so a refusal here is the frozen
-                //◆  owed bound, or the same cause reserved concurrently; both are answered for what they are.
-                if (OwedUnder(windowId))
+                WindowFrames selected = selectable
+                    ? _frames.Select(extent, _stream.ReadAdmitted(_state.Activation.Binding), cut, cancellation)
+                    : null;
+                bool borrowed = selected != null && selected.Standing == ProtectionStanding.Selected
+                    && !selected.Frames.IsDefault;
+                var window = new WindowFact(windowId, null, triggerClass, footage, ProfileDigest(),
+                    extent.From, extent.To, extent.Clamped, observed,
+                    borrowed ? selected.Frames : ImmutableArray<FrameReference>.Empty, Missing(selected, extent),
+                    cause.Identity);
+                if (!_state.OweWindow(window, cut))
+                    return Degraded("the frozen owed bound is full, so this boundary window was not submitted");
+
+                owed = true;
+                FactWriteAnswer wrote = _record.RecordWindow(window, cut, cancellation);
+                if (Landed(wrote) && Promised(window.Frames))
+                {
+                    _state.RetainWindow(window);
+                    _state.SettleOwedWindow(windowId);
+                    owed = false;
+                    ending = ProtectionStanding.Selected;
+                    return new CaptureAnswer(CaptureStanding.Recorded, null, RecordFault.None, null);
+                }
+                if (wrote == null || Landed(wrote) || wrote.Status == FactWriteStatus.Uncertain)
                     return new CaptureAnswer(CaptureStanding.Owed, null, RecordFault.Unestablished,
-                        "this boundary window's identity is already owed, so its original stays the one retried");
-                return Degraded("the frozen owed bound is full, so this boundary window was not submitted");
+                        "this boundary window's append or custody is unestablished");
+
+                _state.SettleOwedWindow(windowId);
+                owed = false;
+                _state.PendGap(WindowLossGap(window, Answered(wrote)));
+                return Degraded("this boundary window was not appended to the record");
             }
-            FactWriteAnswer wrote = _record.RecordWindow(window, cut, cancellation);
-            if (Landed(wrote))
+            finally
             {
-                if (!Promised(window.Frames))
-                    return new CaptureAnswer(CaptureStanding.Owed, null, RecordFault.Unestablished,
-                        "the frame pool declined this boundary window's promise, so it stays owed");
-                _state.RetainWindow(window);
-                _state.SettleOwedWindow(window.WindowId);
-                return new CaptureAnswer(CaptureStanding.Recorded, null, RecordFault.None, null);
+                if (held && !owed) _protection.EndBoundaryProtection(windowId, ending);
             }
-            if (wrote != null && wrote.Status == FactWriteStatus.Uncertain)
-                return new CaptureAnswer(CaptureStanding.Owed, null, RecordFault.Unestablished,
-                    "this boundary window's append outcome is unknown, so its exact original stays owed");
-            //◆ Every known non-write, Busy included, settles at once with its loss: unlike a command window, this
-            //◆  window holds no extent of its own, so nothing would keep its borrowed frames while it waited.
-            _state.SettleOwedWindow(window.WindowId);
-            _state.PendGap(WindowLossGap(window, Answered(wrote)));
-            return Degraded("this boundary window was not appended to the record");
         }
 
         //◆ The established qualifying causes, read from the cause's own recorded fields: a recorded deadline is
@@ -287,7 +302,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◇ first fault would never be asked again at all; the later retirement join would then mask it.
         public CaptureAnswer StopCaptureSources(ObservationTime sourceCutoff)
         {
-            if (!_state.Started) return Refused("this capture never started");
+            if (_state.CloseUnusedAdmission()) return Refused("this capture never started");
             ObservationTime latched = _state.LatchStop(sourceCutoff);
             bool asked = true;
             if (_state.FramesStarted)
@@ -304,18 +319,17 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         }
 
         //◆ Retires this capture in one order: retry owed appends, JOIN the actual source owners, read the final
-        //◆  losses and the series' one final gap, answer Owed while a membership-bearing original can still
-        //◆  join its set, and only once that membership is stable freeze and append CaptureClosed and then
-        //◆  define the deterministic merged jobs the shared union rule derives from its own closed windows.
-        //◆ Only accepted windows ever feed that union, and they feed it only after the closed membership is
+        //◆  losses and the series gap, answer Owed while any applicable gap or member is unestablished,
+        //◆  then freeze and append CaptureClosed once membership is stable.
+        //◆ Recovery forms jobs from that closed membership.
+        //◆ Only accepted windows ever feed recovery's union, and they feed it only after the closed membership is
         //◆  stable, so no job can name an identity its closure does not contain.
         //◆ A source owner that has not ended answers Owed with that fact: no final loss is read, no snapshot is
         //◆  frozen, no closure is appended and nothing is deleted while any source can still act. The closure
-        //◆  is frozen once, so every later attempt appends the identical value and re-derives identical jobs
-        //◆  through the same rule and the same window identities.
-        //◆ Outcomes: Retired (sources joined, closure and every job established, nothing owed), Owed (closed or
-        //◆  closing with named work unestablished, retryable and never a deletion permit), Degraded (the union
-        //◆  rule established no job set, or a known operational port failure was contained), Refused,
+        //◆  is frozen once, so every later attempt appends the identical value.
+        //◆ Outcomes: Retired (sources joined, closure established, nothing owed), Owed (named work unestablished,
+        //◆  retryable and never a deletion permit), Degraded (a known operational port failure was contained),
+        //◆  Refused,
         //◆  Expired/Cancelled.
         //◆ Retired under a live cut also states two settled shapes: a never-started capture, whose same step
         //◆  atomically closes start admission and invents no terminal or closure, and a fully completed one,
@@ -359,20 +373,29 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             string joining = JoinSources(cut, cancellation, out frames, out series);
             if (joining != null) return new CaptureAnswer(CaptureStanding.Owed, _state.Closure,
                 RecordFault.Busy, joining);
-            _state.MarkRetired();
-            AppendFinalGaps(frames, series, cut, cancellation);
+            if (!_state.TryMarkRetired())
+                return new CaptureAnswer(CaptureStanding.Owed, _state.Closure, RecordFault.Busy,
+                    "a boundary submission is still acting");
+            RecordFault gapFault = AppendGapDisclosure(cut, cancellation);
+            if (gapFault == RecordFault.None) gapFault = AppendFinalGaps(frames, series, cut, cancellation);
+            if (gapFault != RecordFault.None)
+                return new CaptureAnswer(CaptureStanding.Owed, _state.Closure, gapFault,
+                    "a final capture gap is not established");
             //◆ Membership before closure: this capture neither freezes nor commits its closed membership while
             //◆  a membership-bearing original of its own can still JOIN that set. An owed window or still whose
             //◆  append or promise has not settled may land on a later retirement, and a membership frozen
-            //◆  without its identity would leave it outside the closed set for good, with its merged job then
-            //◆  naming an identity no closure contains. Answering Owed first is this capture's honest
+            //◆  without its identity would leave it outside the closed set for good, so recovery could not form
+            //◆  a job that includes it. Answering Owed first is this capture's honest
             //◆  conditional retirement: the sources are already joined and stopped, so nothing waits or spins
             //◆  on them, and a later attempt settles the promise and then closes one stable membership.
             if (OwesMembership())
                 return new CaptureAnswer(CaptureStanding.Owed, _state.Closure, RecordFault.PrerequisiteMissing,
                     "a window or still of this capture's own membership has not settled, so its closed"
                         + " membership is not frozen yet");
-            AppendLosses(cut, cancellation);
+            gapFault = AppendLosses(cut, cancellation);
+            if (gapFault != RecordFault.None)
+                return new CaptureAnswer(CaptureStanding.Owed, _state.Closure, gapFault,
+                    "a capture member gap is not established");
             CaptureClosure closure = _state.Closure;
             if (closure == null)
             {
@@ -382,16 +405,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
             FactWriteAnswer closed = _record.CloseCapture(closure, cut, cancellation);
             if (!Landed(closed)) return new CaptureAnswer(CaptureStanding.Owed, closure, Fault(closed),
-                "this capture's closure is not established, so no merged job is defined");
-            ImmutableArray<VideoJob> jobs = _union.Merge(_state.Windows());
-            if (jobs.IsDefault) return new CaptureAnswer(CaptureStanding.Degraded, closure,
-                RecordFault.Unestablished, "the union rule established no job set for this capture's windows");
-            for (int i = 0; i < jobs.Length; i++)
-            {
-                FactWriteAnswer defined = _record.DefineJob(jobs[i], cut, cancellation);
-                if (!Landed(defined)) return new CaptureAnswer(CaptureStanding.Owed, closure, Fault(defined),
-                    "this capture is closed and at least one merged job is not established");
-            }
+                "this capture's closure is not established");
             if (_state.OwedCount > 0) return new CaptureAnswer(CaptureStanding.Owed, closure,
                 RecordFault.Unestablished, "this capture is closed and an append's outcome is still unknown");
             //◆ Everything this retirement owes is established here and only here, so this is the one place
@@ -731,31 +745,45 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             MonotonicCut windowCut;
             while (_state.PeekOwedWindow(skipped, out window, out windowCut))
             {
-                bool settled = false;
-                if (Live(windowCut, cancellation))
+                bool boundary = window.Command == null;
+                if (boundary && !_state.ClaimBoundarySubmission(window.WindowId, window))
                 {
-                    _state.CountOwedWindowSubmission(window.WindowId);
-                    FactWriteAnswer wrote = _record.RecordWindow(window, windowCut, cancellation);
-                    if (Unwritten(wrote)) _state.CountOwedWindowUnwritten(window.WindowId);
-                    //◆ A landed append whose promise the pool declines stays owed, and the next flush retries the
-                    //◆  same value. A command window's standing extent keeps its frames, so it converges on one
-                    //◆  window; a boundary window holds no extent of its own, so its convergence is not assured.
-                    if (Landed(wrote) && Promised(window.Frames))
+                    skipped++;
+                    continue;
+                }
+                try
+                {
+                    bool settled = false;
+                    if (Live(windowCut, cancellation))
                     {
-                        _state.RetainWindow(window);
-                        _state.SettleOwedWindow(window.WindowId);
+                        _state.CountOwedWindowSubmission(window.WindowId);
+                        FactWriteAnswer wrote = _record.RecordWindow(window, windowCut, cancellation);
+                        //◆ A boundary submission without an answer retains its custody.
+                        if ((!boundary || wrote != null) && Unwritten(wrote))
+                            _state.CountOwedWindowUnwritten(window.WindowId);
+                        if (Landed(wrote) && Promised(window.Frames))
+                        {
+                            _state.RetainWindow(window);
+                            _state.SettleOwedWindow(window.WindowId);
+                            settled = true;
+                        }
+                    }
+                    else if (Lapsed(windowCut) && _state.SettleUnwrittenWindow(window.WindowId))
+                    {
+                        _state.PendGap(WindowLossGap(window, LapsedAfterBusy));
                         settled = true;
                     }
+                    if (settled)
+                    {
+                        if (boundary) _protection.EndBoundaryProtection(window.WindowId,
+                            _state.HasWindow(window.WindowId) ? ProtectionStanding.Selected : ProtectionStanding.Released);
+                        else SettleExtent(window.Command);
+                        continue;
+                    }
                 }
-                else if (Lapsed(windowCut) && _state.SettleUnwrittenWindow(window.WindowId))
+                finally
                 {
-                    _state.PendGap(WindowLossGap(window, LapsedAfterBusy));
-                    settled = true;
-                }
-                if (settled)
-                {
-                    SettleExtent(window.Command);
-                    continue;
+                    if (boundary) _state.ReleaseBoundarySubmission(window.WindowId);
                 }
                 skipped++;
             }
@@ -858,33 +886,43 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆  summaries, this pool's temporary-storage summaries, and the series' single final frozen gap. An
         //◆  empty summary set is an observation of none and appends nothing; a default (missing) set is no
         //◆  observation and appends nothing either. A window's own frame shortage is never appended here.
-        private void AppendFinalGaps(FrameRetireAnswer frames, SeriesStopAnswer series, MonotonicCut cut,
+        private RecordFault AppendFinalGaps(FrameRetireAnswer frames, SeriesStopAnswer series, MonotonicCut cut,
             CancellationToken cancellation)
         {
             EvidenceObligation obligation = FrameObligation();
             if (obligation != null && frames != null && !frames.Losses.IsDefault)
                 for (int i = 0; i < frames.Losses.Length; i++)
-                    AppendGap(FrameLossGap(frames.Losses[i], obligation), cut, cancellation);
+                {
+                    RecordFault fault = AppendGap(FrameLossGap(frames.Losses[i], obligation), cut, cancellation);
+                    if (fault != RecordFault.None) return fault;
+                }
             if (obligation != null && _state.FramesStarted)
             {
                 ImmutableArray<FrameLoss> stored = _pool.ReadLosses();
                 if (!stored.IsDefault)
                     for (int i = 0; i < stored.Length; i++)
-                        AppendGap(FrameLossGap(stored[i], obligation), cut, cancellation);
+                    {
+                        RecordFault fault = AppendGap(FrameLossGap(stored[i], obligation), cut, cancellation);
+                        if (fault != RecordFault.None) return fault;
+                    }
             }
-            if (series != null) AppendGap(series.Gap, cut, cancellation);
+            return series == null ? RecordFault.None : AppendGap(series.Gap, cut, cancellation);
         }
 
         //◆ Appends each kept loss of a window or still settled as not appended, once membership has settled,
         //◆  and never one whose item a later attempt landed after all; one that cannot land stays kept.
-        private void AppendLosses(MonotonicCut cut, CancellationToken cancellation)
+        private RecordFault AppendLosses(MonotonicCut cut, CancellationToken cancellation)
         {
             ImmutableArray<GapFact> lost = _state.PendingGaps();
             ImmutableArray<string> windows = _state.WindowIds();
             ImmutableArray<string> stills = _state.StillIds();
             for (int i = 0; i < lost.Length; i++)
                 if (!NamesLoss(windows, lost[i].Identity) && !NamesLoss(stills, lost[i].Identity))
-                    AppendGap(lost[i], cut, cancellation);
+                {
+                    RecordFault fault = AppendGap(lost[i], cut, cancellation);
+                    if (fault != RecordFault.None) return fault;
+                }
+            return RecordFault.None;
         }
 
         //◆ True when one of these accepted members is the item that loss was kept for.
@@ -896,10 +934,47 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
 
         //◆ Once: a gap this capture already appended is not appended again by a retried retirement, while one
         //◆  whose own append never landed still is, because an unestablished append observed nothing.
-        private void AppendGap(GapFact gap, MonotonicCut cut, CancellationToken cancellation)
+        private RecordFault AppendGap(GapFact gap, MonotonicCut cut, CancellationToken cancellation)
         {
-            if (gap == null || _state.HasGap(gap.Identity)) return;
-            if (Landed(_record.RecordGap(gap, cut, cancellation))) _state.RetainGap(gap);
+            GapFact original = _state.PendGap(gap);
+            if (original == null) return RecordFault.None;
+            FactWriteAnswer answer = _record.RecordGap(original, cut, cancellation);
+            if (PermanentGapRefusal(answer))
+            {
+                var disclosure = new GapFact(CapturePending.GapDisclosureIdentity(original.Identity),
+                    original.Source, original.Kind, "capture gap not recordable: " + Answered(answer),
+                    null, original.WindowId, original.Extent, original.Obligation, original.Observed);
+                _state.KeepGapDisclosure(original.Identity, disclosure);
+                return AppendGapDisclosure(cut, cancellation);
+            }
+            if (!Landed(answer))
+            {
+                RecordFault fault = Fault(answer);
+                return fault == RecordFault.None ? RecordFault.Unestablished : fault;
+            }
+            _state.RetainGap(original);
+            return RecordFault.None;
+        }
+
+        private RecordFault AppendGapDisclosure(MonotonicCut cut, CancellationToken cancellation)
+        {
+            GapFact disclosure = _state.GapDisclosure;
+            if (disclosure == null) return RecordFault.None;
+            FactWriteAnswer answer = _record.RecordGap(disclosure, cut, cancellation);
+            if (Landed(answer))
+            {
+                _state.AcceptGapDisclosure();
+                return RecordFault.None;
+            }
+            RecordFault fault = Fault(answer);
+            return fault == RecordFault.None ? RecordFault.Unestablished : fault;
+        }
+
+        private static bool PermanentGapRefusal(FactWriteAnswer answer)
+        {
+            return answer != null && (answer.Status == FactWriteStatus.Conflict
+                || (answer.Status == FactWriteStatus.Refused && (answer.Fault == RecordFault.Invalid
+                    || answer.Fault == RecordFault.ForeignBinding || answer.Fault == RecordFault.Capacity)));
         }
 
         //◆ One observed frame-loss summary as this capture's gap. Missing only when every contribution was

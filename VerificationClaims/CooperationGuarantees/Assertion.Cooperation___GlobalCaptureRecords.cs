@@ -3,6 +3,7 @@
 //◇ Minimal sufficiency: the real Capture box plus the real Record and Review boxes; no fabricated video job.
 using System;
 using System.Threading;
+using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Keeps_ExecutionFacts;
@@ -32,14 +33,14 @@ namespace Mega.Tests.CooperationGuarantees
         {
             //◆ The recorded cause and the window's own reference are the SAME identity: the one established
             //◆  link for footage belonging to no command. The actual producer's own window claims this single
-            //◆  recorded cause, so expected and missing both count it exactly once.
+            //◆  recorded cause, so it counts once as expected and pending until its video work settles.
             CoverageItem matched = RunScenario("global-capture-matched", "lc-global-coop-matched",
-                "lc-global-coop-matched", out EvidenceCompleteness matchedOverall);
+                "lc-global-coop-matched", out _);
             Assert.Equal(1, matched.Expected);
             Assert.Equal(0, matched.Present);
-            Assert.Equal(1, matched.Missing);
-            Assert.Equal(CoverageStanding.Missing, matched.Standing);
-            Assert.Equal(EvidenceCompleteness.Degraded, matchedOverall);
+            Assert.Equal(0, matched.Missing);
+            Assert.Equal(1, matched.Pending);
+            Assert.Equal(CoverageStanding.Pending, matched.Standing);
 
             //◆ The SAME shape, except the actual producer's own window references a DIFFERENT recorded cause:
             //◆  the recorded one stays its own absent footage (never borrowed by class or time) and the
@@ -49,17 +50,25 @@ namespace Mega.Tests.CooperationGuarantees
                 "lc-global-coop-elsewhere", out EvidenceCompleteness foreignOverall);
             Assert.Equal(2, foreign.Expected);
             Assert.Equal(0, foreign.Present);
-            Assert.Equal(2, foreign.Missing);
+            Assert.Equal(1, foreign.Missing);
+            Assert.Equal(1, foreign.Pending);
             Assert.Equal(CoverageStanding.Missing, foreign.Standing);
             Assert.Equal(EvidenceCompleteness.Degraded, foreignOverall);
 
             //◆ The honest differentiation this scope can make without processing: the actual causal match
-            //◆  changes how many absent-footage events the read accounts for (1 against 2), because only a
+            //◆  changes the expected count (1 against 2) and the missing count (0 against 1), because only a
             //◆  reader that actually matched the window's durable reference to its cause folds them into one.
             //◆  A completed-video verdict (Missing turning Complete) needs an actual qualified job output,
             //◆  which this scope never fakes and leaves an explicitly separate, still-owed proof.
             Assert.NotEqual(matched.Expected, foreign.Expected);
             Assert.NotEqual(matched.Missing, foreign.Missing);
+        }
+
+        [Fact]
+        public void RetireCapture_PersistsTheDisclosureWhenTheRealRecordRefusesTheOriginalGap()
+        {
+            RunScenario("global-capture-gap-conflict", "lc-global-gap-conflict", "lc-global-gap-conflict",
+                out _, true);
         }
 
         //◆ One real execution: a frozen video promise for the timeout class, one recorded lifecycle cause, the
@@ -69,7 +78,7 @@ namespace Mega.Tests.CooperationGuarantees
         //◆  the closed, durable record. Capture's own sources are always retired, even on a failed assertion,
         //◆  so no owned timer or folder is left behind.
         private static CoverageItem RunScenario(string caseName, string recordedCauseIdentity,
-            string producedCauseIdentity, out EvidenceCompleteness overall)
+            string producedCauseIdentity, out EvidenceCompleteness overall, bool conflict = false)
         {
             var course = new ReadSelectionRecordCourse(caseName);
             CoverageItem video = null;
@@ -90,8 +99,18 @@ namespace Mega.Tests.CooperationGuarantees
                 LifecycleFact producedCause = producedCauseIdentity == recordedCauseIdentity
                     ? recordedCause : c.BoundaryCause(producedCauseIdentity);
 
+                const string gapId = "gap-frames-Provider-Ordinary";
+                FrameLoss loss = null;
+                if (conflict)
+                {
+                    var conflictingGap = new GapFact(gapId, "BrowserFrames", GapKind.Withdrawn,
+                        "different content", null, null, null, null, c.Observed(2000L));
+                    Committed("conflicting gap", facts.Capture.RecordGap(conflictingGap, c.Cut(), CancellationToken.None));
+                    loss = new FrameLoss(FrameLossStage.Provider, FrameLossGroup.Ordinary, FrameLossReason.Provider,
+                        1L, true, 1, 0, 1L, true, c.Observed(3000L), c.Observed(4000L), null, null, 0);
+                }
                 CaptureOptions options = new CaptureOptions(c.Root, c.Clock);
-                CaptureOffer offer = CaptureBox.Create(options, facts.Capture, new LocalFrameStreamControl(),
+                CaptureOffer offer = CaptureBox.Create(options, facts.Capture, new LocalFrameStreamControl(loss),
                     new LocalHostObservation(), new LocalOwnedProcessRead(),
                     new FailLoudJpegFramingRules());
 
@@ -125,6 +144,11 @@ namespace Mega.Tests.CooperationGuarantees
                     Assert.True(closedCapture != null && closedCapture.Standing == CaptureStanding.Retired,
                         "the actual producer's RetireCapture answered " + (closedCapture == null ? "no result"
                             : closedCapture.Standing + "/" + closedCapture.Fault));
+                    if (conflict)
+                    {
+                        Assert.DoesNotContain(gapId, closedCapture.Closure.GapIds);
+                        Assert.Contains("capture-gap-disclosure:" + gapId, closedCapture.Closure.GapIds);
+                    }
                     retired = true;
                 }
                 finally
@@ -158,6 +182,20 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.True(answer != null && answer.Status == ReviewStatus.Found,
                     "the public overview answered " + (answer == null ? "no result"
                         : answer.Status + "/" + answer.Fault + ": " + answer.Reason));
+                if (conflict)
+                {
+                    ReviewSlice rows = c.Reviews(c.Records().Read).Review.ReadReview(c.Rows(), CancellationToken.None);
+                    Assert.Equal(ReviewStatus.Found, rows.Status);
+                    GapFact disclosed = Assert.Single(rows.Gaps, item => item.Identity == "capture-gap-disclosure:" + gapId);
+                    Assert.Equal(GapKind.Missing, disclosed.Kind);
+                    Assert.Equal("capture gap not recordable: Conflict/Invalid", disclosed.Reason);
+                    Assert.Equal("BrowserFrames", disclosed.Source);
+                    Assert.Equal(EvidenceSourceKind.FailureVideo, disclosed.Obligation.Source);
+                    Assert.Equal(TriggerClass.ExecutionTimeout, disclosed.Obligation.TriggerClass);
+                    Assert.NotNull(answer.FailureItems);
+                    Assert.Single(answer.FailureItems.Items, item =>
+                        item.Kind == "required-evidence-gap" && item.Reason == disclosed.Reason);
+                }
                 overallAnswer = answer.Overview.Completeness.Completeness;
                 foreach (CoverageItem item in answer.Overview.Completeness.Items)
                     if (item.Source == EvidenceSourceKind.FailureVideo) video = item;

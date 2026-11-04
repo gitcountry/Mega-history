@@ -123,6 +123,18 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 _promise == ProtectionStanding.Protected ? null : "scripted all-or-nothing refusal");
         }
 
+        public ProtectionAnswer ProtectBoundary(string windowId, WindowDecision extent)
+        {
+            _journal.Note("pool.boundary-protect");
+            return new ProtectionAnswer(_protect, null);
+        }
+
+        public ProtectionAnswer EndBoundaryProtection(string windowId, ProtectionStanding standing)
+        {
+            _journal.Note("pool.boundary-end:" + standing);
+            return new ProtectionAnswer(standing, null);
+        }
+
         public ProtectionAnswer EndProtection(CommandReference command, ProtectionStanding standing)
         {
             EndedCommands.Add(command);

@@ -17,15 +17,19 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
     //◆  wait Protocol actually asked; never itself ends the wait.
     internal sealed class CannedReview : IReviewRead
     {
-        private readonly Readiness answer;
+        private readonly ReviewAnswer answer;
         internal int OpenReviewCalls;
 
-        internal CannedReview(Readiness answer) { this.answer = answer; }
+        internal CannedReview(Readiness answer, bool partial = false)
+            : this(new ReviewAnswer(partial ? ReviewStatus.Partial : ReviewStatus.Found,
+                partial ? ReviewFault.IoFailure : ReviewFault.None, null, answer, null, null, false)) { }
+
+        internal CannedReview(ReviewAnswer answer) { this.answer = answer; }
 
         public ReviewAnswer OpenReview(OpenReviewRequest request, CancellationToken cancellation)
         {
             OpenReviewCalls = OpenReviewCalls + 1;
-            return new ReviewAnswer(ReviewStatus.Found, ReviewFault.None, null, answer, null, null, false);
+            return answer;
         }
         public ReviewSlice ReadReview(ReadReviewRequest request, CancellationToken cancellation)
         { throw new NotSupportedException("Final wait never reads rows"); }

@@ -482,6 +482,35 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(2, admission.AcquireCalls);
         }
 
+        [Fact]
+        public void ProcessVideo_UnconfirmedScratchRemovalReleasesTheSlotForAnotherJob()
+        {
+            var port = new EncoderPort();
+            var admission = new AdmissionPort();
+            var host = new HostObservationPort();
+            var slot = new EncodeJobSlot();
+            var subject = new EncodingAttempt(port, admission, host, slot, new ManualClock());
+            MonotonicCut cut = Live();
+            ExclusionAnswer hold = Hold();
+            host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
+            admission.WillDecide(Start());
+            admission.WillAcquire(hold);
+            port.WillBegin(Outcome(EncodeStatus.StartupFailed), null);
+            port.WillRemoveScratch(CleanupOutcome.RemovalUnconfirmed);
+
+            VideoProcessingAnswer failed = subject.ProcessVideo(Processing(cut), CancellationToken.None);
+            Assert.Equal(VideoProcessingStatus.Unavailable, failed.Status);
+            Assert.Equal(CleanupOutcome.RemovalUnconfirmed, failed.Scratch);
+            Assert.Same(hold, admission.LastReleased);
+            Assert.Null(slot.ReadActive());
+
+            WillRunHealthy(port, admission, host, new EncoderSessionPort(), new ContentBinding(4096, Digest), Hold());
+            VideoProcessingAnswer next = subject.ProcessVideo(
+                Processing(cut, Other, "job-2", "attempt-2"), CancellationToken.None);
+            Assert.Equal(VideoProcessingStatus.Verified, next.Status);
+            Assert.Equal(2, port.BeginCalls);
+        }
+
         //◆ Actual bad bytes remain distinct from transient I/O; unfinished cleanup retains the exact native attempt.
         [Fact]
         public void ProcessVideo_ConclusiveFaultWaitsForActualCleanupBeforeReleasingItsSlot()

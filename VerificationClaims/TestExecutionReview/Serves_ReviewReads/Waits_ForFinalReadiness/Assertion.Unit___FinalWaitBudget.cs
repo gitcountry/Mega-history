@@ -5,6 +5,7 @@ using System;
 using System.Collections.Immutable;
 using System.Threading;
 using Xunit;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecutionReview.Serves_ReviewReads;
 using Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness;
@@ -67,6 +68,62 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
             Assert.Equal(0, emptyAnswer.Readiness.Length);
             Assert.Equal(0, untouchedReview.OpenReviewCalls);
             Assert.Equal(0, untouchedPause.PauseCalls);
+        }
+
+        [Fact]
+        public void Wait_RefusesPartialReportEvenWithPublishedReadiness()
+        {
+            var binding = new ExecutionBinding(new StorageRoot("C:/MW/t/wait776"), "exec-1", "act-1");
+            var request = new FinalWaitRequest(ImmutableArray.Create(binding),
+                TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(1));
+            var published = new Readiness(ReadinessKind.Published, ImmutableArray<PendingWorkReason>.Empty,
+                ImmutableArray<PendingJob>.Empty, ReadinessUnavailable.None, null, null);
+            var clock = new UndeliveredTimerClock();
+            var pause = new AdvancingPause(clock);
+
+            var partial = new BoundedFinalWait(new CannedReview(published, partial: true), pause, clock);
+            Assert.Equal(FinalWaitExit.InvalidOrReportFailure, partial.Wait(request, CancellationToken.None).Exit);
+
+            var complete = new BoundedFinalWait(new CannedReview(published), pause, clock);
+            Assert.Equal(FinalWaitExit.Ready, complete.Wait(request, CancellationToken.None).Exit);
+            Assert.Equal(0, pause.PauseCalls);
+        }
+
+        [Fact]
+        public void Wait_RequiresFinalLocalVerificationAndOnlyProducerDutiesOwed()
+        {
+            var binding = new ExecutionBinding(new StorageRoot("C:/MW/t/wait810"), "exec-1", "act-1");
+            var request = new FinalWaitRequest(ImmutableArray.Create(binding),
+                TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+            var producerOwed = ImmutableArray.Create(PendingWorkReason.HandoffOwed, PendingWorkReason.CleanupOwed);
+            var verified = new PublicationFact("local", null, null, PublicationScope.Local, null,
+                PublicationStanding.Verified, null, null);
+            var wrongScope = new PublicationFact("copy", null, null, PublicationScope.Configured, null,
+                PublicationStanding.Verified, null, null);
+            var unverified = new PublicationFact("local", null, null, PublicationScope.Local, null,
+                PublicationStanding.Pending, null, null);
+
+            Assert.Equal(FinalWaitExit.Ready, WaitFor(request, producerOwed, verified, final: true));
+            Assert.Equal(FinalWaitExit.DeadlineUnresolved, WaitFor(request, producerOwed, verified, final: false));
+            Assert.Equal(FinalWaitExit.DeadlineUnresolved, WaitFor(request, producerOwed, wrongScope, final: true));
+            Assert.Equal(FinalWaitExit.DeadlineUnresolved, WaitFor(request, producerOwed, unverified, final: true));
+            Assert.Equal(FinalWaitExit.DeadlineUnresolved, WaitFor(request, producerOwed, null, final: true));
+            Assert.Equal(FinalWaitExit.DeadlineUnresolved,
+                WaitFor(request, producerOwed.Add(PendingWorkReason.JobsPending), verified, final: true));
+            Assert.Equal(FinalWaitExit.DeadlineUnresolved,
+                WaitFor(request, default(ImmutableArray<PendingWorkReason>), verified, final: true));
+        }
+
+        private static FinalWaitExit WaitFor(FinalWaitRequest request, ImmutableArray<PendingWorkReason> pending,
+            PublicationFact publication, bool final)
+        {
+            var readiness = new Readiness(ReadinessKind.TerminalPendingWork, pending,
+                ImmutableArray<PendingJob>.Empty, ReadinessUnavailable.None, null, null);
+            var overview = publication == null ? null : new ReviewOverview(null, null, null, null, null, publication, null);
+            var review = new ReviewAnswer(ReviewStatus.Found, ReviewFault.None, null, readiness, overview, null, final);
+            var clock = new UndeliveredTimerClock();
+            return new BoundedFinalWait(new CannedReview(review), new AdvancingPause(clock), clock)
+                .Wait(request, CancellationToken.None).Exit;
         }
 
         //◆ A read admitted under a live budget that only answers after that one budget ended is this wait's own

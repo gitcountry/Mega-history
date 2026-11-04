@@ -131,7 +131,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
             bool? captureClosed,
             bool? sourcesComplete,
             ObservedEffect cleanup,
-            int? frozenSoftFailureMaximum)
+            int? frozenSoftFailureMaximum, bool finalized)
         {
             Policy = policy;
             Commands = commands;
@@ -148,6 +148,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
             SourcesComplete = sourcesComplete;
             Cleanup = cleanup;
             FrozenSoftFailureMaximum = frozenSoftFailureMaximum;
+            Finalized = finalized;
         }
         public FrozenPolicyResolution Policy { get; }
         public ImmutableArray<CommandCoverage> Commands { get; }
@@ -162,6 +163,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         public long? ResourceSamples { get; }
         public bool? CaptureClosed { get; }
         public bool? SourcesComplete { get; }
+        public bool Finalized { get; }
         public ObservedEffect Cleanup { get; }
         //◆ The actual frozen per-run soft-failure allowance, carried from the activation that already holds
         //◆ it; null is unknown and never an invented default threshold. Needed to tell a ContinuationPermitted

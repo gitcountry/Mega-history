@@ -650,6 +650,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 RunActivationAnswer refused = arranged.Activate(null);
                 Assert.Equal(RunActivationStatus.Refused, refused.Status);
                 Assert.False(arranged.Standing.IsActivationAcknowledged());
+                Assert.Equal(0, arranged.Cleanup.CaptureStartCalls);
                 Assert.Empty(arranged.Record.Handoffs);
                 Assert.Null(arranged.Standing.ReadAcceptedTerminal());
 
@@ -671,12 +672,36 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     //◆ The distinct answer for an append whose outcome is unknown, not a refusal.
                     Assert.Equal(RunActivationStatus.Uncertain, uncertain.Status);
                     Assert.False(unknown.Standing.IsActivationAcknowledged());
+                    Assert.Equal(0, unknown.Cleanup.CaptureStartCalls);
                     RunRetireAnswer closed = unknown.Subject.Retire(new RunRetireRequest(
                         unknown.CallerCut(CallerBound)), CancellationToken.None);
                     Assert.Equal(RunRetireStatus.Retired, closed.Status);
                     Assert.Null(unknown.Standing.ReadAcceptedTerminal());
                     Assert.Empty(unknown.Record.Handoffs);
                 }
+            }
+        }
+
+        [Fact]
+        public void Retire_LeavesTheDeadlineOwnedWhileActivationAppendIsActing()
+        {
+            using (LifecycleUnderTest arranged = new LifecycleUnderTest())
+            {
+                RunRetireAnswer during = null;
+                arranged.Record.DuringActivationAppend = () =>
+                {
+                    during = arranged.Subject.Retire(new RunRetireRequest(arranged.CallerCut(CallerBound)),
+                        CancellationToken.None);
+                };
+
+                RunActivationAnswer activation = arranged.Activate(null);
+
+                Assert.NotNull(during);
+                Assert.Equal(RunRetireStatus.Owed, during.Status);
+                Assert.False(arranged.Time.AllTimersDisposed());
+                Assert.Equal(0, arranged.Record.CloseCalls);
+                Assert.Equal(RunActivationStatus.Activated, activation.Status);
+                Assert.Equal(1, arranged.Cleanup.CaptureStartCalls);
             }
         }
 
@@ -1335,14 +1360,14 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     CancellationToken.None);
 
                 //◆ The acknowledgement is unknown, so the activation is pending, not acknowledged; the deadline
-                //◆ and capture are already this instance's own and the exact proposal stays retained.
+                //◆ is already armed and the exact proposal stays retained. Capture waits for confirmation.
                 Assert.Equal(RunActivationStatus.Uncertain, uncertain.Status);
                 Assert.False(arranged.Standing.IsActivationAcknowledged());
                 ActivationSnapshot original = arranged.Standing.ReadActivation();
                 Assert.NotNull(original);
                 Assert.Equal(rawAtActivation, arranged.Standing.ReadLiveExecutionCut().Value.EntryTimestamp);
                 Assert.Equal(1, arranged.Time.TimerCount);
-                Assert.Equal(1, arranged.Cleanup.CaptureStartCalls);
+                Assert.Equal(0, arranged.Cleanup.CaptureStartCalls);
                 Assert.Equal(1, arranged.Host.PolicyReads);
                 PendingCommandCommit pending = arranged.Standing.ReadPendingCommit();
                 Assert.NotNull(pending);
@@ -1357,8 +1382,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Empty(arranged.Lines.Runs);
 
                 //◆ The retry confirms that exact retained proposal. Nothing new is proposed, sampled or armed:
-                //◆ no second activation payload, no second capture start, no second policy read and no re-armed
-                //◆ deadline. The one thing the retry does start is this owner's progress pace, because this is
+                //◆ no new activation payload, no second policy read and no re-armed
+                //◆ deadline. Confirmation starts Capture and this owner's progress pace, because this is
                 //◆ the point at which the activation finally became durable and the execution live; a late
                 //◆ acknowledgement must not leave the live evidence drain unstarted for the whole run.
                 arranged.Time.Advance(TimeSpan.FromSeconds(4));

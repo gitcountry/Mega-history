@@ -168,7 +168,17 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 Readiness readiness = answer.Readiness[i];
                 string reason = readiness != null && !string.IsNullOrEmpty(readiness.Reason) ? " (" + readiness.Reason + ")" : "";
                 Emit("  " + i.ToString(CultureInfo.InvariantCulture) + ": "
-                    + (readiness == null ? "unknown" : readiness.Kind.ToString()) + reason + "\n");
+                    + (readiness == null ? "unknown" : readiness.Kind.ToString()) + reason);
+                if (readiness != null && !readiness.Pending.IsDefaultOrEmpty)
+                {
+                    Emit("; pending: ");
+                    for (int pending = 0; pending < readiness.Pending.Length; pending++)
+                    {
+                        if (pending != 0) Emit(", ");
+                        Emit(readiness.Pending[pending].ToString());
+                    }
+                }
+                Emit("\n");
             }
         }
 

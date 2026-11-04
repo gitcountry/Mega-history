@@ -22,9 +22,9 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         {
             using (var arrangement = new BoxArrangement("record-progress"))
             {
-                ExecutionFactsOffer offer = OpenWithClosedWindows(arrangement, "win-1");
+                ExecutionFactsOffer offer = OpenRecoveryWithClosedWindows(arrangement, "win-1");
                 Assert.Equal(FactWriteStatus.Committed,
-                    offer.Capture.DefineJob(DefinedJob("job-P", "win-1"), arrangement.Cut(), CancellationToken.None)
+                    offer.Work.DefineRecoveredJob(DefinedJob("job-P", "win-1"), arrangement.Cut(), CancellationToken.None)
                         .Status);
 
                 JobProgress busy = Progress(arrangement, "job-P", "attempt-1", JobStanding.Processing, "busy");
@@ -89,9 +89,9 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         {
             using (var arrangement = new BoxArrangement("record-artifact"))
             {
-                ExecutionFactsOffer offer = OpenWithClosedWindows(arrangement, "win-1");
+                ExecutionFactsOffer offer = OpenRecoveryWithClosedWindows(arrangement, "win-1");
                 Assert.Equal(FactWriteStatus.Committed,
-                    offer.Capture.DefineJob(DefinedJob("job-A", "win-1"), arrangement.Cut(), CancellationToken.None)
+                    offer.Work.DefineRecoveredJob(DefinedJob("job-A", "win-1"), arrangement.Cut(), CancellationToken.None)
                         .Status);
 
                 //◇ A still carries no video job, so an absent JobId is lawful; it is never invented here.
@@ -155,12 +155,12 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         {
             using (var arrangement = new BoxArrangement("record-absence"))
             {
-                ExecutionFactsOffer offer = OpenWithClosedWindows(arrangement, "win-1", "win-2");
+                ExecutionFactsOffer offer = OpenRecoveryWithClosedWindows(arrangement, "win-1", "win-2");
                 Assert.Equal(FactWriteStatus.Committed,
-                    offer.Capture.DefineJob(DefinedJob("job-B", "win-1"), arrangement.Cut(), CancellationToken.None)
+                    offer.Work.DefineRecoveredJob(DefinedJob("job-B", "win-1"), arrangement.Cut(), CancellationToken.None)
                         .Status);
                 Assert.Equal(FactWriteStatus.Committed,
-                    offer.Capture.DefineJob(DefinedJob("job-C", "win-2"), arrangement.Cut(), CancellationToken.None)
+                    offer.Work.DefineRecoveredJob(DefinedJob("job-C", "win-2"), arrangement.Cut(), CancellationToken.None)
                         .Status);
 
                 FactWriteAnswer beforeTerminal = offer.Work.RecordAbsence(
@@ -266,9 +266,9 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ Crash across durable append; Worker proves recomputed union identity and browser non-replay.
+        //◆ Exact closed membership survives writer reopen; an accepted definition converges on retry.
         [Fact]
-        public void DefineRecoveredJob_PreservesTheAcceptedDefinitionAcrossCrashAndRetry()
+        public void DefineRecoveredJob_EnforcesClosedMembershipAndPreservesExactRetryAcrossReopen()
         {
             using (var arrangement = new BoxArrangement("recovered-job"))
             {
@@ -278,6 +278,9 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     arrangement.Cut(), CancellationToken.None).Status);
                 Assert.Equal(FactWriteStatus.Committed,
                     live.Capture.RecordWindow(Window(arrangement, "win-1"), arrangement.Cut(),
+                        CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Committed,
+                    live.Capture.RecordWindow(Window(arrangement, "win-omitted"), arrangement.Cut(),
                         CancellationToken.None).Status);
                 Assert.Equal(FactWriteStatus.Committed, live.Capture.CloseCapture(
                     new CaptureClosure("close-1", 1L, arrangement.Observed(800000L), CaptureClosureReason.Ended,
@@ -297,11 +300,25 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(RecordOpenStatus.Opened, successor.Control.Open(binding, RecordOpenPurpose.Recovery,
                     arrangement.Cut(), CancellationToken.None).Status);
 
+                FactWriteAnswer omitted = successor.Work.DefineRecoveredJob(
+                    DefinedJob("job-omitted", "win-omitted"), arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Refused, omitted.Status);
+                Assert.Equal(RecordFault.PrerequisiteMissing, omitted.Fault);
+
                 VideoJob baseline = DefinedJob("job-R", "win-1");
                 Assert.Equal(FactWriteStatus.Committed,
                     successor.Work.DefineRecoveredJob(baseline, arrangement.Cut(), CancellationToken.None).Status);
 
-                //◇ A retry against a reopened writer stands in for the original caller's lost reply after a crash.
+                RecordCloseAnswer settled = successor.Control.Close(arrangement.Cut(), CancellationToken.None);
+                Assert.True(settled.CommandsClosed && settled.EvidenceClosed);
+                successor = arrangement.Offer();
+                Assert.Equal(RecordOpenStatus.Opened, successor.Control.Open(binding, RecordOpenPurpose.Recovery,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                omitted = successor.Work.DefineRecoveredJob(DefinedJob("job-omitted", "win-omitted"),
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Refused, omitted.Status);
+                Assert.Equal(RecordFault.PrerequisiteMissing, omitted.Fault);
+
                 VideoJob retry = DefinedJob("job-R", "win-1");
                 Assert.NotSame(baseline, retry);
                 Assert.Equal(FactWriteStatus.Existing,
@@ -473,7 +490,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         }
 
         //◆ One real course that recorded the supplied windows and sealed them under a single capture closure.
-        private static ExecutionFactsOffer OpenWithClosedWindows(BoxArrangement arrangement,
+        private static ExecutionFactsOffer OpenRecoveryWithClosedWindows(BoxArrangement arrangement,
             params string[] windowIds)
         {
             ExecutionFactsOffer offer = arrangement.Offer();
@@ -487,7 +504,12 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 new CaptureClosure("close-1", 1L, arrangement.Observed(800000L), CaptureClosureReason.Ended,
                     ImmutableArray.CreateRange(windowIds), ImmutableArray<string>.Empty,
                     ImmutableArray<string>.Empty), arrangement.Cut(), CancellationToken.None).Status);
-            return offer;
+            RecordCloseAnswer closed = offer.Control.Close(arrangement.Cut(), CancellationToken.None);
+            Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
+            ExecutionFactsOffer recovery = arrangement.Offer();
+            Assert.Equal(RecordOpenStatus.Opened, recovery.Control.Open(arrangement.Binding, RecordOpenPurpose.Recovery,
+                arrangement.Cut(), CancellationToken.None).Status);
+            return recovery;
         }
 
         private static WindowFact Window(BoxArrangement arrangement, string windowId)

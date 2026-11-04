@@ -310,7 +310,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Follow After over a fixed source; Partial/None may contain known rows beside unknown groups.
-        internal static List<JsonElement> RowsWithReads(StockRunnerCase runnerCase, string executionId, string activationId, string readsFolder, List<JenkinsCourseRead> reads)
+        internal static List<JsonElement> RowsWithReads(StockRunnerCase runnerCase, string executionId, string activationId, string readsFolder, List<JenkinsCourseRead> reads, string copiedRoot = null)
         {
             Directory.CreateDirectory(readsFolder);
             var timeline = new List<JsonElement>();
@@ -323,7 +323,9 @@ namespace Mega.Tests.ProductGoals
                 if (page > 10) throw new InvalidOperationException("rows pagination did not reach a complete page within 10 requests");
                 var arguments = new List<string> { "--mega-review", "rows", "--execution", executionId, "--activation", activationId, "--format", "json", "--max-items", "10", "--max-bytes", "1048576" };
                 if (after != null) { arguments.Add("--after"); arguments.Add(after); }
-                CommandRun run = runnerCase.Command(ReviewEnvironment(runnerCase), arguments.ToArray());
+                Dictionary<string, string> environment = ReviewEnvironment(runnerCase);
+                if (copiedRoot != null) environment["MEGA_DATA_ROOT"] = copiedRoot;
+                CommandRun run = runnerCase.Command(environment, arguments.ToArray());
                 string fileName = "rows-" + page.ToString("000", CultureInfo.InvariantCulture) + ".json";
                 string filePath = Path.Combine(readsFolder, fileName);
                 File.WriteAllText(filePath, run.Output, new UTF8Encoding(false));

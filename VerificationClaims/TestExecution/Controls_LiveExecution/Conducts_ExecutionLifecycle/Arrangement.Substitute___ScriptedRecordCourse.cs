@@ -86,11 +86,14 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             EffectReason reason, string justification, MonotonicCut cut, CancellationToken cancellation)
         { throw new NotSupportedException("The lifecycle never asks for an effect issuance."); }
 
+        internal Action DuringActivationAppend { get; set; }
+
         public FactWriteAnswer Activate(ActivationSnapshot activation, MonotonicCut cut,
             CancellationToken cancellation)
         {
             Calls.Add("activate");
             Activations.Add(activation);
+            DuringActivationAppend?.Invoke();
             FactWriteStatus status = Decide("activation", activation != null ? activation.MeaningDigest : null);
             if (Accepted(status))
                 Append(CommandFactKind.Activation, activation, null, null, null, null, null);

@@ -10,6 +10,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
@@ -187,11 +188,14 @@ namespace Mega.Tests.CooperationGuarantees
         //◆ A boundary window naming no command, carrying the reference to the lifecycle fact it was observed for.
         //◆  Its promised frames are an established empty set and its bounds are established, so the window's own
         //◆  selected-frame and timing inputs are known and only its job outcome decides coverage.
-        internal WindowFact BoundaryWindow(string windowId, TriggerClass triggerClass, string lifecycleFactIdentity)
+        internal WindowFact BoundaryWindow(string windowId, TriggerClass triggerClass, string lifecycleFactIdentity, bool hasFootage)
         {
             return new WindowFact(windowId, null, triggerClass, VideoObligation(triggerClass),
                 "profile-digest-coop", Observed(71000000L), Observed(72000000L), false, Observed(71500000L),
-                ImmutableArray<FrameReference>.Empty, ImmutableArray<MissingExtent>.Empty, lifecycleFactIdentity);
+                hasFootage ? ImmutableArray.Create(new FrameReference("boundary-frame", "frames/boundary.jpg",
+                    new ContentBinding(12, "boundary-frame-digest"), null, Observed(71500000L), Observed(71500000L),
+                    FrameRepresentation.Observed, 1L)) : ImmutableArray<FrameReference>.Empty,
+                ImmutableArray<MissingExtent>.Empty, lifecycleFactIdentity);
         }
 
         //◆ Capture's own closure over exactly the windows this case recorded, which a job definition requires.

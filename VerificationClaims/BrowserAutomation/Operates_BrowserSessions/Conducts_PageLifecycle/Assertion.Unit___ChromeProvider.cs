@@ -1308,6 +1308,35 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
+        [Fact]
+        public void ChromeProvider_RefusesStartupAndRetires_WhenTheDriverWitnessIsAbsent()
+        {
+            using (var launcher = new JobLaunchedChrome())
+            {
+                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System),
+                    new RecordingIngress(), TimeProvider.System, () => null);
+                try
+                {
+                    IProviderPage page;
+                    ImmutableArray<ProcessRef> members;
+                    string code;
+                    ProviderDiagnostics diagnostics;
+                    Assert.Equal(ProviderStatus.Failed, provider.Open(Terms(), Scope,
+                        new SessionRef("exec-provider", "session-1", 1), Cut(Budget), CancellationToken.None,
+                        out page, out members, out code, out diagnostics));
+                    Assert.Equal("witness-asset-absent", code);
+                    Assert.Null(page);
+                    Assert.Empty(members);
+                    Assert.Equal(0, launcher.Launches);
+                }
+                finally
+                {
+                    Assert.Equal(ProviderStatus.Done,
+                        provider.Retire(null, null, Cut(Budget), CancellationToken.None).Status);
+                }
+            }
+        }
+
         //◆ one fresh pass cut of the length the composition's retirement activity actually uses, so a case
         //◆  that drives passes itself drives them with the budget shipping has, and the one cleanup lease a pass
         //◆  opens is that same length.

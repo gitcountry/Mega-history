@@ -327,7 +327,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆ Removed or AlreadyAbsent only when no file remains at the locator afterwards: Removed when this
         //◆  call deleted it, AlreadyAbsent when a not-found answer of a successful query came before any deletion.
         //◆  Remaining while a live session or an acting or queued call may use it, when the cut ended first, or when
-        //◆  the file stays or its absence cannot be established (a denied or failed query never counts as absent).
+        //◆  the cleanup call is not admitted. RemovalUnconfirmed means no native holder was found but disk
+        //◆  absence was not established.
         //◆ Scratch removal runs on the caller, separately from native-thread retirement.
         public CleanupOutcome RemoveScratch(string scratchLocator, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -345,11 +346,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             {
                 if (Absent(full)) return CleanupOutcome.AlreadyAbsent;
                 File.Delete(full);
-                return Absent(full) ? CleanupOutcome.Removed : CleanupOutcome.Remaining;
+                return Absent(full) ? CleanupOutcome.Removed : CleanupOutcome.RemovalUnconfirmed;
             }
             catch (Exception failure) when (failure is IOException || failure is UnauthorizedAccessException)
             {
-                return CleanupOutcome.Remaining;
+                return CleanupOutcome.RemovalUnconfirmed;
             }
         }
 

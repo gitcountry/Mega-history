@@ -11,7 +11,7 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames
 {
-    public enum ProtectionStanding { Protected, Selected, Released, Unresolved, Refused }
+    public enum ProtectionStanding { Protected, Selected, Released, Unresolved, Refused, EvictionClosed }
 
     public enum FrameWriteStanding { Written, Unfinished, Failed }
 

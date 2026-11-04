@@ -1301,7 +1301,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     ImmutableArray.Create<QualifiedArtifact>(), ImmutableArray.Create<GapFact>(),
                     //◆ A fold that never ran read no activation, so the frozen allowance is unestablished, not a
                     //◆ guessed default.
-                    null, null, SourcesComplete(sources.Status), ObservedEffect.Unknown, null)
+                    null, null, SourcesComplete(sources.Status), ObservedEffect.Unknown, null, finalized: false)
                 : fold.Coverage(SourcesComplete(sources.Status));
             CompletenessAssessment assessed = this.completeness.Assess(coverage);
             return this.readiness.Derive(new ReadinessFacts(commandsStatus, commandsFault, evidenceStatus,
@@ -1994,7 +1994,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     ImmutableArray.Create(this.artifactList.ToArray()),
                     ImmutableArray.Create(this.gapList.ToArray()),
                     this.resourceSamples, this.captureClosed == null ? (bool?)null : true, sourcesComplete,
-                    this.cleanup, frozenSoftFailureMaximum);
+                    this.cleanup, frozenSoftFailureMaximum, this.finalized != null);
             }
 
             //◆ A job whose latest recorded standing is still owed. An irrecoverable one is not pending: it is

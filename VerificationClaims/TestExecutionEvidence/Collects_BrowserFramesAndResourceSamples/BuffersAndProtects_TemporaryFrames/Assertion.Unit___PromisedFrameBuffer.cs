@@ -76,6 +76,72 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
+        [Fact]
+        public void Select_ForeignProtectionEndsBeforePromise_AllowsEviction()
+        {
+            var arrangement = new FramePoolArrangement("borrow-race");
+            arrangement.Run(() =>
+            {
+                IFrameSink sink;
+                IFrameProtection protection;
+                IWindowFrames windows;
+                IFramePoolRetirement retirement;
+                arrangement.Pool(new FramingRules(), out sink, out protection, out windows, out retirement);
+                Assert.Equal(ProtectionStanding.Protected,
+                    protection.Begin(arrangement.Activation(8, 120L, 400, 100L), arrangement.Cut()).Standing);
+                var foreign = arrangement.Command("foreign");
+                Assert.Equal(ProtectionStanding.Protected,
+                    protection.Protect(foreign, arrangement.Protection(1000L, 2500L)).Standing);
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(1L, 11L, 1000L, 40)));
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(2L, 12L, 2000L, 40)));
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(3L, 13L, 3000L, 40)));
+
+                WindowFrames selected = windows.Select(arrangement.Window(1000L, 1000L), 3L,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(new long[] { 1L }, Sequences(selected.Frames));
+                Assert.Equal(ProtectionStanding.Released,
+                    protection.EndProtection(foreign, ProtectionStanding.Released).Standing);
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(4L, 14L, 4000L, 40)));
+                Assert.False(File.Exists(arrangement.FramePath(1L)));
+                Assert.Equal(ProtectionStanding.Refused, protection.MarkPromised(selected.Frames).Standing);
+            });
+        }
+
+        [Fact]
+        public void ProtectBoundary_HoldsSelectedFrameAcrossForeignReleaseAndEviction()
+        {
+            var arrangement = new FramePoolArrangement("boundary-hold");
+            arrangement.Run(() =>
+            {
+                IFrameSink sink;
+                IFrameProtection protection;
+                IWindowFrames windows;
+                IFramePoolRetirement retirement;
+                arrangement.Pool(new FramingRules(), out sink, out protection, out windows, out retirement);
+                Assert.Equal(ProtectionStanding.Protected,
+                    protection.Begin(arrangement.Activation(8, 120L, 400, 100L), arrangement.Cut()).Standing);
+                var foreign = arrangement.Command("foreign");
+                Assert.Equal(ProtectionStanding.Protected,
+                    protection.Protect(foreign, arrangement.Protection(1000L, 2500L)).Standing);
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(1L, 11L, 1000L, 40)));
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(2L, 12L, 2000L, 40)));
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(3L, 13L, 3000L, 40)));
+
+                Assert.Equal(ProtectionStanding.Protected,
+                    protection.ProtectBoundary("boundary", arrangement.Window(1000L, 1000L)).Standing);
+                WindowFrames selected = windows.Select(arrangement.Window(1000L, 1000L), 3L,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(new long[] { 1L }, Sequences(selected.Frames));
+                Assert.Equal(ProtectionStanding.Released,
+                    protection.EndProtection(foreign, ProtectionStanding.Released).Standing);
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(4L, 14L, 4000L, 40)));
+                Assert.True(File.Exists(arrangement.FramePath(1L)));
+                Assert.Equal(ProtectionStanding.Protected, protection.MarkPromised(selected.Frames).Standing);
+                Assert.Equal(ProtectionStanding.Selected,
+                    protection.EndBoundaryProtection("boundary", ProtectionStanding.Selected).Standing);
+            });
+        }
+
         //◆ No capacity policy may evict admitted required/retained facts or bytes under another window.
         [Fact]
         public void Protect_PreventsAcceptedOrUncertainPromiseEviction()
@@ -306,6 +372,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 ActivationSnapshot activation = arrangement.Activation(8, 4000L, 400, 100L);
                 Assert.Equal(ProtectionStanding.Protected,
                     protection.Begin(activation, arrangement.Cut()).Standing);
+                Assert.Equal(ProtectionStanding.Protected,
+                    protection.Protect(arrangement.Command("adm-1"), arrangement.Protection(1000L, 1L)).Standing);
                 //◆ One ordinary frame first: its observed file name establishes that the obstruction below
                 //◆  stands at the exact path this unit's next frame write opens.
                 Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(1L, 11L, 1000L, 40)));
@@ -326,6 +394,12 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(RecordFault.Busy, owed.Fault);
                 CaptureAnswer stillOwed = retirement.Finish(arrangement.Lapsed(), CancellationToken.None);
                 Assert.Equal(CaptureStanding.Owed, stillOwed.Standing);
+                WindowDecision extent = arrangement.Window(1000L, 2000L);
+                Assert.Equal(ProtectionStanding.EvictionClosed,
+                    protection.ProtectBoundary("boundary", extent).Standing);
+                WindowFrames selected = windows.Select(extent, 2L, arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(new long[] { 1L }, Sequences(selected.Frames));
+                Assert.Equal(ProtectionStanding.Protected, protection.MarkPromised(selected.Frames).Standing);
                 //◆ Releasing the hold completes the break, so the held write runs to its own end and that
                 //◆  frame is accepted; the release reports the actual observed join, not a timeout.
                 Assert.Null(arrangement.ReleaseHeldWrite());

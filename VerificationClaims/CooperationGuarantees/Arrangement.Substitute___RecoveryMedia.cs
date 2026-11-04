@@ -33,12 +33,14 @@ namespace Mega.Tests.CooperationGuarantees
             new System.Collections.Generic.List<string>();
 
         internal int Verifications { get; private set; }
+        internal VideoProcessingAnswer Failure { get; set; }
 
         public VideoProcessingAnswer ProcessVideo(ProcessVideoRequest request, CancellationToken cancellation)
         {
             if (request == null || string.IsNullOrEmpty(request.ScratchLocator))
                 return new VideoProcessingAnswer(VideoProcessingStatus.Refused, null, VideoPendingReason.None,
                     null, null);
+            if (Failure != null) return Failure;
             File.WriteAllBytes(request.ScratchLocator, _bytes);
             this.Wrote.Add(request.ScratchLocator);
             return new VideoProcessingAnswer(VideoProcessingStatus.Verified,

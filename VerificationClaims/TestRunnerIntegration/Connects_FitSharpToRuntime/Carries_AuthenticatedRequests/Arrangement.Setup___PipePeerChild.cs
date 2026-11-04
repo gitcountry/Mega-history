@@ -85,8 +85,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             }
             using (var pipe = new NamedPipeServerStream(endpoint, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous))
             {
-                if (!delayed) PublishReady(control);
                 IAsyncResult waiting = pipe.BeginWaitForConnection(null, null);
+                if (!delayed) PublishReady(control);
                 if (!waiting.AsyncWaitHandle.WaitOne(OrderWait)) return Abandoned;
                 pipe.EndWaitForConnection(waiting);
                 byte[] presented = ReadFrame(pipe, 65536);

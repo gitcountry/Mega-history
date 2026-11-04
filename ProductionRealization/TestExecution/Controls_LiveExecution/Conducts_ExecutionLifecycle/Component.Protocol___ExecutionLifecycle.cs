@@ -199,16 +199,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                     return new RunActivationAnswer(RunActivationStatus.Unavailable, activation.Binding,
                         PolicyKindOf(activation), RefusalExplanation.None);
                 }
-                //◆ A capture failure is evidence degradation, never an activation failure.
-                StartCaptureQuietly(activation, executionCut, request.Cut, cancellation);
-
                 FactWriteAnswer written = CommitFact(PendingCommandKind.Activation, activation, null, null, null,
                     null, 0, request.Cut, cancellation);
                 if (written == null || !Accepted(written.Status))
                     return new RunActivationAnswer(WriteStatus(written), activation.Binding,
                         PolicyKindOf(activation), RefusalExplanation.None);
 
-                AcknowledgeAndBeginProgress();
+                AcknowledgeAndBeginProgress(activation, request.Cut, cancellation);
                 return new RunActivationAnswer(RunActivationStatus.Activated, activation.Binding,
                     PolicyKindOf(activation), RefusalExplanation.None);
             }
@@ -374,9 +371,15 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 
         public RunRetireAnswer Retire(RunRetireRequest request, CancellationToken cancellation)
         {
-            //◆ Retirement takes no caller slot and re-drives the owners' own cleanup: a Stop or Dispose request
-            //◆ and a timed join establish neither native completion nor the record's Commands exclusion release.
             MonotonicCut cut = request != null ? request.Cut : OwnEndingCut();
+            //◆ An acting activation or ending pass retains its owners until that pass returns.
+            if (!_state.TryBeginAttempt()) return Unfinished(cut, cancellation);
+            try { return RetireOwners(cut, cancellation); }
+            finally { _state.EndAttempt(); }
+        }
+
+        private RunRetireAnswer RetireOwners(MonotonicCut cut, CancellationToken cancellation)
+        {
             ActivationSnapshot activation = _state.ReadActivation();
             //◆ An acknowledged activation that has not released is a live execution, and this call joins owners;
             //◆  it never ends one. Its one original cut was armed before that acknowledgement and still owns the
@@ -1125,7 +1128,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
             if (accepted)
             {
-                AcknowledgeAndBeginProgress();
+                AcknowledgeAndBeginProgress(retained, cut, cancellation);
                 return RunActivationStatus.Existing;
             }
             RecordOpenAnswer reopened = _record.Open(retained.Binding, RecordOpenPurpose.Live, cut, cancellation);
@@ -1134,7 +1137,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (reopened != null && reopened.Status == RecordOpenStatus.Opened && reopened.Activation != null
                 && SameActivationIdentity(retained, reopened.Activation))
             {
-                AcknowledgeAndBeginProgress();
+                AcknowledgeAndBeginProgress(retained, cut, cancellation);
                 return RunActivationStatus.Existing;
             }
             return RunActivationStatus.Uncertain;
@@ -1150,9 +1153,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //◆ later retry that confirms a retained proposal, so a late-acknowledged activation is live too.
         //◇ The request is nonblocking and the pass it enables runs on the owned activity, never on a caller's
         //◇ thread, so no command reply waits on an optional evidence write.
-        private void AcknowledgeAndBeginProgress()
+        private void AcknowledgeAndBeginProgress(ActivationSnapshot activation, MonotonicCut cut,
+            CancellationToken cancellation)
         {
             _state.AcknowledgeActivation();
+            MonotonicCut? executionCut = LiveExecutionCut();
+            if (executionCut.HasValue && _state.ReadPhase() == LifecyclePhase.Admitting)
+                StartCaptureQuietly(activation, executionCut.Value, cut, cancellation);
             RequestProgressQuietly();
         }
 

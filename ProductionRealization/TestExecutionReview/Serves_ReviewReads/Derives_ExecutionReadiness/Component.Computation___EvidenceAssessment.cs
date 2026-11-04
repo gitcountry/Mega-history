@@ -346,7 +346,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 expected++;
                 if (at < 0) { matched[outcomes++] = captureClosed ? CoverageStanding.Missing : CoverageStanding.Pending; continue; }
                 claimed[at] = true;
-                matched[outcomes++] = WindowTally(pool[at], facts.JobProgress, captureClosed);
+                matched[outcomes++] = WindowTally(pool[at], facts.JobProgress, facts.Finalized);
             }
             //◆ A lifecycle cause is matched first by its own already-owned LifecycleFact.Identity against a
             //◆ window's recorded LifecycleFactIdentity -- the one established link for footage belonging to no
@@ -372,7 +372,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 if (at >= 0)
                 {
                     claimed[at] = true;
-                    matched[outcomes++] = WindowTally(pool[at], facts.JobProgress, captureClosed);
+                    matched[outcomes++] = WindowTally(pool[at], facts.JobProgress, facts.Finalized);
                     continue;
                 }
                 int unreferenced = UnclaimedWithoutLifecycleReference(pool, claimed);
@@ -397,7 +397,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             {
                 if (claimed[w]) continue;
                 expected++;
-                matched[outcomes++] = WindowTally(pool[w], facts.JobProgress, captureClosed);
+                matched[outcomes++] = WindowTally(pool[w], facts.JobProgress, facts.Finalized);
             }
             for (int at = 0; at < outcomes; at++)
             {
@@ -424,10 +424,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
         //◆ A window's own unresolved selected-frame count or timing never counts as satisfied coverage,
         //◆ whatever a later merged job claims.
         private static CoverageStanding WindowTally(WindowCoverage window, ImmutableArray<JobProgress> progress,
-            bool captureClosed)
+            bool finalized)
         {
             if (window.SelectedFrames == null || window.TimingEstablished == null) return CoverageStanding.Unknown;
-            return WindowJobStanding(window, progress, captureClosed);
+            return WindowJobStanding(window, progress, finalized);
         }
 
         private static int UnclaimedByCommand(WindowCoverage[] pool, bool[] claimed, string identity)
@@ -626,10 +626,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
         }
 
         private static CoverageStanding WindowJobStanding(WindowCoverage window, ImmutableArray<JobProgress> progress,
-            bool captureClosed)
+            bool finalized)
         {
             if (window.JobIds.IsDefaultOrEmpty)
-                return captureClosed ? CoverageStanding.Missing : CoverageStanding.Pending;
+                return finalized ? CoverageStanding.Missing : CoverageStanding.Pending;
             bool anyCompleted = false, anyIrrecoverable = false;
             foreach (string jobId in window.JobIds)
             {
@@ -642,12 +642,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                     anyIrrecoverable = true;
             }
             if (anyCompleted)
-                return CoverageStanding.Complete;
+                return window.SelectedFrames == 0 ? CoverageStanding.Missing : CoverageStanding.Complete;
             //◆ Irrecoverable is a definitive loss the instant it is recorded, not a shortfall waiting on
             //◆ capture to close.
             if (anyIrrecoverable)
                 return CoverageStanding.Missing;
-            return captureClosed ? CoverageStanding.Missing : CoverageStanding.Pending;
+            return finalized ? CoverageStanding.Missing : CoverageStanding.Pending;
         }
 
         private static JobProgress FindProgress(ImmutableArray<JobProgress> progress, string jobId)

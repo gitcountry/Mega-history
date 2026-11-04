@@ -234,7 +234,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆  so that very token stays this attempt's own and is offered again by the next release or retirement.
         //◆  Forgetting it first would let a later retirement read null, hand back nothing and still declare
         //◆  itself Retired while the collaborator was in fact still holding.
-        //◆ Precondition: this attempt's native work has actually ended and its own scratch is resolved.
+        //◆ Precondition: this attempt's native work has actually ended and its own scratch has a removal disposition.
         private VideoProcessingAnswer Finish(EncodeJob held, VideoProcessingAnswer answer)
         {
             if (_hold != null)
@@ -256,8 +256,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         }
 
         //◆ Ends this turn after attempting removal of this attempt's own scratch output, which is never an
-        //◆  accepted input. Custody ends only once that removal is actually established; an unestablished or
-        //◆  escaped removal is Remaining, so the exact attempt stays owed with its reason reported.
+        //◆  accepted input. Remaining or an escaped answer retains custody. RemovalUnconfirmed reports
+        //◆  unresolved disk cleanup after native custody ended, so the next attempt can proceed.
         private VideoProcessingAnswer Discard(EncodeJob held, IEncodeSession session, VideoProcessingAnswer answer,
             MonotonicCut cut, CancellationToken cancellation)
         {

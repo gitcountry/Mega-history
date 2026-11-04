@@ -397,8 +397,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             }
         }
 
-        //◆ The exact pair this attempt already authored for that job, or false where it authored none. A caller
-        //◆  given true submits precisely these again; a caller given false authors the facts once.
+        //◆ The exact terminal write and any artifact it needs. The caller retries them without reauthoring.
         internal bool TryReadPending(ExecutionBinding binding, string jobId, out QualifiedArtifact artifact,
             out JobProgress completion)
         {
@@ -411,7 +410,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     if (!string.Equals(_held[i].Attempt.JobId, jobId, StringComparison.Ordinal)) continue;
                     artifact = _held[i].Attempt.Artifact;
                     completion = _held[i].Attempt.Completion;
-                    return artifact != null && completion != null;
+                    return completion != null && (artifact != null || completion.Standing == JobStanding.Irrecoverable);
                 }
             }
             artifact = null;

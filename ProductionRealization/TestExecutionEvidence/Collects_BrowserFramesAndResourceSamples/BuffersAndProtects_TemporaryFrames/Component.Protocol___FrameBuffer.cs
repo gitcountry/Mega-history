@@ -175,6 +175,30 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return new ProtectionAnswer(ProtectionStanding.Protected, null);
         }
 
+        //◆ Hold this boundary's exact extent unless eviction is already closed.
+        public ProtectionAnswer ProtectBoundary(string windowId, WindowDecision extent)
+        {
+            CaptureTerms terms = _state.Terms;
+            if (string.IsNullOrEmpty(windowId) || terms == null || extent == null
+                || extent.Kind != WindowDecisionKind.Window || extent.From == null || extent.To == null
+                || string.IsNullOrEmpty(extent.From.ClockDomain)
+                || extent.From.ClockDomain != extent.To.ClockDomain)
+                return Refused("the boundary names no comparable window");
+            long from = extent.From.ReceiptTick;
+            long to = extent.To.ReceiptTick;
+            long maximum = terms.LeadIn.Ticks + terms.ActiveProtectionMaximum.Ticks;
+            if (to < from || (ulong)to - (ulong)from > (ulong)maximum)
+                return Refused("the boundary exceeds the frozen protection span");
+            ProtectionStanding standing = _state.ProtectBoundary("boundary:" + windowId,
+                extent.From.ClockDomain, from, to, terms.MaxWindows);
+            return new ProtectionAnswer(standing, null);
+        }
+
+        public ProtectionAnswer EndBoundaryProtection(string windowId, ProtectionStanding standing)
+        {
+            return EndProtection(string.IsNullOrEmpty(windowId) ? null : "boundary:" + windowId, standing);
+        }
+
         //◆ The caller declares how the protected line ended, and the answer repeats that standing. Unresolved
         //◆  keeps the extent standing, because Record acceptance that is unknown must stay protected. Released
         //◆  and Selected are positive resolutions and drop it: nothing was requested or the membership was
@@ -184,7 +208,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆  ends the borrowing that let them be selected, and this unit cannot observe a caller that ends first.
         public ProtectionAnswer EndProtection(CommandReference command, ProtectionStanding standing)
         {
-            string key = Key(command);
+            return EndProtection(Key(command), standing);
+        }
+
+        private ProtectionAnswer EndProtection(string key, ProtectionStanding standing)
+        {
             if (key == null) return Refused("the ending names no command");
             bool ending = standing == ProtectionStanding.Released || standing == ProtectionStanding.Selected
                 || standing == ProtectionStanding.Unresolved;
@@ -370,7 +398,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         {
             if (command == null || string.IsNullOrEmpty(command.ExecutionId)
                 || string.IsNullOrEmpty(command.AdmissionId)) return null;
-            return command.ExecutionId + "/" + command.AdmissionId;
+            return "command:" + command.ExecutionId + "/" + command.AdmissionId;
         }
 
         //◆ An admitted offer has not returned, so this pool's own custody is owed whatever the native owner

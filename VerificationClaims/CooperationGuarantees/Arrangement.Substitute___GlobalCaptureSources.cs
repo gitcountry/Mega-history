@@ -14,10 +14,17 @@ using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 namespace Mega.Tests.CooperationGuarantees
 {
     //◆ The one received port this scenario actually exercises: StartFrames always succeeds and RetireFrames
-    //◆  always answers Retired with an established EMPTY loss set, because no frame is ever offered to it.
+    //◆  answers Retired with the controlled final loss set.
     //◆  This is a controlled exact local value, never a claim that any browser delivered a frame.
     internal sealed class LocalFrameStreamControl : IFrameStreamControl
     {
+        private readonly ImmutableArray<FrameLoss> _losses;
+
+        internal LocalFrameStreamControl(FrameLoss loss = null)
+        {
+            _losses = loss == null ? ImmutableArray<FrameLoss>.Empty : ImmutableArray.Create(loss);
+        }
+
         public FrameControlAnswer StartFrames(StartFramesRequest request, IFrameSink sink,
             CancellationToken cancellation)
         {
@@ -29,7 +36,7 @@ namespace Mega.Tests.CooperationGuarantees
         public FrameRetireAnswer RetireFrames(RetireFramesRequest request)
         {
             return new FrameRetireAnswer(FrameRetireStatus.Retired, 0L, 0L, FrameOwedStage.None,
-                ImmutableArray<FrameLoss>.Empty);
+                _losses);
         }
     }
 

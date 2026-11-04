@@ -41,8 +41,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         CaptureAnswer RecordExecutionBoundary(LifecycleFact cause, MonotonicCut cut, CancellationToken cancellation);
         //◆ Request-only and nonblocking; no record I/O, collaborator join, expired cut or cancellation can postpone
         //◆ stop.
+        //◆ A stop before start closes admission for this capture.
         CaptureAnswer StopCaptureSources(ObservationTime sourceCutoff);
-        //◆ Join sources; commit CaptureClosed before merged jobs. Owed or unconfirmed custody never permits deletion.
+        //◆ Join sources and commit CaptureClosed. Recovery forms jobs from it. Unconfirmed custody forbids deletion.
+        //◆ Owed includes unestablished gaps or member losses. Retry on the existing pass with the same terminal.
         CaptureAnswer RetireCapture(TerminalSnapshot terminal, ObservationTime sourceCutoff, MonotonicCut cut,
             CancellationToken cancellation);
     }
