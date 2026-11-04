@@ -118,15 +118,23 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal void RefuseOptional() { _refuseOptional = true; }
 
-        public ProtectionAnswer ClaimOptional(FrameReference frame)
+        internal ImmutableArray<FrameReference> LastOptionalClaim { get; private set; }
+        internal ImmutableArray<FrameReference> LastOptionalRelease { get; private set; }
+
+        public ProtectionAnswer ClaimOptional(ImmutableArray<FrameReference> frames)
         {
+            LastOptionalClaim = frames;
             _journal.Note("pool.claim-optional");
             return _refuseOptional
                 ? new ProtectionAnswer(ProtectionStanding.Refused, "the required reserve leaves no room")
                 : new ProtectionAnswer(ProtectionStanding.Protected, null);
         }
 
-        public void ReleaseOptional(FrameReference frame) { _journal.Note("pool.release-optional"); }
+        public void ReleaseOptional(ImmutableArray<FrameReference> frames)
+        {
+            LastOptionalRelease = frames;
+            _journal.Note("pool.release-optional");
+        }
 
         public ProtectionAnswer MarkPromised(ImmutableArray<FrameReference> acceptedFrames)
         {

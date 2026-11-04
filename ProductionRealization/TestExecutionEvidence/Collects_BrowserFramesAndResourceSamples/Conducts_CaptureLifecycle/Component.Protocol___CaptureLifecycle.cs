@@ -231,15 +231,27 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                     extent.From, extent.To, extent.Clamped, observed,
                     borrowed ? selected.Frames : ImmutableArray<FrameReference>.Empty, Missing(selected, extent),
                     cause.Identity);
+                string refusal = ClaimOptionalFrames(footage, window.Frames);
+                if (refusal != null)
+                {
+                    _state.PendGap(WindowLossGap(window, refusal, admission: true));
+                    return Degraded(refusal);
+                }
                 if (!_state.OweWindow(window, cut))
-                    return Degraded("the frozen owed bound is full, so this boundary window was not submitted");
+                {
+                    const string reason = "the frozen owed bound is full, so this boundary window was not submitted";
+                    ReleaseOptional(window);
+                    if (footage.Requirement == EvidenceRequirement.Optional)
+                        _state.PendGap(WindowLossGap(window, reason, admission: true));
+                    return Degraded(reason);
+                }
 
                 owed = true;
                 FactWriteAnswer wrote = _record.RecordWindow(window, cut, cancellation);
                 if (Landed(wrote) && Promised(window.Frames))
                 {
                     _state.RetainWindow(window);
-                    _state.SettleOwedWindow(windowId);
+                    if (_state.SettleOwedWindow(window)) ReleaseOptional(window);
                     owed = false;
                     ending = ProtectionStanding.Selected;
                     return new CaptureAnswer(CaptureStanding.Recorded, null, RecordFault.None, null);
@@ -248,7 +260,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                     return new CaptureAnswer(CaptureStanding.Owed, null, RecordFault.Unestablished,
                         "this boundary window's append or custody is unestablished");
 
-                _state.SettleOwedWindow(windowId);
+                if (_state.SettleOwedWindow(window)) ReleaseOptional(window);
                 owed = false;
                 _state.PendGap(WindowLossGap(window, Answered(wrote)));
                 return Degraded("this boundary window was not appended to the record");
@@ -550,7 +562,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                     mark, cut, cancellation, ref appended, ref unknown);
             if (stills != null)
             {
-                string still = PromiseStill(command, protection, stills, observed, mark, cut, cancellation,
+                string still = PromiseStill(command, protection, stills, phase, observed, mark, cut, cancellation,
                     ref appended, ref unknown);
                 if (shortfall == null) shortfall = still;
             }
@@ -601,20 +613,19 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             //◆  could not take custody of first, because that custody is the only thing that can retry it and
             //◆  the only thing retirement's membership gate can see; and an unknown fact already owned is
             //◆  never evicted to fund a newer one, whatever its priority.
-            if (!_state.OweWindow(window, cut))
+            string refusal = ClaimOptionalFrames(obligation, window.Frames);
+            if (refusal != null || !_state.OweWindow(window, cut))
             {
-                //◆ This identity is already owed: the ORIGINAL value and its own original cut stay the ones
-                //◆  every retry resubmits, this newer instance reaches no record at all, and the extent stays
-                //◆  standing because that original append has not settled.
+                if (refusal == null) ReleaseOptional(window);
                 if (OwedUnder(window.WindowId))
                 {
                     unknown = true;
                     return "this window's identity is already owed, so its original stays the one retried";
                 }
-                //◆ The frozen owed bound is full: this window is submitted nowhere, which is a KNOWN absence
-                //◆  rather than an unknown one. Its extent therefore ends ordinarily, no frame is promised,
-                //◆  and no gap is fabricated for a shortage no source observed.
-                return "the frozen owed bound is full, so this window was not submitted at all";
+                string reason = refusal ?? "the frozen owed bound is full, so this window was not submitted at all";
+                if (obligation.Requirement == EvidenceRequirement.Optional)
+                    _state.PendGap(WindowLossGap(window, reason, admission: true));
+                return reason;
             }
             FactWriteAnswer wrote = _record.RecordWindow(window, cut, cancellation);
             if (Landed(wrote))
@@ -630,7 +641,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                     return "the frame pool declined this window's promise, so it stays owed and protected";
                 }
                 _state.RetainWindow(window);
-                _state.SettleOwedWindow(window.WindowId);
+                if (_state.SettleOwedWindow(window)) ReleaseOptional(window);
                 appended = true;
                 return null;
             }
@@ -647,11 +658,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
             //◆ One established refusal cannot settle a window while another submission may still land it.
             _state.CountOwedWindowUnwritten(window);
-            if (!_state.SettleUnwrittenWindow(window))
+            if (!_state.SettleOwedWindow(window, requireUnwritten: true))
             {
                 unknown = true;
                 return "another submission may still establish this window";
             }
+            ReleaseOptional(window);
             _state.PendGap(WindowLossGap(window, Answered(wrote)));
             return "this window was not appended to the record";
         }
@@ -662,7 +674,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆  so no still comes from outside the protected span and no coordinate is invented for it. No frame to
         //◆  lend means no still: a missing still is completeness, not an appended event here.
         private string PromiseStill(CommandReference command, ProtectionSpec protection,
-            EvidenceObligation obligation, ObservationTime observed, long mark, MonotonicCut cut,
+            EvidenceObligation obligation, BoundaryPhase phase, ObservationTime observed, long mark, MonotonicCut cut,
             CancellationToken cancellation, ref bool appended, ref bool unknown)
         {
             if (protection.From == null || observed == null)
@@ -674,28 +686,28 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 return "no borrowable frame covers this verification still";
             FrameReference nearest = selected.Frames[selected.Frames.Length - 1];
             var still = new StillFact(StillId(command), command, obligation, nearest);
-            if (obligation.Requirement == EvidenceRequirement.Optional)
+            ImmutableArray<FrameReference> frames = ImmutableArray.Create(nearest);
+            string refusal = phase == BoundaryPhase.EndSucceeded
+                && obligation.Requirement == EvidenceRequirement.Optional && _state.HasUndecidedBoundaryWindow()
+                ? "an undecided execution-boundary window has priority over this optional success still"
+                : ClaimOptionalFrames(obligation, frames);
+            if (refusal != null || !_state.OweStill(still, cut))
             {
-                ProtectionAnswer claim = _protection.ClaimOptional(nearest);
-                if (claim == null || claim.Standing != ProtectionStanding.Protected)
-                    return claim?.Reason ?? "the optional frame claim could not be established";
-            }
-            //◆ Reserve before the effect here too, and for the same reason: what cannot be owned first is not
-            //◆  submitted, and an already owed identity keeps its own original value, cut and standing extent.
-            if (!_state.OweStill(still, cut))
-            {
-                ReleaseOptional(still);
+                if (refusal == null) ReleaseOptional(still);
                 if (OwedStillUnder(still.StillId))
                 {
                     unknown = true;
                     return "this still's identity is already owed, so its original stays the one retried";
                 }
-                return "the frozen owed bound is full, so this still was not submitted at all";
+                string reason = refusal ?? "the frozen owed bound is full, so this still was not submitted at all";
+                if (obligation.Requirement == EvidenceRequirement.Optional)
+                    _state.PendGap(StillLossGap(still, reason, admission: true));
+                return reason;
             }
             FactWriteAnswer wrote = _record.RecordStill(still, cut, cancellation);
             if (Landed(wrote))
             {
-                if (!Promised(ImmutableArray.Create(nearest)))
+                if (!Promised(frames))
                 {
                     unknown = true;
                     return "the frame pool declined this still's promise, so it stays owed and protected";
@@ -727,10 +739,24 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return "this verification still was not appended to the record";
         }
 
+        private string ClaimOptionalFrames(EvidenceObligation obligation, ImmutableArray<FrameReference> frames)
+        {
+            if (obligation.Requirement != EvidenceRequirement.Optional) return null;
+            ProtectionAnswer claim = _protection.ClaimOptional(frames);
+            return claim?.Standing == ProtectionStanding.Protected ? null
+                : claim?.Reason ?? "the optional frame claim could not be established";
+        }
+
         private void ReleaseOptional(StillFact still)
         {
             if (still.Obligation.Requirement == EvidenceRequirement.Optional)
-                _protection.ReleaseOptional(still.Frame);
+                _protection.ReleaseOptional(ImmutableArray.Create(still.Frame));
+        }
+
+        private void ReleaseOptional(WindowFact window)
+        {
+            if (window.Obligation.Requirement == EvidenceRequirement.Optional)
+                _protection.ReleaseOptional(window.Frames);
         }
 
         //◆ This window's own missing extents: exactly what the pool declared unborrowable, preserved as it
@@ -786,12 +812,13 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                         if (Landed(wrote) && Promised(window.Frames))
                         {
                             _state.RetainWindow(window);
-                            _state.SettleOwedWindow(window.WindowId);
+                            if (_state.SettleOwedWindow(window)) ReleaseOptional(window);
                             settled = true;
                         }
                     }
-                    else if (Lapsed(windowCut) && _state.SettleUnwrittenWindow(window))
+                    else if (Lapsed(windowCut) && _state.SettleOwedWindow(window, requireUnwritten: true))
                     {
+                        ReleaseOptional(window);
                         _state.PendGap(WindowLossGap(window, LapsedUnwritten));
                         settled = true;
                     }
@@ -1025,25 +1052,30 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         private const string LapsedUnwritten =
             "the original cut elapsed and every submission was established unwritten";
 
-        //◆ One observed loss of a window settled as not appended: Missing over its whole requested extent at its
-        //◆  own boundary observation, naming the record-append stage, the record's answer and no recovery.
-        private static GapFact WindowLossGap(WindowFact window, string answer)
+        //◆ Missing over the requested extent at its own boundary, distinguishing admission from record append.
+        private static GapFact WindowLossGap(WindowFact window, string answer, bool admission = false)
         {
             return new GapFact(LossIdentity(window.WindowId), nameof(EvidenceSourceKind.FailureVideo), GapKind.Missing,
-                "record append: this window was not appended (" + answer + "); not recovered", window.Command,
+                LossReason("this window", answer, admission), window.Command,
                 window.WindowId, new MissingExtent(window.From, window.To,
                     "this window's whole requested extent, which no record holds"), window.Obligation, window.Mark);
         }
 
         //◆ The same for a verification still, which belongs to no window: its one named frame is its extent and
         //◆  its observation, because a still keeps no boundary observation of its own.
-        private static GapFact StillLossGap(StillFact still, string answer)
+        private static GapFact StillLossGap(StillFact still, string answer, bool admission = false)
         {
             ObservationTime frame = still.Frame == null ? null : still.Frame.Source;
             return new GapFact(LossIdentity(still.StillId), nameof(EvidenceSourceKind.VerificationStills),
-                GapKind.Missing, "record append: this verification still was not appended (" + answer
-                    + "); not recovered", still.Command, null, new MissingExtent(frame, frame,
+                GapKind.Missing, LossReason("this verification still", answer, admission),
+                still.Command, null, new MissingExtent(frame, frame,
                     "the one frame this verification still named, which no record holds"), still.Obligation, frame);
+        }
+
+        private static string LossReason(string member, string answer, bool admission)
+        {
+            return (admission ? "capture admission: " + member + " was declined"
+                : "record append: " + member + " was not appended") + " (" + answer + "); not recovered";
         }
 
         //◆ A lost window's or still's own gap identity: its id already names its kind, so one prefix suffices.

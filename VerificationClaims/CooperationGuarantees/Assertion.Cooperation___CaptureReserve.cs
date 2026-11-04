@@ -1,4 +1,4 @@
-//◆ Exercise competition between optional stills and required windows at the real shared frame bound.
+//◆ Exercise competition between optional evidence and required windows at the real shared frame bound.
 //◆ Best-known arts: matched controls; real owner contracts; durable fact assertions.
 //◇ Minimal sufficiency: one pair of frame offers per leg, with no browser or encoder launch.
 using System;
@@ -27,14 +27,7 @@ namespace Mega.Tests.CooperationGuarantees
         [Fact]
         public void OptionalVerificationStill_LeavesTheRequiredReserveForTheNextRequiredFailureWindow()
         {
-            ImmutableArray<byte> jpeg;
-            using (var bitmap = new Bitmap(16, 16))
-            using (var encoded = new MemoryStream())
-            {
-                bitmap.SetPixel(8, 8, Color.White);
-                bitmap.Save(encoded, ImageFormat.Jpeg);
-                jpeg = ImmutableArray.Create(encoded.ToArray());
-            }
+            ImmutableArray<byte> jpeg = TestJpeg();
 
             RunLeg("zero", jpeg, jpeg.Length, 8, 0, true, true, true);
             RunLeg("no-still", jpeg, jpeg.Length, 8, jpeg.Length, false, false, false);
@@ -43,8 +36,19 @@ namespace Mega.Tests.CooperationGuarantees
             RunLeg("count", jpeg, 2L * jpeg.Length, 1, jpeg.Length, true, false, false);
         }
 
+        [Fact]
+        public void OptionalFailureWindow_LeavesTheRequiredReserveForTheNextRequiredFailureWindow()
+        {
+            ImmutableArray<byte> jpeg = TestJpeg();
+            RunLeg("video-zero", jpeg, jpeg.Length, 8, 0, true, true, true, optionalVideo: true);
+            RunLeg("no-video", jpeg, jpeg.Length, 8, jpeg.Length, false, false, false, optionalVideo: true);
+            RunLeg("video-room", jpeg, 2L * jpeg.Length, 8, jpeg.Length, true, true, false, optionalVideo: true);
+            RunLeg("video-count", jpeg, 2L * jpeg.Length, 1, jpeg.Length, true, false, false, optionalVideo: true);
+            RunLeg("video-bytes", jpeg, jpeg.Length, 8, jpeg.Length, true, false, false, optionalVideo: true);
+        }
+
         private void RunLeg(string name, ImmutableArray<byte> jpeg, long byteBound, int frameBound, long reserve,
-            bool verification, bool keepStill, bool full)
+            bool requestOptional, bool keepOptional, bool full, bool optionalVideo = false)
         {
             var course = new ReadSelectionRecordCourse("capture-reserve-" + name);
             course.Run(c =>
@@ -52,8 +56,11 @@ namespace Mega.Tests.CooperationGuarantees
                 var terms = new CaptureTerms(TimeSpan.FromMilliseconds(250), 1280, 720, 70, jpeg.Length,
                     TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), 4, 4, frameBound, byteBound, reserve,
                     TimeSpan.FromSeconds(5), 64);
-                ActivationSnapshot activation = c.Activation(terms, "policy-reserve-" + name,
-                    new EvidenceObligation(EvidenceSourceKind.VerificationStills, EvidenceRequirement.Optional, null),
+                var optional = optionalVideo
+                    ? new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Optional,
+                        TriggerClass.ContinuedFailure)
+                    : new EvidenceObligation(EvidenceSourceKind.VerificationStills, EvidenceRequirement.Optional, null);
+                ActivationSnapshot activation = c.Activation(terms, "policy-reserve-" + name, optional,
                     new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
                         TriggerClass.BlockingFailure));
                 ExecutionFactsOffer record = c.Records();
@@ -64,33 +71,36 @@ namespace Mega.Tests.CooperationGuarantees
                 CaptureOffer capture = CaptureBox.Create(new CaptureOptions(c.Root, c.Clock), record.Capture,
                     stream, new LocalHostObservation(), new LocalOwnedProcessRead(), EvidenceBytesBox.CreateJpegRules());
                 var session = new SessionRef(c.Binding.ExecutionId, "capacity-session", 1);
-                var stillCommand = new CommandReference(c.Binding.ExecutionId, "still-command", 1L);
+                var optionalCommand = new CommandReference(c.Binding.ExecutionId, "still-command", 1L);
                 var failureCommand = new CommandReference(c.Binding.ExecutionId, "failure-command", 2L);
                 var cutoff = c.Observed(350000000L);
                 var terminal = new TerminalSnapshot("capacity-terminal", TerminalOutcome.Failed, 2L, 2L, cutoff,
                     new TerminalBasis(BasisKind.Lifecycle, "capacity-close"));
                 bool retired = false;
+                bool verification = requestOptional && !optionalVideo;
+                bool optionalFailure = requestOptional && optionalVideo;
+                CaptureAnswer optionalEnd;
+                SinkAnswer requiredOffer;
+                CaptureClosure closure;
                 try
                 {
                     Assert.Equal(CaptureStanding.Started,
                         capture.Control.StartCapture(activation, c.Cut(), c.Cut(), CancellationToken.None).Standing);
-                    Assert.Equal(CaptureStanding.Protected, capture.Control.RecordCommandBoundary(stillCommand,
+                    Assert.Equal(CaptureStanding.Protected, capture.Control.RecordCommandBoundary(optionalCommand,
                         BoundaryPhase.Start, null, verification, TimeSpan.FromSeconds(3), c.Observed(200000000L),
                         c.Cut(), CancellationToken.None).Standing);
                     Assert.Equal(SinkAnswer.Accepted, stream.Offer(new FrameOffer(FrameOfferKind.Frame,
                         c.Binding.ExecutionId, session, jpeg, 16, 16, c.Observed(205000000L), 1L)));
-                    CaptureAnswer stillEnd = capture.Control.RecordCommandBoundary(stillCommand,
-                        BoundaryPhase.EndSucceeded, null, verification, TimeSpan.FromSeconds(3),
-                        c.Observed(210000000L), c.Cut(), CancellationToken.None);
-                    Assert.Equal(keepStill ? CaptureStanding.Recorded
-                        : verification ? CaptureStanding.Degraded : CaptureStanding.Started, stillEnd.Standing);
-                    if (verification && !keepStill) Assert.Contains("required reserve", stillEnd.Reason);
+                    optionalEnd = capture.Control.RecordCommandBoundary(optionalCommand,
+                        optionalFailure ? BoundaryPhase.EndFailed : BoundaryPhase.EndSucceeded,
+                        optionalFailure ? (TriggerClass?)TriggerClass.ContinuedFailure : null,
+                        verification, TimeSpan.FromSeconds(3), c.Observed(210000000L), c.Cut(),
+                        CancellationToken.None);
                     Assert.Equal(CaptureStanding.Protected, capture.Control.RecordCommandBoundary(failureCommand,
                         BoundaryPhase.Start, null, false, TimeSpan.FromSeconds(3), c.Observed(330000000L),
                         c.Cut(), CancellationToken.None).Standing);
-                    Assert.Equal(full ? SinkAnswer.OverBound : SinkAnswer.Accepted,
-                        stream.Offer(new FrameOffer(FrameOfferKind.Frame, c.Binding.ExecutionId, session, jpeg,
-                            16, 16, c.Observed(335000000L), 2L)));
+                    requiredOffer = stream.Offer(new FrameOffer(FrameOfferKind.Frame, c.Binding.ExecutionId,
+                        session, jpeg, 16, 16, c.Observed(335000000L), 2L));
                     Assert.Equal(CaptureStanding.Recorded, capture.Control.RecordCommandBoundary(failureCommand,
                         BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, false, TimeSpan.FromSeconds(3),
                         c.Observed(340000000L), c.Cut(), CancellationToken.None).Standing);
@@ -99,8 +109,7 @@ namespace Mega.Tests.CooperationGuarantees
                         CancellationToken.None);
                     Assert.Equal(CaptureStanding.Retired, close.Standing);
                     retired = true;
-                    Assert.Equal(keepStill ? 1 : 0, close.Closure.StillIds.Length);
-                    Assert.Single(close.Closure.WindowIds);
+                    closure = close.Closure;
                 }
                 finally
                 {
@@ -131,15 +140,51 @@ namespace Mega.Tests.CooperationGuarantees
                 }
 
                 var stills = page.Facts.Where(row => row.Still != null).Select(row => row.Still).ToArray();
-                Assert.Equal(keepStill ? 1 : 0, stills.Length);
-                if (keepStill)
+                var windows = page.Facts.Where(row => row.Window != null).Select(row => row.Window).ToArray();
+                WindowFact window = Assert.Single(windows, item => item.Obligation.Requirement == EvidenceRequirement.Required);
+                output.WriteLine("{0}: optional ending={1}, optional stills={2}, optional windows={3}, required offer={4}, required frames={5}",
+                    name, optionalEnd.Standing, stills.Length, windows.Length - 1, requiredOffer, window.Frames.Length);
+
+                Assert.Equal(full ? SinkAnswer.OverBound : SinkAnswer.Accepted, requiredOffer);
+                Assert.Equal(keepOptional ? CaptureStanding.Recorded
+                    : requestOptional ? CaptureStanding.Degraded : CaptureStanding.Started, optionalEnd.Standing);
+                var reserveGaps = page.Facts.Where(row => row.Gap != null && row.Gap.Obligation != null
+                    && row.Gap.Obligation.Requirement == EvidenceRequirement.Optional
+                    && row.Gap.Source == optional.Source.ToString()).Select(row => row.Gap).ToArray();
+                if (requestOptional && !keepOptional)
+                {
+                    Assert.Contains("required reserve", optionalEnd.Reason);
+                    GapFact gap = Assert.Single(reserveGaps);
+                    Assert.Equal(GapKind.Missing, gap.Kind);
+                    Assert.Equal(optionalCommand.AdmissionId, gap.Command.AdmissionId);
+                    Assert.Contains("required reserve", gap.Reason);
+                    Assert.NotNull(gap.Extent.From);
+                    Assert.NotNull(gap.Extent.To);
+                    Assert.Contains(gap.Identity, closure.GapIds);
+                }
+                else
+                {
+                    Assert.Empty(reserveGaps);
+                }
+                Assert.Equal(keepOptional && !optionalVideo ? 1 : 0, stills.Length);
+                Assert.Equal<string>(stills.Select(still => still.StillId), closure.StillIds);
+                if (keepOptional && !optionalVideo)
                 {
                     Assert.Equal(EvidenceRequirement.Optional, stills[0].Obligation.Requirement);
                     Assert.Equal(1L, stills[0].Frame.Sequence);
                     AssertRetained(c, stills[0].Frame, jpeg);
                 }
-                WindowFact window = Assert.Single(page.Facts.Where(row => row.Window != null)).Window;
-                Assert.Equal(EvidenceRequirement.Required, window.Obligation.Requirement);
+                Assert.Equal(keepOptional && optionalVideo ? 2 : 1, windows.Length);
+                Assert.Equal<string>(windows.Select(item => item.WindowId).OrderBy(id => id, StringComparer.Ordinal),
+                    closure.WindowIds.OrderBy(id => id, StringComparer.Ordinal));
+                if (keepOptional && optionalVideo)
+                {
+                    WindowFact retained = Assert.Single(windows, item => item.Obligation.Requirement == EvidenceRequirement.Optional);
+                    Assert.Equal(TriggerClass.ContinuedFailure, retained.TriggerClass);
+                    FrameReference frame = Assert.Single(retained.Frames);
+                    Assert.Equal(1L, frame.Sequence);
+                    AssertRetained(c, frame, jpeg);
+                }
                 var capacityGaps = page.Facts.Where(row => row.Gap != null
                     && row.Gap.Source == nameof(EvidenceSourceKind.BrowserFrames)).ToArray();
                 if (full)
@@ -160,10 +205,19 @@ namespace Mega.Tests.CooperationGuarantees
                     Assert.Equal(2L, frame.Sequence);
                     AssertRetained(c, frame, jpeg);
                 }
-                output.WriteLine("{0}: stills={1}; required frames={2}; capacity gaps={3}",
-                    name, stills.Length, window.Frames.Length, capacityGaps.Length);
             });
             Assert.False(Directory.Exists(course.OwnedRoot));
+        }
+
+        private static ImmutableArray<byte> TestJpeg()
+        {
+            using (var bitmap = new Bitmap(16, 16))
+            using (var encoded = new MemoryStream())
+            {
+                bitmap.SetPixel(8, 8, Color.White);
+                bitmap.Save(encoded, ImageFormat.Jpeg);
+                return ImmutableArray.Create(encoded.ToArray());
+            }
         }
 
         private static void AssertRetained(ReadSelectionRecordCourse course, FrameReference frame,

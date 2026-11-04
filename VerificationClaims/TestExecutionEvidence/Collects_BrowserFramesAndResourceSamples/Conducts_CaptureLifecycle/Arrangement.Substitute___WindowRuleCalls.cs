@@ -23,6 +23,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private ProtectionSpec _onStart;
         private WindowDecision _onEnd;
         private WindowDecision _onExecutionBoundary;
+        private Action _beforeExecutionBoundaryAnswer;
         private ImmutableArray<VideoJob> _jobs = ImmutableArray<VideoJob>.Empty;
 
         internal WindowRuleCalls(CaptureLifecycleArrangement.Calls journal)
@@ -58,6 +59,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal void AnswerOnExecutionBoundary(WindowDecision decision) { _onExecutionBoundary = decision; }
 
+        internal void InterleaveBeforeExecutionBoundaryAnswer(Action other)
+        {
+            _beforeExecutionBoundaryAnswer = other;
+        }
+
         internal void AnswerJobs(ImmutableArray<VideoJob> jobs) { _jobs = jobs; }
 
         //◆ The union's unestablished answer: a default array, which is not a healthy empty job set.
@@ -81,6 +87,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             HeldAtBoundary.Add(held);
             BoundaryObservations.Add(observed);
             _journal.Note("rules.boundary");
+            Action other = _beforeExecutionBoundaryAnswer;
+            _beforeExecutionBoundaryAnswer = null;
+            other?.Invoke();
             return _onExecutionBoundary;
         }
 

@@ -151,6 +151,17 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             lock (_gate) { _boundarySubmissions.Remove(windowId); }
         }
 
+        //◆ A registered boundary outranks new optional success evidence until its frame custody is decided.
+        internal bool HasUndecidedBoundaryWindow()
+        {
+            lock (_gate)
+            {
+                foreach (string windowId in _boundarySubmissions)
+                    if (IndexOfOwedWindow(windowId) < 0 && IndexOfWindow(windowId) < 0) return true;
+                return false;
+            }
+        }
+
         internal bool Completed { get { lock (_gate) { return _completed; } } }
 
         internal void MarkCompleted() { lock (_gate) { _completed = true; } }
@@ -429,15 +440,18 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
         }
 
-        internal void SettleOwedWindow(string windowId)
+        //◆ Only the caller that removes the exact original may release its optional pool claim.
+        internal bool SettleOwedWindow(WindowFact window, bool requireUnwritten = false)
         {
             lock (_gate)
             {
-                int at = IndexOfOwedWindow(windowId);
-                if (at < 0) return;
+                int at = IndexOfOwedWindow(window.WindowId);
+                if (at < 0 || !ReferenceEquals(_owedWindows[at], window)) return false;
+                if (requireUnwritten && _owedWindowUnknowns[at] != 0) return false;
                 _owedWindows.RemoveAt(at);
                 _owedWindowCuts.RemoveAt(at);
                 _owedWindowUnknowns.RemoveAt(at);
+                return true;
             }
         }
 
@@ -459,21 +473,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             {
                 int at = IndexOfOwedWindow(window.WindowId);
                 if (at >= 0 && ReferenceEquals(_owedWindows[at], window)) _owedWindowUnknowns[at]--;
-            }
-        }
-
-        //◆ A negative settlement removes only the exact original with every submission established unwritten.
-        internal bool SettleUnwrittenWindow(WindowFact window)
-        {
-            lock (_gate)
-            {
-                int at = IndexOfOwedWindow(window.WindowId);
-                if (at < 0 || !ReferenceEquals(_owedWindows[at], window) || _owedWindowUnknowns[at] != 0)
-                    return false;
-                _owedWindows.RemoveAt(at);
-                _owedWindowCuts.RemoveAt(at);
-                _owedWindowUnknowns.RemoveAt(at);
-                return true;
             }
         }
 

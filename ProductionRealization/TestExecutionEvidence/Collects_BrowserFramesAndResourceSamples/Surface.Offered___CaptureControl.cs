@@ -21,6 +21,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         //◆ executionCut is the sources' lifetime; cut is this request's admission budget.
         CaptureAnswer StartCapture(ActivationSnapshot activation, MonotonicCut executionCut, MonotonicCut cut,
             CancellationToken cancellation);
+        //◆ The caller serializes command boundaries with RetireCapture.
         CaptureAnswer RecordCommandBoundary(CommandReference command, BoundaryPhase phase, TriggerClass? triggerClass,
             bool verification, TimeSpan lineTimeout, ObservationTime observed, MonotonicCut cut,
             CancellationToken cancellation);

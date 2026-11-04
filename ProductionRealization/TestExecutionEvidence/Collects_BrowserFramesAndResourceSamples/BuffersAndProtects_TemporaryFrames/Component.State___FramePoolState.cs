@@ -25,7 +25,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         private readonly List<FrameReference> _retained = new List<FrameReference>();
         //◆ Accepted promises block eviction, as do outstanding optional claims and standing extents.
         private readonly List<string> _promised = new List<string>();
-        //◆ One claim per unsettled optional still. Pinned totals count each frame once across claims and promises.
+        //◆ One claim per frame per unsettled submission. Totals count each frame once across claims and promises.
         private readonly List<string> _optionalClaims = new List<string>();
         private long _pinnedBytes;
         private int _pinnedFrames;
@@ -265,44 +265,63 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             }
         }
 
-        internal bool ClaimOptional(FrameReference frame)
+        //◆ One optional submission claims its whole group, or leaves every prior claim and charge intact.
+        internal bool ClaimOptional(ImmutableArray<FrameReference> frames)
         {
-            if (frame == null) return false;
+            if (frames.IsDefault) return false;
+            if (frames.Length == 0) return true;
             lock (_gate)
             {
-                int at = IndexOfRetained(frame.Identity);
-                if (at < 0 || _pendingRemovals.Contains(frame.Identity)) return false;
-                FrameReference retained = _retained[at];
-                if (!Pinned(retained))
+                var identities = new Dictionary<string, byte>();
+                long newBytes = 0;
+                int newFrames = 0;
+                foreach (FrameReference frame in frames)
                 {
-                    if (!_nativeRetired && !LeavesRequiredReserve(retained.Content.Length)) return false;
-                    ChargePin(retained);
+                    if (frame == null) return false;
+                    if (identities.ContainsKey(frame.Identity)) continue;
+                    identities.Add(frame.Identity, 0);
+                    int at = IndexOfRetained(frame.Identity);
+                    if (at < 0 || _pendingRemovals.Contains(frame.Identity)) return false;
+                    FrameReference retained = _retained[at];
+                    if (Pinned(retained)) continue;
+                    newBytes += retained.Content.Length;
+                    newFrames++;
                 }
-                _optionalClaims.Add(frame.Identity);
+                if (newFrames > 0 && !_nativeRetired && !LeavesRequiredReserve(newBytes, newFrames)) return false;
+                _pinnedBytes += newBytes;
+                _pinnedFrames += newFrames;
+                foreach (var identity in identities) _optionalClaims.Add(identity.Key);
                 return true;
             }
         }
 
-        internal void ReleaseOptional(FrameReference frame)
+        internal void ReleaseOptional(ImmutableArray<FrameReference> frames)
         {
+            if (frames.IsDefaultOrEmpty) return;
             lock (_gate)
             {
-                if (!_optionalClaims.Remove(frame.Identity) || Pinned(frame)) return;
-                _pinnedBytes -= _retained[IndexOfRetained(frame.Identity)].Content.Length;
-                _pinnedFrames--;
+                var identities = new Dictionary<string, byte>();
+                foreach (FrameReference frame in frames)
+                {
+                    if (identities.ContainsKey(frame.Identity)) continue;
+                    identities.Add(frame.Identity, 0);
+                    if (!_optionalClaims.Remove(frame.Identity) || Pinned(frame)) continue;
+                    _pinnedBytes -= _retained[IndexOfRetained(frame.Identity)].Content.Length;
+                    _pinnedFrames--;
+                }
             }
         }
 
         //◆ Only a new optional pin spends headroom. Already pinned frames add no bytes or slot.
-        private bool LeavesRequiredReserve(long length)
+        private bool LeavesRequiredReserve(long newBytes, int newFrames)
         {
             long reserve = _terms.RequiredReserveBytes;
             if (reserve == 0) return true;
             if (_terms.MaxJpegBytes <= 0) return false;
             long bytes = Math.Min(reserve, _terms.EvidenceByteBound);
             long frames = Math.Min((reserve - 1) / _terms.MaxJpegBytes + 1, _terms.MaxExecutionFrames);
-            return _pinnedBytes <= _terms.EvidenceByteBound - bytes - length
-                && _pinnedFrames < _terms.MaxExecutionFrames - frames;
+            return _pinnedBytes <= _terms.EvidenceByteBound - bytes - newBytes
+                && _pinnedFrames <= _terms.MaxExecutionFrames - frames - newFrames;
         }
 
         private bool Pinned(FrameReference frame)

@@ -27,9 +27,9 @@ Numbers are plain decimal digits: no sign, exponent, separator or unit. `-ms` ke
 | `active-protection-maximum-ms` | protected active part of an operation, after the lead-in | at least 90000 |
 | `max-frames-per-window`, `max-windows`, `max-execution-frames` | frame and window counts | at least 1 |
 | `evidence-byte-bound` | evidence bytes for one execution | at least 1 |
-| `required-reserve-bytes` | headroom before a new optional verification still pins a frame | at least 0 (0: no reserve) |
+| `required-reserve-bytes` | headroom before optional footage or stills pin new frames | at least 0 (0: no reserve) |
 | `sample-cadence-ms` | resource sample interval (optional, 1000 when absent) | at least 1 |
-| `max-owed-records` | still, gap and sample records held at once | at least 1 |
+| `max-owed-records` | window, still and sample records held at once | at least 1 |
 | `video-width`, `video-height`, `video-fps`, `video-target-bits-per-second` | MP4 encoding | at least 1 |
 | `max-video-bytes` | video bounds | at least 1 |
 | `admission-start-below-cpu-percent`, `admission-pause-at-cpu-percent` | background encoding admission | 0 to 100, start at most pause |
@@ -39,10 +39,15 @@ Numbers are plain decimal digits: no sign, exponent, separator or unit. `-ms` ke
 Text values are nonempty and contain no control characters.
 
 A positive required reserve holds byte headroom and a corresponding number of frame slots before
-a new optional verification still pins a frame. The slot count rounds the reserve divided by
-max-jpeg-bytes up, capped at max-execution-frames. Existing pins count once. A reserve at or
-above the byte bound admits no new optional pin. The configured headroom can be smaller than
+an optional window or verification still pins new frames. The slot count rounds the reserve divided by
+max-jpeg-bytes up, capped at max-execution-frames. The entire optional frame group must fit. Shared pins count once. A reserve
+at or above the byte bound admits no new optional pin while frame offers can still arrive. The configured headroom can be smaller than
 a complete failure window. Zero leaves admission subject to the ordinary pool bounds.
+
+Capture decides whether to offer a new optional success still before it claims the frame. A boundary
+window already registered with capture whose frame custody is undecided takes priority. The still may
+be omitted even if the window would later share its frame or fit alongside it. The omission is disclosed.
+Previously owed and accepted evidence keeps its custody.
 
 ## Obligations
 

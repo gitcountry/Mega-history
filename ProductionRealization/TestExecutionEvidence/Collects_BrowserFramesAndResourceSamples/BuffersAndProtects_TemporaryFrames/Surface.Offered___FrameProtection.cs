@@ -27,10 +27,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆ The accepted membership is itself the promise: this unit protects exactly those physical frames and
         //◆ holds no window or still identity, which stays with the source record that owns it.
         ProtectionAnswer MarkPromised(ImmutableArray<FrameReference> acceptedFrames);
-        //◆ Claim one borrowed frame before an optional still is submitted. Shared pins cost once.
-        ProtectionAnswer ClaimOptional(FrameReference frame);
-        //◆ Release the caller's one claim after exact settlement. Accepted membership stays promised.
-        void ReleaseOptional(FrameReference frame);
+        //◆ Claim all borrowed frames for one optional submission or claim none. Shared pins cost once.
+        ProtectionAnswer ClaimOptional(ImmutableArray<FrameReference> frames);
+        //◆ The exact settlement winner releases that submission's group. Accepted membership stays promised.
+        void ReleaseOptional(ImmutableArray<FrameReference> frames);
         //◆ Precondition: the accepted promise for this command's frames precedes this call, because ending an
         //◆ extent ends the borrowing that let them be selected. Unresolved keeps the extent for unknown Record
         //◆ acceptance; Released and Selected are positive resolutions and drop it.

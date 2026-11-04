@@ -434,23 +434,31 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 FrameReference first = selected.Frames[0];
                 FrameReference second = selected.Frames[1];
 
-                Assert.Equal(ProtectionStanding.Protected, protection.ClaimOptional(first).Standing);
-                Assert.Equal(ProtectionStanding.Protected, protection.ClaimOptional(first).Standing);
-                protection.ReleaseOptional(first);
-                Assert.Equal(ProtectionStanding.Refused, protection.ClaimOptional(second).Standing);
-                protection.ReleaseOptional(first);
-                Assert.Equal(ProtectionStanding.Protected, protection.ClaimOptional(second).Standing);
+                Assert.Equal(ProtectionStanding.Protected,
+                    protection.ClaimOptional(ImmutableArray<FrameReference>.Empty).Standing);
+                Assert.Equal(ProtectionStanding.Refused, protection.ClaimOptional(selected.Frames).Standing);
+                Assert.Equal(ProtectionStanding.Protected, protection.ClaimOptional(ImmutableArray.Create(second)).Standing);
+                protection.ReleaseOptional(ImmutableArray.Create(second));
+
+                var duplicate = ImmutableArray.Create(first, first);
+                Assert.Equal(ProtectionStanding.Protected, protection.ClaimOptional(duplicate).Standing);
+                Assert.Equal(ProtectionStanding.Refused, protection.ClaimOptional(selected.Frames).Standing);
+                Assert.Equal(ProtectionStanding.Protected, protection.ClaimOptional(ImmutableArray.Create(first)).Standing);
+                protection.ReleaseOptional(ImmutableArray.Create(first));
+                Assert.Equal(ProtectionStanding.Refused, protection.ClaimOptional(ImmutableArray.Create(second)).Standing);
+                protection.ReleaseOptional(duplicate);
+                Assert.Equal(ProtectionStanding.Protected, protection.ClaimOptional(ImmutableArray.Create(second)).Standing);
                 Assert.Equal(ProtectionStanding.Protected,
                     protection.MarkPromised(ImmutableArray.Create(second)).Standing);
-                protection.ReleaseOptional(second);
-                protection.ReleaseOptional(second);
-                Assert.Equal(ProtectionStanding.Refused, protection.ClaimOptional(first).Standing);
-                Assert.Equal(ProtectionStanding.Protected, protection.ClaimOptional(second).Standing);
-                protection.ReleaseOptional(second);
+                protection.ReleaseOptional(ImmutableArray.Create(second));
+                protection.ReleaseOptional(ImmutableArray.Create(second));
+                Assert.Equal(ProtectionStanding.Refused, protection.ClaimOptional(ImmutableArray.Create(first)).Standing);
+                Assert.Equal(ProtectionStanding.Protected, protection.ClaimOptional(ImmutableArray.Create(second)).Standing);
+                protection.ReleaseOptional(ImmutableArray.Create(second));
                 Assert.Equal(CaptureStanding.Retired,
                     retirement.Finish(arrangement.Cut(), CancellationToken.None).Standing);
-                Assert.Equal(ProtectionStanding.Protected, protection.ClaimOptional(first).Standing);
-                protection.ReleaseOptional(first);
+                Assert.Equal(ProtectionStanding.Protected, protection.ClaimOptional(ImmutableArray.Create(first)).Standing);
+                protection.ReleaseOptional(ImmutableArray.Create(first));
             });
         }
 
