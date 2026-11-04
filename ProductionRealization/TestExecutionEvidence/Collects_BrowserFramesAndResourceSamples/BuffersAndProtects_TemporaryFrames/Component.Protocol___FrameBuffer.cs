@@ -175,6 +175,18 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return new ProtectionAnswer(ProtectionStanding.Protected, null);
         }
 
+        public ProtectionAnswer ClaimOptional(FrameReference frame)
+        {
+            return _state.ClaimOptional(frame)
+                ? new ProtectionAnswer(ProtectionStanding.Protected, null)
+                : Refused("the frame is unavailable or the required reserve leaves no room for this optional still");
+        }
+
+        public void ReleaseOptional(FrameReference frame)
+        {
+            _state.ReleaseOptional(frame);
+        }
+
         //◆ Hold this boundary's exact extent unless eviction is already closed.
         public ProtectionAnswer ProtectBoundary(string windowId, WindowDecision extent)
         {

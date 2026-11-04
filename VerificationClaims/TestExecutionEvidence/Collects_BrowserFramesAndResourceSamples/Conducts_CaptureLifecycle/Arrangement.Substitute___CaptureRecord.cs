@@ -1,6 +1,6 @@
 //◆ Scripts each append's answer or one known storage failure, keeping the exact value and cut it was handed.
 //◆ Best-known arts: one-collaborator protocol substitute; recorded interaction; deterministic fault injection.
-//◇ Minimal sufficiency: scripted statuses, one held call, one thrown failure, two Busy; no append course or file.
+//◇ Minimal sufficiency: scripted statuses, controlled append holds and known failures; no append course or file.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -27,6 +27,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private readonly object _gate = new object();
         private ManualResetEventSlim _entered;
         private ManualResetEventSlim _release;
+        private ManualResetEventSlim _stillEntered;
+        private ManualResetEventSlim _stillRelease;
         private bool _throwOnWindow;
         private bool _throwOnSample;
         private bool _busyOnWindow;
@@ -98,6 +100,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         {
             ManualResetEventSlim entered;
             ManualResetEventSlim release;
+            FactWriteAnswer answer;
             bool busy;
             lock (_gate)
             {
@@ -112,6 +115,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 _release = null;
                 Windows.Add(window);
                 WindowCuts.Add(cut);
+                answer = Answer(_windowScript, Windows.Count);
                 busy = _busyOnWindow;
                 _busyOnWindow = false;
             }
@@ -123,21 +127,42 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 release.Wait();
                 _journal.Note("record.window.released");
             }
-            return Answer(_windowScript, Windows.Count);
+            return answer;
+        }
+
+        internal void HoldNextStill(ManualResetEventSlim entered, ManualResetEventSlim release)
+        {
+            lock (_gate)
+            {
+                _stillEntered = entered;
+                _stillRelease = release;
+            }
         }
 
         public FactWriteAnswer RecordStill(StillFact still, MonotonicCut cut, CancellationToken cancellation)
         {
-            bool busy;
+            ManualResetEventSlim entered;
+            ManualResetEventSlim release;
+            FactWriteAnswer answer;
             lock (_gate)
             {
                 Stills.Add(still);
-                busy = _busyOnStill;
+                answer = _busyOnStill
+                    ? new FactWriteAnswer(FactWriteStatus.Refused, RecordFault.Busy, null)
+                    : Answer(_stillScript, Stills.Count);
                 _busyOnStill = false;
+                entered = _stillEntered;
+                release = _stillRelease;
+                _stillEntered = null;
+                _stillRelease = null;
             }
             _journal.Note("record.still");
-            if (busy) return new FactWriteAnswer(FactWriteStatus.Refused, RecordFault.Busy, null);
-            return Answer(_stillScript, Stills.Count);
+            if (entered != null)
+            {
+                entered.Set();
+                release.Wait();
+            }
+            return answer;
         }
 
         public FactWriteAnswer RecordSample(ResourceSample sample, MonotonicCut cut,

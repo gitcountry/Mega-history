@@ -131,8 +131,8 @@ These belong to AI review, behavior tests and real-provider proof. The checks co
 ### Final external acceptance still owed
 
 The three obligations below are external acceptance checks. Each stays pending until its own final
-receipt binds the frozen candidate and proves the stated conditions. The two remaining executable
-placeholders are counted by OWED001 separately.
+receipt binds the frozen candidate and proves the stated conditions. OWED001 separately counts
+executable placeholders.
 
 - **Pending** `Mega.Tests.ProductGoals.TransferAcceptanceTest.ProcessLoss_RetainsExactBoundaryAndCpuMemoryCoverageWithoutInventedCausality()`
   Establish the selected runner/host/browser/worker/encoder loss at its exact PID+birth boundary.

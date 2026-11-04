@@ -27,6 +27,30 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private static readonly TimeSpan LineTimeout = TimeSpan.FromSeconds(10);
         private static readonly TimeSpan GateBound = TimeSpan.FromSeconds(60);
 
+        [Fact]
+        public void PendingWindow_RejectsARetryAndNegativeSettlementForAReplacedOriginal()
+        {
+            var owner = new CaptureLifecycleArrangement("pending-window-original");
+            owner.Run(() =>
+            {
+                CapturePending pending = owner.Pending();
+                Assert.True(pending.Begin(owner.Activation(2), owner.Cut()));
+                WindowFact original = OwedWindow(owner, "adm-1");
+                WindowFact replacement = OwedWindow(owner, "adm-1");
+                Assert.True(pending.OweWindow(original, owner.Cut()));
+                pending.CountOwedWindowUnwritten(original);
+                Assert.True(pending.SettleUnwrittenWindow(original));
+                Assert.True(pending.OweWindow(replacement, owner.Cut()));
+
+                Assert.False(pending.TryCountOwedWindowSubmission(original));
+                pending.CountOwedWindowUnwritten(original);
+                Assert.False(pending.SettleUnwrittenWindow(replacement));
+                pending.CountOwedWindowUnwritten(replacement);
+                Assert.False(pending.SettleUnwrittenWindow(original));
+                Assert.True(pending.SettleUnwrittenWindow(replacement));
+            });
+        }
+
         //◆ Use actual finite limits with healthy admissible work; do not retroactively drop an accepted
         //◆ obligation.
         [Fact]
@@ -49,7 +73,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 MonotonicCut windowCut = owner.Cut();
                 Assert.True(pending.OweWindow(window, windowCut));
                 Assert.True(pending.MayAdmitSample());
-                Assert.True(pending.OweStill(OwedStill(owner, "adm-2"), owner.Cut()));
+                StillFact still = OwedStill(owner, "adm-2");
+                Assert.True(pending.OweStill(still, owner.Cut()));
                 //◆ Both slots of the frozen bound are held by required obligations, so the optional sample
                 //◆  yields rather than taking custody they already have.
                 Assert.False(pending.MayAdmitSample());
@@ -65,7 +90,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(windowCut.Bound, owedCut.Bound);
                 Assert.True(pending.OwesCommand(window.Command));
                 //◆ A settled obligation frees its own slot again; nothing else moves.
-                pending.SettleOwedStill("still-adm-2");
+                Assert.True(pending.SettleOwedStill(still));
+                Assert.False(pending.SettleOwedStill(still));
                 Assert.True(pending.MayAdmitSample());
                 Assert.Equal(1, pending.OwedCount);
                 //◆ Accepted membership holds each identity once, whatever a retry repeats.
@@ -613,6 +639,61 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 //◆ This owner performs no frame or file work at all: the sink it hands to the stream is never
                 //◆  called here.
                 Assert.Equal(0, arrangement.Pool.OfferCalls);
+            });
+        }
+
+        [Fact]
+        public void FailureWindow_KeepsItsExtentWhenFirstAppendRefusesWhileRetryIsInFlight()
+        {
+            var arrangement = new CaptureLifecycleArrangement("window-refusal-overlap");
+            arrangement.Run(() =>
+            {
+                ICaptureControl control = arrangement.Capture();
+                arrangement.Rules.AnswerOnStart(arrangement.Protection(1000L, 100000L));
+                arrangement.Rules.AnswerOnEnd(arrangement.Window(1000L, 5000L, false));
+                arrangement.Pool.AnswerSelect(Borrowed(arrangement, 1L));
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(arrangement.Activation(64,
+                    CaptureLifecycleArrangement.Video(TriggerClass.BlockingFailure, EvidenceRequirement.Required)),
+                    arrangement.Cut(), arrangement.Cut(), CancellationToken.None).Standing);
+                CommandReference command = arrangement.Command("adm-1", 1L);
+                Boundary(control, arrangement, command, BoundaryPhase.Start, null, false, 1500L);
+
+                var firstEntered = arrangement.Gate();
+                var firstRelease = arrangement.Gate();
+                var retryEntered = arrangement.Gate();
+                var retryRelease = arrangement.Gate();
+                arrangement.Record.ScriptWindow(FactWriteStatus.Refused, FactWriteStatus.Committed);
+                arrangement.Record.HoldNextWindow(firstEntered, firstRelease);
+                CaptureAnswer firstAnswer = null;
+                Thread first = arrangement.Start(() => firstAnswer = Boundary(control, arrangement, command,
+                    BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, false, 5000L));
+                Assert.True(firstEntered.Wait(GateBound));
+                arrangement.Record.HoldNextWindow(retryEntered, retryRelease);
+                SampleAdmissionAnswer retryAnswer = null;
+                Thread retry = arrangement.Start(() => retryAnswer = arrangement.Series.Admission.Admit(
+                    arrangement.UnknownSample("tick-1", 6000L), arrangement.Cut(), CancellationToken.None));
+                Assert.True(retryEntered.Wait(GateBound));
+                Assert.Equal(2, arrangement.Record.Windows.Count);
+                WindowFact original = arrangement.Record.Windows[0];
+                Assert.Same(original, arrangement.Record.Windows[1]);
+
+                firstRelease.Set();
+                Assert.True(arrangement.Joined(first));
+                Assert.Equal(CaptureStanding.Owed, firstAnswer.Standing);
+                Assert.Empty(arrangement.Pool.Promised);
+                Assert.Equal(ProtectionStanding.Unresolved, Assert.Single(arrangement.Pool.Endings));
+
+                retryRelease.Set();
+                Assert.True(arrangement.Joined(retry));
+                Assert.Equal(SampleAdmissionStanding.Written, retryAnswer.Standing);
+                Assert.Single(arrangement.Pool.Promised);
+                Assert.Equal(new[] { ProtectionStanding.Unresolved, ProtectionStanding.Selected },
+                    arrangement.Pool.Endings.ToArray());
+                Assert.Equal(CaptureStanding.Retired, control.RetireCapture(
+                    arrangement.Terminal(TerminalOutcome.Failed), arrangement.Sample(8000L),
+                    arrangement.Cut(), CancellationToken.None).Standing);
+                Assert.Equal(original.WindowId, Assert.Single(Assert.Single(arrangement.Record.Closures).WindowIds));
+                Assert.Empty(arrangement.Record.Gaps);
             });
         }
 
@@ -1296,7 +1377,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 GapFact gap = Assert.Single(arrangement.Record.Gaps);
                 Assert.Equal("gap-window-adm-1-BlockingFailure", gap.Identity);
                 Assert.Same(command, gap.Command);
-                AssertWindowLoss(gap, Assert.Single(arrangement.Record.Windows), "Refused/Busy");
+                AssertWindowLoss(gap, Assert.Single(arrangement.Record.Windows),
+                    "the original cut elapsed and every submission was established unwritten");
                 Assert.Equal<string>(new string[] { gap.Identity }, closure.GapIds);
             });
         }
@@ -1393,7 +1475,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     arrangement.Terminal(TerminalOutcome.Failed), arrangement.Sample(8000L),
                     arrangement.Cut(), CancellationToken.None).Standing);
                 Assert.Empty(Assert.Single(arrangement.Record.Closures).WindowIds);
-                AssertWindowLoss(Assert.Single(arrangement.Record.Gaps), arrangement.Record.Windows[0], "Refused/Busy");
+                AssertWindowLoss(Assert.Single(arrangement.Record.Gaps), arrangement.Record.Windows[0],
+                    "the original cut elapsed and every submission was established unwritten");
                 Assert.Equal(2, arrangement.Record.Windows.Count);
             });
         }
@@ -1444,6 +1527,118 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
+        [Fact]
+        public void OptionalStill_ReserveRefusalWritesNothingAndReleasesTheCommandExtent()
+        {
+            var arrangement = new CaptureLifecycleArrangement("still-reserve-refusal");
+            arrangement.Run(() =>
+            {
+                ICaptureControl control = arrangement.Capture();
+                arrangement.Rules.AnswerOnStart(arrangement.Protection(1000L, 100000L));
+                arrangement.Pool.AnswerSelect(Borrowed(arrangement, 1L));
+                arrangement.Pool.RefuseOptional();
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(arrangement.Activation(64,
+                    CaptureLifecycleArrangement.Stills(EvidenceRequirement.Optional)), arrangement.Cut(),
+                    arrangement.Cut(), CancellationToken.None).Standing);
+                CommandReference command = arrangement.Command("adm-1", 1L);
+                Boundary(control, arrangement, command, BoundaryPhase.Start, null, false, 1500L);
+                CaptureAnswer answer = Boundary(control, arrangement, command, BoundaryPhase.EndSucceeded,
+                    null, true, 5000L);
+                Assert.Equal(CaptureStanding.Degraded, answer.Standing);
+                Assert.Contains("required reserve", answer.Reason);
+                Assert.Empty(arrangement.Record.Stills);
+                Assert.Empty(arrangement.Pool.Promised);
+                Assert.Equal(1, arrangement.Journal.Count("pool.claim-optional"));
+                Assert.Equal(0, arrangement.Journal.Count("pool.release-optional"));
+                Assert.Equal(ProtectionStanding.Released, Assert.Single(arrangement.Pool.Endings));
+                Assert.Equal(CaptureStanding.Retired, control.RetireCapture(
+                    arrangement.Terminal(TerminalOutcome.Succeeded), arrangement.Sample(8000L),
+                    arrangement.Cut(), CancellationToken.None).Standing);
+                Assert.Empty(Assert.Single(arrangement.Record.Closures).StillIds);
+            });
+        }
+
+        [Fact]
+        public void RequiredStill_RecordsEvenWhenOptionalReserveRefuses()
+        {
+            var arrangement = new CaptureLifecycleArrangement("required-still-reserve");
+            arrangement.Run(() =>
+            {
+                ICaptureControl control = arrangement.Capture();
+                arrangement.Rules.AnswerOnStart(arrangement.Protection(1000L, 100000L));
+                arrangement.Pool.AnswerSelect(Borrowed(arrangement, 1L));
+                arrangement.Pool.RefuseOptional();
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(arrangement.Activation(64,
+                    CaptureLifecycleArrangement.Stills(EvidenceRequirement.Required)), arrangement.Cut(),
+                    arrangement.Cut(), CancellationToken.None).Standing);
+                CommandReference command = arrangement.Command("adm-1", 1L);
+                Boundary(control, arrangement, command, BoundaryPhase.Start, null, false, 1500L);
+
+                Assert.Equal(CaptureStanding.Recorded, Boundary(control, arrangement, command,
+                    BoundaryPhase.EndSucceeded, null, true, 5000L).Standing);
+                Assert.Single(arrangement.Record.Stills);
+                Assert.Equal(0, arrangement.Journal.Count("pool.claim-optional"));
+            });
+        }
+
+        [Fact]
+        public void OptionalStill_KeepsItsClaimWhenFirstAppendRefusesWhileRetryIsInFlight()
+        {
+            var arrangement = new CaptureLifecycleArrangement("still-refusal-overlap");
+            arrangement.Run(() =>
+            {
+                ICaptureControl control = arrangement.Capture();
+                arrangement.Rules.AnswerOnStart(arrangement.Protection(1000L, 100000L));
+                arrangement.Pool.AnswerSelect(Borrowed(arrangement, 1L));
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(arrangement.Activation(64,
+                    CaptureLifecycleArrangement.Stills(EvidenceRequirement.Optional)), arrangement.Cut(),
+                    arrangement.Cut(), CancellationToken.None).Standing);
+                CommandReference command = arrangement.Command("adm-1", 1L);
+                Boundary(control, arrangement, command, BoundaryPhase.Start, null, false, 1500L);
+
+                var firstEntered = arrangement.Gate();
+                var firstRelease = arrangement.Gate();
+                var retryEntered = arrangement.Gate();
+                var retryRelease = arrangement.Gate();
+                arrangement.Record.ScriptStill(FactWriteStatus.Refused, FactWriteStatus.Committed);
+                arrangement.Record.HoldNextStill(firstEntered, firstRelease);
+                CaptureAnswer firstAnswer = null;
+                Thread first = arrangement.Start(() => firstAnswer = Boundary(control, arrangement, command,
+                    BoundaryPhase.EndSucceeded, null, true, 5000L));
+                Assert.True(firstEntered.Wait(GateBound));
+                arrangement.Record.HoldNextStill(retryEntered, retryRelease);
+                SampleAdmissionAnswer retryAnswer = null;
+                Thread retry = arrangement.Start(() => retryAnswer = arrangement.Series.Admission.Admit(
+                    arrangement.UnknownSample("tick-1", 6000L), arrangement.Cut(), CancellationToken.None));
+                Assert.True(retryEntered.Wait(GateBound));
+                Assert.Equal(2, arrangement.Record.Stills.Count);
+                Assert.Same(arrangement.Record.Stills[0], arrangement.Record.Stills[1]);
+
+                firstRelease.Set();
+                Assert.True(arrangement.Joined(first));
+                Assert.Equal(CaptureStanding.Owed, firstAnswer.Standing);
+                Assert.Contains("another submission", firstAnswer.Reason);
+                Assert.Equal(1, arrangement.Journal.Count("pool.claim-optional"));
+                Assert.Equal(0, arrangement.Journal.Count("pool.release-optional"));
+                Assert.Empty(arrangement.Pool.Promised);
+                Assert.Equal(ProtectionStanding.Unresolved, Assert.Single(arrangement.Pool.Endings));
+
+                retryRelease.Set();
+                Assert.True(arrangement.Joined(retry));
+                Assert.Equal(SampleAdmissionStanding.Written, retryAnswer.Standing);
+                Assert.Single(arrangement.Pool.Promised);
+                Assert.Equal(1, arrangement.Journal.Count("pool.release-optional"));
+                Assert.True(arrangement.Journal.Before("pool.promise", "pool.release-optional"));
+                Assert.Equal(new[] { ProtectionStanding.Unresolved, ProtectionStanding.Selected },
+                    arrangement.Pool.Endings.ToArray());
+                Assert.Equal(CaptureStanding.Retired, control.RetireCapture(
+                    arrangement.Terminal(TerminalOutcome.Succeeded), arrangement.Sample(8000L),
+                    arrangement.Cut(), CancellationToken.None).Standing);
+                Assert.Equal("still-adm-1", Assert.Single(Assert.Single(arrangement.Record.Closures).StillIds));
+                Assert.Empty(arrangement.Record.Gaps);
+            });
+        }
+
         //◆ The still half of Busy custody: a Busy refusal keeps the verification still owed and its extent
         //◆ protected, and the next capture operation's flush lands that same original exactly once.
         [Fact]
@@ -1456,7 +1651,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 arrangement.Rules.AnswerOnStart(arrangement.Protection(1000L, 100000L));
                 arrangement.Pool.AnswerSelect(Borrowed(arrangement, 1L));
                 Assert.Equal(CaptureStanding.Started, control.StartCapture(arrangement.Activation(64,
-                    CaptureLifecycleArrangement.Stills(EvidenceRequirement.Required)), arrangement.Cut(),
+                    CaptureLifecycleArrangement.Stills(EvidenceRequirement.Optional)), arrangement.Cut(),
                     arrangement.Cut(), CancellationToken.None).Standing);
                 CommandReference command = arrangement.Command("adm-1", 1L);
                 Boundary(control, arrangement, command, BoundaryPhase.Start, null, false, 1500L);
@@ -1465,6 +1660,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     BoundaryPhase.EndSucceeded, null, true, 5000L).Standing);
                 Assert.Single(arrangement.Record.Stills);
                 Assert.Empty(arrangement.Pool.Promised);
+                Assert.Equal(1, arrangement.Journal.Count("pool.claim-optional"));
+                Assert.Equal(0, arrangement.Journal.Count("pool.release-optional"));
                 Assert.Equal(new ProtectionStanding[] { ProtectionStanding.Unresolved },
                     arrangement.Pool.Endings.ToArray());
                 Assert.Equal(SampleAdmissionStanding.Written, arrangement.Series.Admission.Admit(
@@ -1473,6 +1670,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(2, arrangement.Record.Stills.Count);
                 Assert.Same(arrangement.Record.Stills[0], arrangement.Record.Stills[1]);
                 Assert.Single(arrangement.Pool.Promised);
+                Assert.Equal(1, arrangement.Journal.Count("pool.release-optional"));
+                Assert.True(arrangement.Journal.Before("pool.promise", "pool.release-optional"));
                 Assert.Equal(new ProtectionStanding[]
                     { ProtectionStanding.Unresolved, ProtectionStanding.Selected },
                     arrangement.Pool.Endings.ToArray());
@@ -1502,7 +1701,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 arrangement.Rules.AnswerOnStart(arrangement.Protection(1000L, 100000L));
                 arrangement.Pool.AnswerSelect(Borrowed(arrangement, 1L));
                 Assert.Equal(CaptureStanding.Started, control.StartCapture(arrangement.Activation(64,
-                    CaptureLifecycleArrangement.Stills(EvidenceRequirement.Required)), arrangement.Cut(),
+                    CaptureLifecycleArrangement.Stills(EvidenceRequirement.Optional)), arrangement.Cut(),
                     arrangement.Cut(), CancellationToken.None).Standing);
                 CommandReference command = arrangement.Command("adm-1", 1L);
                 Boundary(control, arrangement, command, BoundaryPhase.Start, null, false, 1500L);
@@ -1516,12 +1715,14 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     arrangement.UnknownSample("tick-1", 6000L), arrangement.Cut(),
                     CancellationToken.None).Standing);
                 Assert.Equal(2, arrangement.Record.Stills.Count);
+                Assert.Equal(0, arrangement.Journal.Count("pool.release-optional"));
                 clock.Advance(TimeSpan.FromSeconds(1));
                 Assert.Equal(SampleAdmissionStanding.Written, arrangement.Series.Admission.Admit(
                     arrangement.UnknownSample("tick-2", 7000L), arrangement.Cut(),
                     CancellationToken.None).Standing);
                 Assert.Equal(2, arrangement.Record.Stills.Count);
                 Assert.Empty(arrangement.Pool.Promised);
+                Assert.Equal(1, arrangement.Journal.Count("pool.release-optional"));
                 Assert.Equal(new ProtectionStanding[]
                     { ProtectionStanding.Unresolved, ProtectionStanding.Released },
                     arrangement.Pool.Endings.ToArray());
@@ -1532,7 +1733,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Empty(closure.StillIds);
                 GapFact gap = Assert.Single(arrangement.Record.Gaps);
                 Assert.Equal("gap-still-adm-1", gap.Identity);
-                AssertStillLoss(gap, arrangement.Record.Stills[0], "Refused/Busy");
+                AssertStillLoss(gap, arrangement.Record.Stills[0],
+                    "the original cut elapsed and every submission was established unwritten");
                 Assert.Equal<string>(new string[] { gap.Identity }, closure.GapIds);
             });
         }

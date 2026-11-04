@@ -441,35 +441,35 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
         }
 
-        //◆ Counts one more submission of an owed window before it reaches the record, and an answer that it was
-        //◆  refused before writing after it; the original submission is counted when the window is owed.
-        //◇ An item another flush settled meanwhile has no index, so a late answer to it changes nothing.
-        internal void CountOwedWindowSubmission(string windowId)
+        //◆ A retry counts before it reaches the record and only while this exact original is still owed.
+        internal bool TryCountOwedWindowSubmission(WindowFact window)
         {
             lock (_gate)
             {
-                int at = IndexOfOwedWindow(windowId);
-                if (at >= 0) _owedWindowUnknowns[at] = _owedWindowUnknowns[at] + 1;
+                int at = IndexOfOwedWindow(window.WindowId);
+                if (at < 0 || !ReferenceEquals(_owedWindows[at], window)) return false;
+                _owedWindowUnknowns[at]++;
+                return true;
             }
         }
 
-        internal void CountOwedWindowUnwritten(string windowId)
+        internal void CountOwedWindowUnwritten(WindowFact window)
         {
             lock (_gate)
             {
-                int at = IndexOfOwedWindow(windowId);
-                if (at >= 0) _owedWindowUnknowns[at] = _owedWindowUnknowns[at] - 1;
+                int at = IndexOfOwedWindow(window.WindowId);
+                if (at >= 0 && ReferenceEquals(_owedWindows[at], window)) _owedWindowUnknowns[at]--;
             }
         }
 
-        //◆ Settles an owed window only while each of its submissions was refused before writing, and says if it did.
-        //◆  The caller decides that its original cut has elapsed; this owner reads no clock.
-        internal bool SettleUnwrittenWindow(string windowId)
+        //◆ A negative settlement removes only the exact original with every submission established unwritten.
+        internal bool SettleUnwrittenWindow(WindowFact window)
         {
             lock (_gate)
             {
-                int at = IndexOfOwedWindow(windowId);
-                if (at < 0 || _owedWindowUnknowns[at] != 0) return false;
+                int at = IndexOfOwedWindow(window.WindowId);
+                if (at < 0 || !ReferenceEquals(_owedWindows[at], window) || _owedWindowUnknowns[at] != 0)
+                    return false;
                 _owedWindows.RemoveAt(at);
                 _owedWindowCuts.RemoveAt(at);
                 _owedWindowUnknowns.RemoveAt(at);
@@ -503,46 +503,38 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
         }
 
-        internal void SettleOwedStill(string stillId)
+        //◆ Only the caller that removes the exact original may release its pool claim.
+        internal bool SettleOwedStill(StillFact still, bool requireUnwritten = false)
         {
             lock (_gate)
             {
-                int at = IndexOfOwedStill(stillId);
-                if (at < 0) return;
-                _owedStills.RemoveAt(at);
-                _owedStillCuts.RemoveAt(at);
-                _owedStillUnknowns.RemoveAt(at);
-            }
-        }
-
-        internal void CountOwedStillSubmission(string stillId)
-        {
-            lock (_gate)
-            {
-                int at = IndexOfOwedStill(stillId);
-                if (at >= 0) _owedStillUnknowns[at] = _owedStillUnknowns[at] + 1;
-            }
-        }
-
-        internal void CountOwedStillUnwritten(string stillId)
-        {
-            lock (_gate)
-            {
-                int at = IndexOfOwedStill(stillId);
-                if (at >= 0) _owedStillUnknowns[at] = _owedStillUnknowns[at] - 1;
-            }
-        }
-
-        internal bool SettleUnwrittenStill(string stillId)
-        {
-            lock (_gate)
-            {
-                int at = IndexOfOwedStill(stillId);
-                if (at < 0 || _owedStillUnknowns[at] != 0) return false;
+                int at = IndexOfOwedStill(still.StillId);
+                if (at < 0 || !ReferenceEquals(_owedStills[at], still)) return false;
+                if (requireUnwritten && _owedStillUnknowns[at] != 0) return false;
                 _owedStills.RemoveAt(at);
                 _owedStillCuts.RemoveAt(at);
                 _owedStillUnknowns.RemoveAt(at);
                 return true;
+            }
+        }
+
+        internal bool TryCountOwedStillSubmission(StillFact still)
+        {
+            lock (_gate)
+            {
+                int at = IndexOfOwedStill(still.StillId);
+                if (at < 0 || !ReferenceEquals(_owedStills[at], still)) return false;
+                _owedStillUnknowns[at]++;
+                return true;
+            }
+        }
+
+        internal void CountOwedStillUnwritten(StillFact still)
+        {
+            lock (_gate)
+            {
+                int at = IndexOfOwedStill(still.StillId);
+                if (at >= 0 && ReferenceEquals(_owedStills[at], still)) _owedStillUnknowns[at]--;
             }
         }
 

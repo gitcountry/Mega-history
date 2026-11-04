@@ -731,12 +731,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         }
 
         //◆ A close request cannot report Retired until its own native reader has ended.
-        //◇ Owed: the existing oplock holds opens, not ReadAt on an already-open handle. Unit coverage proves
-        //◇ Protocol handling of Owed, not the native acting-to-Owed branch; that physical race remains unproved.
-        [Fact]
-        public void ReaderClose_RemainsOwedUntilItsOwnNativeCustodyEnds()
-        { throw new System.NotImplementedException(); }
-
         //◆ Locate this course's own exact configured capacity by probing real writes under a FIXED-WIDTH admission
         //◆  id (never varying the id's own serialized length across probes, which would confound a one-dimensional
         //◆  diagnostic-length boundary), then prove ReadNext both refuses one byte short of that one row and

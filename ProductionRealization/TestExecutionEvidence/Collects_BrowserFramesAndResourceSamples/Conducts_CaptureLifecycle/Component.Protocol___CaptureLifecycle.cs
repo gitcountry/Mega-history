@@ -636,7 +636,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
             if (Contended(wrote))
             {
-                _state.CountOwedWindowUnwritten(window.WindowId);
+                _state.CountOwedWindowUnwritten(window);
                 unknown = true;
                 return "the record's evidence slot was busy, so this window stays owed for its retry";
             }
@@ -645,10 +645,13 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 unknown = true;
                 return null;
             }
-            //◆ An established negative answer is not an unknown one: the record says this append did not land,
-            //◆  so the pre-owned custody is released rather than kept as an obligation nothing can settle, and
-            //◆  this boundary's own answer carries the shortfall while retirement records the loss itself.
-            _state.SettleOwedWindow(window.WindowId);
+            //◆ One established refusal cannot settle a window while another submission may still land it.
+            _state.CountOwedWindowUnwritten(window);
+            if (!_state.SettleUnwrittenWindow(window))
+            {
+                unknown = true;
+                return "another submission may still establish this window";
+            }
             _state.PendGap(WindowLossGap(window, Answered(wrote)));
             return "this window was not appended to the record";
         }
@@ -671,10 +674,17 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 return "no borrowable frame covers this verification still";
             FrameReference nearest = selected.Frames[selected.Frames.Length - 1];
             var still = new StillFact(StillId(command), command, obligation, nearest);
+            if (obligation.Requirement == EvidenceRequirement.Optional)
+            {
+                ProtectionAnswer claim = _protection.ClaimOptional(nearest);
+                if (claim == null || claim.Standing != ProtectionStanding.Protected)
+                    return claim?.Reason ?? "the optional frame claim could not be established";
+            }
             //◆ Reserve before the effect here too, and for the same reason: what cannot be owned first is not
             //◆  submitted, and an already owed identity keeps its own original value, cut and standing extent.
             if (!_state.OweStill(still, cut))
             {
+                ReleaseOptional(still);
                 if (OwedStillUnder(still.StillId))
                 {
                     unknown = true;
@@ -691,13 +701,13 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                     return "the frame pool declined this still's promise, so it stays owed and protected";
                 }
                 _state.RetainStill(still);
-                _state.SettleOwedStill(still.StillId);
+                if (_state.SettleOwedStill(still)) ReleaseOptional(still);
                 appended = true;
                 return null;
             }
             if (Contended(wrote))
             {
-                _state.CountOwedStillUnwritten(still.StillId);
+                _state.CountOwedStillUnwritten(still);
                 unknown = true;
                 return "the record's evidence slot was busy, so this still stays owed for its retry";
             }
@@ -706,9 +716,21 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 unknown = true;
                 return null;
             }
-            _state.SettleOwedStill(still.StillId);
+            _state.CountOwedStillUnwritten(still);
+            if (!_state.SettleOwedStill(still, requireUnwritten: true))
+            {
+                unknown = true;
+                return "another submission may still establish this verification still";
+            }
+            ReleaseOptional(still);
             _state.PendGap(StillLossGap(still, Answered(wrote)));
             return "this verification still was not appended to the record";
+        }
+
+        private void ReleaseOptional(StillFact still)
+        {
+            if (still.Obligation.Requirement == EvidenceRequirement.Optional)
+                _protection.ReleaseOptional(still.Frame);
         }
 
         //◆ This window's own missing extents: exactly what the pool declared unborrowable, preserved as it
@@ -756,11 +778,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                     bool settled = false;
                     if (Live(windowCut, cancellation))
                     {
-                        _state.CountOwedWindowSubmission(window.WindowId);
+                        if (!_state.TryCountOwedWindowSubmission(window)) continue;
                         FactWriteAnswer wrote = _record.RecordWindow(window, windowCut, cancellation);
                         //◆ A boundary submission without an answer retains its custody.
                         if ((!boundary || wrote != null) && Unwritten(wrote))
-                            _state.CountOwedWindowUnwritten(window.WindowId);
+                            _state.CountOwedWindowUnwritten(window);
                         if (Landed(wrote) && Promised(window.Frames))
                         {
                             _state.RetainWindow(window);
@@ -768,9 +790,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                             settled = true;
                         }
                     }
-                    else if (Lapsed(windowCut) && _state.SettleUnwrittenWindow(window.WindowId))
+                    else if (Lapsed(windowCut) && _state.SettleUnwrittenWindow(window))
                     {
-                        _state.PendGap(WindowLossGap(window, LapsedAfterBusy));
+                        _state.PendGap(WindowLossGap(window, LapsedUnwritten));
                         settled = true;
                     }
                     if (settled)
@@ -795,19 +817,20 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 bool settled = false;
                 if (Live(stillCut, cancellation))
                 {
-                    _state.CountOwedStillSubmission(still.StillId);
+                    if (!_state.TryCountOwedStillSubmission(still)) continue;
                     FactWriteAnswer wrote = _record.RecordStill(still, stillCut, cancellation);
-                    if (Unwritten(wrote)) _state.CountOwedStillUnwritten(still.StillId);
+                    if (Unwritten(wrote)) _state.CountOwedStillUnwritten(still);
                     if (Landed(wrote) && Promised(ImmutableArray.Create(still.Frame)))
                     {
                         _state.RetainStill(still);
-                        _state.SettleOwedStill(still.StillId);
+                        if (_state.SettleOwedStill(still)) ReleaseOptional(still);
                         settled = true;
                     }
                 }
-                else if (Lapsed(stillCut) && _state.SettleUnwrittenStill(still.StillId))
+                else if (Lapsed(stillCut) && _state.SettleOwedStill(still, requireUnwritten: true))
                 {
-                    _state.PendGap(StillLossGap(still, LapsedAfterBusy));
+                    ReleaseOptional(still);
+                    _state.PendGap(StillLossGap(still, LapsedUnwritten));
                     settled = true;
                 }
                 if (settled)
@@ -999,9 +1022,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 loss.LastReceipt ?? loss.FirstReceipt);
         }
 
-        //◆ The record's answers to an item settled at its lapse: its original was refused Busy, which is the only
-        //◆  way its count reaches zero, and every retry was refused before writing.
-        private const string LapsedAfterBusy = "Refused/Busy, and no retry was written before its own cut elapsed";
+        private const string LapsedUnwritten =
+            "the original cut elapsed and every submission was established unwritten";
 
         //◆ One observed loss of a window settled as not appended: Missing over its whole requested extent at its
         //◆  own boundary observation, naming the record-append stage, the record's answer and no recovery.

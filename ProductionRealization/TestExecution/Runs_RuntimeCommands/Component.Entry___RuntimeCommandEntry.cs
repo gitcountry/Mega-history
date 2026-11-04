@@ -441,8 +441,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return FinishOutput(root, exit);
         }
 
-        //◆ Series/Failures need a ReviewSource; this view opens the overview once to establish it rather than
-        //◆ inventing or caching a second source identity.
+        //◆ Series and Failures preserve source refusal details; without a source there is no partial page.
         private static int RunSeries(ReviewRoot root, RuntimeDeployment deployment, TimeProvider time,
             OperatorSelection selection, MonotonicCut readCut)
         {
@@ -452,17 +451,17 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             root.Output.Begin(ViewName(selection.View), selection.Format, OutputCut(deployment, time), CancellationToken.None);
             ExecutionBinding requested = resolved ? binding
                 : new ExecutionBinding(deployment.DataRoot, selection.ExecutionId, selection.ActivationId);
-            ReviewSource source = null;
-            if (resolved)
-            {
-                ReviewAnswer overview = root.Read.OpenReview(new OpenReviewRequest(binding, readCut), CancellationToken.None);
-                source = overview.Overview == null ? null : overview.Overview.Source;
-            }
+            ReviewAnswer overview = resolved
+                ? root.Read.OpenReview(new OpenReviewRequest(binding, readCut), CancellationToken.None) : null;
+            ReviewSource source = overview?.Overview?.Source;
             if (source == null)
             {
-                ReviewStatus status = resolved ? ReviewStatus.Unavailable : ReviewStatusFor(discovery.Status);
-                SeriesAnswer unavailable = new SeriesAnswer(status, DiscoveryFault(discovery),
-                    DiscoveryReason(discovery, "the execution's source could not be established"), null, default, default, null);
+                ReviewStatus status = overview?.Status ?? ReviewStatusFor(discovery.Status);
+                SeriesAnswer unavailable = new SeriesAnswer(
+                    status == ReviewStatus.Partial ? ReviewStatus.Unavailable : status,
+                    overview?.Fault ?? DiscoveryFault(discovery),
+                    overview == null ? DiscoveryReason(discovery, "the execution's source could not be established") : overview.Reason,
+                    null, default, default, null);
                 root.Output.Series(new ReadSeriesRequest(requested, null, selection.MaximumItems, selection.MaximumBytes,
                     selection.After, readCut), unavailable, 2);
                 return FinishOutput(root, 2);
@@ -484,17 +483,16 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             root.Output.Begin(ViewName(selection.View), selection.Format, OutputCut(deployment, time), CancellationToken.None);
             ExecutionBinding requested = resolved ? binding
                 : new ExecutionBinding(deployment.DataRoot, selection.ExecutionId, selection.ActivationId);
-            ReviewSource source = null;
-            if (resolved)
-            {
-                ReviewAnswer overview = root.Read.OpenReview(new OpenReviewRequest(binding, readCut), CancellationToken.None);
-                source = overview.Overview == null ? null : overview.Overview.Source;
-            }
+            ReviewAnswer overview = resolved
+                ? root.Read.OpenReview(new OpenReviewRequest(binding, readCut), CancellationToken.None) : null;
+            ReviewSource source = overview?.Overview?.Source;
             if (source == null)
             {
-                ReviewStatus status = resolved ? ReviewStatus.Unavailable : ReviewStatusFor(discovery.Status);
-                ReviewFailureItemsPage unavailable = new ReviewFailureItemsPage(status,
-                    DiscoveryFault(discovery), DiscoveryReason(discovery, "the execution's source could not be established"),
+                ReviewStatus status = overview?.Status ?? ReviewStatusFor(discovery.Status);
+                ReviewFailureItemsPage unavailable = new ReviewFailureItemsPage(
+                    status == ReviewStatus.Partial ? ReviewStatus.Unavailable : status,
+                    overview?.Fault ?? DiscoveryFault(discovery),
+                    overview == null ? DiscoveryReason(discovery, "the execution's source could not be established") : overview.Reason,
                     null, null, default, null);
                 root.Output.Failures(new ReadReviewFailureItemsRequest(requested, null, selection.MaximumItems,
                     selection.MaximumBytes, selection.After, readCut), unavailable, 2);

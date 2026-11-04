@@ -414,6 +414,46 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
+        [Fact]
+        public void OptionalClaims_ChargeSharedFramesOnceAndReleaseOnlyUnpromisedCustody()
+        {
+            var arrangement = new FramePoolArrangement("optional-claims");
+            arrangement.Run(() =>
+            {
+                arrangement.Pool(new FramingRules(), out IFrameSink sink, out IFrameProtection protection,
+                    out IWindowFrames windows, out IFramePoolRetirement retirement);
+                Assert.Equal(ProtectionStanding.Protected, protection.Begin(
+                    arrangement.Activation(2, 160L, 4, 80L, 4, 80L), arrangement.Cut()).Standing);
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(1L, 1000L, 1000L, 40)));
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(2L, 2000L, 2000L, 40)));
+                Assert.Equal(ProtectionStanding.Protected, protection.Protect(arrangement.Command("adm-1"),
+                    arrangement.Protection(1000L, 5000L)).Standing);
+                WindowFrames selected = windows.Select(arrangement.Window(1000L, 2000L), 2L,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(new long[] { 1L, 2L }, Sequences(selected.Frames));
+                FrameReference first = selected.Frames[0];
+                FrameReference second = selected.Frames[1];
+
+                Assert.Equal(ProtectionStanding.Protected, protection.ClaimOptional(first).Standing);
+                Assert.Equal(ProtectionStanding.Protected, protection.ClaimOptional(first).Standing);
+                protection.ReleaseOptional(first);
+                Assert.Equal(ProtectionStanding.Refused, protection.ClaimOptional(second).Standing);
+                protection.ReleaseOptional(first);
+                Assert.Equal(ProtectionStanding.Protected, protection.ClaimOptional(second).Standing);
+                Assert.Equal(ProtectionStanding.Protected,
+                    protection.MarkPromised(ImmutableArray.Create(second)).Standing);
+                protection.ReleaseOptional(second);
+                protection.ReleaseOptional(second);
+                Assert.Equal(ProtectionStanding.Refused, protection.ClaimOptional(first).Standing);
+                Assert.Equal(ProtectionStanding.Protected, protection.ClaimOptional(second).Standing);
+                protection.ReleaseOptional(second);
+                Assert.Equal(CaptureStanding.Retired,
+                    retirement.Finish(arrangement.Cut(), CancellationToken.None).Standing);
+                Assert.Equal(ProtectionStanding.Protected, protection.ClaimOptional(first).Standing);
+                protection.ReleaseOptional(first);
+            });
+        }
+
         //◆ A small retention rolls on disk as well as in memory: repeatedly exceeding it leaves the policy's
         //◆ own number of physical frames, and only frames no window claimed.
         [Fact]

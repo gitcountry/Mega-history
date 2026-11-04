@@ -250,9 +250,8 @@ namespace Mega.Tests.ProductGoals
                 Assert.StartsWith(SlimException, run.Answers[6]);
                 Assert.Contains("FailedContinue", run.Answers[6]);
                 Assert.StartsWith("Passed: ", run.Answers[7]);
-                //◆ The original released and retired on its own outcome before the successor was made, which is
-                //◆  what admits the next test on this same runner.
-                Assert.StartsWith("Released: Failed", run.Answers[8]);
+                //◆ Release admits the next test. The durable terminal below establishes the outcome.
+                Assert.Contains(run.Answers[8], new[] { "Released: Failed", "Released: outcome unknown" });
                 Assert.Equal(Void, run.Answers[9]);
 
                 //◆ The successor is a fresh durable execution of the same runner, not an adopted one.
@@ -267,7 +266,7 @@ namespace Mega.Tests.ProductGoals
                 //◆  session ended and its execution released.
                 Assert.StartsWith("Passed: ", run.Answers[14]);
                 Assert.StartsWith("Passed: ", run.Answers[15]);
-                Assert.StartsWith("Released: Succeeded", run.Answers[16]);
+                Assert.Contains(run.Answers[16], new[] { "Released: Succeeded", "Released: outcome unknown" });
                 Assert.Equal(Void, run.Answers[17]);
 
                 //◆ Owned cleanup, observed rather than assumed: the stock runner exited normally, the owned Job
@@ -275,6 +274,28 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal("0", run.RunnerExit);
                 Assert.True(run.Drained, run.Describe());
                 Assert.True(run.Launch.CleanupConfirmed && !run.Launch.ForcedCleanup, run.Describe());
+
+                AssertDurableNormalEnd(runnerCase, read, execution, activation, "Failed");
+
+                CommandRun successorLocated = runnerCase.Command(read, "--mega-review", "locate", "--attempt",
+                    SuccessorAttempt, "--max-items", "2", "--max-bytes", "1048576", "--format", "json");
+                Assert.True(successorLocated.Launch.NormalCompletion && successorLocated.Launch.SingleProcess,
+                    successorLocated.Describe());
+                Assert.Equal(0, successorLocated.Launch.ExitCode);
+                using (JsonDocument document = JsonDocument.Parse(successorLocated.Output))
+                {
+                    JsonElement answer = document.RootElement.GetProperty("answer");
+                    Assert.Equal("Page", answer.GetProperty("status").GetString());
+                    Assert.Equal(JsonValueKind.Null, answer.GetProperty("after").ValueKind);
+                    JsonElement item = Assert.Single(answer.GetProperty("items").EnumerateArray());
+                    JsonElement binding = item.GetProperty("binding");
+                    Assert.Equal(successor, binding.GetProperty("executionId").GetString(), true);
+                    Assert.Equal(SuccessorAttempt, item.GetProperty("activation")
+                        .GetProperty("externalReferences").GetProperty("attempt").GetString());
+                    string successorActivation = binding.GetProperty("activationId").GetString();
+                    Assert.False(string.IsNullOrEmpty(successorActivation), successorLocated.Describe());
+                    AssertDurableNormalEnd(runnerCase, read, successor, successorActivation, "Succeeded");
+                }
 
                 //◆ That same one job is now Completed with exactly one qualified output of the declared encoder
                 //◆  layout rule, and the completion names that very artifact: so the held encoding finished once,
@@ -349,6 +370,25 @@ namespace Mega.Tests.ProductGoals
                 Assert.Empty(Directory.Exists(frames) ? Directory.GetFiles(frames, "*.jpg") : new string[0]);
                 Assert.False(File.Exists(course.HeldFrame), course.HeldFrame);
             });
+        }
+
+        private static void AssertDurableNormalEnd(StockRunnerCase runnerCase, Dictionary<string, string> read,
+            string execution, string activation, string outcome)
+        {
+            CommandRun rows = runnerCase.Command(read, "--mega-review", "rows", "--execution", execution,
+                "--activation", activation, "--max-items", RowPageItems, "--max-bytes", "1048576", "--format", "json");
+            Assert.True(rows.Launch.NormalCompletion && rows.Launch.SingleProcess, rows.Describe());
+            Assert.Equal(0, rows.Launch.ExitCode);
+            using (JsonDocument document = JsonDocument.Parse(rows.Output))
+            {
+                JsonElement answer = document.RootElement.GetProperty("answer");
+                Assert.Equal("Found", answer.GetProperty("status").GetString());
+                Assert.Equal(JsonValueKind.Null, answer.GetProperty("after").ValueKind);
+                JsonElement terminal = Assert.Single(answer.GetProperty("timeline").EnumerateArray(),
+                    row => row.GetProperty("terminal").ValueKind != JsonValueKind.Null);
+                Assert.Equal("NormalEnd", terminal.GetProperty("lifecycle").GetProperty("kind").GetString());
+                Assert.Equal(outcome, terminal.GetProperty("terminal").GetProperty("outcome").GetString());
+            }
         }
 
         //◆ This case's own deployed settings plus a required FailureVideo for the one trigger class its authored

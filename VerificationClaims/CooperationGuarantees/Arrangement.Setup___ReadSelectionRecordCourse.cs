@@ -326,21 +326,27 @@ namespace Mega.Tests.CooperationGuarantees
         //◆  the per-run resource one every execution owes is always present.
         internal ActivationSnapshot Activation(params EvidenceObligation[] additional)
         {
+            return Activation(new CaptureTerms(TimeSpan.FromMilliseconds(250), 1280, 720, 70, 400000L,
+                TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), 404, 8, 4096, 805306368L, 0L,
+                TimeSpan.FromSeconds(5), 64), "policy-digest-coop", additional);
+        }
+
+        internal ActivationSnapshot Activation(CaptureTerms capture, string policyDigest,
+            params EvidenceObligation[] additional)
+        {
             EvidenceObligation[] declared = new EvidenceObligation[1 + (additional == null ? 0 : additional.Length)];
             declared[0] = new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null);
             for (int at = 0; additional != null && at < additional.Length; at++)
                 declared[1 + at] = additional[at];
             ImmutableArray<EvidenceObligation> obligations = ImmutableArray.Create(declared);
             PolicyTerms terms = new PolicyTerms(EvidenceSettingsSchema.Current, obligations,
-                new CaptureTerms(TimeSpan.FromMilliseconds(250), 1280, 720, 70, 400000L,
-                    TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), 404, 8, 4096, 805306368L, 0L,
-                    TimeSpan.FromSeconds(5), 64),
+                capture,
                 new VideoSpecification(1280, 720, 4, 1200000, 300000000L),
                 new AdmissionTerms(55, 85, "mega-video", TimeSpan.FromSeconds(30)));
             return new ActivationSnapshot(Binding, "invocation-coop-1",
                 new ExternalReferences("run-coop-1", "SuiteCoop.ReadSelection", "attempt-1"),
                 new LifecycleSettings(TimeSpan.FromMinutes(20), false, 3, false),
-                new FrozenPolicyResolution(FrozenPolicyKind.Resolved, "policy-digest-coop", terms,
+                new FrozenPolicyResolution(FrozenPolicyKind.Resolved, policyDigest, terms,
                     InvalidSettingsReason.None),
                 new DeadlineCoordinates(880000000L, "coop-clock-1", TimeSpan.FromMinutes(20)),
                 new ParticipantIdentity(4120, Moment(8), "runtime-host"),

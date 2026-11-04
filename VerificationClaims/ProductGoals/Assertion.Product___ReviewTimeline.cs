@@ -123,6 +123,11 @@ namespace Mega.Tests.ProductGoals
                     {
                         JsonElement answer = document.RootElement.GetProperty("answer");
                         Assert.Equal(status, answer.GetProperty("status").GetString());
+                        if (exitCode == 2)
+                        {
+                            Assert.Equal("Corrupt", answer.GetProperty("fault").GetString());
+                            Assert.Equal("the execution record is damaged or unreadable", answer.GetProperty("reason").GetString());
+                        }
                         foreach (string field in fields)
                         {
                             JsonElement page = answer.GetProperty(field);
@@ -571,6 +576,65 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(emptyBetweenMatches, "no empty resumable page separated the two matches");
                 Assert.Equal(new[] { "first-match", "last-match" }, identities);
                 Assert.Equal(new[] { 1, 2 }, occurrences);
+            });
+        }
+
+        //◆ Series and Failures carry the overview's capacity refusal and read when the bound is restored.
+        [Fact]
+        public void OfflineReview_SeriesAndFailuresPreserveTheOverviewCapacityRefusal()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                var seed = new RecordedExecutionSeed(command.DataRoot, "invocation-source-capacity");
+                Assert.Equal(RecordOpenStatus.Opened, seed.Open().Status);
+                Assert.Equal(FactWriteStatus.Committed, seed.Activate().Status);
+                seed.AdmitAndFail("source-capacity-failure", "verify greeting", "missing greeting", 90000000000L);
+                RecordCloseAnswer closed = seed.Close();
+                Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
+
+                Dictionary<string, string> environment = command.CompleteEnvironment();
+                string sourcePageBytes = environment["MEGA_REVIEW_SOURCE_PAGE_BYTES"];
+                environment["MEGA_REVIEW_SOURCE_PAGE_BYTES"] = "1";
+                string reason;
+                using (JsonDocument overview = Read("overview", 2))
+                {
+                    JsonElement answer = overview.RootElement.GetProperty("answer");
+                    Assert.Equal("Unavailable", answer.GetProperty("status").GetString());
+                    Assert.Equal("Capacity", answer.GetProperty("fault").GetString());
+                    reason = answer.GetProperty("reason").GetString();
+                    Assert.False(string.IsNullOrEmpty(reason));
+                }
+                foreach (string view in new[] { "series", "failures" })
+                {
+                    using (JsonDocument response = Read(view, 2))
+                    {
+                        JsonElement answer = response.RootElement.GetProperty("answer");
+                        Assert.Equal("Unavailable", answer.GetProperty("status").GetString());
+                        Assert.Equal("Capacity", answer.GetProperty("fault").GetString());
+                        Assert.Equal(reason, answer.GetProperty("reason").GetString());
+                        Assert.Equal(JsonValueKind.Null, answer.GetProperty(view == "series" ? "samples" : "items").ValueKind);
+                    }
+                }
+
+                environment["MEGA_REVIEW_SOURCE_PAGE_BYTES"] = sourcePageBytes;
+                foreach (string view in new[] { "overview", "series", "failures" })
+                {
+                    using (JsonDocument response = Read(view, 0))
+                    {
+                        JsonElement answer = response.RootElement.GetProperty("answer");
+                        Assert.Equal("Found", answer.GetProperty("status").GetString());
+                        if (view == "failures") Assert.Single(answer.GetProperty("items").EnumerateArray());
+                    }
+                }
+
+                JsonDocument Read(string view, int exitCode)
+                {
+                    CommandRun run = command.Run(environment, 30000, "--mega-review", view, "--execution",
+                        seed.Binding.ExecutionId, "--activation", seed.Binding.ActivationId, "--format", "json");
+                    Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
+                    Assert.Equal(exitCode, run.Launch.ExitCode);
+                    return JsonDocument.Parse(run.Output);
+                }
             });
         }
 

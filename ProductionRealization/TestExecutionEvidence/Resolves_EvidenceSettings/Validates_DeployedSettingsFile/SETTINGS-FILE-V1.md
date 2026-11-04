@@ -27,7 +27,7 @@ Numbers are plain decimal digits: no sign, exponent, separator or unit. `-ms` ke
 | `active-protection-maximum-ms` | protected active part of an operation, after the lead-in | at least 90000 |
 | `max-frames-per-window`, `max-windows`, `max-execution-frames` | frame and window counts | at least 1 |
 | `evidence-byte-bound` | evidence bytes for one execution | at least 1 |
-| `required-reserve-bytes` | bytes kept for required evidence | at least 0 (0: no reserve) |
+| `required-reserve-bytes` | headroom before a new optional verification still pins a frame | at least 0 (0: no reserve) |
 | `sample-cadence-ms` | resource sample interval (optional, 1000 when absent) | at least 1 |
 | `max-owed-records` | still, gap and sample records held at once | at least 1 |
 | `video-width`, `video-height`, `video-fps`, `video-target-bits-per-second` | MP4 encoding | at least 1 |
@@ -37,6 +37,12 @@ Numbers are plain decimal digits: no sign, exponent, separator or unit. `-ms` ke
 | `admission-worker-idle-bound-ms` | how long the background worker lingers after finding nothing owed, before it checks once more and exits | at least 0 (0: no linger) |
 
 Text values are nonempty and contain no control characters.
+
+A positive required reserve holds byte headroom and a corresponding number of frame slots before
+a new optional verification still pins a frame. The slot count rounds the reserve divided by
+max-jpeg-bytes up, capped at max-execution-frames. Existing pins count once. A reserve at or
+above the byte bound admits no new optional pin. The configured headroom can be smaller than
+a complete failure window. Zero leaves admission subject to the ordinary pool bounds.
 
 ## Obligations
 

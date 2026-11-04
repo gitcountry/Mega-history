@@ -24,6 +24,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private ProtectionStanding _begin = ProtectionStanding.Protected;
         private ProtectionStanding _protect = ProtectionStanding.Protected;
         private ProtectionStanding _promise = ProtectionStanding.Protected;
+        private bool _refuseOptional;
         private bool _refuseEnding;
         private WindowFrames _selection;
         private CaptureStanding _finish = CaptureStanding.Retired;
@@ -114,6 +115,18 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             _journal.Note("pool.protect");
             return new ProtectionAnswer(_protect, _protect == ProtectionStanding.Protected ? null : "scripted");
         }
+
+        internal void RefuseOptional() { _refuseOptional = true; }
+
+        public ProtectionAnswer ClaimOptional(FrameReference frame)
+        {
+            _journal.Note("pool.claim-optional");
+            return _refuseOptional
+                ? new ProtectionAnswer(ProtectionStanding.Refused, "the required reserve leaves no room")
+                : new ProtectionAnswer(ProtectionStanding.Protected, null);
+        }
+
+        public void ReleaseOptional(FrameReference frame) { _journal.Note("pool.release-optional"); }
 
         public ProtectionAnswer MarkPromised(ImmutableArray<FrameReference> acceptedFrames)
         {
