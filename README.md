@@ -24,6 +24,10 @@ The default showcase schedules three repetitions of the real passing and missing
 
 Open the loopback Jenkins URL printed by the command. The controller remains available for one hour after the course; `-ServeSeconds` changes that finite viewing window. Use `-GigaRepeats 1` for one passing/failing pair. Retained evidence belongs to that invocation's reported directory.
 
+For a failed GIGA build, open the URL on the build console line beginning `MEGA_GIGA_HUMAN`. In the archive browser, click the `giga-index.html` filename to open the evidence index. Jenkins's adjacent View action can display its HTML source.
+
+If an operator clears a known obstruction after the worker has drained, use the configured runtime with `--mega-recover EXECUTION ACTIVATION` for the exact binding. Use [final wait](ProductionRealization/TestExecution/Runs_RuntimeCommands/COMMAND-LINE.md#modes) on that same binding to check readiness. A successful kick establishes that a worker was admitted or was already active. A generic `FinalizeOwed` result does not identify an obstruction.
+
 Final unchanged-candidate reviews, the combined media/process/performance and 18-invocation/three-runner courses, and actual laptop receiving remain separate acceptance gates. The small showcase does not replace them.
 
 Start at [DevelopmentPractice/START.md](DevelopmentPractice/START.md). The task in hand supplies the authorization, writable root and exact freeze; nothing in this repository starts implementation by itself.
