@@ -18,29 +18,24 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         {
             Assert.Equal("1", RepresentationRules.JpegV1Version);
             Assert.Equal("jpeg-decoded-facts-v1", RepresentationRules.JpegV1RuleId);
-            Assert.Equal("1", RepresentationRules.Mp4V1Version);
+            //◆ The native encoder's own persisted rule id keeps its exact recorded value, so every already
+            //◆  recorded artifact and every published reader keeps its meaning. This unit admits it for no kind.
             Assert.Equal("mp4-mega-encoder-layout-v1", RepresentationRules.Mp4V1RuleId);
         }
 
+        //◇ Jpeg is the one admitted kind, so "its own identity" is checked against a real foreign rule id - the
+        //◇ native encoder's persisted one - as well as against a wrong, missing, truncated or recased rule.
         [Fact]
-        public void Check_AdmitsEachKind_OnlyUnderItsOwnIdentity()
+        public void Check_AdmitsTheJpegKind_OnlyUnderItsOwnIdentity()
         {
-            RepresentationKind[] kinds = { RepresentationKind.Jpeg, RepresentationKind.Mp4 };
-            foreach (RepresentationKind kind in kinds)
-            {
-                Assert.Null(RequestShape.Check(Request(kind, "1", QualificationSpecimen.RuleOf(kind), new ContentBinding(3, Digest), QualificationSpecimen.Roomy), kind));
-                foreach (RepresentationKind other in kinds)
-                {
-                    if (other == kind) continue;
-                    AssertRefused(QualificationRefusal.UnsupportedRule, RequestShape.Check(Request(kind, "1", QualificationSpecimen.RuleOf(other), new ContentBinding(3, Digest), QualificationSpecimen.Roomy), kind));
-                    AssertRefused(QualificationRefusal.UnsupportedRule, RequestShape.Check(Request(other, "1", QualificationSpecimen.RuleOf(kind), new ContentBinding(3, Digest), QualificationSpecimen.Roomy), kind));
-                }
-                AssertRefused(QualificationRefusal.UnsupportedRule, RequestShape.Check(Request(kind, "2", QualificationSpecimen.RuleOf(kind), new ContentBinding(3, Digest), QualificationSpecimen.Roomy), kind));
-                AssertRefused(QualificationRefusal.UnsupportedRule, RequestShape.Check(Request(kind, null, QualificationSpecimen.RuleOf(kind), new ContentBinding(3, Digest), QualificationSpecimen.Roomy), kind));
-                AssertRefused(QualificationRefusal.UnsupportedRule, RequestShape.Check(Request(kind, "1", null, new ContentBinding(3, Digest), QualificationSpecimen.Roomy), kind));
-                AssertRefused(QualificationRefusal.UnsupportedRule, RequestShape.Check(Request(kind, "1", QualificationSpecimen.RuleOf(kind).Replace("-v1", ""), new ContentBinding(3, Digest), QualificationSpecimen.Roomy), kind));
-                AssertRefused(QualificationRefusal.UnsupportedRule, RequestShape.Check(Request(kind, "1", QualificationSpecimen.RuleOf(kind).ToUpperInvariant(), new ContentBinding(3, Digest), QualificationSpecimen.Roomy), kind));
-            }
+            const RepresentationKind kind = RepresentationKind.Jpeg;
+            Assert.Null(RequestShape.Check(Request(kind, "1", QualificationSpecimen.JpegRule, new ContentBinding(3, Digest), QualificationSpecimen.Roomy), kind));
+            AssertRefused(QualificationRefusal.UnsupportedRule, RequestShape.Check(Request(kind, "1", QualificationSpecimen.ForeignRule, new ContentBinding(3, Digest), QualificationSpecimen.Roomy), kind));
+            AssertRefused(QualificationRefusal.UnsupportedRule, RequestShape.Check(Request(kind, "2", QualificationSpecimen.JpegRule, new ContentBinding(3, Digest), QualificationSpecimen.Roomy), kind));
+            AssertRefused(QualificationRefusal.UnsupportedRule, RequestShape.Check(Request(kind, null, QualificationSpecimen.JpegRule, new ContentBinding(3, Digest), QualificationSpecimen.Roomy), kind));
+            AssertRefused(QualificationRefusal.UnsupportedRule, RequestShape.Check(Request(kind, "1", null, new ContentBinding(3, Digest), QualificationSpecimen.Roomy), kind));
+            AssertRefused(QualificationRefusal.UnsupportedRule, RequestShape.Check(Request(kind, "1", QualificationSpecimen.JpegRule.Replace("-v1", ""), new ContentBinding(3, Digest), QualificationSpecimen.Roomy), kind));
+            AssertRefused(QualificationRefusal.UnsupportedRule, RequestShape.Check(Request(kind, "1", QualificationSpecimen.JpegRule.ToUpperInvariant(), new ContentBinding(3, Digest), QualificationSpecimen.Roomy), kind));
         }
 
         [Fact]
@@ -69,15 +64,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             AssertRefused(QualificationRefusal.OverBound, RequestShape.Check(Request(RepresentationKind.Jpeg, "1", "jpeg-decoded-facts-v1", three, new RepresentationBounds(2, 1, 1)), RepresentationKind.Jpeg));
             Assert.Null(RequestShape.Check(Request(RepresentationKind.Jpeg, "1", "jpeg-decoded-facts-v1", three, new RepresentationBounds(3, 1, 1)), RepresentationKind.Jpeg));
             Assert.Null(RequestShape.Check(Request(RepresentationKind.Jpeg, "1", "jpeg-decoded-facts-v1", new ContentBinding(0, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"), new RepresentationBounds(0, 1, 1)), RepresentationKind.Jpeg));
-            RepresentationKind[] images = { RepresentationKind.Jpeg, RepresentationKind.Mp4 };
-            foreach (RepresentationKind kind in images)
-            {
-                string rule = QualificationSpecimen.RuleOf(kind);
-                Assert.Null(RequestShape.Check(Request(kind, "1", rule, three, new RepresentationBounds(3, 1, 1)), kind));
-                AssertRefused(QualificationRefusal.OverBound, RequestShape.Check(Request(kind, "1", rule, three, new RepresentationBounds(3, 0, 600)), kind));
-                AssertRefused(QualificationRefusal.OverBound, RequestShape.Check(Request(kind, "1", rule, three, new RepresentationBounds(3, 960, 0)), kind));
-                AssertRefused(QualificationRefusal.OverBound, RequestShape.Check(Request(kind, "1", rule, three, new RepresentationBounds(3, -1, -1)), kind));
-            }
+            AssertRefused(QualificationRefusal.OverBound, RequestShape.Check(Request(RepresentationKind.Jpeg, "1", "jpeg-decoded-facts-v1", three, new RepresentationBounds(3, 0, 600)), RepresentationKind.Jpeg));
+            AssertRefused(QualificationRefusal.OverBound, RequestShape.Check(Request(RepresentationKind.Jpeg, "1", "jpeg-decoded-facts-v1", three, new RepresentationBounds(3, 960, 0)), RepresentationKind.Jpeg));
+            AssertRefused(QualificationRefusal.OverBound, RequestShape.Check(Request(RepresentationKind.Jpeg, "1", "jpeg-decoded-facts-v1", three, new RepresentationBounds(3, -1, -1)), RepresentationKind.Jpeg));
         }
 
         [Fact]

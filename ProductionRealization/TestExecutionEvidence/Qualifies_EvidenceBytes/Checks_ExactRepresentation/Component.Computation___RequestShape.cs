@@ -10,7 +10,7 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
     {
         //◆ null when the request may reach a read for `kind`; otherwise its refusal, in this order:
         //◆  - not `kind`, or not that kind's RepresentationRules (Version, RuleId): UnsupportedRule;
-        //◆  - no Bounds or a negative MaxBytes; for Jpeg and Mp4 a MaxWidth or MaxHeight below 1: OverBound;
+        //◆  - no Bounds or a negative MaxBytes, or a MaxWidth or MaxHeight below 1: OverBound;
         //◆  - no Binding, a negative length, or a digest that is not 64 lowercase hex characters: BindingMismatch;
         //◆  - a bound length above MaxBytes: OverBound (the exact bytes could not be within the ceiling).
         internal static QualificationResult Check(QualificationRequest request, RepresentationKind kind)
@@ -31,7 +31,6 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             switch (kind)
             {
                 case RepresentationKind.Jpeg: return string.Equals(request.Version, RepresentationRules.JpegV1Version) && string.Equals(request.RuleId, RepresentationRules.JpegV1RuleId);
-                case RepresentationKind.Mp4: return string.Equals(request.Version, RepresentationRules.Mp4V1Version) && string.Equals(request.RuleId, RepresentationRules.Mp4V1RuleId);
                 default: return false;
             }
         }

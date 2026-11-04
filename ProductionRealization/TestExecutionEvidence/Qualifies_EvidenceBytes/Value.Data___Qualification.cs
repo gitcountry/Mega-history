@@ -7,7 +7,7 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
 {
-    public enum RepresentationKind { Jpeg, Mp4 }
+    public enum RepresentationKind { Jpeg }
 
     //◆ The only admitted (Version, RuleId) per RepresentationKind; any other pair, missing included, is
     //◆  refused UnsupportedRule before the candidate is read or decoded. Each id names one immutable rule: a changed
@@ -17,7 +17,8 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
         private RepresentationRules() { }
         public const string JpegV1Version = "1";
         public const string JpegV1RuleId = "jpeg-decoded-facts-v1";
-        public const string Mp4V1Version = "1";
+        //◆ Persisted rule for the native encoder's single video track with declared Baseline AVC.
+        //◆ Native decode-back checks that output. This unit does not qualify MP4.
         public const string Mp4V1RuleId = "mp4-mega-encoder-layout-v1";
     }
     public enum CandidateSourceKind { InlineBytes, Locator }

@@ -14,7 +14,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         //◇ literal identities, independent of the unit's own constants, so a renamed rule is caught.
         internal const string Version = "1";
         internal const string JpegRule = "jpeg-decoded-facts-v1";
-        internal const string Mp4Rule = "mp4-mega-encoder-layout-v1";
+        //◆ The native encoder's own persisted rule id, which this unit admits for NO kind. It is supplied here
+        //◆  only as a real unadmitted rule for the refusal controls, never as a qualifiable representation.
+        internal const string ForeignRule = "mp4-mega-encoder-layout-v1";
 
         internal static readonly RepresentationBounds Roomy = new RepresentationBounds(1 << 20, 960, 600);
 
@@ -23,7 +25,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             switch (kind)
             {
                 case RepresentationKind.Jpeg: return JpegRule;
-                case RepresentationKind.Mp4: return Mp4Rule;
                 default: return null;
             }
         }

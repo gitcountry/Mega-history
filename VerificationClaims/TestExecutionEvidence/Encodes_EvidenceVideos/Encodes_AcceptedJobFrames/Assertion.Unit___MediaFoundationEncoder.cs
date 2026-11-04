@@ -20,6 +20,107 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 {
     public sealed class MediaFoundationEncoderUnitTest
     {
+        [Fact]
+        public void DecodeBack_RefusesAdditionalTrackAndWrongProfile_WhileKeepingValidOutput()
+        {
+            using (var roots = new OwnedEncoderRootsSetup())
+            {
+                Exception primary = null;
+                try
+                {
+                    TimeProvider time = TimeProvider.System;
+                    MediaFoundationEncoder encoder = roots.OwnedEncoder(time, new FramingRulesSubstitute());
+                    const string FrameName = "frames/frame-000000000001.jpg";
+                    byte[] jpeg = roots.WriteOwnedJpeg(roots.InExecution("exec-a", FrameName), 64, 48,
+                        Color.Blue, Color.Red);
+                    WindowFact window = EncodeJobsTestData.Window("w1", "exec-a", 0L, 2500000L,
+                        EncodeJobsTestData.Frame(0L, FrameName, jpeg.Length, OwnedEncoderRootsSetup.Digest(jpeg)));
+                    string scratch = roots.ScratchLocator("attempt-1.mp4");
+                    byte[] original = Produced(encoder, time, EncodeJobsTestData.Job(roots.SourceRoot, "exec-a",
+                        "act-1", "job-1", "attempt-1", scratch, EncodeJobsTestData.ProductVideo(),
+                        EncodeJobsTestData.ProductCapture(), window));
+                    Assert.Equal("moov", FinalTopLevelBoxType(original));
+
+                    int moov = SpecimenBox(original, 0, original.Length, "moov");
+                    int track = SpecimenBox(original, moov + 8, original.Length, "trak");
+                    int trackEnd = track + SpecimenU32(original, track);
+                    int tkhd = SpecimenBox(original, track + 8, trackEnd, "tkhd");
+                    int mvhd = SpecimenBox(original, moov + 8, original.Length, "mvhd");
+                    int trackId = tkhd + 8 + (original[tkhd + 8] == 1 ? 20 : 12);
+                    Assert.Equal(1, SpecimenU32(original, trackId));
+                    byte[] twoTracks = new byte[original.Length + trackEnd - track];
+                    Array.Copy(original, twoTracks, original.Length);
+                    Array.Copy(original, track, twoTracks, original.Length, trackEnd - track);
+                    SetSpecimenU32(twoTracks, moov, twoTracks.Length - moov);
+                    SetSpecimenU32(twoTracks, mvhd + SpecimenU32(original, mvhd) - 4, 3);
+                    SetSpecimenU32(twoTracks, original.Length + trackId - track, 2);
+
+                    int mdia = SpecimenBox(original, track + 8, trackEnd, "mdia");
+                    int minf = SpecimenChild(original, mdia, "minf");
+                    int stbl = SpecimenChild(original, minf, "stbl");
+                    int stsd = SpecimenChild(original, stbl, "stsd");
+                    int avc1 = SpecimenBox(original, stsd + 16, stsd + SpecimenU32(original, stsd), "avc1");
+                    int avcC = SpecimenBox(original, avc1 + 8 + 78, avc1 + SpecimenU32(original, avc1), "avcC");
+                    Assert.Equal(66, original[avcC + 9]);
+                    byte[] wrongProfile = (byte[])original.Clone();
+                    wrongProfile[avcC + 9] = 100;
+
+                    string extraTrack = roots.WriteOwnedFile(roots.ScratchLocator("two-tracks.mp4"), twoTracks);
+                    string changedProfile = roots.WriteOwnedFile(roots.ScratchLocator("wrong-profile.mp4"),
+                        wrongProfile);
+                    DecodeBackOutcome valid = encoder.DecodeBack(ScratchTarget(roots, "exec-a", scratch),
+                        1, Cut(time, 120), CancellationToken.None);
+                    Assert.Equal(DecodeBackStatus.Decoded, valid.Status);
+                    Assert.Equal(1, valid.DecodedFrames);
+                    DecodeBackOutcome extra = encoder.DecodeBack(ScratchTarget(roots, "exec-a", extraTrack),
+                        1, Cut(time, 120), CancellationToken.None);
+                    DecodeBackOutcome wrong = encoder.DecodeBack(ScratchTarget(roots, "exec-a", changedProfile),
+                        1, Cut(time, 120), CancellationToken.None);
+                    Assert.Equal(new[] { DecodeBackStatus.Undecodable, DecodeBackStatus.Undecodable },
+                        new[] { extra.Status, wrong.Status });
+                    Assert.Equal(OwnedEncoderRootsSetup.Digest(twoTracks), extra.Binding.Sha256);
+                    Assert.Equal(OwnedEncoderRootsSetup.Digest(wrongProfile), wrong.Binding.Sha256);
+                    Assert.Equal(EncoderRetirementStatus.Retired,
+                        encoder.Retire(Cut(time, 120), CancellationToken.None).Status);
+                }
+                catch (Exception failure) { primary = failure; }
+                roots.Settle(primary);
+            }
+        }
+
+        //◇ The mutations use only ordinary 32-bit boxes from this test's own small encoded file.
+        private static int SpecimenChild(byte[] bytes, int parent, string kind)
+        {
+            return SpecimenBox(bytes, parent + 8, parent + SpecimenU32(bytes, parent), kind);
+        }
+
+        private static int SpecimenBox(byte[] bytes, int start, int end, string kind)
+        {
+            for (int at = start; at <= end - 8;)
+            {
+                int size = SpecimenU32(bytes, at);
+                Assert.InRange(size, 8, end - at);
+                if (System.Text.Encoding.ASCII.GetString(bytes, at + 4, 4) == kind) return at;
+                at += size;
+            }
+            throw new InvalidOperationException("Produced specimen has no " + kind + " box");
+        }
+
+        private static int SpecimenU32(byte[] bytes, int at)
+        {
+            return (bytes[at] << 24) | (bytes[at + 1] << 16) | (bytes[at + 2] << 8) | bytes[at + 3];
+        }
+
+        private static void SetSpecimenU32(byte[] bytes, int at, int value)
+        {
+            for (int index = 3; index >= 0; index--)
+            {
+                bytes[at + index] = (byte)value;
+                value >>= 8;
+            }
+        }
+
+
         //◆ One operation's own cut, stamped from the very provider the owner was given, at the moment the
         //◆  operation begins, exactly as composition would stamp it. Advancing a manual clock past the bound is how
         //◆  a case ends a cut; no case shortens a bound to simulate an expiry it did not actually reach.

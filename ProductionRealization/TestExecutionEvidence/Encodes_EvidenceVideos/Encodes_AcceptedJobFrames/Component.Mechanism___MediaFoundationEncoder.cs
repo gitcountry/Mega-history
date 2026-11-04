@@ -2074,7 +2074,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             }
         }
 
-        //◆ The MPEG-4 boxes of the first video track ('hdlr' vide): the media timescale from 'mdhd', sample
+        //◆ The MPEG-4 boxes of the only admitted video track ('hdlr' vide): the media timescale from 'mdhd', sample
         //◆  durations from 'stts', composition offsets from 'ctts' and the first edit's media time from 'elst'. Each
         //◆  sample's presentation is its decode time plus its offset minus that media time. At most `limit` samples are
         //◆  expanded. Null when the boxes are absent, truncated or inconsistent.
@@ -2172,6 +2172,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
             internal static Mp4Track Read(byte[] moov, int limit)
             {
+                Mp4Track track = null;
                 int at = 0;
                 while (at < moov.Length)
                 {
@@ -2180,12 +2181,13 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     if (!Box(moov, at, moov.Length, out type, out body, out end)) return null;
                     if (type == "trak")
                     {
-                        Mp4Track track = Track(moov, body, end, limit);
-                        if (track != null) return track;
+                        if (track != null) return null;
+                        track = Track(moov, body, end, limit);
+                        if (track == null) return null;
                     }
                     at = end;
                 }
-                return null;
+                return track;
             }
 
             private static Mp4Track Track(byte[] file, int trak, int trakEnd, int limit)
@@ -2199,6 +2201,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 else { if (mdhdEnd - mdhd < 16) return null; timescale = U32(file, mdhd + 12); }
                 if (timescale <= 0) return null;
                 if (!Find(file, mdia, mdiaEnd, "minf", out minf, out minfEnd) || !Find(file, minf, minfEnd, "stbl", out stbl, out stblEnd)) return null;
+                if (!BaselineDescription(file, stbl, stblEnd)) return null;
                 if (!Find(file, stbl, stblEnd, "stts", out stts, out sttsEnd) || sttsEnd - stts < 8) return null;
                 long mediaTime = 0;
                 int edts, edtsEnd, elst, elstEnd;
@@ -2243,6 +2246,21 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     }
                 }
                 return new Mp4Track(timescale, ImmutableArray.Create(samples.ToArray()));
+            }
+
+            //◆ The sole video entry must describe the same H.264 profile the writer requests.
+            private static bool BaselineDescription(byte[] file, int stbl, int stblEnd)
+            {
+                const int VisualSampleHeaderBytes = 78;
+                int description, descriptionEnd, entry, entryEnd, config, configEnd;
+                string type;
+                return Find(file, stbl, stblEnd, "stsd", out description, out descriptionEnd)
+                    && descriptionEnd - description >= 8 && U32(file, description + 4) == 1
+                    && Box(file, description + 8, descriptionEnd, out type, out entry, out entryEnd)
+                    && type == "avc1" && entryEnd == descriptionEnd
+                    && entryEnd - entry >= VisualSampleHeaderBytes
+                    && Find(file, entry + VisualSampleHeaderBytes, entryEnd, "avcC", out config, out configEnd)
+                    && configEnd - config >= 2 && file[config] == 1 && file[config + 1] == Native.H264ProfileBase;
             }
 
             //◆ the first child box of `type` within [from, to): its body start (after the 8- or 16-byte

@@ -76,7 +76,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             AssertRefused(QualificationRefusal.BindingMismatch, JpegFacts.Decide(QualificationSpecimen.Read(Framed), image, other, AdmittedFraming()));
             ContentBinding binding = QualificationSpecimen.BindingOf(Framed);
             AssertRefused(QualificationRefusal.UnsupportedRule, JpegFacts.Decide(QualificationSpecimen.Read(Framed), image, QualificationSpecimen.Request(RepresentationKind.Jpeg, "1", "mp4-mega-encoder-layout-v1", binding, QualificationSpecimen.Roomy), AdmittedFraming()));
-            AssertRefused(QualificationRefusal.UnsupportedRule, JpegFacts.Decide(QualificationSpecimen.Read(Framed), image, QualificationSpecimen.Request(RepresentationKind.Mp4, "1", "jpeg-decoded-facts-v1", binding, QualificationSpecimen.Roomy), AdmittedFraming()));
+            AssertRefused(QualificationRefusal.UnsupportedRule, JpegFacts.Decide(QualificationSpecimen.Read(Framed), image, QualificationSpecimen.Request((RepresentationKind)9, "1", "jpeg-decoded-facts-v1", binding, QualificationSpecimen.Roomy), AdmittedFraming()));
             AssertRefused(QualificationRefusal.UnsupportedRule, JpegFacts.Decide(QualificationSpecimen.Read(Framed), image, QualificationSpecimen.Request(RepresentationKind.Jpeg, "0", "jpeg-decoded-facts-v1", binding, QualificationSpecimen.Roomy), AdmittedFraming()));
         }
 

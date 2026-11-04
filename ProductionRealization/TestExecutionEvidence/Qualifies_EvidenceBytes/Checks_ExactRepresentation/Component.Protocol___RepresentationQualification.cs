@@ -13,9 +13,9 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
     //◆  2 RequestShape for the request's own kind: its refusal is answered before anything is read or allocated;
     //◆  3 no Source: Unavailable, never an empty candidate;
     //◆  4 one read of at most Bounds.MaxBytes under the request's original cut (the Mechanism admits each step);
-    //◆  5 that one snapshot goes to Mp4Structure or, for Jpeg, shared framing and JpegFacts.BeforeDecode
-    //◆    first, then, only when it refuses nothing and the cut and cancellation still allow, one decode of exactly
-    //◆    those bytes, and JpegFacts.Decide over the facts;
+    //◆  5 that one snapshot goes to shared framing and JpegFacts.BeforeDecode first, then, only when it refuses
+    //◆    nothing and the cut and cancellation still allow, one decode of exactly those bytes, and
+    //◆    JpegFacts.Decide over the facts;
     //◆  6 the answer is decided elapsed first after the last step returned: a lapsed cut is Expired, else a withdrawn
     //◆    caller is Cancelled, else the rule's answer. A completed read or decode never turns Expired or Cancelled
     //◆    into a qualification or a defect.
@@ -44,17 +44,7 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             MonotonicCut cut = request.Cut;
             if (request.Source == null) return Final(cut, cancellation, QualificationAnswer.Unestablished(QualificationStatus.Unavailable, QualificationRefusal.None));
             CandidateRead read = _candidates.Read(request.Source, request.Bounds.MaxBytes, cut, cancellation);
-            QualificationResult answer;
-            switch (request.Kind)
-            {
-                case RepresentationKind.Mp4:
-                    answer = Mp4Structure.Decide(read, request);
-                    break;
-                default:
-                    answer = Jpeg(read, request, cancellation);
-                    break;
-            }
-            return Final(cut, cancellation, answer);
+            return Final(cut, cancellation, Jpeg(read, request, cancellation));
         }
 
         //◆ Protocol: mark retiring (a later QualifyRepresentation answers Unavailable without decoding),
