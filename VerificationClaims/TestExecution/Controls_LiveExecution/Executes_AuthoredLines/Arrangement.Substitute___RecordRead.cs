@@ -105,8 +105,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         }
 
         public RecordReadStatus OpenEvidence(StorageRoot readRoot, RecordPrefix prefix,
-            out IEvidenceFactReader reader, MonotonicCut cut, CancellationToken cancellation)
+            out IEvidenceFactReader reader, out RecordFault fault, out ReaderCloseAnswer close, MonotonicCut cut, CancellationToken cancellation)
         {
+            fault = RecordFault.None;
+            close = null;
             throw new System.InvalidOperationException("this line owner never reads Evidence");
         }
 

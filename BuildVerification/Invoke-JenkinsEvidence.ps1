@@ -653,12 +653,7 @@ function Report([switch]$InspectOnly) {
    if($InspectOnly){$mediaRelative=$asset['path']}else{Copy-Checked $source (Relative-Path $runRoot $mediaRelative) $ref['sha256'];$url=Artifact-Url $input['context']['buildUrl'] ($runRelative+'/'+$mediaRelative)}
    $evidence.Add([ordered]@{role=$asset['role'];status='Available';path=$mediaRelative;url=$url;reason=$null;reference=$ref})
   }
-  $overviews=@($reads.ToArray()|Where-Object{$_['qualified'] -and $_['envelope']['view'] -ceq 'overview'})
-  $overview=$null;if($overviews.Length -gt 0){$overview=$overviews[$overviews.Length-1]['envelope']['answer']}
-  if($null -ne $overview -and $null -ne $overview['overview']){
-   if($overview['overview']['activation']['binding']['executionId'] -cne $occurrence['executionId']){Fail 'overview-execution-mismatch'}
-   Check-References $overview['overview']['activation']['externalReferences'] $occurrence
-  }
+  $overview=Overview-Projection $reads.ToArray() $occurrence
   $gate=[Collections.Generic.List[object]]::new()
   if(-not (Completion-Ready $occurrence['process'])){$gate.Add('process-completion-or-cleanup-unproved')}
   if(-not $occurrence['process']['launcherConsoleAttached']){$gate.Add('outside-calibrated-console-profile')}
@@ -739,6 +734,18 @@ function Render($Model,[string]$Root) {
  Write-New (Join-Path $Root 'http.jsonl') (($httpLines.ToArray() -join "`n")+"`n")
 }
 
+function Overview-Projection($Reads,$Occurrence) {
+ $overviews=@($Reads|Where-Object{$_['qualified'] -and $_['envelope']['view'] -ceq 'overview'})
+ if($overviews.Length -eq 0){return $null}
+ $answer=$overviews[$overviews.Length-1]['envelope']['answer']
+ if($null -ne $answer -and $null -ne $answer['overview']){
+  $activation=$answer['overview']['activation']
+  if($null -eq $activation -or $null -eq $activation['binding']){Fail 'overview-activation-binding-missing'}
+  Check-Binding $activation['binding'] $Occurrence
+  Check-References $activation['externalReferences'] $Occurrence
+ }
+ return $answer
+}
 function Check-Model($Model) {
  Keys $Model @('schema','schemaVersion','context','course','tool','jenkinsResult','occurrences')
  if(-not (Is-Token $Model['schema'] 'mega.jenkins-evidence') -or (Number $Model['schemaVersion']) -ne 1){Fail 'unsupported-archived-facts'}
@@ -758,6 +765,8 @@ function Check-Model($Model) {
    if($read['path'] -cnotmatch ('^occurrences/'+[Regex]::Escape($item['occurrenceId'])+'/sources/read-[0-9]+\.json$') -or $read['url'] -cne (Artifact-Url $Model['context']['buildUrl'] ('run/'+$Model['context']['runId']+'/'+$read['path']))){Fail 'foreign-source-link'}
    if((Check-Envelope $read['envelope'] $item $read['completion']) -ne $read['qualified']){Fail 'archived-read-qualification-mismatch'}
   }
+  $overview=Overview-Projection $item['reads'] $item
+  if((Json-Text $overview) -cne (Json-Text $item['overview'])){Fail 'archived-overview-projection-mismatch'}
   $projection=Http-Projection $item['reads'] $item
   if((Json-Text $projection) -cne (Json-Text $item['http'])){Fail 'archived-http-projection-mismatch'}
   $review=Review-Projection $item['reads'] $item $projection['commands']

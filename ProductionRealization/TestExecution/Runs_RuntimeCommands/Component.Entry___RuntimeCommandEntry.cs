@@ -188,8 +188,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private static int RequirePositiveInt32(string settingName, bool required)
         {
             long value = RequirePositive(settingName, required);
-            if (value > int.MaxValue) throw new ArgumentException(settingName + " exceeds the supported Int32 range");
-            return (int)value;
+            if (value <= int.MaxValue) return (int)value;
+            if (required) throw new ArgumentException(settingName + " exceeds the supported Int32 range");
+            return 0;
         }
 
         private static long ReadOptionalPositive(string settingName)
@@ -205,9 +206,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private static TimeSpan RequireMilliseconds(string settingName, bool required)
         {
             long milliseconds = RequirePositive(settingName, required);
-            if (milliseconds <= 0) return TimeSpan.Zero;
-            try { checked { return new TimeSpan(milliseconds * TimeSpan.TicksPerMillisecond); } }
-            catch (OverflowException) { throw new ArgumentException(settingName + " overflows the supported duration range"); }
+            if (milliseconds <= long.MaxValue / TimeSpan.TicksPerMillisecond)
+                return new TimeSpan(milliseconds * TimeSpan.TicksPerMillisecond);
+            if (required) throw new ArgumentException(settingName + " overflows the supported duration range");
+            return TimeSpan.Zero;
         }
 
         //◆ Serve exactly the runner that launched this host: its expected peer is that runner's own PID and
@@ -264,12 +266,12 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             WorkerRoot root = RuntimeHostComposition.CreateWorker(deployment,
                 new ExecutionBinding(deployment.DataRoot, invocation.KickedExecution, invocation.KickedActivation),
                 idleBound, time, clockContext);
-            try
-            {
-                WorkerDrain drained = root.Course.Drain();
-                return drained == WorkerDrain.Unavailable || drained == WorkerDrain.CustodyOwed ? 1 : 0;
-            }
-            finally { root.Exit.AwaitRetired(); }
+            WorkerDrain drained;
+            bool retirementFailed;
+            try { drained = root.Course.Drain(); }
+            finally { retirementFailed = root.Exit.AwaitWorkerRetirementFailure(); }
+            if (retirementFailed) return 3;
+            return drained == WorkerDrain.Unavailable || drained == WorkerDrain.CustodyOwed ? 1 : 0;
         }
 
         //◆ One kick for the exact requested execution and nothing more: Admitted is one launch attempt, never a

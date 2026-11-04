@@ -32,6 +32,7 @@ EXE is the separate evidence that an implementation still meets it.
   one, and reached pending work, an untrusted read or holding the queued successor
   place all close it. Zero means census once more and stop.
   A missing kicked target or extra argument is refusal, not census-only fallback.
+  Worker exit 3 reports a confirmed shutdown failure after independent cleanup has finished.
 - Exact recovery request: `--mega-recover EXECUTION ACTIVATION`.
   This requests one independent worker launch through IWorkKick. Admitted never
   means recovered, encoded, finalized or published; actual readiness remains the

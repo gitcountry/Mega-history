@@ -675,7 +675,7 @@ namespace Mega.Tests.CooperationGuarantees
                 "the record's own source read answered " + sources.Status + "/" + sources.Fault);
             if (sources.Evidence == null) return new VideoJob[0];
             IEvidenceFactReader reader;
-            RecordReadStatus opened = facts.Read.OpenEvidence(course.Root, sources.Evidence, out reader,
+            RecordReadStatus opened = facts.Read.OpenEvidence(course.Root, sources.Evidence, out reader, out _, out _,
                 course.Cut(), CancellationToken.None);
             Assert.True(opened == RecordReadStatus.Read, "the record's evidence reader answered " + opened);
             var found = new VideoJob[sources.Evidence.LastSequence + 1];
@@ -778,7 +778,7 @@ namespace Mega.Tests.CooperationGuarantees
                 "the record's own source read answered " + sources.Status + "/" + sources.Fault);
             if (sources.Evidence == null) return rows;
             IEvidenceFactReader reader;
-            RecordReadStatus opened = facts.Read.OpenEvidence(course.Root, sources.Evidence, out reader,
+            RecordReadStatus opened = facts.Read.OpenEvidence(course.Root, sources.Evidence, out reader, out _, out _,
                 course.Cut(), CancellationToken.None);
             Assert.True(opened == RecordReadStatus.Read, "the record's evidence reader answered " + opened);
             try

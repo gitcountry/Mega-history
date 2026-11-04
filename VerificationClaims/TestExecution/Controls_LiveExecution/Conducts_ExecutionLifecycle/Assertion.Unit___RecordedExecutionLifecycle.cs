@@ -84,6 +84,135 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
 
         [Fact]
+        public void ObserveBoundary_RetainsTheExactExitUntilAcknowledgedWithoutAnotherCaptureCause()
+        {
+            using (var arranged = new LifecycleUnderTest())
+            {
+                Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
+                arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                    LifecycleValues.Summary(0, false, 0),
+                    LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 800, BasisKind.Lifecycle, "end"));
+                ParticipantIdentity participant = arranged.Activation.Runner;
+                var runner = new ProcessRef(participant.Pid, participant.StartTime, null);
+                ObservationTime observed = LifecycleValues.At(810);
+                LifecycleFact retained = null;
+                arranged.Record.BeforeLifecycleWrite = fact =>
+                {
+                    if (fact.Observation != BoundaryObservationKind.ProcessExitObserved) return;
+                    arranged.Record.BeforeLifecycleWrite = null;
+                    retained = fact;
+                    arranged.Record.Script(FactWriteStatus.Uncertain);
+                };
+                var request = new BoundaryObservationRequest("invocation-1", arranged.Activation.Binding,
+                    BoundaryKind.Runner, BoundaryObservationKind.Disconnected, runner, observed, true);
+
+                Assert.Equal(ObservationAnswer.Owed, arranged.Subject.ObserveBoundary(request, CancellationToken.None));
+                Assert.NotNull(retained);
+                Assert.Same(retained, arranged.Standing.ReadOwedRunnerLoss());
+                Assert.False(arranged.Standing.TryCloseRunnerLossAdmission());
+                Assert.Equal(LifecycleFactKind.Participant, retained.Kind);
+                Assert.Equal(runner.Pid, retained.Participant.Pid);
+                Assert.Equal(runner.StartTime, retained.Participant.StartTime);
+                Assert.Same(observed, retained.Observed);
+                Assert.Null(retained.Source);
+                Assert.Equal(BoundaryObservationKind.Disconnected,
+                    Assert.Single(arranged.Cleanup.BoundaryCauses).Observation);
+
+                arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
+                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                arranged.Subject.AdvanceLifecycle();
+                int attempts = 0;
+                foreach (LifecycleSubmission submitted in arranged.Record.Lifecycles)
+                {
+                    if (submitted.Fact.Observation != BoundaryObservationKind.ProcessExitObserved) continue;
+                    Assert.Same(retained, submitted.Fact);
+                    Assert.Null(submitted.Terminal);
+                    attempts++;
+                }
+                Assert.Equal(2, attempts);
+                Assert.Null(arranged.Standing.ReadOwedRunnerLoss());
+                Assert.True(arranged.Standing.TryCloseRunnerLossAdmission());
+                Assert.DoesNotContain(retained, arranged.Cleanup.BoundaryCauses);
+            }
+        }
+
+        [Fact]
+        public void Retire_AfterDefinitivelyRefusedRunnerExit_ClosesTheHealthyRecord()
+        {
+            using (var arranged = new LifecycleUnderTest())
+            {
+                Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
+                arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                    LifecycleValues.Summary(0, false, 0),
+                    LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 800, BasisKind.Lifecycle, "end"));
+                arranged.Record.LifecycleRefusalFault = RecordFault.Capacity;
+                int exitAttempts = 0;
+                arranged.Record.BeforeLifecycleWrite = fact =>
+                {
+                    if (fact.Observation != BoundaryObservationKind.ProcessExitObserved) return;
+                    exitAttempts++;
+                    arranged.Record.Script(FactWriteStatus.Refused);
+                };
+                ParticipantIdentity participant = arranged.Activation.Runner;
+                var request = new BoundaryObservationRequest("invocation-1", arranged.Activation.Binding,
+                    BoundaryKind.Runner, BoundaryObservationKind.Disconnected,
+                    new ProcessRef(participant.Pid, participant.StartTime, null), LifecycleValues.At(810), true);
+
+                arranged.Subject.ObserveBoundary(request, CancellationToken.None);
+                arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
+                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                arranged.Subject.AdvanceLifecycle();
+
+                RunRetireAnswer retired = arranged.Subject.Retire(new RunRetireRequest(
+                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                Assert.Equal(RunRetireStatus.Retired, retired.Status);
+                Assert.Single(arranged.Record.Handoffs);
+                Assert.Single(arranged.Record.Closures);
+                Assert.Equal(1, exitAttempts);
+                Assert.Equal(BoundaryObservationKind.Disconnected,
+                    Assert.Single(arranged.Cleanup.BoundaryCauses).Observation);
+            }
+        }
+
+        [Fact]
+        public void Retire_AfterBusyThenCapacityRefusedRunnerExit_ClosesTheHealthyRecord()
+        {
+            using (var arranged = new LifecycleUnderTest())
+            {
+                Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
+                arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                    LifecycleValues.Summary(0, false, 0),
+                    LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 800, BasisKind.Lifecycle, "end"));
+                int exitAttempts = 0;
+                arranged.Record.BeforeLifecycleWrite = fact =>
+                {
+                    if (fact.Observation != BoundaryObservationKind.ProcessExitObserved) return;
+                    exitAttempts++;
+                    arranged.Record.LifecycleRefusalFault = exitAttempts == 1 ? RecordFault.Busy : RecordFault.Capacity;
+                    arranged.Record.Script(FactWriteStatus.Refused);
+                };
+                ParticipantIdentity participant = arranged.Activation.Runner;
+                var request = new BoundaryObservationRequest("invocation-1", arranged.Activation.Binding,
+                    BoundaryKind.Runner, BoundaryObservationKind.Disconnected,
+                    new ProcessRef(participant.Pid, participant.StartTime, null), LifecycleValues.At(810), true);
+
+                arranged.Subject.ObserveBoundary(request, CancellationToken.None);
+                arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
+                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                arranged.Subject.AdvanceLifecycle();
+
+                RunRetireAnswer retired = arranged.Subject.Retire(new RunRetireRequest(
+                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                Assert.Equal(RunRetireStatus.Retired, retired.Status);
+                Assert.Single(arranged.Record.Handoffs);
+                Assert.Single(arranged.Record.Closures);
+                Assert.Equal(2, exitAttempts);
+                Assert.Equal(BoundaryObservationKind.Disconnected,
+                    Assert.Single(arranged.Cleanup.BoundaryCauses).Observation);
+            }
+        }
+
+        [Fact]
         public void ObserveBoundary_AfterSealAdmissionDoesNotReopenTheRecordOrPreventRelease()
         {
             using (LifecycleUnderTest arranged = new LifecycleUnderTest())
@@ -1855,9 +1984,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ The owed line-fact standings this owner can be told, each reported as its own release blocker.
+        //◆ An owed line blocks normal election and sealing, and refusal has its own release blocker.
         [Fact]
-        public void Ending_ReportsOwedAndRefusedLineFactsAsTheirOwnBlockers()
+        public void Ending_DefersNormalTerminalWhileLineFactsAreOwedAndReportsRefusal()
         {
             using (LifecycleUnderTest arranged = new LifecycleUnderTest())
             {
@@ -1870,6 +1999,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 EndAnswer owed = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
                     arranged.CallerCut(CallerBound)), CancellationToken.None);
                 Assert.Contains(ReleaseBlocker.LineFactsOwed, owed.Blockers);
+                Assert.Null(arranged.Standing.ReadAcceptedTerminal());
+                Assert.DoesNotContain(arranged.Record.Lifecycles,
+                    row => row.Fact.Kind == LifecycleFactKind.NormalEnd);
+                Assert.Empty(arranged.Record.Closures);
+                Assert.Empty(arranged.Record.Handoffs);
                 Assert.DoesNotContain(ReleaseBlocker.LineFactRefused, owed.Blockers);
 
                 arranged.Lines.StandingOwed = OwedLineFacts.Refused;
@@ -1885,6 +2019,40 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     arranged.Activation.Binding, null, arranged.CallerCut(CallerBound)), CancellationToken.None);
                 Assert.Equal(ReleaseStatus.Released, released.Status);
                 Assert.Empty(released.Blockers);
+            }
+        }
+
+        //◆ An accepted deadline terminal cannot authorize seal while the authored line is still owed.
+        [Fact]
+        public void Deadline_ElectsTerminalButWaitsForOwedLineFactsBeforeSealAndHandoff()
+        {
+            using (LifecycleUnderTest arranged = new LifecycleUnderTest())
+            {
+                arranged.SeedActivation(ExecutionDuration, 4);
+                arranged.Lines.StandingOwed = OwedLineFacts.Owed;
+                arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                    LifecycleValues.Summary(0, false, 0),
+                    LifecycleValues.Proposal(TerminalOutcome.Failed, 0, 700, BasisKind.Lifecycle, "lapse"));
+                MonotonicCut original = arranged.ExecutionCut();
+                arranged.Time.Advance(original.Bound + TimeSpan.FromSeconds(1));
+                arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "deadline-end",
+                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+
+                ReleaseAnswer owed = arranged.Subject.AwaitRelease(new AwaitReleaseRequest(
+                    arranged.Activation.Binding, null, arranged.CallerCut(CallerBound)), CancellationToken.None);
+                Assert.Equal(ReleaseStatus.Owed, owed.Status);
+                Assert.Contains(ReleaseBlocker.LineFactsOwed, owed.Blockers);
+                Assert.NotNull(arranged.Standing.ReadAcceptedTerminal());
+                Assert.Contains(arranged.Record.Lifecycles, row => row.Fact.Kind == LifecycleFactKind.Deadline);
+                Assert.Empty(arranged.Record.Closures);
+                Assert.Empty(arranged.Record.Handoffs);
+
+                arranged.Lines.StandingOwed = OwedLineFacts.None;
+                ReleaseAnswer released = arranged.Subject.AwaitRelease(new AwaitReleaseRequest(
+                    arranged.Activation.Binding, null, arranged.CallerCut(CallerBound)), CancellationToken.None);
+                Assert.Equal(ReleaseStatus.Released, released.Status);
+                Assert.Single(arranged.Record.Closures);
+                Assert.Single(arranged.Record.Handoffs);
             }
         }
 

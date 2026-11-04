@@ -511,6 +511,71 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(2, port.BeginCalls);
         }
 
+        [Fact]
+        public void Retire_PreservesExactAttemptWhileDiscardCleanupRemainsOwed()
+        {
+            var port = new EncoderPort();
+            var admission = new AdmissionPort();
+            var host = new HostObservationPort();
+            var session = new EncoderSessionPort();
+            var slot = new EncodeJobSlot();
+            var subject = new EncodingAttempt(port, admission, host, slot, new ManualClock());
+            MonotonicCut cut = Live();
+
+            host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
+            admission.WillDecide(Start());
+            admission.WillAcquire(Hold());
+            port.WillBegin(Outcome(EncodeStatus.Started), session);
+            session.WillSlice(Written(EncodeStatus.Failed, 0, false));
+            port.WillRemoveScratch(CleanupOutcome.Remaining);
+            var pending = subject.ProcessVideo(Processing(cut), CancellationToken.None);
+            Assert.Equal(VideoProcessingStatus.Pending, pending.Status);
+            EncodeJob retained = slot.ReadActive();
+            Assert.NotNull(retained);
+
+            port.WillRetire(new EncoderRetirement(EncoderRetirementStatus.Retired, null));
+            port.WillRemoveScratch(CleanupOutcome.Remaining);
+            VideoRetirement retirement = subject.Retire(cut, CancellationToken.None);
+
+            Assert.Equal(VideoRetirementStatus.Owed, retirement.Status);
+            Assert.Equal(retained.AttemptId, retirement.AttemptId);
+            Assert.Same(retained, slot.ReadActive());
+        }
+
+        [Fact]
+        public void Retire_RepeatsJoinedNativeFailureWithoutReleasingTheAttempt()
+        {
+            var port = new EncoderPort();
+            var admission = new AdmissionPort();
+            var host = new HostObservationPort();
+            var session = new EncoderSessionPort();
+            var slot = new EncodeJobSlot();
+            var subject = new EncodingAttempt(port, admission, host, slot, new ManualClock());
+            MonotonicCut cut = Live();
+
+            host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
+            admission.WillDecide(Start());
+            admission.WillAcquire(Hold());
+            port.WillBegin(Outcome(EncodeStatus.Started), session);
+            session.WillSlice(Written(EncodeStatus.Failed, 0, false));
+            port.WillRemoveScratch(CleanupOutcome.Remaining);
+            Assert.Equal(VideoProcessingStatus.Pending,
+                subject.ProcessVideo(Processing(cut), CancellationToken.None).Status);
+            EncodeJob retained = slot.ReadActive();
+
+            for (int observation = 0; observation < 2; observation++)
+            {
+                port.WillRetire(new EncoderRetirement(EncoderRetirementStatus.Failed, null));
+                VideoRetirement failed = subject.Retire(cut, CancellationToken.None);
+                Assert.Equal(VideoRetirementStatus.Failed, failed.Status);
+                Assert.Equal(retained.AttemptId, failed.AttemptId);
+                Assert.Same(retained, slot.ReadActive());
+            }
+
+            Assert.Equal(1, admission.ReleaseCalls);
+            Assert.Equal(1, port.CleanupCalls);
+        }
+
         //◆ Actual bad bytes remain distinct from transient I/O; unfinished cleanup retains the exact native attempt.
         [Fact]
         public void ProcessVideo_ConclusiveFaultWaitsForActualCleanupBeforeReleasingItsSlot()
@@ -544,22 +609,22 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             session.WillSlice(Written(EncodeStatus.Failed, 0, false));
             port.WillRemoveScratch(CleanupOutcome.Remaining);
             VideoProcessingAnswer owed = subject.ProcessVideo(Processing(cut), CancellationToken.None);
-            Assert.Equal(VideoProcessingStatus.Irrecoverable, owed.Status);
-            Assert.NotNull(owed.IrrecoverableReason);
+            Assert.Equal(VideoProcessingStatus.Pending, owed.Status);
+            Assert.Equal(VideoPendingReason.NativeTail, owed.Pending);
+            Assert.Null(owed.IrrecoverableReason);
             Assert.Null(owed.VerifiedOutput);
             Assert.Equal(CleanupOutcome.Remaining, owed.Scratch);
             Assert.NotNull(slot.ReadActive());
             Assert.Equal("attempt-1", slot.ReadActive().AttemptId);
             Assert.Equal(0, admission.ReleaseCalls);
 
-            //◇ Only an actually established removal releases the slot and the exclusion.
-            host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
-            admission.WillDecide(Continue());
-            session.WillSlice(Written(EncodeStatus.Failed, 0, false));
+            int sampled = host.SampleCalls;
             port.WillRemoveScratch(CleanupOutcome.AlreadyAbsent);
             VideoProcessingAnswer settled = subject.ProcessVideo(Processing(cut), CancellationToken.None);
             Assert.Equal(VideoProcessingStatus.Irrecoverable, settled.Status);
             Assert.Equal(CleanupOutcome.AlreadyAbsent, settled.Scratch);
+            Assert.Equal(sampled, host.SampleCalls);
+            Assert.Equal(2, port.CleanupCalls);
             Assert.Null(slot.ReadActive());
             Assert.Equal(1, admission.ReleaseCalls);
             Assert.Same(hold, admission.LastReleased);
@@ -1331,19 +1396,18 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(0, port.BeginCalls);
             Assert.Same(entered, slot.ReadActive());
 
-            //◇ Retirement joins the native owner but can never discharge this. However often it is asked, it
-            //◇  owes the exact attempt, claims no Retired and frees nothing.
+            //◇ The joined owner reports stranded tenure and retains the attempt.
             port.WillRetire(new EncoderRetirement(EncoderRetirementStatus.Retired, null));
-            VideoRetirement owed = subject.Retire(cut, CancellationToken.None);
-            Assert.Equal(VideoRetirementStatus.Owed, owed.Status);
-            Assert.Equal("attempt-1", owed.AttemptId);
-            Assert.Equal(Execution, owed.Binding.ExecutionId);
+            VideoRetirement failed = subject.Retire(cut, CancellationToken.None);
+            Assert.Equal(VideoRetirementStatus.Failed, failed.Status);
+            Assert.Equal("attempt-1", failed.AttemptId);
+            Assert.Equal(Execution, failed.Binding.ExecutionId);
             Assert.NotNull(slot.ReadActive());
             Assert.Equal(0, admission.ReleaseCalls);
 
             port.WillRetire(new EncoderRetirement(EncoderRetirementStatus.Retired, null));
             VideoRetirement still = subject.Retire(cut, CancellationToken.None);
-            Assert.Equal(VideoRetirementStatus.Owed, still.Status);
+            Assert.Equal(VideoRetirementStatus.Failed, still.Status);
             Assert.Equal("attempt-1", still.AttemptId);
             Assert.NotNull(slot.ReadActive());
             Assert.Equal(0, admission.ReleaseCalls);
@@ -1577,7 +1641,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             port.WillBegin(Outcome(EncodeStatus.StartupFailed), null);
             port.WillRemoveScratch(CleanupOutcome.Remaining);
             VideoProcessingAnswer owed = subject.ProcessVideo(Processing(cut), CancellationToken.None);
-            Assert.Equal(VideoProcessingStatus.Unavailable, owed.Status);
+            Assert.Equal(VideoProcessingStatus.Pending, owed.Status);
+            Assert.Equal(VideoPendingReason.NativeTail, owed.Pending);
             Assert.Equal(CleanupOutcome.Remaining, owed.Scratch);
             Assert.Equal(0, admission.ReleaseCalls);
             Assert.NotNull(slot.ReadActive());
@@ -1586,6 +1651,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             //◇  budget elapses while that cleanup runs - so the token is genuinely gone and the answer is
             //◇  elapsed-first, naming and keeping the exact attempt.
             port.WillRetire(new EncoderRetirement(EncoderRetirementStatus.Retired, null));
+            port.WillRemoveScratch(CleanupOutcome.AlreadyAbsent);
             admission.WhenReleased(() => clock.Advance(TimeSpan.FromMinutes(5)));
             VideoRetirement late = subject.Retire(cut, CancellationToken.None);
             Assert.Equal(VideoRetirementStatus.Expired, late.Status);
@@ -1606,7 +1672,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(1, admission.AcquireCalls);
             Assert.Equal(1, admission.ReleaseCalls);
             Assert.Equal(1, port.BeginCalls);
-            Assert.Equal(1, port.CleanupCalls);
+            Assert.Equal(2, port.CleanupCalls);
             Assert.Same(kept, slot.ReadActive());
 
             VideoProcessingAnswer rechecked = subject.VerifyExisting(Verification(fresh), CancellationToken.None);

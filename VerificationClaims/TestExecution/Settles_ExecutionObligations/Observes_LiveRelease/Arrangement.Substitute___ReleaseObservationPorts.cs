@@ -110,8 +110,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
         }
 
         public RecordReadStatus OpenEvidence(StorageRoot readRoot, RecordPrefix prefix,
-            out IEvidenceFactReader reader, MonotonicCut cut, CancellationToken cancellation)
+            out IEvidenceFactReader reader, out RecordFault fault, out ReaderCloseAnswer close, MonotonicCut cut, CancellationToken cancellation)
         {
+            fault = RecordFault.None;
+            close = null;
             throw new InvalidOperationException("live release needs Commands, never Evidence or background video");
         }
 

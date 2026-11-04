@@ -66,6 +66,7 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             DecodeRetirement retirement = _images.Retire(cut, cancellation);
             if (retirement == DecodeRetirement.Retired) return QualificationRetirement.Retired;
             if (retirement == DecodeRetirement.Owed) return QualificationRetirement.Owed;
+            if (retirement == DecodeRetirement.Failed) return QualificationRetirement.Failed;
             return QualificationRetirement.Expired;
         }
 

@@ -396,7 +396,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         public EncoderRetirement Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             EncoderRetirement answer = RetireCore(cut, cancellation);
-            if (answer.Status != EncoderRetirementStatus.Retired) return answer;
+            if (answer.Status != EncoderRetirementStatus.Retired && answer.Status != EncoderRetirementStatus.Failed)
+                return answer;
             Thread thread;
             lock (_gate) { thread = _thread; }
             //◆ An owner that never started a thread submitted no native work and needs no join.
@@ -418,7 +419,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             lock (_gate)
             {
                 _retiring = true;
-                if (_tornDown || _thread == null)
+                if (_tornDown || (_thread == null && _teardown == null))
                 {
                     _tornDown = true;
                     return new EncoderRetirement(EncoderRetirementStatus.Retired, null);
@@ -450,11 +451,14 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆ Retired requires successful native-context teardown. One submitted teardown stays owned even
         //◆  after an adverse result: its Work keeps the actual failure and later Retire calls never replay it. The
         //◆  acting job (or none for teardown) is Owed; a cut ended before submission is Expired.
+        //◆ Failed teardown ends the owner thread and is delivered only after that thread joins.
         private EncoderRetirement RetireAnswer(MonotonicCut cut, CancellationToken cancellation)
         {
             lock (_gate)
             {
                 if (_tornDown) return new EncoderRetirement(EncoderRetirementStatus.Retired, null);
+                if (_teardown != null && _teardown.Done && _teardown.Failure != null)
+                    return new EncoderRetirement(EncoderRetirementStatus.Failed, null);
                 if (_acting != null) return new EncoderRetirement(EncoderRetirementStatus.Owed, _acting.Job ?? (_live == null ? null : _live.Job));
                 if (_live != null) return new EncoderRetirement(EncoderRetirementStatus.Owed, _live.Job);
                 if (_opening != null && (!_opening.Done || _openingOwner.HasResources)) return new EncoderRetirement(EncoderRetirementStatus.Owed, _opening.Job);
@@ -674,7 +678,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                         && (result != null || failure != null)) _late = work;
                     Monitor.PulseAll(_gate);
                     result = null; failure = null; work = null;
-                    if (_tornDown) return;
+                    if (_tornDown || (_teardown != null && _teardown.Done && _teardown.Failure != null)) return;
                 }
             }
         }

@@ -338,7 +338,12 @@ namespace Mega.Tests.ProductGoals
                     string fault = answer.GetProperty("fault").GetString();
                     if ((status != "Found" && status != "Partial") || fault != "None") throw new InvalidOperationException("rows page " + page + " is not a healthy Found/Partial, fault-None page: " + run.Describe());
                     if (answer.GetProperty("unknownExcluded").GetString() != "0") throw new InvalidOperationException("rows page " + page + " excluded an unknown row from this read: " + run.Describe());
-                    string pin = SourcePin(answer.GetProperty("source"));
+                    JsonElement source = answer.GetProperty("source");
+                    JsonElement binding = source.GetProperty("commands").GetProperty("binding");
+                    if (binding.GetProperty("executionId").GetString() != executionId
+                        || binding.GetProperty("activationId").GetString() != activationId)
+                        throw new InvalidOperationException("rows page " + page + " returned a different execution or activation");
+                    string pin = SourcePin(source);
                     if (bound == null) bound = pin;
                     else if (pin != bound) throw new InvalidOperationException("rows page " + page + " source identity changed mid-traversal: " + run.Describe());
                     JsonElement timelineElement = answer.GetProperty("timeline");

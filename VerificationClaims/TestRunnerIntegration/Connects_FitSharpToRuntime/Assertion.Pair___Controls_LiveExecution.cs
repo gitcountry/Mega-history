@@ -7,6 +7,7 @@ using System.Collections.Immutable;
 using System.Linq;
 using System.Runtime.ExceptionServices;
 using System.Threading;
+using System.Threading.Tasks;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Keeps_ExecutionFacts;
@@ -62,6 +63,216 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                 invocation + " did not activate: fixture=" + answer.Status + " message=" + answer.Message + " "
                     + Course(host));
         }
+
+        [Fact]
+        public void EndExecution_ReleasesSuccessorAfterDurableDisclosureOfConflictingCaptureGap()
+        {
+            ProveCaptureGapDisclosure(false);
+        }
+
+        [Fact]
+        public void EndExecution_RefusesSuccessorWhileCaptureGapDisclosureRemainsOwed()
+        {
+            ProveCaptureGapDisclosure(true);
+        }
+
+        private static void ProveCaptureGapDisclosure(bool withhold)
+        {
+            const string gapId = "gap-frames-Provider-Ordinary";
+            const string disclosureId = "capture-gap-disclosure:" + gapId;
+            WithheldDisclosure disclosure = null;
+            var hosts = new List<LivePairHost>();
+            Exception primary = null;
+            try
+            {
+                ChannelPairings.With(pairings =>
+                {
+                    RunnerScope runner = FitSharpToRuntimeBox.CreateRunnerScope();
+                    var opened = new LivePairHost("capture-gap", ChannelPairing.SelfIdentity(), TimeProvider.System,
+                        new ProviderLossOnRetirement(),
+                        record => disclosure = new WithheldDisclosure(record, disclosureId));
+                    hosts.Add(opened);
+                    if (!withhold) disclosure.Enable();
+                    ChannelPairing first = pairings.Create(runner, opened.Served);
+                    Assert.Equal(StartRuntimeStatus.Started, first.Start().Status);
+                    AssertTheRuntimeActivated(first.Fixture.Activate(Activation(Opening, null),
+                        CancellationToken.None), opened, Opening);
+                    ActivationSnapshot activation = opened.ReadCommandFacts(Opening, requireComplete: true)
+                        .Single(fact => fact.Kind == CommandFactKind.Activation).Activation;
+                    var conflicting = new GapFact(gapId, "BrowserFrames", GapKind.Withdrawn,
+                        "different content", null, null, null, null, activation.Activated);
+                    FactWriteAnswer seededWrite = null;
+                    bool answered = SpinWait.SpinUntil(() =>
+                    {
+                        seededWrite = opened.CaptureFacts.RecordGap(conflicting, opened.Cut(), CancellationToken.None);
+                        return seededWrite.Fault != RecordFault.Busy;
+                    }, TimeSpan.FromSeconds(3));
+                    Assert.True(answered && seededWrite.Status == FactWriteStatus.Committed,
+                        "Could not seed the conflicting gap: " + seededWrite?.Status + "/" + seededWrite?.Fault);
+
+                    ScriptEndAnswer end = first.Fixture.EndExecution(
+                        new ScriptEndRequest(withhold ? TimeSpan.FromSeconds(3) : Budget), CancellationToken.None);
+                    var commands = opened.ReadCommandFacts(Opening, requireComplete: true);
+                    var evidence = opened.ReadEvidenceFacts(Opening);
+                    GapFact seeded = evidence.Single(row => row.Gap?.Identity == gapId).Gap;
+                    Assert.Equal(conflicting.Kind, seeded.Kind);
+                    Assert.Equal(conflicting.Source, seeded.Source);
+                    Assert.Equal(conflicting.Reason, seeded.Reason);
+                    TerminalSnapshot terminal = commands.First(fact => fact.Terminal != null).Terminal;
+                    Assert.Equal(TerminalOutcome.Succeeded, terminal.Outcome);
+                    if (withhold)
+                    {
+                        try
+                        {
+                            Assert.True(disclosure.Withheld.IsSet);
+                            Assert.Equal(ScriptEndStatus.Expired, end.Status);
+                            Assert.Contains(nameof(ReleaseBlocker.CaptureOwed), end.Message);
+                            Assert.DoesNotContain(commands, fact => fact.Kind == CommandFactKind.Handoff);
+                            Assert.DoesNotContain(evidence, row => row.Gap?.Identity == disclosureId
+                                || row.Kind == EvidenceFactKind.CaptureClosed);
+                            LivePairHost held = Host(hosts, "capture-gap-blocked");
+                            ChannelPairing blocked = pairings.Create(runner, held.Served);
+                            Assert.Equal(StartRuntimeStatus.Started, blocked.Start().Status);
+                            Assert.Equal(ScriptActivateStatus.PredecessorUnsettled,
+                                blocked.Fixture.Activate(Activation(Blocked, null), CancellationToken.None).Status);
+                            Assert.Equal(0, held.Opens.OpenCalls);
+                        }
+                        finally
+                        {
+                            disclosure.Enable();
+                            var request = new AwaitReleaseRequest(activation.Binding, terminal.Basis.FactId, opened.Cut());
+                            Assert.Equal(ReleaseStatus.Released, opened.Served.AwaitRelease(request, CancellationToken.None).Status);
+                        }
+                        return;
+                    }
+
+                    Assert.True(end.Status == ScriptEndStatus.Released, end.Message);
+                    Assert.False(disclosure.Withheld.IsSet);
+                    Assert.Single(evidence.Where(row => row.Gap?.Identity == disclosureId));
+                    CaptureClosure closure = evidence.Single(row => row.Kind == EvidenceFactKind.CaptureClosed).CaptureClosed;
+                    Assert.DoesNotContain(gapId, closure.GapIds);
+                    Assert.Contains(disclosureId, closure.GapIds);
+                    HandoffFact handoff = commands.Single(fact => fact.Kind == CommandFactKind.Handoff).Handoff;
+                    Assert.Equal(terminal.Basis.FactId, handoff.Terminal.FactId);
+                    Assert.Equal(closure.Identity, handoff.Capture.Identity);
+
+                    LivePairHost admitted = Host(hosts, "capture-gap-successor");
+                    ChannelPairing next = pairings.Create(runner, admitted.Served);
+                    Assert.Equal(StartRuntimeStatus.Started, next.Start().Status);
+                    AssertTheRuntimeActivated(next.Fixture.Activate(Activation(Successor, null),
+                        CancellationToken.None), admitted, Successor);
+                    Assert.Equal(PredecessorStanding.None, admitted.Served.Activations.Single().Predecessor.Standing);
+                    Assert.Equal(ScriptEndStatus.Released,
+                        next.Fixture.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None).Status);
+                });
+            }
+            catch (Exception error) { primary = error; }
+            try { DisposeHosts(hosts, primary); }
+            finally { disclosure?.Dispose(); }
+        }
+
+        //◆ A real pipe break reaches the live lifecycle while its ending Record call is held at the port.
+        //◆ Hold and release are test-side. Native write latency and shipping process timing are separate.
+        [Fact]
+        public void EndExecution_KeepsThePredecessorUnreleased_WhenTheChannelBreaksDuringTheEndingRecordCall()
+        {
+            using (var entered = new ManualResetEventSlim())
+            using (var lossObserved = new ManualResetEventSlim())
+            using (var forward = new ManualResetEventSlim())
+            {
+                var hosts = new List<LivePairHost>();
+                Exception primary = null;
+                try
+                {
+                    ChannelPairings.With(pairings =>
+                    {
+                        RunnerScope runner = FitSharpToRuntimeBox.CreateRunnerScope();
+                        BoundaryObservationRequest loss = null;
+                        ObservationAnswer observed = default;
+                        string endingIdentity = null;
+                        var original = new LivePairHost("held-ending", ChannelPairing.SelfIdentity(), TimeProvider.System,
+                            beforeLifecycleWrite: fact =>
+                            {
+                                if (fact.Kind != LifecycleFactKind.NormalEnd) return;
+                                endingIdentity = fact.Identity;
+                                entered.Set();
+                                if (!forward.Wait(Budget)) throw new TimeoutException("Ending Record hold did not release");
+                            },
+                            observeBoundary: (request, answer) =>
+                            {
+                                if (request.Boundary != BoundaryKind.Runner || request.Observation != BoundaryObservationKind.Disconnected)
+                                    return;
+                                loss = request;
+                                observed = answer;
+                                lossObserved.Set();
+                            });
+                        hosts.Add(original);
+
+                        ChannelPairing first = pairings.Create(runner, original.Served, original.Clock);
+                        Assert.Equal(StartRuntimeStatus.Started, first.Start().Status);
+                        AssertTheRuntimeActivated(first.Fixture.Activate(Activation(Opening, null),
+                            CancellationToken.None), original, Opening);
+                        ExecutionBinding binding = original.Binding(Opening);
+                        Task<ScriptEndAnswer> ending = Task.Run(() => first.Fixture.EndExecution(
+                            new ScriptEndRequest(TimeSpan.FromSeconds(3)), CancellationToken.None));
+                        try
+                        {
+                            Assert.True(entered.Wait(Budget), "End never reached its Record port");
+                            Assert.True(lossObserved.Wait(Budget), "The live server did not observe loss during the hold");
+                            Assert.True(ending.Wait(Budget), "The fixture End did not return");
+                            Assert.Equal(ScriptEndStatus.Expired, ending.Result.Status);
+                            Assert.Contains(ending.Result.Message, new[]
+                            {
+                                "the channel exchange expired; the outcome is unknown",
+                                "the release budget ended before AwaitRelease",
+                            });
+                            Assert.False(ending.Result.OutcomeKnown);
+                            Assert.Equal(ObservationAnswer.Owed, observed);
+                            Assert.Equal(Opening, loss.InvocationId);
+                            Assert.Equal(binding.ExecutionId, loss.Binding.ExecutionId);
+                            Assert.Equal(binding.ActivationId, loss.Binding.ActivationId);
+                            Assert.False(loss.RunnerExitObserved);
+                            ReleaseAnswer heldRelease = original.Served.AwaitRelease(
+                                new AwaitReleaseRequest(binding, null, original.Cut()), CancellationToken.None);
+                            Assert.Equal(ReleaseStatus.Owed, heldRelease.Status);
+                            Assert.Empty(heldRelease.Blockers);
+
+                            LivePairHost blocked = Host(hosts, "held-ending-successor");
+                            ChannelPairing next = pairings.Create(runner, blocked.Served);
+                            Assert.Equal(StartRuntimeStatus.Started, next.Start().Status);
+                            Assert.Equal(ScriptActivateStatus.PredecessorUnsettled,
+                                next.Fixture.Activate(Activation(Blocked, null), CancellationToken.None).Status);
+                            Assert.Equal(0, blocked.Opens.OpenCalls);
+                        }
+                        finally
+                        {
+                            forward.Set();
+                            if (!ending.Wait(Budget)) throw new TimeoutException("The fixture End activity did not join");
+                        }
+
+                        ReleaseAnswer release = null;
+                        Assert.True(SpinWait.SpinUntil(() =>
+                        {
+                            release = original.Served.AwaitRelease(new AwaitReleaseRequest(binding, null, original.Cut()),
+                                CancellationToken.None);
+                            return release.Status == ReleaseStatus.Released;
+                        }, Budget), "The original lifecycle did not release after the held Record call returned");
+                        var facts = original.ReadCommandFacts(Opening, requireComplete: true);
+                        LifecycleFact ended = facts.Single(fact => fact.Lifecycle?.Identity == endingIdentity).Lifecycle;
+                        LifecycleFact disconnected = facts.Single(fact => fact.Lifecycle?.Observation
+                            == BoundaryObservationKind.Disconnected).Lifecycle;
+                        Assert.Equal(loss.Participant.Pid, disconnected.Participant.Pid);
+                        Assert.Equal(loss.Participant.StartTime, disconnected.Participant.StartTime);
+                        Assert.Equal(loss.Observed.ReceiptTick, disconnected.Observed.ReceiptTick);
+                        Assert.True(facts.IndexOf(facts.Single(fact => fact.Lifecycle == ended))
+                            < facts.IndexOf(facts.Single(fact => fact.Lifecycle == disconnected)));
+                    });
+                }
+                catch (Exception error) { primary = error; }
+                DisposeHosts(hosts, primary);
+            }
+        }
+
 
         //◆ Real fixture/codec/gate, authenticated pipe and lifecycle; other neighbours stay local.
         //◆ A valid twin reaches Record.Open. Invalid numeric duration reaches no open/activation/capture.
@@ -185,6 +396,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                 });
             }
             catch (Exception error) { primary = error; }
+            DisposeHosts(hosts, primary);
+        }
+
+        private static void DisposeHosts(List<LivePairHost> hosts, Exception primary)
+        {
             var errors = new List<Exception>();
             for (int index = hosts.Count - 1; index >= 0; --index)
             {

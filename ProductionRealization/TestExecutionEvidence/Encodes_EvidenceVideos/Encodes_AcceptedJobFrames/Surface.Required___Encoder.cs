@@ -48,7 +48,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         EncoderRetirement Retire(MonotonicCut cut, CancellationToken cancellation);
     }
 
-    internal enum EncoderRetirementStatus { Retired, Owed, Expired }
+    internal enum EncoderRetirementStatus { Retired, Owed, Expired, Failed }
 
     internal sealed class EncoderRetirement
     {

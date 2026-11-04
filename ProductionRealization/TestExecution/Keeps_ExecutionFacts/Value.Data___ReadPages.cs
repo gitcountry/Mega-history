@@ -39,15 +39,16 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
     public sealed class SourceRead
     {
         public SourceRead(RecordReadStatus status, RecordFault fault, RecordPrefix commands, RecordPrefix evidence,
-            FinalizedFact finalized, RecordPrefix finalizedCommands)
+            FinalizedFact finalized, RecordPrefix finalizedCommands, ReaderCloseAnswer close = null)
         { Status = status; Fault = fault; Commands = commands; Evidence = evidence;
-          Finalized = finalized; FinalizedCommands = finalizedCommands; }
+          Finalized = finalized; FinalizedCommands = finalizedCommands; Close = close; }
         public RecordReadStatus Status { get; }
         public RecordFault Fault { get; }
         public RecordPrefix Commands { get; }
         public RecordPrefix Evidence { get; }
         public FinalizedFact Finalized { get; }
         public RecordPrefix FinalizedCommands { get; }
+        public ReaderCloseAnswer Close { get; }
     }
 
     public enum CommandFactKind { Activation,

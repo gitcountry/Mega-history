@@ -199,7 +199,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(new FileInfo(arrangement.EvidencePath).Length, sources.Evidence.End);
 
                 IEvidenceFactReader reader;
-                Assert.Equal(RecordReadStatus.Read, read.OpenEvidence(arrangement.Root, sources.Evidence, out reader,
+                Assert.Equal(RecordReadStatus.Read, read.OpenEvidence(arrangement.Root, sources.Evidence, out reader, out _, out _,
                     arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
                 ports.ForgetReads();

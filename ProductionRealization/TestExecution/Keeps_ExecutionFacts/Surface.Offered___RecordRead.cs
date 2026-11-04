@@ -30,7 +30,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             MonotonicCut cut, CancellationToken cancellation);
         RecordReadStatus OpenCommands(StorageRoot readRoot, RecordPrefix prefix, out ICommandFactReader reader,
             MonotonicCut cut, CancellationToken cancellation);
-        RecordReadStatus OpenEvidence(StorageRoot readRoot, RecordPrefix prefix, out IEvidenceFactReader reader,
+        RecordReadStatus OpenEvidence(StorageRoot readRoot, RecordPrefix prefix, out IEvidenceFactReader reader, out RecordFault fault, out ReaderCloseAnswer close,
             MonotonicCut cut, CancellationToken cancellation);
     }
 

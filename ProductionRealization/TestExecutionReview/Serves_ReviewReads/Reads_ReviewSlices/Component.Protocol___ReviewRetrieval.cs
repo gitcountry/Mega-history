@@ -356,7 +356,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         private void FoldEvidence(ReviewSource source, ReadReviewRequest request, Page page, long resume, long resumeOrdinal, CancellationToken cancellation)
         {
             IEvidenceFactReader reader;
-            RecordReadStatus opened = this.record.OpenEvidence(this.readRoot, source.Evidence, out reader, request.Cut, cancellation);
+            RecordReadStatus opened = this.record.OpenEvidence(this.readRoot, source.Evidence, out reader, out _, out _, request.Cut, cancellation);
             try
             {
                 if (opened != RecordReadStatus.Read) { page.Stop(opened, RecordFault.Unestablished); return; }
@@ -1077,7 +1077,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             CancellationToken cancellation)
         {
             IEvidenceFactReader reader;
-            RecordReadStatus opened = this.record.OpenEvidence(this.readRoot, source.Evidence, out reader, cut, cancellation);
+            RecordReadStatus opened = this.record.OpenEvidence(this.readRoot, source.Evidence, out reader, out _, out _, cut, cancellation);
             try
             {
                 if (opened != RecordReadStatus.Read) { sweep.StopEvidence(opened, RecordFault.Unestablished); return; }

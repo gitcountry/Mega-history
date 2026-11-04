@@ -31,6 +31,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         { _binding = binding; }
 
         internal Action<LifecycleFact> BeforeLifecycleWrite { get; set; }
+        internal RecordFault LifecycleRefusalFault { get; set; } = RecordFault.Busy;
         internal Action BeforeRecordingClose { get; set; }
         internal List<string> Calls { get; } = new List<string>();
         internal List<CommandAdmission> Admitted { get; } = new List<CommandAdmission>();
@@ -180,7 +181,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Lifecycles.Add(new LifecycleSubmission(fact, terminal, cut));
             string key = KeyOf("lifecycle", fact.Identity);
             FactWriteStatus status = Decide(key, CanonicalLifecycle(fact, terminal));
-            if (!Accepted(status)) return new FactWriteAnswer(status, FaultOf(status), CommandsPrefix());
+            if (!Accepted(status)) return new FactWriteAnswer(status,
+                status == FactWriteStatus.Refused ? LifecycleRefusalFault : FaultOf(status), CommandsPrefix());
             LatchTerminal(terminal, new TerminalBasis(BasisKind.Lifecycle, fact.Identity));
             Append(CommandFactKind.Lifecycle, null, null, fact, _latched, null, null);
             return new FactWriteAnswer(status, RecordFault.None, CommandsPrefix());
@@ -252,8 +254,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
 
         public RecordReadStatus OpenEvidence(StorageRoot readRoot, RecordPrefix prefix,
-            out IEvidenceFactReader reader, MonotonicCut cut, CancellationToken cancellation)
-        { throw new NotSupportedException("No Evidence read is reached by this increment."); }
+            out IEvidenceFactReader reader, out RecordFault fault, out ReaderCloseAnswer close, MonotonicCut cut, CancellationToken cancellation)
+        {
+            fault = RecordFault.None;
+            close = null; throw new NotSupportedException("No Evidence read is reached by this increment."); }
 
         internal RecordPrefix CommandsPrefix()
         {

@@ -1077,7 +1077,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         {
             fault = RecordFault.None;
             IRecordFile source;
-            status = Bind(prefix.Binding.Root, prefix, stream, cut, cancellation, out source, out fault);
+            status = Bind(prefix.Binding.Root, prefix, stream, cut, cancellation, out source, out fault, out _);
             if (status != RecordReadStatus.Read) return null;
             try
             {
@@ -1112,7 +1112,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             IRecordFile verifying;
             RecordFault verifyFault;
             RecordReadStatus verified = Bind(stage, prefix, stream, cut, cancellation, out verifying,
-                out verifyFault);
+                out verifyFault, out _);
             if (verified != RecordReadStatus.Read)
             {
                 status = verified;
@@ -1231,32 +1231,32 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             RecordFault commandsFault;
             ScanFacts settled;
             RecordPrefix commands = ReadPrefix(readRoot, binding, RecordStream.Commands, cut, cancellation,
-                out commandsStanding, out commandsFault, out settled);
+                out commandsStanding, out commandsFault, out settled, out ReaderCloseAnswer commandsClose);
             if (commands == null)
-                return new SourceRead(ReadStatusOf(commandsStanding, commandsFault), commandsFault, null, null,
-                    null, null);
+                return new SourceRead(ReadStatusOf(commandsStanding, commandsFault), commandsFault,
+                    null, null, null, null, commandsClose);
             FinalizedFact finalized = settled.Finalized;
             RecordPrefix boundary = settled.FinalizedCommands;
             FileIoStanding evidenceStanding;
             RecordFault evidenceFault;
             ScanFacts ignored;
             RecordPrefix evidence = ReadPrefix(readRoot, binding, RecordStream.Evidence, cut, cancellation,
-                out evidenceStanding, out evidenceFault, out ignored);
+                out evidenceStanding, out evidenceFault, out ignored, out ReaderCloseAnswer evidenceClose);
             if (evidence != null)
                 return new SourceRead(RecordReadStatus.Read, RecordFault.None, commands, evidence, finalized,
-                    boundary);
+                    boundary, evidenceClose);
             //◆ A lapsed cut or a withdrawn caller is this read's own end, not a statement about Evidence, so it keeps
             //◆  its elapsed-first meaning rather than being reported as Evidence absence or damage.
             if (evidenceStanding == FileIoStanding.Expired || evidenceStanding == FileIoStanding.Cancelled)
                 return new SourceRead(ReadStatusOf(evidenceStanding, evidenceFault), evidenceFault, commands, null,
-                    finalized, boundary);
+                    finalized, boundary, evidenceClose);
             if (evidenceFault == RecordFault.Missing)
                 return new SourceRead(RecordReadStatus.Read, RecordFault.Missing, commands, null, finalized,
-                    boundary);
+                    boundary, evidenceClose);
             if (evidenceFault == RecordFault.IncompleteTail)
                 return new SourceRead(RecordReadStatus.Incomplete, RecordFault.IncompleteTail, commands, null,
-                    finalized, boundary);
-            return new SourceRead(RecordReadStatus.Unavailable, evidenceFault, commands, null, finalized, boundary);
+                    finalized, boundary, evidenceClose);
+            return new SourceRead(RecordReadStatus.Unavailable, evidenceFault, commands, null, finalized, boundary, evidenceClose);
         }
 
         //◆ Witness an actual writer release at the original location. The probe opens the origin's own Commands file
@@ -1299,20 +1299,19 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             IRecordFile file;
             RecordFault ignoredFault;
             RecordReadStatus bound = Bind(readRoot, prefix, RecordStream.Commands, cut, cancellation, out file,
-                out ignoredFault);
+                out ignoredFault, out _);
             if (bound != RecordReadStatus.Read) return bound;
             reader = new CommandReader(file, prefix, _maximumRowBytes);
             return RecordReadStatus.Read;
         }
 
-        public RecordReadStatus OpenEvidence(StorageRoot readRoot, RecordPrefix prefix, out IEvidenceFactReader reader,
+        public RecordReadStatus OpenEvidence(StorageRoot readRoot, RecordPrefix prefix, out IEvidenceFactReader reader, out RecordFault fault, out ReaderCloseAnswer close,
             MonotonicCut cut, CancellationToken cancellation)
         {
             reader = null;
             IRecordFile file;
-            RecordFault ignoredFault;
             RecordReadStatus bound = Bind(readRoot, prefix, RecordStream.Evidence, cut, cancellation, out file,
-                out ignoredFault);
+                out fault, out close);
             if (bound != RecordReadStatus.Read) return bound;
             reader = new EvidenceReader(file, prefix, _maximumRowBytes);
             return RecordReadStatus.Read;
@@ -1924,10 +1923,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆  its own stable boundary has both from the same walk; null whenever the prefix was not established.
         private RecordPrefix ReadPrefix(StorageRoot readRoot, ExecutionBinding binding, RecordStream stream,
             MonotonicCut cut, CancellationToken cancellation, out FileIoStanding standing, out RecordFault fault,
-            out ScanFacts facts)
+            out ScanFacts facts, out ReaderCloseAnswer close)
         {
             facts = null;
-            if (Drain(cut, cancellation).Status != ReaderCloseStatus.Retired)
+            close = Drain(cut, cancellation);
+            if (close.Status != ReaderCloseStatus.Retired)
             { standing = FileIoStanding.Failed; fault = RecordFault.Unestablished; return null; }
             IRecordFile file;
             FileOpenAnswer opened = _files.OpenRead(readRoot, binding, stream, false, cut, cancellation, out file);
@@ -1935,21 +1935,23 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             { standing = opened.Standing; fault = opened.Fault; return null; }
             RecordPrefix prefix = Scan(file, binding, stream, opened.Length, -1, false, cut, cancellation,
                 out standing, out fault, out facts, out _);
-            Release(file, cut, cancellation);
+            close = Release(file, cut, cancellation);
             return prefix;
         }
 
         //◆ Bind a reader to the exact fixed prefix it was given: a stream whose authenticated prefix at that end does
         //◆  not match the supplied source identity, sequence or chain digest is Changed, never silently read.
         private RecordReadStatus Bind(StorageRoot readRoot, RecordPrefix prefix, RecordStream stream,
-            MonotonicCut cut, CancellationToken cancellation, out IRecordFile file, out RecordFault bindFault)
+            MonotonicCut cut, CancellationToken cancellation, out IRecordFile file, out RecordFault bindFault, out ReaderCloseAnswer close)
         {
             file = null;
+            close = null;
             bindFault = RecordFault.None;
             if (prefix == null || prefix.Binding == null || prefix.Stream != stream
                 || prefix.ChainDigest == null || prefix.End < 0)
             { bindFault = RecordFault.Invalid; return RecordReadStatus.Refused; }
-            if (Drain(cut, cancellation).Status != ReaderCloseStatus.Retired)
+            close = Drain(cut, cancellation);
+            if (close.Status != ReaderCloseStatus.Retired)
             { bindFault = RecordFault.Unestablished; return RecordReadStatus.Unavailable; }
             IRecordFile opening;
             FileOpenAnswer opened = _files.OpenRead(readRoot, prefix.Binding, stream, false, cut, cancellation,
@@ -1958,7 +1960,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             { bindFault = opened.Fault; return ReadStatusOf(opened.Standing, opened.Fault); }
             if (opened.Length < prefix.End)
             {
-                Release(opening, cut, cancellation);
+                close = Release(opening, cut, cancellation);
                 bindFault = RecordFault.IncompleteTail;
                 return RecordReadStatus.Changed;
             }
@@ -1969,7 +1971,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 cancellation, out standing, out fault, out ignored, out _);
             if (actual == null)
             {
-                Release(opening, cut, cancellation);
+                close = Release(opening, cut, cancellation);
                 bindFault = fault;
                 return ReadStatusOf(standing, fault);
             }
@@ -1977,7 +1979,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 || !string.Equals(actual.ChainDigest, prefix.ChainDigest)
                 || actual.LastSequence != prefix.LastSequence)
             {
-                Release(opening, cut, cancellation);
+                close = Release(opening, cut, cancellation);
                 bindFault = RecordFault.ForeignBinding;
                 return RecordReadStatus.Changed;
             }

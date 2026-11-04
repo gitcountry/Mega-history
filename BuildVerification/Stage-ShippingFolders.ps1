@@ -425,7 +425,9 @@ $git = (Get-Command git -ErrorAction Stop).Source
 $dirty = @(& $git -C $root status --porcelain)
 if ($dirty.Count) { Fail 'the source tree is not clean; a stage names one exact commit' }
 $commit = (& $git -C $root rev-parse HEAD).Trim()
-$branch = (& $git -C $root branch --show-current).Trim()
+$branch = ((@(& $git -C $root branch --show-current)) -join '').Trim()
+if ($LASTEXITCODE -ne 0) { Fail 'could not read the source branch' }
+$sourceCheckout = if ($branch) { "branch ``$branch``" } else { 'detached HEAD' }
 $remote = @(& $git -C $root remote get-url origin 2>$null)
 $provenance = Get-Content -LiteralPath (Join-Path $out 'provenance.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $drift = @(Compare-MegaSnapshot $provenance.workspace (Get-MegaWorkspaceSnapshot $root) 'workspace since the build')
@@ -768,7 +770,7 @@ $md = New-Object System.Text.StringBuilder
 function Line([string]$t) { [void]$md.AppendLine($t) }
 Line "# Mega shipping stage: transfer instructions"
 Line ""
-Line "- Source: commit ``$commit`` (branch ``$branch``, repository ``$($remote -join '')``), clean tree. Build: ``$BuildName`` built $($provenance.builtUtc), workspace identical to this commit."
+Line "- Source: commit ``$commit`` ($sourceCheckout, repository ``$($remote -join '')``), clean tree. Build: ``$BuildName`` built $($provenance.builtUtc), workspace identical to this commit."
 Line "- Staged by ``BuildVerification\$ScriptName`` into a fresh short root; folders are the WHOLE resolved output of each Role=Entry project plus the whole stock FitSharp ``$RunnerVariant`` folder. Contents and hashes: ``$ManifestName``."
 foreach ($f in $folders) { Line "  - ``$($f.stageName)\``: $($f.files.Count) files ($($f.assembly))." }
 Line "  - ``runner\``: $($runnerCopied.Count) files, FitSharp $($runner.version) $RunnerVariant (stock; unmodified; no Runner.exe.config staged)."

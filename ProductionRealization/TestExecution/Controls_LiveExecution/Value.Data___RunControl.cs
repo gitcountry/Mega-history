@@ -198,14 +198,20 @@ namespace Mega.TestExecution.Controls_LiveExecution
             BoundaryKind boundary,
             BoundaryObservationKind observation,
             ProcessRef participant,
-            ObservationTime observed)
+            ObservationTime observed,
+            bool runnerExitObserved = false,
+            DateTimeOffset? runnerExitUtc = null)
         { InvocationId = invocationId;
             Binding = binding;
             Boundary = boundary;
             Observation = observation;
             Participant = participant;
             Observed = observed;
-            }
+            RunnerExitObserved = runnerExitObserved;
+            RunnerExitUtc = runnerExitObserved ? runnerExitUtc : null;
+        }
+        public bool RunnerExitObserved { get; }
+        public DateTimeOffset? RunnerExitUtc { get; }
         public string InvocationId { get; }
         public ExecutionBinding Binding { get; }
         public BoundaryKind Boundary { get; }

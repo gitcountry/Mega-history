@@ -241,7 +241,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             long samples = 0;
             CaptureClosure closed = null;
             IEvidenceFactReader cursor;
-            RecordReadStatus opening = _read.OpenEvidence(_root, sources.Evidence, out cursor, cut, cancellation);
+            RecordReadStatus opening = _read.OpenEvidence(_root, sources.Evidence, out cursor, out _, out _, cut, cancellation);
             if (cursor == null)
                 return Answer(ReportedRead(opening), true,
                     "this execution's accepted evidence prefix handed back no cursor");
@@ -2640,6 +2640,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             _custody.CloseAdmission();
             ImmutableArray<ExecutionBinding> retained = _custody.ReadBindings();
             bool owed = false;
+            bool mediaFailed = false;
             //◆ The record close follows its dependent native owners: the encoder owns work that reads this
             //◆  execution's own inputs and writes its own outputs, so its global retirement is asked first and
             //◆  an unretired answer keeps this retirement owed. This is the ONLY place that global retirement
@@ -2647,19 +2648,21 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             if (_videoRetirement != null)
             {
                 VideoRetirement ended = _videoRetirement.Retire(cut, cancellation);
-                if (ended == null || ended.Status != VideoRetirementStatus.Retired) owed = true;
+                mediaFailed = ended?.Status == VideoRetirementStatus.Failed;
+                if (!mediaFailed && ended?.Status != VideoRetirementStatus.Retired) owed = true;
             }
             //◆ Qualification retirement is this process's own shutdown too, never one still's business: from the
             //◆  first call no new decode starts, and an unretired answer keeps this retirement owed.
-            if (_qualificationRetirement != null
-                && _qualificationRetirement.Retire(cut, cancellation) != QualificationRetirement.Retired)
-                owed = true;
+            if (_qualificationRetirement != null)
+            {
+                QualificationRetirement ended = _qualificationRetirement.Retire(cut, cancellation);
+                if (ended == QualificationRetirement.Failed) mediaFailed = true;
+                else if (ended != QualificationRetirement.Retired) owed = true;
+            }
             //◆ Whole-execution frame cleanup belongs HERE and only here, because this is the one place a prior
             //◆  native retirement of both dependent owners is actually established. An owed retirement from
             //◆  either of them, or none asked at all, removes nothing: doubt never deletes.
-            bool retiredOwners = !owed && _videoRetirement != null && _qualificationRetirement != null;
-            for (int i = 0; i < retained.Length && _cleanup != null && retiredOwners; i++)
-                if (!Cleaned(retained[i], cut, cancellation)) owed = true;
+            bool retiredOwners = !owed && !mediaFailed && _videoRetirement != null && _qualificationRetirement != null;
             for (int i = 0; i < retained.Length; i++)
             {
                 IRecordControl cursorControl;
@@ -2680,6 +2683,14 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 IRecordCommands commands;
                 IRecordWork work;
                 if (!_custody.TryRead(retained[i], out control, out commands, out work)) continue;
+                if (!mediaFailed && !retiredOwners && _videoRetirement != null
+                    && _qualificationRetirement != null) continue;
+                if (retiredOwners && _cleanup != null && !Cleaned(retained[i], cut, cancellation))
+                {
+                    owed = true;
+                    continue;
+                }
+                if (mediaFailed) _custody.CleanupIsWithheld(retained[i], control, true);
                 RecordCloseAnswer observed = control.Close(cut, cancellation);
                 if (!_custody.ConfirmRetired(retained[i], control, observed)) owed = true;
             }
@@ -2688,6 +2699,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     ImmutableArray.Create(ReconcilePending.NativeCustodyOwed), true,
                     "at least one retained record course still owes a read cursor or an observed stream close,"
                         + " or a dependent native owner has not retired");
+            if (_custody.CleanupWithheld)
+                return new ReconcileAnswer(ReconcileStatus.Unavailable,
+                    ImmutableArray.Create(ReconcilePending.CleanupOwed), false,
+                    "record custody closed with frame cleanup withheld");
             return Answer(ReconcileStatus.Settled, false, "no record course or owed read cursor remains retained");
         }
 
@@ -2717,6 +2732,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             if (!_custody.TryRead(binding, out control, out commands, out work)) return false;
             //◆ One own state check that no pass of this course is acting, since closed admission does not end
             //◆  one. The slot is released in every exit below.
+            if (_custody.CleanupIsWithheld(binding, control, false)) return true;
             if (!_custody.TryReserveCleanup(binding, control)) return false;
             try
             {
@@ -2724,9 +2740,28 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 if (!_custody.TryReadAcceptedOpen(binding, control, out opened) || opened.Activation == null)
                     return false;
                 if (End(cut, cancellation) != CutEnd.None) return false;
-                SourceRead sources = _read.ReadSources(_root, binding, cut, cancellation);
-                if (sources == null || sources.Status != RecordReadStatus.Read || sources.Evidence == null)
-                    return false;
+                RecordPrefix prefix = _custody.KeepCleanupPrefix(binding, control, null);
+                if (prefix == null)
+                {
+                    SourceRead sources = _read.ReadSources(_root, binding, cut, cancellation);
+                    if (sources == null) return false;
+                    bool closeOwed = sources.Close != null && sources.Close.Status != ReaderCloseStatus.Retired;
+                    bool unsafeSource = sources.Status == RecordReadStatus.Refused
+                        || sources.Status == RecordReadStatus.Incomplete
+                        || sources.Fault == RecordFault.Corrupt
+                        || (sources.Status == RecordReadStatus.Unavailable && !closeOwed
+                            && sources.Fault != RecordFault.Busy);
+                    if (unsafeSource) _custody.CleanupIsWithheld(binding, control, true);
+                    if (closeOwed) return false;
+                    if (unsafeSource) return true;
+                    if (sources.Status == RecordReadStatus.NoActivation || sources.Status == RecordReadStatus.Absent
+                        || (sources.Status == RecordReadStatus.Read && sources.Fault == RecordFault.Missing
+                            && sources.Evidence == null))
+                        return true;
+                    if (sources.Status != RecordReadStatus.Read || sources.Evidence == null) return false;
+                    prefix = _custody.KeepCleanupPrefix(binding, control, sources.Evidence);
+                    if (prefix == null) return false;
+                }
                 //◆ The membership is bounded by this execution's OWN frozen maximum number of frames, which is
                 //◆  the only established bound on how many frames its prefix can promise. A row count is not
                 //◆  that bound: one window promises as many frames as it names. Without the frozen term there
@@ -2738,21 +2773,34 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 bool closed = false;
                 bool overflowed = false;
                 IEvidenceFactReader cursor;
-                _read.OpenEvidence(_root, sources.Evidence, out cursor, cut, cancellation);
-                if (cursor == null) return false;
+                RecordReadStatus bound = _read.OpenEvidence(_root, prefix, out cursor,
+                    out RecordFault bindFault, out ReaderCloseAnswer bindClose, cut, cancellation);
+                if (cursor == null)
+                {
+                    bool closeOwed = bindClose != null && bindClose.Status != ReaderCloseStatus.Retired;
+                    bool unsafePrefix = bindFault == RecordFault.Corrupt || bound == RecordReadStatus.Changed
+                        || bound == RecordReadStatus.Absent || bound == RecordReadStatus.Refused
+                        || bound == RecordReadStatus.Incomplete
+                        || (bound == RecordReadStatus.Unavailable && !closeOwed && bindFault != RecordFault.Busy);
+                    if (unsafePrefix) _custody.CleanupIsWithheld(binding, control, true);
+                    return unsafePrefix && !closeOwed;
+                }
                 if (!_custody.TryHoldCursor(binding, control, cursor))
                 {
                     ReaderCloseAnswer orphan = cursor.Close(cut, cancellation);
                     _custody.ReleaseCursor(binding, control, cursor, orphan);
                     return false;
                 }
+                bool cursorClosed = false;
                 RecordReadStatus walked = RecordReadStatus.Unavailable;
+                RecordFault walkFault = RecordFault.None;
                 try
                 {
                     while (true)
                     {
-                        EvidencePage page = cursor.ReadNext(1, sources.Evidence.End, cut, cancellation);
+                        EvidencePage page = cursor.ReadNext(1, prefix.End, cut, cancellation);
                         if (page == null) break;
+                        walkFault = page.Fault;
                         if (page.Facts.IsDefault)
                         {
                             walked = page.Status == RecordReadStatus.Read
@@ -2798,14 +2846,23 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 finally
                 {
                     ReaderCloseAnswer observed = cursor.Close(cut, cancellation);
-                    _custody.ReleaseCursor(binding, control, cursor, observed);
+                    cursorClosed = _custody.ReleaseCursor(binding, control, cursor, observed);
                 }
                 //◆ An unfinished walk, or one that never saw this execution's capture closure, states nothing
                 //◆  about what was promised. Neither is an empty set and neither permits a deletion.
                 //◆ A prefix that promises more frames than this execution's own frozen maximum allows leaves a
                 //◆  membership this call cannot complete, and a short membership would delete real evidence, so
                 //◆  that too sweeps nothing.
-                if (walked != RecordReadStatus.End || !closed || overflowed) return false;
+                if (overflowed || walkFault == RecordFault.Corrupt
+                    || (walked == RecordReadStatus.Unavailable && walkFault != RecordFault.None
+                        && walkFault != RecordFault.Busy)
+                    || walked == RecordReadStatus.Changed || walked == RecordReadStatus.Absent
+                    || walked == RecordReadStatus.Refused || walked == RecordReadStatus.Incomplete)
+                    _custody.CleanupIsWithheld(binding, control, true);
+                if (!cursorClosed) return false;
+                if (_custody.CleanupIsWithheld(binding, control, false)) return true;
+                if (walked != RecordReadStatus.End) return false;
+                if (!closed) return true;
                 if (End(cut, cancellation) != CutEnd.None) return false;
                 CaptureAnswer swept = _cleanup.RemoveUnpromisedFrames(opened.Activation, Exact(promised, held),
                     cut, cancellation);

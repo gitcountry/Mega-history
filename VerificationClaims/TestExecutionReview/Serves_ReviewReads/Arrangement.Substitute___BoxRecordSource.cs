@@ -102,9 +102,11 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             reader = new OneActivationReader(prefix);
             return RecordReadStatus.Read;
         }
-        public RecordReadStatus OpenEvidence(StorageRoot readRoot, RecordPrefix prefix, out IEvidenceFactReader reader,
+        public RecordReadStatus OpenEvidence(StorageRoot readRoot, RecordPrefix prefix, out IEvidenceFactReader reader, out RecordFault fault, out ReaderCloseAnswer close,
             MonotonicCut cut, CancellationToken cancellation)
         {
+            fault = RecordFault.None;
+            close = null;
             SourceConfig configured;
             bool configuredExecution = IsConfiguredExecution(prefix, out configured);
             if (configuredExecution && !SameRoot(readRoot, configured.ExpectedReadRoot)) { reader = null; return RecordReadStatus.Refused; }

@@ -120,6 +120,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         internal int SourceReads { get; private set; }
 
+        internal RecordPrefix LastEvidencePrefix { get; private set; }
+        internal ReaderCloseAnswer EvidenceBindClose { get; set; }
+        internal RecordFault EvidenceBindFault { get; set; }
+
         internal void ScriptOpen(RecordReadStatus status, bool handBackNoCursor)
         {
             _open = status;
@@ -173,13 +177,16 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         public RecordReadStatus OpenEvidence(StorageRoot readRoot, RecordPrefix prefix,
-            out IEvidenceFactReader reader, MonotonicCut cut, CancellationToken cancellation)
+            out IEvidenceFactReader reader, out RecordFault fault, out ReaderCloseAnswer close, MonotonicCut cut, CancellationToken cancellation)
         {
+            fault = EvidenceBindFault;
+            close = EvidenceBindClose;
             if (_handBackNoCursor)
             {
                 reader = null;
                 return _open;
             }
+            LastEvidencePrefix = prefix;
             var cursor = new ScriptedEvidenceCursor(_rows, _walk, _close);
             _opened.Add(cursor);
             reader = cursor;

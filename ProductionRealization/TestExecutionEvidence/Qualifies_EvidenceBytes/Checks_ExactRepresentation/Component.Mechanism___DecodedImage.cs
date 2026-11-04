@@ -128,18 +128,12 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
                     _retiring = true;
                     return DecodeRetirement.Retired;
                 }
-                if (_strandedToken != IntPtr.Zero)
-                {
-                    _retiring = true;
-                    Monitor.PulseAll(_gate);
-                    return DecodeRetirement.Owed;
-                }
                 CutEnd admitted = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
                 if (admitted == CutEnd.Expired) return DecodeRetirement.Expired;
                 if (_joined)
                 {
                     if (admitted == CutEnd.Withdrawn) return DecodeRetirement.Owed;
-                    return DecodeRetirement.Retired;
+                    return _strandedToken == IntPtr.Zero ? DecodeRetirement.Retired : DecodeRetirement.Failed;
                 }
                 owner = _owner;
                 _retiring = true;
@@ -156,11 +150,10 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
                     _joined = true;
                     stranded = _strandedToken != IntPtr.Zero;
                 }
-                if (stranded) return DecodeRetirement.Owed;
                 CutEnd ended = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
                 if (ended == CutEnd.Expired) return DecodeRetirement.Expired;
                 if (ended == CutEnd.Withdrawn) return DecodeRetirement.Owed;
-                return DecodeRetirement.Retired;
+                return stranded ? DecodeRetirement.Failed : DecodeRetirement.Retired;
             }
         }
 

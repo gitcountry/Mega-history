@@ -75,9 +75,11 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
         public RecordReadStatus OpenCommands(StorageRoot readRoot, RecordPrefix prefix, out ICommandFactReader reader,
             MonotonicCut cut, CancellationToken cancellation)
         { throw new NotSupportedException("Locate never opens a Commands reader"); }
-        public RecordReadStatus OpenEvidence(StorageRoot readRoot, RecordPrefix prefix, out IEvidenceFactReader reader,
+        public RecordReadStatus OpenEvidence(StorageRoot readRoot, RecordPrefix prefix, out IEvidenceFactReader reader, out RecordFault fault, out ReaderCloseAnswer close,
             MonotonicCut cut, CancellationToken cancellation)
-        { throw new NotSupportedException("Locate never opens an Evidence reader"); }
+        {
+            fault = RecordFault.None;
+            close = null; throw new NotSupportedException("Locate never opens an Evidence reader"); }
     }
 
     //◆ Readiness for a matched execution, from a canned verdict keyed by the exact ExecutionId: a rows read or a

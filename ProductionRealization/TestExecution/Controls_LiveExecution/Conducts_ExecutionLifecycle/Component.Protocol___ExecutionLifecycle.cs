@@ -283,7 +283,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 LifecycleFact observed = ObservedBoundaryFact(activation, request);
                 bool runnerLoss = request.Boundary == BoundaryKind.Runner
                     && request.Observation == BoundaryObservationKind.Disconnected;
-                if (runnerLoss && !_state.TryRetainRunnerLoss(observed, out ObservationAnswer declined)) return declined;
+                if (runnerLoss && !_state.TryRetainRunnerLoss(observed, RunnerExitFact(activation, request),
+                    out ObservationAnswer declined)) return declined;
                 SettlePendingCommandWrite(cut, cancellation);
                 if (_state.ReadPendingCommit() != null) return ObservationAnswer.Owed;
                 if (runnerLoss) return DrainRunnerLoss(cut, cancellation)
@@ -579,7 +580,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                         ? acknowledged.Write.Status : FactWriteStatus.Uncertain;
                 }
                 FactWriteAnswer written = SubmitRetainedFact(pending, cut, cancellation);
-                return written != null ? written.Status : FactWriteStatus.Uncertain;
+                return _state.TrySettleUnwrittenRunnerExit(pending, written)
+                    ? FactWriteStatus.Committed : written.Status;
             }
             finally { _state.EndCommit(); }
         }
@@ -1232,12 +1234,16 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //◆ the rule once; only an outcome-bearing pending cause can make that decision elect a terminal.
         private bool DrainRunnerLoss(MonotonicCut cut, CancellationToken cancellation)
         {
-            LifecycleFact loss = _state.ReadOwedRunnerLoss();
-            if (loss == null) return true;
-            RecordExecutionBoundaryQuietly(loss, cut, cancellation);
-            FactWriteAnswer written = CommitFact(PendingCommandKind.Lifecycle, null, loss, null, null,
-                loss, 0, cut, cancellation, true);
-            return written != null ? Accepted(written.Status) : _state.ReadOwedRunnerLoss() == null;
+            while (_state.ReadOwedRunnerLoss() is LifecycleFact loss)
+            {
+                bool corroborating = loss.Kind == LifecycleFactKind.Participant;
+                if (!corroborating) RecordExecutionBoundaryQuietly(loss, cut, cancellation);
+                FactWriteAnswer written = CommitFact(PendingCommandKind.Lifecycle, null, loss, null, null,
+                    corroborating ? null : loss, 0, cut, cancellation, true);
+                if (written == null) return _state.ReadOwedRunnerLoss() == null;
+                if (!Accepted(written.Status)) return false;
+            }
+            return true;
         }
 
         private FactWriteAnswer CommitFact(PendingCommandKind kind, ActivationSnapshot activation,
@@ -1256,18 +1262,23 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 if (runnerLoss && !ReferenceEquals(_state.ReadOwedRunnerLoss(), lifecycle)) return null;
                 //◆ A pending cause whose own exact attributed probe cannot be established stays owed: no decision
                 //◆ is asked for, so no terminal can be elected from an unestablished answer.
-                OutcomeFacts facts = FactsFor(null, pendingLifecycle, cut, cancellation);
-                if (facts == null)
-                    return new FactWriteAnswer(FactWriteStatus.Uncertain, RecordFault.Unestablished, null);
-                ExecutionDecision decision = _outcomes.Propose(facts, null, pendingLifecycle);
-                if (decision == null)
-                    return new FactWriteAnswer(FactWriteStatus.Refused, RecordFault.Unestablished, null);
+                ExecutionDecision decision = null;
+                if (!runnerLoss || lifecycle.Kind != LifecycleFactKind.Participant)
+                {
+                    OutcomeFacts facts = FactsFor(null, pendingLifecycle, cut, cancellation);
+                    if (facts == null)
+                        return new FactWriteAnswer(FactWriteStatus.Uncertain, RecordFault.Unestablished, null);
+                    decision = _outcomes.Propose(facts, null, pendingLifecycle);
+                    if (decision == null)
+                        return new FactWriteAnswer(FactWriteStatus.Refused, RecordFault.Unestablished, null);
+                }
                 PendingCommandCommit pending = new PendingCommandCommit(kind, activation, null, null, null, null,
                     UncertaintyKind.None, null, lifecycle, recordingClosed, handoff, decision,
                     boundarySequence);
                 if (!_state.RetainPendingCommit(pending))
                     return new FactWriteAnswer(FactWriteStatus.Uncertain, RecordFault.Busy, null);
-                return SubmitRetainedFact(pending, cut, cancellation);
+                FactWriteAnswer written = SubmitRetainedFact(pending, cut, cancellation);
+                return _state.TrySettleUnwrittenRunnerExit(pending, written) ? null : written;
             }
             finally { _state.EndCommit(); }
         }
@@ -1331,7 +1342,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 return _commands.CloseRecording(pending.RecordingClosed, cut, cancellation);
             if (pending.Kind == PendingCommandKind.Handoff)
                 return _commands.BindHandoff(pending.Handoff, cut, cancellation);
-            return _commands.RecordLifecycle(pending.Lifecycle, pending.Decision.Terminal, cut, cancellation);
+            return _commands.RecordLifecycle(pending.Lifecycle, pending.Decision?.Terminal, cut, cancellation);
         }
 
         //◆ The accepted summary, this exact command's own previous accepted state and the frozen soft maximum are
@@ -1459,8 +1470,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             catch (Exception error) { RememberFault(CategoryOf(error), LifecycleFaultStep.Delivery); }
         }
 
-        //◆ One ending pass in the order the owners require: settle the retained write, elect one terminal, record
-        //◆ the line's own late facts, join capture, browser and owned processes, seal the recording, bind the
+        //◆ Settle the retained write and owed line facts before normal terminal election. Then record
+        //◆ late boundary observations, join capture, browser and owned processes, seal the recording, bind the
         //◆ finite handoff, kick the owed durable work and close the record last. Release needs every foreground
         //◆ join actually observed; it never waits for background encoding, finalization or publication.
         private ImmutableArray<ReleaseBlocker> DriveEndingPass(ActivationSnapshot activation, MonotonicCut cut,
@@ -1479,10 +1490,20 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             SettlePendingCommandWrite(cut, cancellation);
             if (_state.ReadPendingCommit() != null) writersOwed = true;
 
+            OwedLineFacts owed = SettleOwedLineFacts(cut, cancellation);
+            lineFactsOwed = owed == OwedLineFacts.Owed;
+            lineFactRefused = owed == OwedLineFacts.Refused || owed == OwedLineFacts.RefusedParticipantOnly;
+            //◆ Reader-only debt is the line owner's own record-reader cleanup, not an unsettled fact: it is
+            //◆ reported as the record close this owner may not claim, and release waits for that actual cleanup.
+            if (owed == OwedLineFacts.ReaderOwed) readerOwed = true;
+
+            if (_state.ReadPendingCommit() != null) writersOwed = true;
+
             if (_state.ReadAcceptedTerminal() == null)
             {
                 LifecycleFact cause = EnsureEndingCause(activation);
-                if (cause != null && !writersOwed)
+                if (cause != null && !writersOwed
+                    && (cause.Kind != LifecycleFactKind.NormalEnd || !lineFactsOwed))
                 {
                     //◆ The retained original cause asks for its evidence window here: after the nonblocking
                     //◆ source stop its own closure already requested, before this append that may block or
@@ -1515,13 +1536,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (!writersOwed && !DrainRunnerLoss(cut, cancellation)) writersOwed = true;
             bool boundaryOwed = false;
             if (!writersOwed) boundaryOwed = !DrainBoundaryLosses(cut, cancellation);
-            OwedLineFacts owed = SettleOwedLineFacts(cut, cancellation);
-            lineFactsOwed = owed == OwedLineFacts.Owed;
-            lineFactRefused = owed == OwedLineFacts.Refused || owed == OwedLineFacts.RefusedParticipantOnly;
-            //◆ Reader-only debt is the line owner's own record-reader cleanup, not an unsettled fact: it is
-            //◆ reported as the record close this owner may not claim, and release waits for that actual cleanup.
-            if (owed == OwedLineFacts.ReaderOwed) readerOwed = true;
-
             TerminalSnapshot terminal = _state.ReadAcceptedTerminal();
             ObservationTime cutoff = _state.ReadAdmissionClosure();
             CaptureAnswer captured = RetireCaptureQuietly(terminal, cutoff, cut, cancellation);
@@ -1565,7 +1579,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             //◆ appended with its final truthful payload: a handoff first written with owed cleanup and then
             //◆ rewritten with observed cleanup would be a changed payload under one identity, which conflicts.
             bool readyToSeal = terminal != null && !writersOwed && !readerOwed && !captureOwed && !browserOwed
-                && !cleanupNotObserved && !diagnosticsOwed;
+                && !cleanupNotObserved && !diagnosticsOwed && !lineFactsOwed;
             if (readyToSeal && !_state.TryCloseRunnerLossAdmission()) writersOwed = true;
             if (readyToSeal && !writersOwed)
             {
@@ -1643,6 +1657,24 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 kind, BoundaryKind.None, BoundaryObservationKind.None, ObservedEffect.None,
                 TerminalDeliveryStanding.None, null, activation.Host, null, observed, observed, observed,
                 OwnClosureScope.Execution, null, null, 0);
+        }
+
+        private static LifecycleFact RunnerExitFact(ActivationSnapshot activation, BoundaryObservationRequest request)
+        {
+            ProcessRef runner = request.Participant;
+            if (!request.RunnerExitObserved || runner == null || activation.Runner == null
+                || runner.Pid != activation.Runner.Pid || runner.StartTime != activation.Runner.StartTime) return null;
+            ObservationTime observed = request.Observed;
+            ObservationTime source = null;
+            if (request.RunnerExitUtc is DateTimeOffset exit && observed.UtcDisposition == Disposition.Observed
+                && exit >= runner.StartTime && exit <= observed.UtcAfter)
+                source = new ObservationTime(observed.ClockDomain, false, 0, observed.ReceiptTick,
+                    Disposition.Observed, exit, observed.UtcAfter, TimeShape.Interval, observed.Precision);
+            return new LifecycleFact(LifecycleFactIdentity.OfObservation(activation.Binding.ActivationId,
+                "participant-exit", "runner", runner.Pid, observed.ReceiptTick), LifecycleFactKind.Participant,
+                BoundaryKind.Runner, BoundaryObservationKind.ProcessExitObserved, ObservedEffect.None,
+                TerminalDeliveryStanding.None, "runner", new ParticipantIdentity(runner.Pid, runner.StartTime, "runner"),
+                null, observed, source, null, OwnClosureScope.None, null, null, 0);
         }
 
         private static LifecycleFact ObservedBoundaryFact(ActivationSnapshot activation,

@@ -6,11 +6,19 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text.Json;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Mega.Tests.ProductGoals
 {
     public sealed class NextTestReleaseProductTest
     {
+        private readonly ITestOutputHelper _output;
+
+        public NextTestReleaseProductTest(ITestOutputHelper output)
+        {
+            _output = output;
+        }
+
         private const string SlimException = "__EXCEPTION__:";
         private const string Void = "/__VOID__/";
 
@@ -208,6 +216,14 @@ namespace Mega.Tests.ProductGoals
 
                 //◆ And the one recorded deadline of this execution, which is the only ending cause this course
                 //◆  ever had.
+                Assert.DoesNotContain(answer.GetProperty("timeline").EnumerateArray(), entry =>
+                {
+                    JsonElement fact = entry.GetProperty("lifecycle");
+                    return fact.ValueKind != JsonValueKind.Null
+                        && fact.GetProperty("kind").GetString() == "Participant"
+                        && fact.GetProperty("boundary").GetString() == "Runner"
+                        && fact.GetProperty("observation").GetString() == "ProcessExitObserved";
+                });
                 JsonElement deadline = OnlyLifecycle(answer, "Deadline", null, null);
                 deadlineIdentity = deadline.GetProperty("identity").GetString();
                 Assert.False(string.IsNullOrEmpty(deadlineIdentity), deadline.GetRawText());
@@ -310,6 +326,7 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call", "BeginExecutionWithDuration", "rl-attempt-1", "", "rl-invocation-1",
                     "rl-runner-1", "rl-script-1", "", "", "", "20"),
                 StockRunnerCase.Step("observe-clock", "activated"),
+                StockRunnerCase.Step("call", "ExecutionIdentity"),
                 StockRunnerCase.Step("observe"),
                 StockRunnerCase.Step("observe-clock", "pinned"),
                 //◇ Real time between the activation and the kill, so an end at the original deadline and an end
@@ -324,7 +341,7 @@ namespace Mega.Tests.ProductGoals
             Assert.True(run.Launch.NormalCompletion, run.Describe());
             Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
             Assert.Null(run.Transport);
-            Assert.Equal(2, run.Answers.Length);
+            Assert.Equal(3, run.Answers.Length);
             string activated = run.Answers[1];
             Assert.StartsWith("Mega ", activated);
             Assert.False(activated.StartsWith(SlimException, StringComparison.Ordinal), run.Describe());
@@ -396,6 +413,73 @@ namespace Mega.Tests.ProductGoals
             //◆ Nothing of this case's own course is left running: the owned Job drained to the child alone before
             //◆ it reported, so the host's end was complete and not merely begun.
             Assert.True(run.Drained, run.Describe());
+            string execution = run.Answers[2];
+            Assert.False(string.IsNullOrEmpty(execution) || execution.StartsWith(SlimException, StringComparison.Ordinal));
+            Dictionary<string, string> read = Reading(runnerCase);
+            string activation = Activation(runnerCase, read, execution, out int recordedPid, out long recordedBirth);
+            Assert.Equal(host.Pid, recordedPid);
+            Assert.Equal(host.CreatedTicks, recordedBirth);
+            var exitUtc = new DateTimeOffset(exitOccurrence, TimeSpan.Zero);
+            string evidencePrefix;
+            using (JsonDocument document = Rows(runnerCase, read, execution, activation))
+            {
+                JsonElement answer = document.RootElement.GetProperty("answer");
+                CompletePage(answer);
+                evidencePrefix = answer.GetProperty("source").GetProperty("evidence").GetRawText();
+                JsonElement disconnect = OnlyLifecycle(answer, "BoundaryObservation", "Runner", "Disconnected");
+                JsonElement participant = disconnect.GetProperty("participant");
+                Assert.Equal(run.RunnerPid, participant.GetProperty("pid").GetInt32());
+                Assert.Equal(run.RunnerCreatedTicks, participant.GetProperty("startTime").GetDateTimeOffset().UtcTicks);
+                JsonElement exit = OnlyLifecycle(answer, "Participant", "Runner", "ProcessExitObserved");
+                JsonElement exitedRunner = exit.GetProperty("participant");
+                Assert.Equal(run.RunnerPid, exitedRunner.GetProperty("pid").GetInt32());
+                Assert.Equal(run.RunnerCreatedTicks, exitedRunner.GetProperty("startTime").GetDateTimeOffset().UtcTicks);
+                JsonElement deadline = OnlyLifecycle(answer, "Deadline", null, null);
+                Assert.True(ObservedUtcAfter(disconnect) < ObservedUtcBefore(deadline), disconnect.GetRawText());
+                JsonElement source = exit.GetProperty("source");
+                Assert.False(source.GetProperty("sourceKnown").GetBoolean());
+                Assert.Equal("Observed", source.GetProperty("utcDisposition").GetString());
+                Assert.Equal(exitUtc, source.GetProperty("utcBefore").GetDateTimeOffset());
+                Assert.Equal("Interval", source.GetProperty("shape").GetString());
+                Assert.Equal(ObservedUtcAfter(exit), source.GetProperty("utcAfter").GetDateTimeOffset());
+                _output.WriteLine("Runner exit {0:O}; persisted disconnect UTC bracket {1:O} to {2:O}.",
+                    exitUtc, ObservedUtcBefore(disconnect), ObservedUtcAfter(disconnect));
+            }
+
+            //◇ The host keeps sampling across its runner's death. Its own readings and the independently
+            //◇ observed exit establish temporal coverage. The external runner is not an owned counter row.
+            CommandRun series = runnerCase.Command(read, "--mega-review", "series", "--execution", execution,
+                "--activation", activation, "--format", "json", "--max-items", "500", "--max-bytes", "1048576");
+            Assert.True(series.Launch.NormalCompletion && series.Launch.SingleProcess, series.Describe());
+            Assert.Equal(0, series.Launch.ExitCode);
+            using (JsonDocument document = JsonDocument.Parse(series.Output))
+            {
+                JsonElement answer = document.RootElement.GetProperty("answer");
+                string status = answer.GetProperty("status").GetString();
+                Assert.True(status == "Found" || status == "Partial", "series status: " + status);
+                Assert.Equal(JsonValueKind.Null, answer.GetProperty("after").ValueKind);
+                Assert.Equal(evidencePrefix, answer.GetProperty("source").GetProperty("evidence").GetRawText());
+                bool beforeExit = false;
+                bool afterExit = false;
+                foreach (JsonElement sample in answer.GetProperty("samples").EnumerateArray())
+                {
+                    if (sample.GetProperty("cpuPercent").GetProperty("disposition").GetString() != "Observed"
+                        || sample.GetProperty("memoryInUseBytes").GetProperty("disposition").GetString() != "Observed"
+                        || sample.GetProperty("observed").GetProperty("utcDisposition").GetString() != "Observed") continue;
+                    foreach (JsonElement own in sample.GetProperty("own").EnumerateArray())
+                    {
+                        JsonElement process = own.GetProperty("process");
+                        if (process.GetProperty("pid").GetInt32() != host.Pid
+                            || process.GetProperty("startTime").GetDateTimeOffset().UtcTicks != host.CreatedTicks) continue;
+                        Assert.Equal("runtime-host", process.GetProperty("role").GetString());
+                        if (own.GetProperty("processorTime").GetProperty("disposition").GetString() != "Observed"
+                            || own.GetProperty("privateBytes").GetProperty("disposition").GetString() != "Observed") continue;
+                        beforeExit |= ObservedUtcAfter(sample) < exitUtc;
+                        afterExit |= ObservedUtcBefore(sample) > exitUtc;
+                    }
+                }
+                Assert.True(beforeExit && afterExit, "expected exact host and machine readings on both sides of runner exit");
+            }
         }
 
         //◆ The exact exit code this case's own kill stimulus asks for, as the owned-runner kill reports it.

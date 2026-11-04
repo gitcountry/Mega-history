@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Text.Json;
 using Xunit;
 
 namespace Mega.Tests.ProductGoals
@@ -188,26 +189,39 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◇ Two independent missing-setting shapes: a classic numeric budget, and this freeze's new
-        //◇ OperatorStageRoot (the standard TEMP variable), both refused before any root construction.
+        //◆ Review refuses absent, malformed, nonpositive and overflowing required settings before reading.
         [Fact]
-        public void RuntimeCommand_RefusesWithExit2_WhenAModeRequiredSettingIsMissingOrNotAPositiveFiniteValue()
+        public void Review_RefusesMissingMalformedAndOutOfRangeSettings_ThenReadsWithTheHealthyProfile()
         {
             ShippingRuntimeCommand.WithRoots("data", command =>
             {
-                Dictionary<string, string> missingReadBudget = command.CompleteEnvironment();
-                missingReadBudget.Remove("MEGA_OPERATOR_READ_TIMEOUT_MS");
-                CommandRun first = command.Run(missingReadBudget, 30000,
-                    "--mega-review", "locate", "--max-items", "1", "--max-bytes", "1048576");
-                Assert.True(first.Launch.NormalCompletion && first.Launch.SingleProcess, first.Describe());
-                Assert.Equal(2, first.Launch.ExitCode);
+                foreach (string value in new[] { null, "bad", "0", "2147483648" })
+                {
+                    Dictionary<string, string> read = command.CompleteEnvironment();
+                    if (value == null) read.Remove("MEGA_REVIEW_PAGE_ITEMS");
+                    else read["MEGA_REVIEW_PAGE_ITEMS"] = value;
+                    CommandRun refused = command.Run(read, 30000, "--mega-review", "locate", "--format", "json");
+                    Assert.True(refused.Launch.NormalCompletion && refused.Launch.SingleProcess, refused.Describe());
+                    Assert.True(refused.Launch.ExitCode == 2, refused.Describe());
+                    Assert.True(string.IsNullOrEmpty(refused.Output), refused.Describe());
+                }
 
-                Dictionary<string, string> missingTemp = command.CompleteEnvironment();
-                missingTemp.Remove("TEMP");
-                CommandRun second = command.Run(missingTemp, 30000,
-                    "--mega-review", "locate", "--max-items", "1", "--max-bytes", "1048576");
-                Assert.True(second.Launch.NormalCompletion && second.Launch.SingleProcess, second.Describe());
-                Assert.Equal(2, second.Launch.ExitCode);
+                foreach (string setting in new[] { "MEGA_OPERATOR_READ_TIMEOUT_MS", "TEMP" })
+                {
+                    Dictionary<string, string> read = command.CompleteEnvironment();
+                    read.Remove(setting);
+                    CommandRun refused = command.Run(read, 30000, "--mega-review", "locate", "--format", "json");
+                    Assert.True(refused.Launch.NormalCompletion && refused.Launch.SingleProcess, refused.Describe());
+                    Assert.True(refused.Launch.ExitCode == 2, refused.Describe());
+                    Assert.True(string.IsNullOrEmpty(refused.Output), refused.Describe());
+                }
+
+                CommandRun healthy = command.Run(command.CompleteEnvironment(), 30000,
+                    "--mega-review", "locate", "--format", "json");
+                Assert.True(healthy.Launch.NormalCompletion && healthy.Launch.SingleProcess, healthy.Describe());
+                Assert.True(healthy.Launch.ExitCode == 0, healthy.Describe());
+                using (JsonDocument document = JsonDocument.Parse(healthy.Output))
+                    Assert.Empty(document.RootElement.GetProperty("answer").GetProperty("items").EnumerateArray());
             });
         }
 
@@ -375,23 +389,41 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◇ ReadDeployment requires MEGA_OPERATOR_READ_TIMEOUT_MS only for Review (COMMAND-LINE.md); removing it
-        //◇ for a FinalWait call this mode never reads from must still reach a written report.
+        //◆ FinalWait ignores the Review-only read budget even when conversion would overflow.
         [Fact]
-        public void FinalWait_RunsToItsReport_WhenTheOperatorReadBudgetIsNotConfigured()
+        public void FinalWait_RunsToItsReport_WhenTheReviewOnlyBudgetIsMissingMalformedOrOverflowing()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                foreach (string value in new[] { null, "bad", "922337203685478" })
+                {
+                    Dictionary<string, string> environment = command.CompleteEnvironment();
+                    if (value == null) environment.Remove("MEGA_OPERATOR_READ_TIMEOUT_MS");
+                    else environment["MEGA_OPERATOR_READ_TIMEOUT_MS"] = value;
+                    string report = Path.Combine(command.Root, "review-budget-" + (value ?? "missing") + ".txt");
+                    CommandRun run = command.Run(environment, 30000,
+                        "--mega-final-wait", "--empty", "--report-file", report,
+                        "--timeout-seconds", "0", "--poll-ms", "50");
+                    Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
+                    Assert.True(run.Launch.ExitCode == 0, run.Describe());
+                    Assert.Contains("exit: Ready (0)", File.ReadAllText(report));
+                }
+            });
+        }
+
+        //◆ Review does not consume a worker dispatch limit, even when the inherited value exceeds Int32.
+        [Fact]
+        public void Review_ReadsWithAnOverflowingWorkerOnlyDispatchLimit()
         {
             ShippingRuntimeCommand.WithRoots("data", command =>
             {
                 Dictionary<string, string> environment = command.CompleteEnvironment();
-                environment.Remove("MEGA_OPERATOR_READ_TIMEOUT_MS");
-                string report = Path.Combine(command.Root, "no-read-budget-report.txt");
-                CommandRun run = command.Run(environment, 30000,
-                    "--mega-final-wait", "--empty", "--report-file", report,
-                    "--timeout-seconds", "0", "--poll-ms", "50");
-                Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
-                Assert.Equal(0, run.Launch.ExitCode);
-                Assert.True(File.Exists(report));
-                Assert.Contains("exit: Ready (0)", File.ReadAllText(report));
+                environment["MEGA_DISPATCH_WINDOW_ITEMS"] = "2147483648";
+                CommandRun run = command.Run(environment, 30000, "--mega-review", "locate", "--format", "json");
+                Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess && run.Launch.ExitCode == 0,
+                    run.Describe());
+                using (JsonDocument document = JsonDocument.Parse(run.Output))
+                    Assert.Empty(document.RootElement.GetProperty("answer").GetProperty("items").EnumerateArray());
             });
         }
 

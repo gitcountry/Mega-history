@@ -606,6 +606,41 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Empty(recovery.ReadRetainedBindings());
         }
 
+        [Fact]
+        public void Retire_WithholdsFrameSweepAfterMediaFailureAndReportsIndependentDebtFirst()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var cleanup = new ScriptedFrameCleanup();
+            var encoder = new ScriptedVideoRetirement();
+            var qualifier = new ScriptedQualificationRetirement();
+            encoder.ScriptStatus(VideoRetirementStatus.Failed);
+            qualifier.ScriptStatus(QualificationRetirement.Owed);
+            Settling(read, StillRow(5, "still-1", "frame-b"));
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(), Assessed(),
+                new ScriptedWorkFiles(), cleanup, encoder, qualifier);
+            Reached(recovery, Request(Binding("exec-01", "activation-01")));
+            ScriptedCourse course = Assert.Single(offers.Created);
+            course.ScriptClose(ScriptedCourse.StillHeld(RecordFault.Busy));
+
+            ReconcileAnswer owed = recovery.Retire(Healthy(), CancellationToken.None);
+            Assert.Equal(ReconcileStatus.Pending, owed.Status);
+            Assert.True(owed.NativeCustodyOwed);
+            Assert.Single(recovery.ReadRetainedBindings());
+            Assert.Empty(cleanup.Swept);
+
+            course.ScriptClose(ScriptedCourse.BothClosed());
+            Assert.True(recovery.Retire(Healthy(), CancellationToken.None).NativeCustodyOwed);
+            Assert.Empty(recovery.ReadRetainedBindings());
+
+            qualifier.ScriptStatus(QualificationRetirement.Retired);
+            ReconcileAnswer residue = recovery.Retire(Healthy(), CancellationToken.None);
+            Assert.Equal(ReconcileStatus.Unavailable, residue.Status);
+            Assert.False(residue.NativeCustodyOwed);
+            Assert.Equal(new[] { ReconcilePending.CleanupOwed }, residue.Pending);
+            Assert.Empty(cleanup.Swept);
+        }
+
         //◆ An owner that supplied no completeness assessor still takes and opens its course and folds its own
         //◆  facts, and says exactly which arm it could not reach instead of finalizing on an unassessed prefix.
         //◆ Pending keeps NativeCustodyOwed true, so the course it opened is disclosed rather than abandoned,
@@ -1662,7 +1697,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var owedCleanup = new ScriptedFrameCleanup();
             var owedEncoder = new ScriptedVideoRetirement();
             owedEncoder.ScriptStatus(VideoRetirementStatus.Owed);
-            Settling(owedRead, StillRow(5, "still-1", "frame-b"));
+            Settling(owedRead, ProgressRow(4, "job-1", "attempt-1", JobStanding.Completed),
+                StillRow(5, "still-1", "frame-b"));
             IRecovery owedRecovery = Recovery(owedOffers, new RecoveryCustody(), owedRead, Union(), Assessed(),
                 new ScriptedWorkFiles(), owedCleanup, owedEncoder, new ScriptedQualificationRetirement());
             Reached(owedRecovery, Request(Binding("exec-01", "activation-01")));
@@ -1670,6 +1706,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 owedRecovery.Retire(Healthy(), CancellationToken.None).Status);
             //◆ Doubt deletes nothing: the pool was not even asked.
             Assert.Empty(owedCleanup.Swept);
+            Assert.Single(owedRecovery.ReadRetainedBindings());
+            Assert.Equal(0, owedOffers.Created[0].Closes);
+            owedEncoder.ScriptStatus(VideoRetirementStatus.Retired);
+            Assert.Equal(ReconcileStatus.Settled, owedRecovery.Retire(Healthy(), CancellationToken.None).Status);
+            Assert.Equal(new[] { "frame-a", "frame-b" }, Assert.Single(owedCleanup.Swept));
+            Assert.Empty(owedRecovery.ReadRetainedBindings());
 
             var offers = new RecordCourseOffers();
             var read = new ScriptedRecordRead();
@@ -1690,6 +1732,120 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(2, read.Opened.Count);
             Assert.Equal(1, read.Opened[1].Closes);
             Assert.Empty(recovery.ReadRetainedBindings());
+        }
+
+        [Fact]
+        public void Retire_RetriesTheSameEvidencePrefixAfterAnOwedCursorClose()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var cleanup = new ScriptedFrameCleanup();
+            ExecutionBinding binding = Binding("exec-01", "activation-01");
+            Settling(read, ProgressRow(4, "job-1", "attempt-1", JobStanding.Completed),
+                StillRow(5, "still-1", "frame-b"));
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(), Assessed(),
+                new ScriptedWorkFiles(), cleanup, new ScriptedVideoRetirement(),
+                new ScriptedQualificationRetirement());
+            Reached(recovery, Request(binding));
+
+            read.ScriptClose(ScriptedEvidenceCursor.Unreturned(RecordFault.Busy));
+            Assert.Equal(ReconcileStatus.Pending, recovery.Retire(Healthy(), CancellationToken.None).Status);
+            Assert.Empty(cleanup.Swept);
+            Assert.Equal(0, offers.Created[0].Closes);
+            RecordPrefix original = read.LastEvidencePrefix;
+            Assert.NotNull(original);
+            int sourceReads = read.SourceReads;
+
+            var later = new RecordPrefix(binding, RecordStream.Evidence, original.SourceId,
+                original.End + 64, original.LastSequence + 1, "later-chain");
+            read.ScriptSources(new SourceRead(RecordReadStatus.Read, RecordFault.None,
+                ScriptedCourse.PrefixFor(binding, RecordStream.Commands), later, null, null));
+            read.Opened[1].NextClose = ScriptedEvidenceCursor.Retired();
+            read.ScriptClose(ScriptedEvidenceCursor.Retired());
+
+            Assert.Equal(ReconcileStatus.Settled, recovery.Retire(Healthy(), CancellationToken.None).Status);
+            Assert.Equal(sourceReads, read.SourceReads);
+            Assert.Same(original, read.LastEvidencePrefix);
+            Assert.Equal(3, read.Opened.Count);
+            Assert.Equal(new[] { "frame-a", "frame-b" }, Assert.Single(cleanup.Swept));
+        }
+
+        [Fact]
+        public void Retire_WithholdsSweepWhenTheBoundPrefixChanges()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var cleanup = new ScriptedFrameCleanup();
+            Settling(read, ProgressRow(4, "job-1", "attempt-1", JobStanding.Completed),
+                StillRow(5, "still-1", "frame-b"));
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(), Assessed(),
+                new ScriptedWorkFiles(), cleanup, new ScriptedVideoRetirement(),
+                new ScriptedQualificationRetirement());
+            Reached(recovery, Request(Binding("exec-01", "activation-01")));
+
+            read.ScriptOpen(RecordReadStatus.Unavailable, true);
+            read.EvidenceBindFault = RecordFault.Busy;
+            Assert.Equal(ReconcileStatus.Pending, recovery.Retire(Healthy(), CancellationToken.None).Status);
+            Assert.Empty(cleanup.Swept);
+            int discoveryReads = read.SourceReads;
+
+            read.ScriptOpen(RecordReadStatus.Changed, true);
+            read.EvidenceBindClose = ScriptedEvidenceCursor.Unreturned(RecordFault.IoFailure);
+            offers.Created[0].ScriptClose(ScriptedCourse.StillHeld(RecordFault.Busy));
+            Assert.True(recovery.Retire(Healthy(), CancellationToken.None).NativeCustodyOwed);
+            Assert.Single(recovery.ReadRetainedBindings());
+
+            read.ScriptOpen(RecordReadStatus.Read, false);
+            read.EvidenceBindClose = ScriptedEvidenceCursor.Retired();
+            offers.Created[0].ScriptClose(ScriptedCourse.BothClosed());
+            ReconcileAnswer residue = recovery.Retire(Healthy(), CancellationToken.None);
+            Assert.Equal(ReconcileStatus.Unavailable, residue.Status);
+            Assert.False(residue.NativeCustodyOwed);
+            Assert.Equal(new[] { ReconcilePending.CleanupOwed }, residue.Pending);
+            Assert.Empty(recovery.ReadRetainedBindings());
+            Assert.Empty(cleanup.Swept);
+            Assert.Equal(discoveryReads, read.SourceReads);
+            Assert.Single(read.Opened);
+        }
+
+        [Fact]
+        public void Retire_ClosesTheCourseAndWithholdsSweepWhenEvidenceDiscoveryFails()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var cleanup = new ScriptedFrameCleanup();
+            Settling(read, ProgressRow(4, "job-1", "attempt-1", JobStanding.Completed));
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(), Assessed(),
+                new ScriptedWorkFiles(), cleanup, new ScriptedVideoRetirement(),
+                new ScriptedQualificationRetirement());
+            Reached(recovery, Request(Binding("exec-01", "activation-01")));
+
+            read.ScriptSources(new SourceRead(RecordReadStatus.Unavailable, RecordFault.IoFailure,
+                null, null, null, null));
+            ReconcileAnswer result = recovery.Retire(Healthy(), CancellationToken.None);
+            Assert.Equal(ReconcileStatus.Unavailable, result.Status);
+            Assert.False(result.NativeCustodyOwed);
+            Assert.Equal(new[] { ReconcilePending.CleanupOwed }, result.Pending);
+            Assert.Equal(1, Assert.Single(offers.Created).Closes);
+            Assert.Empty(recovery.ReadRetainedBindings());
+            Assert.Empty(cleanup.Swept);
+        }
+
+        [Fact]
+        public void Retire_WithNoRetainedCourseDoesNotInventCleanupResidueAfterMediaFailure()
+        {
+            var cleanup = new ScriptedFrameCleanup();
+            var encoder = new ScriptedVideoRetirement();
+            encoder.ScriptStatus(VideoRetirementStatus.Failed);
+            IRecovery recovery = Recovery(new RecordCourseOffers(), new RecoveryCustody(),
+                new ScriptedRecordRead(), Union(), Assessed(), new ScriptedWorkFiles(),
+                cleanup, encoder, new ScriptedQualificationRetirement());
+
+            ReconcileAnswer result = recovery.Retire(Healthy(), CancellationToken.None);
+            Assert.Equal(ReconcileStatus.Settled, result.Status);
+            Assert.False(result.NativeCustodyOwed);
+            Assert.Empty(recovery.ReadRetainedBindings());
+            Assert.Empty(cleanup.Swept);
         }
 
         //◆ An artifact whose acknowledgement was lost is submitted again on a later pass with its OWN payload,

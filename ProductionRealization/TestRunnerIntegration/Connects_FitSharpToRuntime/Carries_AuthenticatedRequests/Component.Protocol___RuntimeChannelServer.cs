@@ -174,9 +174,17 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             if (!_standing.TryClaimLoss()) return;
             try
             {
+                //◆ A broken transport can arrive before the native exit signal. Retire never needs to wait.
+                var lossCut = new MonotonicCut(loss.ReceiptTimestamp, _exchangeBudget);
+                TimeSpan remaining = lossCut.Remaining(_time.GetElapsedTime(loss.ReceiptTimestamp, _time.GetTimestamp()));
+                uint wait = loss.Kind == ConnectionLossKind.TransportLost
+                    ? (uint)Math.Min(20, remaining.TotalMilliseconds) : 0;
+                bool runnerExited = _transport.TryReadPeerExit(out DateTimeOffset? exitUtc, wait);
                 ClockReading reading = _observation.ReadClock();
                 ObservationTime observed = reading == null ? null : reading.Observed;
-                _run.ObserveBoundary(new BoundaryObservationRequest(_standing.InvocationId, _standing.Binding, BoundaryKind.Runner, BoundaryObservationKind.Disconnected, _standing.Runner, observed), CancellationToken.None);
+                _run.ObserveBoundary(new BoundaryObservationRequest(_standing.InvocationId, _standing.Binding,
+                    BoundaryKind.Runner, BoundaryObservationKind.Disconnected, _standing.Runner, observed,
+                    runnerExited, exitUtc), CancellationToken.None);
             }
             finally
             {

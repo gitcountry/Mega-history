@@ -174,7 +174,7 @@ namespace Mega.Tests.ProductGoals
                     try
                     {
                         bool coverageHealthy;
-                        retained5xx = CountRetained5xxResponses(t10.Timeline, probe.Url, out coverageHealthy);
+                        retained5xx = CountRetained5xxResponses(t10.Timeline, probe.Url, born3, done3, out coverageHealthy);
                         string copiedRoot = runner3.NewFile("t10-portable-data");
                         string executionFolder = t10.ExecutionId.ToLowerInvariant();
                         string copiedExecution = Path.Combine(copiedRoot, executionFolder);
@@ -515,7 +515,7 @@ namespace Mega.Tests.ProductGoals
 
         //◆ Read the execution's time-based diagnostics and require the unrelated console control.
         private static int CountRetained5xxResponses(List<JsonElement> timeline, string probeUrl,
-            out bool coverageHealthy)
+            DateTime runnerBorn, DateTime runnerDone, out bool coverageHealthy)
         {
             int retained = 0;
             bool healthy = false;
@@ -542,7 +542,14 @@ namespace Mega.Tests.ProductGoals
                             if (root.GetProperty("endpoint").GetString() != probeUrl) continue;
                             Assert.True(root.GetProperty("endpointComplete").GetBoolean());
                             Assert.Equal(500, root.GetProperty("status").GetInt32());
-                            Assert.Equal(JsonValueKind.Object, diagnostic.GetProperty("observed").ValueKind);
+                            JsonElement observed = diagnostic.GetProperty("observed");
+                            Assert.False(string.IsNullOrEmpty(observed.GetProperty("clockDomain").GetString()));
+                            Assert.True(long.TryParse(observed.GetProperty("receiptTick").GetString(),
+                                NumberStyles.Integer, CultureInfo.InvariantCulture, out _));
+                            DateTimeOffset before = observed.GetProperty("utcBefore").GetDateTimeOffset();
+                            DateTimeOffset after = observed.GetProperty("utcAfter").GetDateTimeOffset();
+                            Assert.InRange(before, new DateTimeOffset(runnerBorn), after);
+                            Assert.InRange(after, before, new DateTimeOffset(runnerDone));
                             retained++;
                         }
                         else if (root.GetProperty("phase").GetString() == "end"

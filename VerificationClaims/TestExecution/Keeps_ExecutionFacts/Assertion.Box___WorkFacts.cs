@@ -604,7 +604,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             Assert.Equal(RecordReadStatus.Read, sources.Status);
             IEvidenceFactReader reader;
             Assert.Equal(RecordReadStatus.Read, offer.Read.OpenEvidence(arrangement.Root, sources.Evidence,
-                out reader, arrangement.Cut(), CancellationToken.None));
+                out reader, out _, out _, arrangement.Cut(), CancellationToken.None));
             EvidencePage page = reader.ReadNext(50, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
                 CancellationToken.None);
             Assert.Equal(RecordReadStatus.Read, page.Status);

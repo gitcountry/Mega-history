@@ -469,9 +469,12 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             var h = new Harness();
             h.Serve();
             h.Observation.Reading = null;
+            h.Transport.PeerExited = true;
             h.Connection.Lose();
             BoundaryObservationRequest report = h.Run.Boundaries.Single();
             Assert.Null(report.Observed);
+            Assert.True(report.RunnerExitObserved);
+            Assert.Null(report.RunnerExitUtc);
             Assert.Null(report.InvocationId);
             Assert.Null(report.Binding);
             Assert.Equal(1, h.Observation.Reads);

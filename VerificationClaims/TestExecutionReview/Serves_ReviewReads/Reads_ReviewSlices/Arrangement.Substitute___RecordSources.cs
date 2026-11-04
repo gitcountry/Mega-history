@@ -106,8 +106,10 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 
         //◆ When Evidence is unreadable the producer may still hand back a live handle with the failing status; the
         //◆ read must keep that handle's custody either way.
-        public RecordReadStatus OpenEvidence(StorageRoot readRoot, RecordPrefix prefix, out IEvidenceFactReader reader, MonotonicCut cut, CancellationToken cancellation)
+        public RecordReadStatus OpenEvidence(StorageRoot readRoot, RecordPrefix prefix, out IEvidenceFactReader reader, out RecordFault fault, out ReaderCloseAnswer close, MonotonicCut cut, CancellationToken cancellation)
         {
+            fault = RecordFault.None;
+            close = null;
             this.EvidenceOpens = this.EvidenceOpens + 1;
             if (this.open > 0) this.Stacked = true;
             this.open = this.open + 1;
