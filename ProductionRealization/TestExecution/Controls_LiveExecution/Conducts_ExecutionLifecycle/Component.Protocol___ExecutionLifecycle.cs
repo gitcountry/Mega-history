@@ -283,9 +283,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             try
             {
                 MonotonicCut cut = retainedCut.Value;
+                LifecycleFact observed = ObservedBoundaryFact(activation, request);
+                bool runnerLoss = request.Boundary == BoundaryKind.Runner
+                    && request.Observation == BoundaryObservationKind.Disconnected;
+                if (runnerLoss && !_state.TryRetainRunnerLoss(observed, out ObservationAnswer declined)) return declined;
                 SettlePendingCommandWrite(cut, cancellation);
                 if (_state.ReadPendingCommit() != null) return ObservationAnswer.Owed;
-                LifecycleFact observed = ObservedBoundaryFact(activation, request);
+                if (runnerLoss) return DrainRunnerLoss(cut, cancellation)
+                    ? ObservationAnswer.Recorded : ObservationAnswer.Owed;
                 //◆ As for a drained loss: this owner's own original fact asks for its evidence window before the
                 //◆ command-log append, which may block or answer unknown.
                 RecordExecutionBoundaryQuietly(observed, cut, cancellation);
@@ -1218,10 +1223,20 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 
         //◆ Every retained write occupies the slot with one exact payload plus one decision, so each append asks
         //◆ the rule once; only an outcome-bearing pending cause can make that decision elect a terminal.
+        private bool DrainRunnerLoss(MonotonicCut cut, CancellationToken cancellation)
+        {
+            LifecycleFact loss = _state.ReadOwedRunnerLoss();
+            if (loss == null) return true;
+            RecordExecutionBoundaryQuietly(loss, cut, cancellation);
+            FactWriteAnswer written = CommitFact(PendingCommandKind.Lifecycle, null, loss, null, null,
+                loss, 0, cut, cancellation, true);
+            return written != null ? Accepted(written.Status) : _state.ReadOwedRunnerLoss() == null;
+        }
+
         private FactWriteAnswer CommitFact(PendingCommandKind kind, ActivationSnapshot activation,
             LifecycleFact lifecycle, RecordingClosure recordingClosed, HandoffFact handoff,
             LifecycleFact pendingLifecycle, long boundarySequence,
-            MonotonicCut cut, CancellationToken cancellation)
+            MonotonicCut cut, CancellationToken cancellation, bool runnerLoss = false)
         {
             if (!_state.TryBeginCommit())
                 return new FactWriteAnswer(FactWriteStatus.Uncertain, RecordFault.Busy, null);
@@ -1231,6 +1246,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 //◆ retained payload and never replaces its original observations or frozen decision.
                 if (_state.ReadPendingCommit() != null)
                     return new FactWriteAnswer(FactWriteStatus.Uncertain, RecordFault.Busy, null);
+                if (runnerLoss && !ReferenceEquals(_state.ReadOwedRunnerLoss(), lifecycle)) return null;
                 //◆ A pending cause whose own exact attributed probe cannot be established stays owed: no decision
                 //◆ is asked for, so no terminal can be elected from an unestablished answer.
                 OutcomeFacts facts = FactsFor(null, pendingLifecycle, cut, cancellation);
@@ -1489,6 +1505,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             //◆ drain concludes nothing about the browser's ledger, so it is never reported as that owner's debt:
             //◆ WritersOwed already blocks release, and the next pass drains the actual ledger once the write is
             //◆ acknowledged, before anything is sealed or released.
+            if (!writersOwed && !DrainRunnerLoss(cut, cancellation)) writersOwed = true;
             bool boundaryOwed = false;
             if (!writersOwed) boundaryOwed = !DrainBoundaryLosses(cut, cancellation);
             OwedLineFacts owed = SettleOwedLineFacts(cut, cancellation);
@@ -1540,8 +1557,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             //◆ The sealing facts are proposed once every foreground join is actually observed, so each is
             //◆ appended with its final truthful payload: a handoff first written with owed cleanup and then
             //◆ rewritten with observed cleanup would be a changed payload under one identity, which conflicts.
-            if (terminal != null && !writersOwed && !readerOwed && !captureOwed && !browserOwed
-                && !cleanupNotObserved && !diagnosticsOwed)
+            bool readyToSeal = terminal != null && !writersOwed && !readerOwed && !captureOwed && !browserOwed
+                && !cleanupNotObserved && !diagnosticsOwed;
+            if (readyToSeal && !_state.TryCloseRunnerLossAdmission()) writersOwed = true;
+            if (readyToSeal && !writersOwed)
             {
                 FactWriteAnswer closedRecording = CommitFact(PendingCommandKind.RecordingClosed, null, null,
                     SealedRecording(activation, terminal, cutoff), null, null, 0, cut, cancellation);

@@ -30,6 +30,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal ScriptedRecordCourse(ExecutionBinding binding)
         { _binding = binding; }
 
+        internal Action<LifecycleFact> BeforeLifecycleWrite { get; set; }
+        internal Action BeforeRecordingClose { get; set; }
         internal List<string> Calls { get; } = new List<string>();
         internal List<CommandAdmission> Admitted { get; } = new List<CommandAdmission>();
         internal List<ResultSubmission> Results { get; } = new List<ResultSubmission>();
@@ -170,6 +172,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         public FactWriteAnswer RecordLifecycle(LifecycleFact fact, TerminalProposal terminal, MonotonicCut cut,
             CancellationToken cancellation)
         {
+            BeforeLifecycleWrite?.Invoke(fact);
             Calls.Add("lifecycle");
             Lifecycles.Add(new LifecycleSubmission(fact, terminal, cut));
             string key = KeyOf("lifecycle", fact.Identity);
@@ -183,6 +186,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         public FactWriteAnswer CloseRecording(RecordingClosure closure, MonotonicCut cut,
             CancellationToken cancellation)
         {
+            BeforeRecordingClose?.Invoke();
             Calls.Add("close-recording");
             Closures.Add(closure);
             FactWriteStatus status = Decide(KeyOf("close-recording", closure.Identity), closure.Identity);

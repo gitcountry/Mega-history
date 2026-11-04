@@ -75,29 +75,34 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ At the actual finite staged-output cap, compare a deliberately undersized refusal (zero bytes on
-        //◆ stdout, owned stage removed) with a healthy follow-up call under the ordinary bound. This claim was
-        //◆ first declared in RuntimeReviewFormattingCooperationTest, which cannot launch the real EXE from its
-        //◆ own project (no reference to Runs_RuntimeCommands.Entry.csproj); that Fact stays owed, untouched,
-        //◆ until a reviewed replacement is accepted here.
+        //◆ The literal empty-locate document refuses one byte below its UTF8 length and succeeds at equality.
+        //◆ Neither run leaves a stage; refusal publishes no partial stdout, and the same root stays usable.
         [Fact]
         public void OfflineReview_RespectsExactWholeStageBoundAndRefusesWithoutPartialStdout()
         {
             ShippingRuntimeCommand.WithRoots("data", command =>
             {
+                const string Expected = "view: locate\nentryExit: 0\nstatus: Page\nitems: 0\n"
+                    + "traversalComplete: true\nafter: none\n";
+                int bytes = System.Text.Encoding.UTF8.GetByteCount(Expected);
                 Dictionary<string, string> tiny = command.CompleteEnvironment();
-                tiny["MEGA_REVIEW_MAX_OUTPUT_BYTES"] = "1";
+                tiny["MEGA_REVIEW_MAX_OUTPUT_BYTES"] = (bytes - 1).ToString(CultureInfo.InvariantCulture);
+                Assert.Empty(Directory.GetFileSystemEntries(tiny["TEMP"]));
                 CommandRun refused = command.Run(tiny, 30000,
                     "--mega-review", "locate", "--max-items", "1", "--max-bytes", "1048576");
                 Assert.True(refused.Launch.NormalCompletion && refused.Launch.SingleProcess, refused.Describe());
                 Assert.Equal(2, refused.Launch.ExitCode);
                 Assert.Equal("", refused.Output);
+                Assert.Empty(Directory.GetFileSystemEntries(tiny["TEMP"]));
 
-                CommandRun healthy = command.Run(command.CompleteEnvironment(), 30000,
+                Dictionary<string, string> exact = command.CompleteEnvironment();
+                exact["MEGA_REVIEW_MAX_OUTPUT_BYTES"] = bytes.ToString(CultureInfo.InvariantCulture);
+                CommandRun healthy = command.Run(exact, 30000,
                     "--mega-review", "locate", "--max-items", "1", "--max-bytes", "1048576");
                 Assert.True(healthy.Launch.NormalCompletion && healthy.Launch.SingleProcess, healthy.Describe());
                 Assert.Equal(0, healthy.Launch.ExitCode);
-                Assert.Contains("items: 0", healthy.Output);
+                Assert.Equal(Expected, healthy.Output);
+                Assert.Empty(Directory.GetFileSystemEntries(exact["TEMP"]));
             });
         }
 
@@ -270,6 +275,30 @@ namespace Mega.Tests.ProductGoals
                     "--mega-shared-worker", command.PublicationRoot, "mega-" + Guid.NewGuid().ToString("N"), "a1");
                 Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
                 Assert.Equal(2, run.Launch.ExitCode);
+            });
+        }
+
+        //◆ Malformed worker arguments refuse before dispatch touches the configured data root.
+        [Fact]
+        public void SharedWorker_RefusesBeforeDispatch_WhenArgumentCountOrIdleIsInvalid()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                string[] before = Directory.GetFileSystemEntries(command.DataRoot, "*", SearchOption.AllDirectories);
+                string execution = "mega-" + Guid.NewGuid().ToString("N");
+
+                CommandRun missingActivation = command.Run(command.CompleteEnvironment(), 30000,
+                    "--mega-shared-worker", command.DataRoot, execution);
+                Assert.True(missingActivation.Launch.NormalCompletion && missingActivation.Launch.SingleProcess,
+                    missingActivation.Describe());
+                Assert.Equal(2, missingActivation.Launch.ExitCode);
+
+                CommandRun invalidIdle = command.Run(command.CompleteEnvironment(), 30000,
+                    "--mega-shared-worker", command.DataRoot, execution, "a1", "-1");
+                Assert.True(invalidIdle.Launch.NormalCompletion && invalidIdle.Launch.SingleProcess,
+                    invalidIdle.Describe());
+                Assert.Equal(2, invalidIdle.Launch.ExitCode);
+                Assert.Equal(before, Directory.GetFileSystemEntries(command.DataRoot, "*", SearchOption.AllDirectories));
             });
         }
 

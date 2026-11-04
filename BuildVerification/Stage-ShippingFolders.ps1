@@ -14,10 +14,9 @@ param(
   [string]$RunnerVariant = 'net462',
   [string]$ChromeImage = 'C:\Program Files\Google\Chrome\Application\chrome.exe',
   [string]$EncoderEvidence = '',
-  # The Facts of the queue-join run (receipt qj-991dbd4, PASS) that drive the real Media Foundation encode while the next test runs.
+  # The shipping Product Fact observes natural encoding during the same runner's next execution.
   [string[]]$EncoderEvidenceCases = @(
-    'Mega.Tests.CooperationGuarantees.QueuedVideoNextTestCooperationTest.NextTestRelease_ReleasesAndRunsTheNextTest_WhilePredecessorVideoIsQueued_ThenTheWorkerEncodesIt',
-    'Mega.Tests.CooperationGuarantees.QueuedVideoNextTestCooperationTest.NextTestRelease_ReleasesAndRunsTheNextTest_WhilePredecessorVideoIsProcessing_ThenTheEncodeCompletes'),
+    'Mega.Tests.ProductGoals.LiveSuccessorEncodingCompletionProductTest.AcceptedVideoCompletes_WhileTheSuccessorExecutionsOwnAuthoredCommandIsOutstanding_ThenThatCommandPassesAndReleases'),
   [string]$ExpectedManifestSha256 = '',
   [switch]$Prove,
   [switch]$Verify
@@ -158,7 +157,7 @@ function Test-EncoderReceipt([string]$Receipt, [string[]]$Cases, [string]$Out, $
   if ($job.ExitCode -ne 0) { return (& $no ('the metadata listing of ' + $asm[0] + ' exited unsuccessfully: ' + $job.Describe())) }
   $declared = @((Get-Content -LiteralPath $listOut -Raw | ConvertFrom-Json).facts)
   foreach ($c in $Cases) { if ($declared -cnotcontains $c) { return (& $no "required case '$c' is not a Fact of $($asm[0]) in this build") } }
-  $selHit = @($inputs.Keys | Where-Object { $_ -like 'selected:*' -and (Split-Path $_ -Leaf) -eq ($asm[0] + '.dll') })
+  $selHit = @($inputs.Keys | Where-Object { $_ -like 'selected:*' -and (Split-Path $_ -Leaf) -eq (Split-Path $built -Leaf) })
   $same = ($selHit.Count -eq 1) -and ($inputs[$selHit[0]] -ieq (Get-Sha $built))
   return [pscustomobject]@{ ok = $true; why = $null; receipt = $r; cases = @($Cases); assembly = $asm[0]; testAssemblySha256 = (Get-Sha $built); testAssemblySameAsRan = $same; boundEncoderFiles = @($StagedEncoder.Keys | Sort-Object) }
 }

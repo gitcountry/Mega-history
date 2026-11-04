@@ -273,9 +273,10 @@ namespace Mega.ArchitectureChecks
                 return null;
             }
 
-            //◆ The owed sentinel: a member whose whole body is `throw new System.NotImplementedException();` (corlib,
-            //◆ no arguments).
-            private static bool IsSentinel(SyntaxNode body, SemanticModel model)
+            //◆ The one owed-sentinel shape: a member whose whole body is a single `throw` of a `new` corlib
+            //◆ `System.NotImplementedException`, with no object initializer. Shared by the production and test forms
+            //◆ below; they differ only in which constructor arguments and which declared member each admits.
+            private static ObjectCreationExpressionSyntax SentinelCreation(SyntaxNode body)
             {
                 ExpressionSyntax thrown = null;
                 var block = body as BlockSyntax;
@@ -283,9 +284,29 @@ namespace Mega.ArchitectureChecks
                 var arrow = body as ArrowExpressionClauseSyntax;
                 if (arrow != null) { var expression = arrow.Expression as ThrowExpressionSyntax; thrown = expression == null ? null : expression.Expression; }
                 var creation = thrown as ObjectCreationExpressionSyntax;
-                if (creation == null || (creation.ArgumentList != null && creation.ArgumentList.Arguments.Count > 0) || creation.Initializer != null) return false;
-                var type = model.GetTypeInfo(creation).Type;
-                return Framework(type, "System.NotImplementedException");
+                return creation != null && creation.Initializer == null ? creation : null;
+            }
+            //◆ The production owed sentinel: no constructor arguments (CONVENTIONS, Owed bodies).
+            private static bool IsSentinel(SyntaxNode body, SemanticModel model)
+            {
+                var creation = SentinelCreation(body);
+                if (creation == null || (creation.ArgumentList != null && creation.ArgumentList.Arguments.Count > 0)) return false;
+                return Framework(model.GetTypeInfo(creation).Type, "System.NotImplementedException");
+            }
+            //◆ The test owed sentinel: a declared [Fact]/[Theory] whole body is the same sentinel, admitting its one
+            //◆ prescribed string message argument (`NotImplementedException("owed: ...")`) as well as the bare form,
+            //◆ judged by the actual resolved constructor overload (never the argument expression's own static or
+            //◆ converted type); BoundaryGuard.IsTestMethod's own resolved identity gates which declared member ever
+            //◆ reaches this, so a private helper, substitute or non-Fact method's identical throw never qualifies.
+            private static bool IsTestSentinel(SyntaxNode body, SemanticModel model)
+            {
+                var creation = SentinelCreation(body);
+                if (creation == null) return false;
+                if (!Framework(model.GetTypeInfo(creation).Type, "System.NotImplementedException")) return false;
+                var ctor = model.GetSymbolInfo(creation).Symbol as IMethodSymbol;
+                int arguments = creation.ArgumentList == null ? 0 : creation.ArgumentList.Arguments.Count;
+                if (arguments == 0) return true;
+                return ctor != null && ctor.Parameters.Length == 1 && ctor.Parameters[0].Type.SpecialType == SpecialType.System_String;
             }
             private static SyntaxNode BodyOf(SyntaxNode member)
             {
@@ -347,14 +368,26 @@ namespace Mega.ArchitectureChecks
                 var m = symbol as IMethodSymbol;
                 if (m != null && (m.IsExtern || m.GetDllImportData() != null) && !NativeOwner(location.SourceTree))
                     c.ReportDiagnostic(Diagnostic.Create(Target, location, "Native entry " + m.Name + " belongs to a production Mechanism or an owned test Setup or native Facility"));
-                if (!InScope(location.SourceTree)) return;
+                if (!InScope(location.SourceTree))
+                {
+                    //◆ A test-owed fact names a declared [Fact]/[Theory] whose whole body is the owed sentinel
+                    //◆ (bare or its prescribed message form), separately scoped and kinded from a production owed
+                    //◆ member so existing production consumers of OWED001/owed.json are unaffected (CHECKS.md).
+                    if (m != null && InTests(location.SourceTree) && BoundaryGuard.IsTestMethod(m))
+                        foreach (var reference in m.DeclaringSyntaxReferences)
+                        {
+                            var body = BodyOf(reference.GetSyntax());
+                            if (body != null && IsTestSentinel(body, c.Compilation.GetSemanticModel(body.SyntaxTree))) c.ReportDiagnostic(Diagnostic.Create(Owed, body.GetLocation(), "owed=" + m.ToDisplayString() + "|kind=TestFact|scope=Test|file=" + Path.GetFileName(body.SyntaxTree.FilePath)));
+                        }
+                    return;
+                }
                 string kind = Kind(symbol);
                 if (m != null)
                 {
                     foreach (var reference in m.DeclaringSyntaxReferences)
                     {
                         var body = BodyOf(reference.GetSyntax());
-                        if (body != null && IsSentinel(body, c.Compilation.GetSemanticModel(body.SyntaxTree))) c.ReportDiagnostic(Diagnostic.Create(Owed, body.GetLocation(), "owed=" + m.ToDisplayString() + "|kind=" + kind + "|file=" + Path.GetFileName(body.SyntaxTree.FilePath)));
+                        if (body != null && IsSentinel(body, c.Compilation.GetSemanticModel(body.SyntaxTree))) c.ReportDiagnostic(Diagnostic.Create(Owed, body.GetLocation(), "owed=" + m.ToDisplayString() + "|kind=" + kind + "|scope=Production|file=" + Path.GetFileName(body.SyntaxTree.FilePath)));
                     }
                 }
                 var used = m != null ? new[] { m.ReturnType }.Concat(m.Parameters.Select(p => p.Type)) : symbol is IFieldSymbol ? new[] { ((IFieldSymbol)symbol).Type } : symbol is IPropertySymbol ? new[] { ((IPropertySymbol)symbol).Type } : Enumerable.Empty<ITypeSymbol>();

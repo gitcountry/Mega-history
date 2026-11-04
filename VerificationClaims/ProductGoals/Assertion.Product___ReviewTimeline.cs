@@ -16,6 +16,37 @@ namespace Mega.Tests.ProductGoals
 {
     public sealed class ReviewTimelineProductTest
     {
+        //◆ An empty locate still returns a typed V2 answer and echoes the exact requested selector.
+        [Fact]
+        public void OfflineReview_LocateEchoesExactSelectorAndAnEmptyArray_WhenNoExecutionMatches()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                const string testName = "Café, prior attempt";
+                CommandRun run = command.Run(command.CompleteEnvironment(), 30000,
+                    "--mega-review", "locate", "--run", "scope-a", "--test", testName, "--attempt", "a1",
+                    "--max-items", "1", "--max-bytes", "1048576", "--format", "json");
+                Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
+                Assert.Equal(0, run.Launch.ExitCode);
+                using (JsonDocument document = JsonDocument.Parse(run.Output))
+                {
+                    JsonElement envelope = document.RootElement;
+                    Assert.Equal("mega.offline-review", envelope.GetProperty("schema").GetString());
+                    Assert.Equal(2, envelope.GetProperty("schemaVersion").GetInt32());
+                    Assert.Equal("locate", envelope.GetProperty("view").GetString());
+                    Assert.Equal(0, envelope.GetProperty("entryExit").GetInt32());
+                    JsonElement references = envelope.GetProperty("request").GetProperty("selector")
+                        .GetProperty("externalReferences");
+                    Assert.Equal("scope-a", references.GetProperty("run").GetString());
+                    Assert.Equal(testName, references.GetProperty("test").GetString());
+                    Assert.Equal("a1", references.GetProperty("attempt").GetString());
+                    JsonElement answer = envelope.GetProperty("answer");
+                    Assert.Equal(0, answer.GetProperty("items").GetArrayLength());
+                    Assert.True(answer.GetProperty("traversalComplete").GetBoolean());
+                }
+            });
+        }
+
         //◆ Copies the whole data root (truthfully: not a selected-prefix-only package; IRecordWork's own
         //◆ CopyStablePrefixes is the stable-prefix-only alternative, not used here) to a sibling
         //◆ destination, verified both directions against containing or being contained by the origin, then
@@ -91,6 +122,50 @@ namespace Mega.Tests.ProductGoals
                     Assert.Equal("Read", answer.GetProperty("status").GetString());
                     Assert.True(answer.GetProperty("wholeDigestMatched").GetBoolean());
                     Assert.Equal(length, answer.GetProperty("content").GetProperty("length").GetString());
+                    Assert.Equal("Written", answer.GetProperty("output").GetProperty("writeStatus").GetString());
+                }
+
+                string copiedPayload = Path.Combine(portable, seed.Binding.ExecutionId.ToLowerInvariant(),
+                    artifact.RelativePath);
+                string damagedOut = Path.Combine(command.Root, "extracted-damaged-range.jpg");
+                byte[] damaged = (byte[])payload.Clone();
+                damaged[1] ^= 1;
+                try
+                {
+                    File.WriteAllBytes(copiedPayload, damaged);
+                    CommandRun changed = command.Run(environment, 30000,
+                        "--mega-review", "evidence", "--execution", seed.Binding.ExecutionId, "--activation",
+                        seed.Binding.ActivationId, "--artifact", "artifact-seed", "--role", "AdmittedStill",
+                        "--representation", artifact.Representation, "--rule", artifact.QualificationRule,
+                        "--length", length, "--sha256", artifact.Content.Sha256, "--offset", "1",
+                        "--max-bytes", "2", "--out-file", damagedOut, "--format", "json");
+                    Assert.True(changed.Launch.NormalCompletion && changed.Launch.SingleProcess, changed.Describe());
+                    Assert.Equal(2, changed.Launch.ExitCode);
+                    Assert.False(File.Exists(damagedOut));
+                    using (JsonDocument document = JsonDocument.Parse(changed.Output))
+                    {
+                        JsonElement answer = document.RootElement.GetProperty("answer");
+                        Assert.Equal("Changed", answer.GetProperty("status").GetString());
+                        Assert.False(answer.GetProperty("wholeDigestMatched").GetBoolean());
+                    }
+                }
+                finally { File.WriteAllBytes(copiedPayload, payload); }
+
+                string rangeOut = Path.Combine(command.Root, "extracted-healthy-range.jpg");
+                CommandRun range = command.Run(environment, 30000,
+                    "--mega-review", "evidence", "--execution", seed.Binding.ExecutionId, "--activation",
+                    seed.Binding.ActivationId, "--artifact", "artifact-seed", "--role", "AdmittedStill",
+                    "--representation", artifact.Representation, "--rule", artifact.QualificationRule,
+                    "--length", length, "--sha256", artifact.Content.Sha256, "--offset", "1",
+                    "--max-bytes", "2", "--out-file", rangeOut, "--format", "json");
+                Assert.True(range.Launch.NormalCompletion && range.Launch.SingleProcess, range.Describe());
+                Assert.Equal(0, range.Launch.ExitCode);
+                Assert.Equal(new byte[] { payload[1], payload[2] }, File.ReadAllBytes(rangeOut));
+                using (JsonDocument document = JsonDocument.Parse(range.Output))
+                {
+                    JsonElement answer = document.RootElement.GetProperty("answer");
+                    Assert.Equal("Read", answer.GetProperty("status").GetString());
+                    Assert.True(answer.GetProperty("wholeDigestMatched").GetBoolean());
                     Assert.Equal("Written", answer.GetProperty("output").GetProperty("writeStatus").GetString());
                 }
 

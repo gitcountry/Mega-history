@@ -7,6 +7,20 @@
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Settles_ExecutionObligations\Settles_ExecutionObligations.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Keeps_ExecutionFacts\Keeps_ExecutionFacts.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Settles_ExecutionObligations\Settles_ExecutionObligations.Composition.csproj" />
+    <!-- The held-course case composes the real recovery over the real record box and the shared pure union. -->
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Keeps_ExecutionFacts\Keeps_ExecutionFacts.Composition.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionEvidence\Collects_BrowserFramesAndResourceSamples\Collects_BrowserFramesAndResourceSamples.Composition.csproj" />
+    <!-- CreateWorker's signature names these box APIs' surfaces, so calling it binds their types even where the
+         case supplies none. Resolves_EvidenceSettings also declares the activation's frozen policy terms. -->
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionEvidence\Collects_BrowserFramesAndResourceSamples\Collects_BrowserFramesAndResourceSamples.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionEvidence\Encodes_EvidenceVideos\Encodes_EvidenceVideos.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionEvidence\Qualifies_EvidenceBytes\Qualifies_EvidenceBytes.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionEvidence\Resolves_EvidenceSettings\Resolves_EvidenceSettings.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionReview\Serves_ReviewReads\Serves_ReviewReads.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Controls_OwnedProcesses\Controls_OwnedProcesses.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Observes_HostMachine\Observes_HostMachine.csproj" />
+    <!-- The held-course case holds one real Windows oplock, so that course's own Commands open waits in the kernel. -->
+    <ProjectReference Include="..\..\TestFacilities\Controls_FileOplocks\Controls_FileOplocks.Tests.csproj" />
   </ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
 </Project>

@@ -447,7 +447,7 @@ namespace Mega.Tests.CooperationGuarantees
             WorkerObligationsOffer worker = ExecutionObligationsBox.CreateWorker(options, facts.Courses,
                 facts.Read, facts.Outcome, CaptureBox.CreateWindowUnion(), null, encoder, null, null, null,
                 ReviewReadsBox.CreateCompleteness(), null, new ControlledProcessRead(),
-                new ControlledHostClock());
+                new ControlledHostClock(course.Activation().Host));
             Assert.NotNull(worker.Recovery);
             return worker.Recovery;
         }

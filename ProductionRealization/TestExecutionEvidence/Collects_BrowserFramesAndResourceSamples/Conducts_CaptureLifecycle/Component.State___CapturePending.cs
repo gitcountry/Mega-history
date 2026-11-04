@@ -25,17 +25,28 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         private readonly List<WindowFact> _windows = new List<WindowFact>();
         private readonly List<string> _stillIds = new List<string>();
         private readonly List<string> _gapIds = new List<string>();
-        //◆ Appends whose outcome is unknown, with the ORIGINAL cut each was submitted under, index-aligned.
-        //◆  A retry resubmits that same immutable value under that same cut; nothing is re-identified,
-        //◆  re-stamped or dropped, and the one standing protection keeps its frames meanwhile.
+        //◆ The observed loss of each window or still settled as not appended, kept until its own gap append
+        //◆  lands. Retirement appends it, or skips it once that item landed after all, and never waits on it.
+        private readonly List<GapFact> _pendingGaps = new List<GapFact>();
+        //◆ Unsettled appends, unknown or (a command's window or still only) refused Busy, with the ORIGINAL cut
+        //◆  each was submitted under, index-aligned. A retry resubmits that same immutable value under that same
+        //◆  cut; nothing is re-identified, re-stamped or dropped while unknown, and a command item's own standing
+        //◆  protection keeps its frames, while a boundary window holds no protection of its own.
         private readonly List<WindowFact> _owedWindows = new List<WindowFact>();
         private readonly List<MonotonicCut> _owedWindowCuts = new List<MonotonicCut>();
         private readonly List<StillFact> _owedStills = new List<StillFact>();
         private readonly List<MonotonicCut> _owedStillCuts = new List<MonotonicCut>();
+        //◆ Index-aligned with those: per owed item, its submissions not known to have written nothing. Zero means
+        //◆  each was refused before writing; an unanswered, Uncertain, landed or thrown one is never subtracted.
+        private readonly List<int> _owedWindowUnknowns = new List<int>();
+        private readonly List<int> _owedStillUnknowns = new List<int>();
         //◆ One active protected extent per authored command, index-aligned: the rule's own ProtectionSpec, kept
         //◆  so this command's ending measures the extent it actually protected and never a recomputed one.
         private readonly List<string> _protectionKeys = new List<string>();
         private readonly List<ProtectionSpec> _protectionSpecs = new List<ProtectionSpec>();
+        //◆ The commands whose extent one caller is ending now: its own boundary while that runs, or one settle.
+        //◆  Only that caller ends the extent, so two callers never both end one.
+        private readonly List<string> _endingKeys = new List<string>();
         //◆ The single frozen uncertain sample and its original cut: one value, never a batch or second queue.
         private ResourceSample _uncertainSample;
         private MonotonicCut _uncertainSampleCut;
@@ -178,6 +189,34 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
         }
 
+        //◆ Claims this command's extent for its own boundary. False means another caller is ending it right now.
+        internal bool ClaimEnding(string key)
+        {
+            lock (_gate)
+            {
+                if (_endingKeys.Contains(key)) return false;
+                _endingKeys.Add(key);
+                return true;
+            }
+        }
+
+        //◆ Claims a standing extent for its settle, in the same step that finds no caller holding it and no
+        //◆  owed window or still of that command unsettled. False claims nothing, so its caller ends nothing.
+        internal bool ClaimSettle(string key, CommandReference command)
+        {
+            lock (_gate)
+            {
+                if (_endingKeys.Contains(key) || IndexOfProtection(key) < 0 || OwesCommand(command)) return false;
+                _endingKeys.Add(key);
+                return true;
+            }
+        }
+
+        internal void ReleaseEnding(string key)
+        {
+            lock (_gate) { _endingKeys.Remove(key); }
+        }
+
         //◆ One accepted window joins this capture's membership once; a repeated identity is not a second
         //◆  member, so a retried append cannot duplicate a window in the closure or in the union's input.
         internal void RetainWindow(WindowFact window)
@@ -214,6 +253,27 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             {
                 if (gap == null || IndexOfGap(gap.Identity) >= 0) return;
                 _gapIds.Add(gap.Identity);
+                int pending = IndexOfPendingGap(gap.Identity);
+                if (pending >= 0) _pendingGaps.RemoveAt(pending);
+            }
+        }
+
+        //◆ Keeps one observed loss for retirement's append: once per identity, and never one already appended.
+        internal void PendGap(GapFact gap)
+        {
+            lock (_gate)
+            {
+                if (gap == null || IndexOfGap(gap.Identity) >= 0 || IndexOfPendingGap(gap.Identity) >= 0) return;
+                _pendingGaps.Add(gap);
+            }
+        }
+
+        internal ImmutableArray<GapFact> PendingGaps()
+        {
+            lock (_gate)
+            {
+                if (_pendingGaps.Count == 0) return ImmutableArray<GapFact>.Empty;
+                return ImmutableArray.Create(_pendingGaps.ToArray());
             }
         }
 
@@ -297,6 +357,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 if (!HasOwedSlot()) return false;
                 _owedWindows.Add(window);
                 _owedWindowCuts.Add(originalCut);
+                _owedWindowUnknowns.Add(1);
                 return true;
             }
         }
@@ -324,6 +385,43 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 if (at < 0) return;
                 _owedWindows.RemoveAt(at);
                 _owedWindowCuts.RemoveAt(at);
+                _owedWindowUnknowns.RemoveAt(at);
+            }
+        }
+
+        //◆ Counts one more submission of an owed window before it reaches the record, and an answer that it was
+        //◆  refused before writing after it; the original submission is counted when the window is owed.
+        //◇ An item another flush settled meanwhile has no index, so a late answer to it changes nothing.
+        internal void CountOwedWindowSubmission(string windowId)
+        {
+            lock (_gate)
+            {
+                int at = IndexOfOwedWindow(windowId);
+                if (at >= 0) _owedWindowUnknowns[at] = _owedWindowUnknowns[at] + 1;
+            }
+        }
+
+        internal void CountOwedWindowUnwritten(string windowId)
+        {
+            lock (_gate)
+            {
+                int at = IndexOfOwedWindow(windowId);
+                if (at >= 0) _owedWindowUnknowns[at] = _owedWindowUnknowns[at] - 1;
+            }
+        }
+
+        //◆ Settles an owed window only while each of its submissions was refused before writing, and says if it did.
+        //◆  The caller decides that its original cut has elapsed; this owner reads no clock.
+        internal bool SettleUnwrittenWindow(string windowId)
+        {
+            lock (_gate)
+            {
+                int at = IndexOfOwedWindow(windowId);
+                if (at < 0 || _owedWindowUnknowns[at] != 0) return false;
+                _owedWindows.RemoveAt(at);
+                _owedWindowCuts.RemoveAt(at);
+                _owedWindowUnknowns.RemoveAt(at);
+                return true;
             }
         }
 
@@ -335,6 +433,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 if (!HasOwedSlot()) return false;
                 _owedStills.Add(still);
                 _owedStillCuts.Add(originalCut);
+                _owedStillUnknowns.Add(1);
                 return true;
             }
         }
@@ -360,6 +459,38 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 if (at < 0) return;
                 _owedStills.RemoveAt(at);
                 _owedStillCuts.RemoveAt(at);
+                _owedStillUnknowns.RemoveAt(at);
+            }
+        }
+
+        internal void CountOwedStillSubmission(string stillId)
+        {
+            lock (_gate)
+            {
+                int at = IndexOfOwedStill(stillId);
+                if (at >= 0) _owedStillUnknowns[at] = _owedStillUnknowns[at] + 1;
+            }
+        }
+
+        internal void CountOwedStillUnwritten(string stillId)
+        {
+            lock (_gate)
+            {
+                int at = IndexOfOwedStill(stillId);
+                if (at >= 0) _owedStillUnknowns[at] = _owedStillUnknowns[at] - 1;
+            }
+        }
+
+        internal bool SettleUnwrittenStill(string stillId)
+        {
+            lock (_gate)
+            {
+                int at = IndexOfOwedStill(stillId);
+                if (at < 0 || _owedStillUnknowns[at] != 0) return false;
+                _owedStills.RemoveAt(at);
+                _owedStillCuts.RemoveAt(at);
+                _owedStillUnknowns.RemoveAt(at);
+                return true;
             }
         }
 
@@ -454,6 +585,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         private int IndexOfGap(string identity)
         {
             for (int i = 0; i < _gapIds.Count; i++) if (_gapIds[i] == identity) return i;
+            return -1;
+        }
+
+        private int IndexOfPendingGap(string identity)
+        {
+            for (int i = 0; i < _pendingGaps.Count; i++) if (_pendingGaps[i].Identity == identity) return i;
             return -1;
         }
 

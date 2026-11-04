@@ -29,9 +29,94 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         //◆ Use real Media Foundation; retain observed native-call/HRESULT, never infer a general frame-rate ceiling.
+        //◇ A terminal opening releases native custody; removing an already-created scratch file is separate.
         [Fact]
         public void Begin_InitialConfiguredRepresentationRejected_PreservesActualCauseThenHealthyWorkProgresses()
-        { throw new System.NotImplementedException(); }
+        {
+            using (var roots = new OwnedEncoderRootsSetup())
+            {
+                Exception primary = null;
+                try
+                {
+                    TimeProvider time = TimeProvider.System;
+                    var jpeg = new FramingRulesSubstitute();
+                    MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
+                    CaptureTerms capture = EncodeJobsTestData.ProductCapture();
+
+                    const string FrameName = "frames/frame-000000000001.jpg";
+                    byte[] frameBytes = roots.WriteOwnedJpeg(roots.InExecution("exec-a", FrameName), 64, 48,
+                        Color.FromArgb(0x18, 0x88, 0xC8), Color.FromArgb(0xC8, 0x38, 0x18));
+                    WindowFact window = EncodeJobsTestData.Window("w1", "exec-a", 0L, 2500000L,
+                        EncodeJobsTestData.Frame(0L, FrameName, frameBytes.Length,
+                            OwnedEncoderRootsSetup.Digest(frameBytes)));
+                    ImmutableArray<TimelineInterval> represented =
+                        EncodeTimeline.Represented(ImmutableArray.Create(window));
+                    Assert.Equal(1, represented.Length);
+
+                    //◇ Only FramesPerSecond leaves the product profile; width, height and bit rate stay the
+                    //◇  frozen ones so the rejection is attributable to the one extreme field alone.
+                    var extreme = new VideoSpecification(960, 600, int.MaxValue, 700000, 100663296L);
+                    string rejectedScratch = roots.ScratchLocator("attempt-rejected.mp4");
+                    EncodeJob rejecting = EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-1",
+                        "attempt-1", rejectedScratch, extreme, capture, window);
+
+                    IEncodeSession none;
+                    EncodeOutcome refused = encoder.Begin(rejecting, Cut(time, 120), CancellationToken.None, out none);
+                    Assert.True(refused.Status == EncodeStatus.Failed,
+                        "expected Failed from the real initial SetInputMediaType rejection, observed "
+                        + refused.Status + "; Failure=" + (refused.Failure ?? "(none)")
+                        + "; NativeCall=" + (refused.NativeCall ?? "(none)"));
+                    Assert.Null(none);
+                    Assert.Equal("SetInputMediaType", refused.NativeCall);
+                    Assert.True(refused.NativeHResult.HasValue, "the initial rejection carried no HResult");
+                    Assert.Equal(unchecked((int)0xc00d36b4), refused.NativeHResult.Value);
+                    Assert.Equal("the configured encoder rejected the job's frozen representation", refused.Failure);
+
+                    //◇ No frame was ever consulted: the rejection happened before any sample work.
+                    Assert.Empty(jpeg.Calls());
+
+                    //◇ A terminal session answer releases the native writer, sample and frame resources and
+                    //◇  the live-session slot; it does not delete the scratch file the sink already created
+                    //◇  at Path before type configuration. Removing it is IEncoder's own separate, explicit
+                    //◇  RemoveScratch, exercised here under a fresh cut rather than assumed.
+                    CleanupOutcome removal = encoder.RemoveScratch(rejectedScratch, Cut(time, 120), CancellationToken.None);
+                    Assert.True(removal == CleanupOutcome.Removed || removal == CleanupOutcome.AlreadyAbsent,
+                        "expected the rejected opening's own file to be removable, observed " + removal);
+                    Assert.False(OwnedEncoderRootsSetup.FilePresent(rejectedScratch));
+
+                    //◇ The SAME owner then opens and runs a DIFFERENT, ordinary job to a real finalized output,
+                    //◇  which is what establishes that the rejected opening retained no custody and spent no
+                    //◇  owner: a second native sink opens healthily on the very thread the rejection ran on.
+                    VideoSpecification product = EncodeJobsTestData.ProductVideo();
+                    string scratch = roots.ScratchLocator("attempt-healthy.mp4");
+                    EncodeJob healthy = EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-2",
+                        "attempt-2", scratch, product, capture, window);
+                    IEncodeSession session;
+                    EncodeOutcome opened = encoder.Begin(healthy, Cut(time, 120), CancellationToken.None, out session);
+                    Assert.Equal(EncodeStatus.Started, opened.Status);
+                    Assert.NotNull(session);
+                    EncodeSlice written = session.EncodeFor(TimeSpan.FromSeconds(90), Cut(time, 120),
+                        CancellationToken.None);
+                    Assert.Equal(EncodeStatus.Started, written.Status);
+                    Assert.True(written.AllFramesWritten);
+                    Assert.Equal(EncodeStatus.Finalized,
+                        session.Finalize(Cut(time, 120), CancellationToken.None).Status);
+
+                    //◇ Exactly this healthy job's own frame was read, once, and an INDEPENDENT decoder
+                    //◇  establishes that real media came out of the healthy course.
+                    FramingRulesSubstitute.Submitted[] submitted = jpeg.Calls();
+                    Assert.Equal(1, submitted.Length);
+                    Assert.Equal(frameBytes.Length, submitted[0].Length);
+                    DecodedNv12 independent = roots.OwnedDecoder().Decode(scratch, represented.Length + 2);
+                    Assert.Equal(represented.Length, independent.Frames.Count);
+
+                    Assert.Equal(EncoderRetirementStatus.Retired,
+                        encoder.Retire(Cut(time, 120), CancellationToken.None).Status);
+                }
+                catch (Exception thrown) { primary = thrown; }
+                roots.Settle(primary);
+            }
+        }
 
         //◆ A case-owned file occupies the scratch leaf; remove that obstacle before the independent healthy request.
         [Fact]

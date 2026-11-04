@@ -191,7 +191,10 @@ if (-not $failures.Count) {
   # test host brings a further console host into the owned Job. Only with a console to share: otherwise a host would open a visible
   # window, so the default stays and the receipt shows launcherConsoleAttached=false (not the calibrated composition).
   $shareConsole = [Mega.Tests.TestFacilities.Controls_TestProcesses.JobLaunch]::LauncherConsoleAttached()
-  $command = '"' + $dotnet + '" vstest ' + ($dlls -join ' ') + ' "--TestAdapterPath:' + $adapter + '" "--logger:trx;LogFileName=' + $trx + '"' + $filter + $(if ($Parallel) { ' --Parallel' } else { '' }) + $(if ($shareConsole) { ' -- RunConfiguration.CreateNoNewWindow=false' } else { '' })
+  # xUnit's shadow copy re-roots each test assembly under a long cache path; the longest test assembly names then pass
+  # MAX_PATH and xUnit skips them as "could not load dependent assembly", so tests run from their own output folders.
+  $settings = @('xUnit.ShadowCopy=false') + $(if ($shareConsole) { @('RunConfiguration.CreateNoNewWindow=false') } else { @() })
+  $command = '"' + $dotnet + '" vstest ' + ($dlls -join ' ') + ' "--TestAdapterPath:' + $adapter + '" "--logger:trx;LogFileName=' + $trx + '"' + $filter + $(if ($Parallel) { ' --Parallel' } else { '' }) + ' -- ' + ($settings -join ' ')
   [IO.File]::WriteAllText((Join-Path $run 'command.txt'), $command)
   $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'; $env:DOTNET_NOLOGO = '1'; $env:MSBUILDDISABLENODEREUSE = '1'; $env:DOTNET_CLI_UI_LANGUAGE = 'en'
   $remaining=$TimeoutSeconds*1000-$budget.ElapsedMilliseconds

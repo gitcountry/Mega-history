@@ -29,6 +29,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private CaptureStanding _finish = CaptureStanding.Retired;
         private ImmutableArray<FrameLoss> _losses = ImmutableArray<FrameLoss>.Empty;
         private bool _retired;
+        private int _interleaveAt;
+        private Action _interleave;
+        private int _dropped;
 
         internal FramePoolPorts(CaptureLifecycleArrangement.Calls journal)
         {
@@ -77,6 +80,15 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         //◆  with a missing membership and missing extents, exactly as the contract states it.
         internal void AnswerSelect(WindowFrames selection) { _selection = selection; }
 
+        //◆ Runs `other` once inside the `call`-th Select, before it answers: another capture operation arriving at
+        //◆  exactly that step. If `other` dropped an extent, this Select answers Unresolved, as the real pool does
+        //◆  when that was the only standing extent covering the window.
+        internal void InterleaveAtSelect(int call, Action other)
+        {
+            _interleaveAt = call;
+            _interleave = other;
+        }
+
         internal void AnswerFinish(CaptureStanding standing) { _finish = standing; }
 
         internal void AnswerLosses(ImmutableArray<FrameLoss> losses) { _losses = losses; }
@@ -118,6 +130,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             _journal.Note("pool.end");
             if (_refuseEnding)
                 return new ProtectionAnswer(ProtectionStanding.Refused, "this command holds no active extent");
+            if (standing != ProtectionStanding.Unresolved) _dropped++;
             return new ProtectionAnswer(standing, null);
         }
 
@@ -127,6 +140,15 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Selections.Add(window);
             Marks.Add(admissionMark);
             _journal.Note("pool.select");
+            if (_interleave != null && Selections.Count == _interleaveAt)
+            {
+                Action other = _interleave;
+                _interleave = null;
+                int dropped = _dropped;
+                other();
+                if (_dropped > dropped) return new WindowFrames(ProtectionStanding.Unresolved,
+                    default(ImmutableArray<FrameReference>), default(ImmutableArray<MissingExtent>));
+            }
             if (_selection != null) return _selection;
             return new WindowFrames(ProtectionStanding.Unresolved, default(ImmutableArray<FrameReference>),
                 default(ImmutableArray<MissingExtent>));

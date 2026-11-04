@@ -20,7 +20,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 {
     //◆ Each instance owns a fresh execution identity, its own five controlled ports and the gates and threads a
     //◆  case holds, so concurrent cases share no port, journal, capture or identity. Its clock is the real
-    //◆  system clock: these cases bound work by their own cut values, never by a scripted reading.
+    //◆  system clock unless a case supplies a scripted one, whose reading moves only when that case moves it.
     internal sealed class CaptureLifecycleArrangement
     {
         private const string ClockDomain = "clock-domain-mi31";
@@ -30,8 +30,15 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private readonly List<Thread> _threads = new List<Thread>();
         private readonly List<ManualResetEventSlim> _gates = new List<ManualResetEventSlim>();
 
-        internal CaptureLifecycleArrangement(string caseName)
+        internal CaptureLifecycleArrangement(string caseName) : this(caseName, TimeProvider.System)
         {
+        }
+
+        //◆ The capture and every cut this arrangement stamps read this one clock, so a case lapses a cut at
+        //◆  the step it chooses by moving that clock, never by waiting on the host.
+        internal CaptureLifecycleArrangement(string caseName, TimeProvider clock)
+        {
+            Clock = clock;
             CaseName = caseName;
             ExecutionId = "exec-" + caseName + "-" + Guid.NewGuid().ToString("N");
             Binding = new ExecutionBinding(new StorageRoot("root-" + caseName), ExecutionId,
@@ -53,7 +60,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal FrameStreamControl Stream { get; }
         internal SeriesControl Series { get; }
         internal WindowRuleCalls Rules { get; }
-        internal TimeProvider Clock { get { return TimeProvider.System; } }
+        internal TimeProvider Clock { get; }
         internal string Domain { get { return ClockDomain; } }
 
         //◆ The capture as this unit's own factory composes it: the controlled ports and one real pending-state

@@ -13,31 +13,6 @@ namespace Mega.Tests.CooperationGuarantees
         public void ReviewProfile_RefusesMissingMalformedOverflowAndModeInapplicableInputs()
         { throw new System.NotImplementedException(); }
 
-        //◆ At the actual finite staged-output cap compare admitted output with deliberately undersized refusal.
-        //◆ No partial stdout or orphan stage survives; healthy follow-up still succeeds.
-        [Fact]
-        public void ReviewOutput_RespectsExactWholeStageBoundAndRefusesWithoutPartialStdout()
-        { throw new System.NotImplementedException(); }
-
-        //◆ A caller limit below required returned bytes refuses without partial destination; exact allowance
-        //◆ progresses.
-        //◆ This is actual qualified-byte admission, not the deleted measured-carrier mechanism.
-        [Fact]
-        public void ReviewPayload_AdmitsActualCallerBoundBeforeServingQualifiedBytes()
-        { throw new System.NotImplementedException(); }
-
-        //◆ A long quoted field uses actual current bounded emission and preserves every original UTF16 code unit.
-        //◆ An over-limit output refuses honestly; no per-string measuring twin is required.
-        [Fact]
-        public void ReviewOutput_KeepsLongOriginalUtf16WithoutUnboundedIntermediateText()
-        { throw new System.NotImplementedException(); }
-
-        //◆ Independently assert current V2 schema, typed selection and valid empty result; do not copy subject
-        //◆ formatting.
-        [Fact]
-        public void ReviewJson_PreservesCurrentSchemaAndEmptyLocateWithItsOriginalSelection()
-        { throw new System.NotImplementedException(); }
-
         //◆ Traverse actual returned bounded After/continuation with unchanged filter and selected prefix pair.
         //◆ Repeated escaped names, empty intermediate pages and an earlier match survive through traversal completion.
         [Fact]
@@ -53,17 +28,6 @@ namespace Mega.Tests.CooperationGuarantees
         //◆ inference.
         [Fact]
         public void ReviewOutput_PreservesLongLifecycleFieldsAndRawSourceClockIdentity()
-        { throw new System.NotImplementedException(); }
-
-        //◆ Real native stage failure writes no stdout, never overwrites its parent, cleans owned files and retains
-        //◆ primary cause.
-        [Fact]
-        public void ReviewOutput_FailedStageCreationPreservesParentAndAllowsHealthyFollowup()
-        { throw new System.NotImplementedException(); }
-
-        //◆ Use literal coordinates above2^53 and distinct absent/unknown/zero observations; decode independently.
-        [Fact]
-        public void ReviewJson_PreservesInt64CoordinatesUnknownTimeAndMeasuredZero()
         { throw new System.NotImplementedException(); }
 
         //◆ Compare plain and JSON view fields against independent selected typed facts and exact bounded-page filters.

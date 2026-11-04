@@ -204,8 +204,9 @@ namespace Mega.ArchitectureChecks
             }
         }
 
-        //◆ A test method is [Fact], [Theory] or any Xunit.FactAttribute subclass.
-        private static bool IsTestMethod(IMethodSymbol method)
+        //◆ A test method is [Fact], [Theory] or any Xunit.FactAttribute subclass. Internal: ComponentGuard's OWED001
+        //◆ test-scope sentinel reuses this exact resolved identity rather than a second copy (CHECKS.md OWED001).
+        internal static bool IsTestMethod(IMethodSymbol method)
         {
             foreach (AttributeData attribute in method.GetAttributes())
                 for (INamedTypeSymbol t = attribute.AttributeClass; t != null; t = t.BaseType)

@@ -155,12 +155,13 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 RecordFault fault;
                 //◆ Authority is established before any accepted fact is borrowed: the admission row this course holds
                 //◆  must name the supplied execution, sequence and admission, and the supplied operation must be the
-                //◆  one that admission authored. A foreign or changed reference or operation is refused here, so it
+                //◆  one that admission authored, bound to this course's own root, execution and activation. A foreign
+                //◆  or changed reference, operation or operation binding is refused here, so it
                 //◆  can never read a valid course's issuance or result out of a row it does not own.
                 CommandFact admitted = Materialize(rows.Admission, cut, cancellation, out standing, out fault);
                 if (admitted == null)
                     return Unissued(WriteStatusOf(standing, fault), fault);
-                if (!Names(admitted, command, operation))
+                if (!Names(admitted, command, operation) || !BindsThisCourse(operation.Binding))
                     return Unissued(FactWriteStatus.Refused, RecordFault.ForeignBinding);
                 //◆ Only then is an already settled attempt answered from its own accepted row, so the caller receives
                 //◆  the exact issuance or result that was committed. A changed attemptId is a legitimate retry of the
@@ -2068,6 +2069,17 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         {
             return !string.IsNullOrEmpty(command.ExecutionId) && _binding != null
                 && string.Equals(command.ExecutionId, _binding.ExecutionId, StringComparison.OrdinalIgnoreCase);
+        }
+
+        //◆ The operation's own execution binding is this course's, under the same law as the head frame's identity:
+        //◆  execution identity folded, activation identity and root exact. An operation bound elsewhere is refused.
+        private bool BindsThisCourse(ExecutionBinding binding)
+        {
+            ExecutionBinding own = _binding;
+            return binding != null && own != null && binding.Root != null && own.Root != null
+                && string.Equals(binding.ExecutionId, own.ExecutionId, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(binding.ActivationId, own.ActivationId)
+                && string.Equals(binding.Root.Identity, own.Root.Identity);
         }
 
         //◆ One command is the same command only when its execution, admission identity and sequence all agree; an

@@ -278,6 +278,26 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(RecordFault.ForeignBinding, shifted.Write.Fault);
                 Assert.Null(shifted.Issuance);
 
+                //◆ The operation's own execution binding is judged too: the exact reference and operation meaning
+                //◆ bound to another root, execution or activation are each refused.
+                ExecutionBinding own = arrangement.Binding;
+                ExecutionBinding[] elsewhereBindings =
+                {
+                    new ExecutionBinding(new StorageRoot(own.Root.Identity + "-other"), own.ExecutionId, own.ActivationId),
+                    new ExecutionBinding(own.Root, "exec-somewhere-else", own.ActivationId),
+                    new ExecutionBinding(own.Root, own.ExecutionId, own.ActivationId + "-other"),
+                };
+                foreach (ExecutionBinding bound in elsewhereBindings)
+                {
+                    var operation = new OperationBinding(bound, CommandIntent.EnterText, "session-1", "#user",
+                        "input-digest-9");
+                    IssueAnswer misbound = commands.Issue(admission.Reference, operation, "attempt-1",
+                        EffectReason.First, "first", arrangement.Cut(), CancellationToken.None);
+                    Assert.Equal(IssueStatus.Refused, misbound.Status);
+                    Assert.Equal(RecordFault.ForeignBinding, misbound.Write.Fault);
+                    Assert.Null(misbound.Issuance);
+                }
+
                 //◆ A result may only be recorded against the exact command its accepted issuance names: a foreign
                 //◆ execution or a different sequence sharing this admission identity and attempt is refused.
                 CommandWriteAnswer foreignResult = commands.RecordResult(

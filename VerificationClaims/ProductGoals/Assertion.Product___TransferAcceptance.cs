@@ -16,12 +16,6 @@ namespace Mega.Tests.ProductGoals
 {
     public sealed class TransferAcceptanceTest
     {
-        //◆ The same real stock runner starts the successor while predecessor video is queued or encoding.
-        //◆ Then natural owned Worker/native Encoder completion yields a verified MP4 and observed cleanup.
-        [Fact]
-        public void QueuedMergedVideo_AllowsRealNextTestAndLaterVerifiedNaturalCompletion()
-        { throw new System.NotImplementedException(); }
-
         //◆ Two continued failures produce one union video; every still promise has qualified retained bytes.
         //◆ This checks final files; encoder and recovery cases establish decoded timing and deletion ordering.
         //◇ Visual activity supplies reclaimable inputs while the verification text stays fixed.

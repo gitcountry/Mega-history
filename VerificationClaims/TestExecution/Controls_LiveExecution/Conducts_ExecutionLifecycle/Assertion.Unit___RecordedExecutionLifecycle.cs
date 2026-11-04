@@ -25,6 +25,128 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
     //◆ claimed by any fact below; each of those belongs to its own owner and to Root's Box and Pair gates.
     public sealed class RecordedExecutionLifecycleTest
     {
+        [Fact]
+        public void ObserveBoundary_RetainsTheOriginalRunnerLossDuringAnInFlightEndingAppend()
+        {
+            using (LifecycleUnderTest arranged = new LifecycleUnderTest())
+            {
+                Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
+                arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                    LifecycleValues.Summary(0, false, 0),
+                    LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 800, BasisKind.Lifecycle, "end"));
+                ObservationTime loss = LifecycleValues.At(810);
+                ProcessRef runner = LifecycleValues.Process(1111);
+                ObservationAnswer? answer = null;
+                arranged.Record.BeforeLifecycleWrite = fact =>
+                {
+                    arranged.Record.BeforeLifecycleWrite = null;
+                    Assert.NotNull(arranged.Standing.ReadPendingCommit());
+                    var first = new BoundaryObservationRequest("invocation-1", arranged.Activation.Binding,
+                        BoundaryKind.Runner, BoundaryObservationKind.Disconnected, runner, loss);
+                    answer = arranged.Subject.ObserveBoundary(first, CancellationToken.None);
+                    Assert.Equal(ObservationAnswer.Ignored,
+                        arranged.Subject.ObserveBoundary(first, CancellationToken.None));
+                    var distinct = new BoundaryObservationRequest("invocation-1", arranged.Activation.Binding,
+                        BoundaryKind.Runner, BoundaryObservationKind.Disconnected, runner, LifecycleValues.At(811));
+                    Assert.Equal(ObservationAnswer.Owed,
+                        arranged.Subject.ObserveBoundary(distinct, CancellationToken.None));
+                    arranged.Record.BeforeLifecycleWrite = next =>
+                    {
+                        if (next.Observation != BoundaryObservationKind.Disconnected) return;
+                        arranged.Record.BeforeLifecycleWrite = null;
+                        arranged.Record.Script(FactWriteStatus.Uncertain);
+                    };
+                };
+
+                EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
+                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                Assert.Equal(EndStatus.TerminalReported, ended.Status);
+                Assert.True(answer.HasValue, "The loss callback did not enter the held append.");
+                Assert.Equal(ObservationAnswer.Owed, answer.Value);
+                arranged.Subject.AdvanceLifecycle();
+                arranged.Subject.AdvanceLifecycle();
+
+                var recorded = FindBoundary(arranged, 1111);
+                Assert.True(recorded != null, "The original runner loss was absent after the append; observation answered " + answer);
+                Assert.Equal(BoundaryObservationKind.Disconnected, recorded.Fact.Observation);
+                Assert.Equal(loss.ReceiptTick, recorded.Fact.Observed.ReceiptTick);
+                int attempts = 0;
+                foreach (LifecycleSubmission submission in arranged.Record.Lifecycles)
+                {
+                    if (submission.Fact.Identity != recorded.Fact.Identity) continue;
+                    Assert.Same(recorded.Fact, submission.Fact);
+                    attempts++;
+                }
+                Assert.Equal(2, attempts);
+                Assert.Null(arranged.Standing.ReadOwedRunnerLoss());
+                Assert.Equal(0L, arranged.Standing.ReadBoundaryCursor());
+            }
+        }
+
+        [Fact]
+        public void ObserveBoundary_AfterSealAdmissionDoesNotReopenTheRecordOrPreventRelease()
+        {
+            using (LifecycleUnderTest arranged = new LifecycleUnderTest())
+            {
+                Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
+                arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                    LifecycleValues.Summary(0, false, 0),
+                    LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 800, BasisKind.Lifecycle, "end"));
+                var loss = new BoundaryObservationRequest("invocation-1", arranged.Activation.Binding,
+                    BoundaryKind.Runner, BoundaryObservationKind.Disconnected, LifecycleValues.Process(1111),
+                    LifecycleValues.At(810));
+                ObservationAnswer? late = null;
+                arranged.Record.BeforeRecordingClose = () =>
+                {
+                    arranged.Record.BeforeRecordingClose = null;
+                    late = arranged.Subject.ObserveBoundary(loss, CancellationToken.None);
+                    arranged.Record.Script(FactWriteStatus.Uncertain);
+                };
+
+                EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
+                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                Assert.Equal(EndStatus.TerminalReported, ended.Status);
+                Assert.True(late.HasValue);
+                Assert.Equal(ObservationAnswer.Ignored, late.Value);
+                Assert.True(ended.ReleaseOwed);
+                Assert.True(arranged.Subject.AdvanceLifecycle().Released);
+                Assert.Null(FindBoundary(arranged, 1111));
+                Assert.Equal(ObservationAnswer.Ignored, arranged.Subject.ObserveBoundary(loss, CancellationToken.None));
+            }
+        }
+
+        [Fact]
+        public void ObserveBoundary_AdmittedAfterTheDrainPreventsSealingUntilTheLossIsRecorded()
+        {
+            using (LifecycleUnderTest arranged = new LifecycleUnderTest())
+            {
+                Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
+                arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                    LifecycleValues.Summary(0, false, 0),
+                    LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 800, BasisKind.Lifecycle, "end"));
+                ObservationAnswer? answer = null;
+                arranged.Cleanup.BeforeProcessRetirement = () =>
+                {
+                    arranged.Cleanup.BeforeProcessRetirement = null;
+                    //◆ This attempt cannot form a commit, so only the admitted loss can hold the seal.
+                    arranged.Outcomes.Script((ExecutionDecision)null);
+                    answer = arranged.Subject.ObserveBoundary(new BoundaryObservationRequest("invocation-1",
+                        arranged.Activation.Binding, BoundaryKind.Runner, BoundaryObservationKind.Disconnected,
+                        LifecycleValues.Process(1111), LifecycleValues.At(810)), CancellationToken.None);
+                };
+
+                EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
+                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                Assert.Equal(ObservationAnswer.Owed, answer);
+                Assert.Null(arranged.Standing.ReadPendingCommit());
+                Assert.True(ended.ReleaseOwed);
+                Assert.Empty(arranged.Record.Closures);
+                Assert.True(arranged.Subject.AdvanceLifecycle().Released);
+                Assert.NotNull(FindBoundary(arranged, 1111));
+                Assert.Single(arranged.Record.Closures);
+            }
+        }
+
         private static readonly TimeSpan ExecutionDuration = TimeSpan.FromMinutes(20);
         private static readonly TimeSpan CallerBound = TimeSpan.FromSeconds(30);
 

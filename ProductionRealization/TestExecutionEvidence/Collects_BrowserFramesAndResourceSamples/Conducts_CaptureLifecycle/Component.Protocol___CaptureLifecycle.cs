@@ -99,9 +99,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆  none. A null trigger and a healthy EndSucceeded therefore release the extent without invoking the
         //◆  window rule at all.
         //◆ Outcomes: Protected (an extent now stands), Recorded (a window or still was appended), Owed (an
-        //◆  append's outcome is unknown, so the frames stay protected), Degraded (this policy asked for footage
-        //◆  this capture could not establish), Refused (no running capture, or a second extent for one
-        //◆  command), Expired/Cancelled (the caller's own cut ended first).
+        //◆  append is unknown, or refused Busy while its cut runs, so the frames stay protected), Degraded (this
+        //◆  policy asked for footage this capture could not establish), Refused (no running capture, or a
+        //◆  second extent for one command), Expired/Cancelled (the caller's own cut ended first).
         //◆ Started here is a STANDING, not an event: this capture's own sources stand, and this boundary
         //◆  appended nothing and owes nothing, which is what a released extent and a capture asked for no
         //◆  footage both are. It claims no appended fact; Recorded is the only standing that does.
@@ -143,10 +143,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆  stop; a never-started, retired or cut-ended capture refuses truthfully. The reservation, the
         //◆  unknown-reply custody and the closure barrier are the same ones a command window uses, so a
         //◆  CaptureClosed can never overtake this window's own unsettled reservation.
-        //◆ Repeating one cause while this capture runs is answered from what that cause's window already IS,
-        //◆  never by building it again: still owed answers Owed with the original retained, already accepted
-        //◆  answers Recorded, and neither reads a protection, asks for an extent, borrows a frame or appends.
-        //◆  A caller whose own acknowledgement was lost may therefore repeat safely. After retirement the
+        //◆ Repeating one cause while this capture runs is answered from what that cause's window already IS:
+        //◆  still owed answers Owed with the original retained, already accepted answers Recorded, and neither
+        //◆  reads a protection, asks for an extent, borrows a frame or appends. Only after an original that
+        //◆  settled as not appended is the window built and submitted again, and one that lands withdraws that
+        //◆  loss. A caller whose own acknowledgement was lost may therefore repeat safely. After retirement the
         //◆  refusal above still governs, because a closed capture is not reopened to re-answer anything.
         public CaptureAnswer RecordExecutionBoundary(LifecycleFact cause, MonotonicCut cut,
             CancellationToken cancellation)
@@ -236,7 +237,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             if (wrote != null && wrote.Status == FactWriteStatus.Uncertain)
                 return new CaptureAnswer(CaptureStanding.Owed, null, RecordFault.Unestablished,
                     "this boundary window's append outcome is unknown, so its exact original stays owed");
+            //◆ Every known non-write, Busy included, settles at once with its loss: unlike a command window, this
+            //◆  window holds no extent of its own, so nothing would keep its borrowed frames while it waited.
             _state.SettleOwedWindow(window.WindowId);
+            _state.PendGap(WindowLossGap(window, Answered(wrote)));
             return Degraded("this boundary window was not appended to the record");
         }
 
@@ -368,6 +372,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 return new CaptureAnswer(CaptureStanding.Owed, _state.Closure, RecordFault.PrerequisiteMissing,
                     "a window or still of this capture's own membership has not settled, so its closed"
                         + " membership is not frozen yet");
+            AppendLosses(cut, cancellation);
             CaptureClosure closure = _state.Closure;
             if (closure == null)
             {
@@ -478,16 +483,40 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆ Settles one ending: owed appends are retried first, then this boundary's own requested footage and
         //◆  verification still are promised, and only then is the extent ended. An unknown append leaves it
         //◆  standing (Unresolved), because frames whose record acceptance is unknown must stay protected.
+        //◆ The boundary holds its extent's claim throughout, so a flush that lands one of its items meanwhile
+        //◆  cannot end the extent before the next item is selected. An extent its own ending left standing is
+        //◆  settled here afterwards, for the case that such a flush already settled every owed item. A refused
+        //◆  claim means another caller is ending this extent right now, so none stands for this boundary.
         private CaptureAnswer EndBoundary(CommandReference command, string key, BoundaryPhase phase,
             TriggerClass? triggerClass, bool verification, ObservationTime observed, MonotonicCut cut,
             CancellationToken cancellation)
         {
             FlushOwed(cancellation);
+            bool claimed = _state.ClaimEnding(key);
+            bool standing = false;
+            CaptureAnswer answer;
+            try
+            {
+                answer = PromiseAndEndExtent(command, key, phase, triggerClass, verification,
+                    claimed ? _state.ProtectionOf(key) : null, observed, cut, cancellation, out standing);
+            }
+            finally
+            {
+                if (claimed) _state.ReleaseEnding(key);
+            }
+            if (standing) SettleExtent(command);
+            return answer;
+        }
+
+        private CaptureAnswer PromiseAndEndExtent(CommandReference command, string key, BoundaryPhase phase,
+            TriggerClass? triggerClass, bool verification, ProtectionSpec protection, ObservationTime observed,
+            MonotonicCut cut, CancellationToken cancellation, out bool standing)
+        {
+            standing = false;
             EvidenceObligation footage = phase == BoundaryPhase.EndSucceeded ? null
                 : FirstMatching(EvidenceSourceKind.FailureVideo, triggerClass, false);
             EvidenceObligation stills = verification
                 ? FirstMatching(EvidenceSourceKind.VerificationStills, triggerClass, true) : null;
-            ProtectionSpec protection = _state.ProtectionOf(key);
             if (footage == null && stills == null)
             {
                 if (!EndExtent(command, key, ProtectionStanding.Released, protection)) return Unended();
@@ -513,6 +542,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
             bool ended = EndExtent(command, key, unknown ? ProtectionStanding.Unresolved
                 : appended ? ProtectionStanding.Selected : ProtectionStanding.Released, protection);
+            standing = ended && unknown;
             //◆ Unresolved custody governs the answer, because it is what keeps the frames protected; a
             //◆  declined promise says so in its own shortfall instead of the generic unknown wording.
             if (unknown) return new CaptureAnswer(CaptureStanding.Owed, null, RecordFault.Unestablished,
@@ -561,7 +591,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             {
                 //◆ This identity is already owed: the ORIGINAL value and its own original cut stay the ones
                 //◆  every retry resubmits, this newer instance reaches no record at all, and the extent stays
-                //◆  standing because that original append's outcome is still unknown.
+                //◆  standing because that original append has not settled.
                 if (OwedUnder(window.WindowId))
                 {
                     unknown = true;
@@ -590,6 +620,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 appended = true;
                 return null;
             }
+            if (Contended(wrote))
+            {
+                _state.CountOwedWindowUnwritten(window.WindowId);
+                unknown = true;
+                return "the record's evidence slot was busy, so this window stays owed for its retry";
+            }
             if (wrote != null && wrote.Status == FactWriteStatus.Uncertain)
             {
                 unknown = true;
@@ -597,8 +633,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
             //◆ An established negative answer is not an unknown one: the record says this append did not land,
             //◆  so the pre-owned custody is released rather than kept as an obligation nothing can settle, and
-            //◆  this boundary's own answer carries the shortfall.
+            //◆  this boundary's own answer carries the shortfall while retirement records the loss itself.
             _state.SettleOwedWindow(window.WindowId);
+            _state.PendGap(WindowLossGap(window, Answered(wrote)));
             return "this window was not appended to the record";
         }
 
@@ -644,12 +681,19 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 appended = true;
                 return null;
             }
+            if (Contended(wrote))
+            {
+                _state.CountOwedStillUnwritten(still.StillId);
+                unknown = true;
+                return "the record's evidence slot was busy, so this still stays owed for its retry";
+            }
             if (wrote != null && wrote.Status == FactWriteStatus.Uncertain)
             {
                 unknown = true;
                 return null;
             }
             _state.SettleOwedStill(still.StillId);
+            _state.PendGap(StillLossGap(still, Answered(wrote)));
             return "this verification still was not appended to the record";
         }
 
@@ -668,8 +712,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
 
         //◆ Retries every owed append under its OWN original cut and exact original value, so an unknown
         //◆  outcome is settled before new work is admitted. A record whose original cut has ended, or whose
-        //◆  caller has withdrawn, is resubmitted by nobody here: it keeps its place and its value, because
-        //◆  re-stamping it would invent an observation and dropping it would retire a real obligation.
+        //◆  caller has withdrawn, is resubmitted by nobody here: an unknown one keeps its place and its value,
+        //◆  because re-stamping it would invent an observation and dropping it would retire a real obligation.
+        //◆ One whose every submission was refused before writing, by Busy or any other established negative, is
+        //◆  a known non-write: once that cut has elapsed, and never on a withdrawal, it settles as not appended.
+        //◆ Every such settle keeps the loss as a gap for retirement, which holds a live cut; this flush has none.
         //◇ The original cancellation token is not retained, so the current caller's withdrawal is what is
         //◇ checked beside that original cut.
         private void FlushOwed(CancellationToken cancellation)
@@ -684,14 +731,29 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             MonotonicCut windowCut;
             while (_state.PeekOwedWindow(skipped, out window, out windowCut))
             {
-                //◆ A landed append whose promise the pool declines keeps this record owed and its extent
-                //◆  standing, so the next flush retries the same value and converges on one window.
-                if (Live(windowCut, cancellation)
-                    && Landed(_record.RecordWindow(window, windowCut, cancellation))
-                    && Promised(window.Frames))
+                bool settled = false;
+                if (Live(windowCut, cancellation))
                 {
-                    _state.RetainWindow(window);
-                    _state.SettleOwedWindow(window.WindowId);
+                    _state.CountOwedWindowSubmission(window.WindowId);
+                    FactWriteAnswer wrote = _record.RecordWindow(window, windowCut, cancellation);
+                    if (Unwritten(wrote)) _state.CountOwedWindowUnwritten(window.WindowId);
+                    //◆ A landed append whose promise the pool declines stays owed, and the next flush retries the
+                    //◆  same value. A command window's standing extent keeps its frames, so it converges on one
+                    //◆  window; a boundary window holds no extent of its own, so its convergence is not assured.
+                    if (Landed(wrote) && Promised(window.Frames))
+                    {
+                        _state.RetainWindow(window);
+                        _state.SettleOwedWindow(window.WindowId);
+                        settled = true;
+                    }
+                }
+                else if (Lapsed(windowCut) && _state.SettleUnwrittenWindow(window.WindowId))
+                {
+                    _state.PendGap(WindowLossGap(window, LapsedAfterBusy));
+                    settled = true;
+                }
+                if (settled)
+                {
                     SettleExtent(window.Command);
                     continue;
                 }
@@ -702,11 +764,26 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             MonotonicCut stillCut;
             while (_state.PeekOwedStill(skipped, out still, out stillCut))
             {
-                if (Live(stillCut, cancellation) && Landed(_record.RecordStill(still, stillCut, cancellation))
-                    && Promised(ImmutableArray.Create(still.Frame)))
+                bool settled = false;
+                if (Live(stillCut, cancellation))
                 {
-                    _state.RetainStill(still);
-                    _state.SettleOwedStill(still.StillId);
+                    _state.CountOwedStillSubmission(still.StillId);
+                    FactWriteAnswer wrote = _record.RecordStill(still, stillCut, cancellation);
+                    if (Unwritten(wrote)) _state.CountOwedStillUnwritten(still.StillId);
+                    if (Landed(wrote) && Promised(ImmutableArray.Create(still.Frame)))
+                    {
+                        _state.RetainStill(still);
+                        _state.SettleOwedStill(still.StillId);
+                        settled = true;
+                    }
+                }
+                else if (Lapsed(stillCut) && _state.SettleUnwrittenStill(still.StillId))
+                {
+                    _state.PendGap(StillLossGap(still, LapsedAfterBusy));
+                    settled = true;
+                }
+                if (settled)
+                {
                     SettleExtent(still.Command);
                     continue;
                 }
@@ -798,6 +875,25 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             if (series != null) AppendGap(series.Gap, cut, cancellation);
         }
 
+        //◆ Appends each kept loss of a window or still settled as not appended, once membership has settled,
+        //◆  and never one whose item a later attempt landed after all; one that cannot land stays kept.
+        private void AppendLosses(MonotonicCut cut, CancellationToken cancellation)
+        {
+            ImmutableArray<GapFact> lost = _state.PendingGaps();
+            ImmutableArray<string> windows = _state.WindowIds();
+            ImmutableArray<string> stills = _state.StillIds();
+            for (int i = 0; i < lost.Length; i++)
+                if (!NamesLoss(windows, lost[i].Identity) && !NamesLoss(stills, lost[i].Identity))
+                    AppendGap(lost[i], cut, cancellation);
+        }
+
+        //◆ True when one of these accepted members is the item that loss was kept for.
+        private static bool NamesLoss(ImmutableArray<string> members, string loss)
+        {
+            for (int i = 0; i < members.Length; i++) if (LossIdentity(members[i]) == loss) return true;
+            return false;
+        }
+
         //◆ Once: a gap this capture already appended is not appended again by a retried retirement, while one
         //◆  whose own append never landed still is, because an unestablished append observed nothing.
         private void AppendGap(GapFact gap, MonotonicCut cut, CancellationToken cancellation)
@@ -828,6 +924,43 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 loss.LastReceipt ?? loss.FirstReceipt);
         }
 
+        //◆ The record's answers to an item settled at its lapse: its original was refused Busy, which is the only
+        //◆  way its count reaches zero, and every retry was refused before writing.
+        private const string LapsedAfterBusy = "Refused/Busy, and no retry was written before its own cut elapsed";
+
+        //◆ One observed loss of a window settled as not appended: Missing over its whole requested extent at its
+        //◆  own boundary observation, naming the record-append stage, the record's answer and no recovery.
+        private static GapFact WindowLossGap(WindowFact window, string answer)
+        {
+            return new GapFact(LossIdentity(window.WindowId), nameof(EvidenceSourceKind.FailureVideo), GapKind.Missing,
+                "record append: this window was not appended (" + answer + "); not recovered", window.Command,
+                window.WindowId, new MissingExtent(window.From, window.To,
+                    "this window's whole requested extent, which no record holds"), window.Obligation, window.Mark);
+        }
+
+        //◆ The same for a verification still, which belongs to no window: its one named frame is its extent and
+        //◆  its observation, because a still keeps no boundary observation of its own.
+        private static GapFact StillLossGap(StillFact still, string answer)
+        {
+            ObservationTime frame = still.Frame == null ? null : still.Frame.Source;
+            return new GapFact(LossIdentity(still.StillId), nameof(EvidenceSourceKind.VerificationStills),
+                GapKind.Missing, "record append: this verification still was not appended (" + answer
+                    + "); not recovered", still.Command, null, new MissingExtent(frame, frame,
+                    "the one frame this verification still named, which no record holds"), still.Obligation, frame);
+        }
+
+        //◆ A lost window's or still's own gap identity: its id already names its kind, so one prefix suffices.
+        private static string LossIdentity(string lostId)
+        {
+            return "gap-" + lostId;
+        }
+
+        //◆ The record's own established answer to a first submission, as its status and fault.
+        private static string Answered(FactWriteAnswer wrote)
+        {
+            return wrote == null ? "no answer" : wrote.Status + "/" + wrote.Fault;
+        }
+
         //◆ Ends an extent through the pool and forgets a positively resolved one here ONLY once the pool
         //◆  actually ended it: the pool repeats the standing it accepted, and anything else is not an ending.
         //◆  Unresolved deliberately keeps both, because an unknown record acceptance must stay protected and
@@ -846,13 +979,35 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆ Ends a command's extent once its last owed append has settled, and not before: another unknown
         //◆  append of the same command still needs those frames borrowable. A declined ending keeps this
         //◆  owner's own extent, for the same reason EndExtent does.
+        //◆ The ending is EndBoundary's own rule: Selected once the command has accepted membership, Released
+        //◆  when every append of it settled as not appended.
+        //◆ It ends nothing while another caller holds the extent's claim: that command's own running boundary
+        //◆  ends it or settles it afterwards, and another settle is already ending it.
         private void SettleExtent(CommandReference command)
         {
             string key = Key(command);
-            if (key == null || _state.ProtectionOf(key) == null || _state.OwesCommand(command)) return;
-            ProtectionAnswer answer = _protection.EndProtection(command, ProtectionStanding.Selected);
-            if (answer == null || answer.Standing != ProtectionStanding.Selected) return;
-            _state.DropProtection(key);
+            if (key == null || !_state.ClaimSettle(key, command)) return;
+            try
+            {
+                EndExtent(command, key, Accepted(command) ? ProtectionStanding.Selected : ProtectionStanding.Released,
+                    _state.ProtectionOf(key));
+            }
+            finally
+            {
+                _state.ReleaseEnding(key);
+            }
+        }
+
+        //◆ True once a window or still of this command joined this capture's accepted membership.
+        private bool Accepted(CommandReference command)
+        {
+            string key = Key(command);
+            ImmutableArray<WindowFact> windows = _state.Windows();
+            for (int i = 0; i < windows.Length; i++) if (Key(windows[i].Command) == key) return true;
+            string stillId = StillId(command);
+            ImmutableArray<string> stills = _state.StillIds();
+            for (int i = 0; i < stills.Length; i++) if (stills[i] == stillId) return true;
+            return false;
         }
 
         //◆ The pool's own answer to a promise: Protected means that accepted membership is now protected
@@ -973,6 +1128,20 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return wrote == null ? RecordFault.Unestablished : wrote.Fault;
         }
 
+        //◆ A Busy refusal means the Evidence slot was held by another Evidence operation and nothing was written:
+        //◆  a command's required window or still stays owed while its original cut runs, and FlushOwed retries it.
+        private static bool Contended(FactWriteAnswer wrote)
+        {
+            return wrote != null && wrote.Status == FactWriteStatus.Refused && Fault(wrote) == RecordFault.Busy;
+        }
+
+        //◆ The record wrote nothing for this submission: Busy, or any other answer a first submission settles
+        //◆  as not appended. Landed and Uncertain are not such answers; a thrown submission gives no answer.
+        private static bool Unwritten(FactWriteAnswer wrote)
+        {
+            return !Landed(wrote) && (wrote == null || wrote.Status != FactWriteStatus.Uncertain);
+        }
+
         //◆ Elapsed time is read first, so a lapsed cut answers Expired even when the caller also withdrew.
         private CaptureAnswer Ended(MonotonicCut cut, CancellationToken cancellation, string what)
         {
@@ -986,6 +1155,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         {
             return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested)
                 == CutEnd.None;
+        }
+
+        //◆ The cut's own elapsed reading alone: the current caller's withdrawal is not that cut's expiry.
+        private bool Lapsed(MonotonicCut cut)
+        {
+            return cut.Lapsed(_time.GetElapsedTime(cut.EntryTimestamp));
         }
 
         private static CaptureAnswer Started()

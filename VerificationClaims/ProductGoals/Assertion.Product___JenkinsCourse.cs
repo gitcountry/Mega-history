@@ -416,10 +416,13 @@ namespace Mega.Tests.ProductGoals
             return occ;
         }
 
-        //◆ Exports the authored Unicode source group through a separate public read.
+        //◆ Exports the authored Unicode source group through a separate public read. The test name itself needs
+        //◆  HTML, URL and non-ASCII escaping (including an astral code point), so the course produces an escaped
+        //◆  name for the shipping report. This Fact does not read the name back: the campaign's exact-name query
+        //◆  and the owed TransferAcceptance Jenkins case are its oracle.
         private static ScriptOccurrence BuildT09(List<string> steps, string runnerId, string page)
         {
-            ScriptOccurrence occ = NewScript(steps, "T09", "Jenkins.Script.T09EscapedNonAsciiIdentity", runnerId);
+            ScriptOccurrence occ = NewScript(steps, "T09", "Jenkins.Script.T09 escaped <&\"'> %2F#? café 雪 \U0001F642", runnerId);
             occ.Script.EstablishSessionWithColdStartTimeout(page, runnerId);
             occ.Script.Row(page, "jenkins-café-résumé-雪-\U0001F642", "VerifyProperty", "#greeting", "text", "Hello Mega");
             occ.Script.Row(page, runnerId, "EndSession", "");
