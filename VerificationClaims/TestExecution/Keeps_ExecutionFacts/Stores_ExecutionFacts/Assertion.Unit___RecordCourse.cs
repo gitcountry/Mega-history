@@ -2727,7 +2727,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     CancellationToken.None).Fault);
                 Assert.Equal(beforeIrrecoverable, new FileInfo(arrangement.EvidencePath).Length);
 
-                //◆ A completed job's own frames may be reported, in every disposition the worker observed.
+                //◆ A completed job permits recording an established input absence.
                 Assert.Equal(FactWriteStatus.Committed, work.RecordProgress(arrangement.Progress("job-done",
                     "attempt-1", JobStanding.Completed, "muxed", arrangement.Artifact("art-q", "job-done",
                         admission.Reference)), arrangement.Cut(), CancellationToken.None).Status);
@@ -2740,9 +2740,13 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Conflict, work.RecordAbsence(arrangement.Absence("frame-3",
                     "job-done", Disposition.Unavailable, "could not be read"), arrangement.Cut(),
                     CancellationToken.None).Status);
-                Assert.Equal(FactWriteStatus.Committed, work.RecordAbsence(arrangement.Absence("frame-4",
+                long beforeUnavailable = new FileInfo(arrangement.EvidencePath).Length;
+                FactWriteAnswer unavailable = work.RecordAbsence(arrangement.Absence("frame-4",
                     "job-done", Disposition.Unavailable, "still present but unreadable"), arrangement.Cut(),
-                    CancellationToken.None).Status);
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Refused, unavailable.Status);
+                Assert.Equal(RecordFault.Invalid, unavailable.Fault);
+                Assert.Equal(beforeUnavailable, new FileInfo(arrangement.EvidencePath).Length);
                 //◆ Ordinary Commands and the resource series are untouched by any of this.
                 Assert.Equal(FactWriteStatus.Committed, commands.Admit(arrangement.Admission("adm-100", 2L,
                     "#after"), arrangement.Cut(), CancellationToken.None).Write.Status);
@@ -2760,8 +2764,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 EvidencePage page = reader.ReadNext(30, arrangement.MaximumRowBytes * 16, arrangement.Cut(),
                     CancellationToken.None);
                 //◆ Independently counted: window-q(1), capture-q(2), job-lost(3), job-done(4), still-1(5),
-                //◆ art-q(6), job-lost terminal(7), job-done terminal(8), frame-3(9), frame-4(10), tick-q(11).
-                Assert.Equal(11, page.Facts.Length);
+                //◆ art-q(6), job-lost terminal(7), job-done terminal(8), frame-3(9), tick-q(10).
+                Assert.Equal(10, page.Facts.Length);
 
                 //◆ The still's unknown reported parts stayed unknown, and no job was invented for it.
                 RecordedEvidence storedStill = page.Facts[4];
@@ -2783,8 +2787,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(Disposition.Absent, storedAbsence.InputAbsence.Absence);
                 Assert.Equal("removed after muxing", storedAbsence.InputAbsence.Reason);
                 Assert.Equal(192345670L, storedAbsence.InputAbsence.Observed.SourceTick);
-                Assert.Equal(Disposition.Unavailable, page.Facts[9].InputAbsence.Absence);
-                Assert.Equal(EvidenceFactKind.ResourceSample, page.Facts[10].Kind);
+                Assert.Equal(EvidenceFactKind.ResourceSample, page.Facts[9].Kind);
                 Assert.Equal(ReaderCloseStatus.Retired,
                     reader.Close(arrangement.Cut(), CancellationToken.None).Status);
             }

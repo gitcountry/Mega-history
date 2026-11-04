@@ -187,6 +187,31 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(new[] { "absence:frame-a" }, after.Created[0].Appends);
         }
 
+        [Fact]
+        public void ReconcileExecution_RemovesAFrameOnce_WhenTwoAcceptedWindowsShareIt()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var files = new ScriptedWorkFiles();
+            VideoJob job = Job("job-1", "window-a", "window-b");
+            read.ScriptRows(Rows(WindowRow(1, "window-a", "frame-a"), WindowRow(2, "window-b", "frame-a"),
+                CaptureClosedRow(3, job.WindowIds), JobRow(4, job),
+                ProgressRow(5, job.JobId, "attempt-1", JobStanding.Completed)), RecordReadStatus.End);
+            read.ScriptCommandRows(CommandRows(LifecycleRow(1, "cause-1", null, Latched("term-1", "cause-1"))),
+                RecordReadStatus.End);
+            var union = new ScriptedWindowUnion();
+            union.ScriptJobs(ImmutableArray.Create(job));
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, union,
+                new ScriptedOutcomePolicy(), Assessed(), new ScriptedVideo(), files);
+
+            Reached(recovery, Request(Binding("exec-01", "activation-01")));
+
+            Assert.Equal(new[] { "frame-a" }, files.Removed);
+            Assert.Equal(new[] { "absence:frame-a" }, Assert.Single(offers.Created).Appends);
+            Assert.Equal(ReconcileStatus.Settled, recovery.Retire(Healthy(), CancellationToken.None).Status);
+        }
+
+
         //◆ Use the shared pure Review assessment, then exact stable source pair; no Finalized prerequisite for
         //◆ its own input.
         [Fact]

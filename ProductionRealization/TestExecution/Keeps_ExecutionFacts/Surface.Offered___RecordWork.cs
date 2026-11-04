@@ -12,7 +12,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
     {
         FactWriteAnswer RecordProgress(JobProgress progress, MonotonicCut cut, CancellationToken cancellation);
         FactWriteAnswer RecordArtifact(QualifiedArtifact artifact, MonotonicCut cut, CancellationToken cancellation);
-        //◆ Completed output precedes safe deletion; retained stills exclude reclamation and failed deletion stays owed.
+        //◆ Only established absence opens a frame key after its job completes. Failed deletion stays owed.
+        //◆ Existing rows, including historical failures, converge on the same payload and conflict on change.
         FactWriteAnswer RecordAbsence(InputAbsence absence, MonotonicCut cut, CancellationToken cancellation);
         FactWriteAnswer RecordGap(GapFact gap, MonotonicCut cut, CancellationToken cancellation);
         //◆ Only the verified end of live ownership permits recovered closure or outcome proposal, never an ordinary

@@ -48,8 +48,10 @@ namespace Mega.Tests.CooperationGuarantees
                 null, null);
         }
 
-        //◆ Not reached by a job this producer completes in its own pass; it exists so an unexpected resume is
-        //◆  visible as a count rather than silently answered.
+        //◆ Reached by a pass that has a raw input actually eligible for reclamation against a completed job,
+        //◆  and by an unexpected resume. Unavailable is an UNESTABLISHED answer, so it disproves nothing: it
+        //◆  neither grants nor withdraws the accepted completion's own authority, and no deletion follows from
+        //◆  it. The count is the only claim here — that this confirmation was asked, and how often.
         public VideoProcessingAnswer VerifyExisting(VideoVerificationRequest request,
             CancellationToken cancellation)
         {
@@ -72,6 +74,22 @@ namespace Mega.Tests.CooperationGuarantees
                 }
                 return new ContentBinding(bytes.Length, new string(text));
             }
+        }
+    }
+
+    //◇ Lapse at the first monotonic read after the real input disappears, independent of call order.
+    internal sealed class LapseAfterInputDeletion : TimeProvider
+    {
+        private string _input;
+
+        internal bool Lapsed { get; private set; }
+        internal void Arm(string input) { _input = input; }
+
+        public override long GetTimestamp()
+        {
+            if (!Lapsed && _input != null && !File.Exists(_input)) Lapsed = true;
+            long now = TimeProvider.System.GetTimestamp();
+            return Lapsed ? now + 180L * TimestampFrequency : now;
         }
     }
 

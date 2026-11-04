@@ -2,6 +2,7 @@
 //◆ Best-known arts: idempotent recovery; functional outcome/completeness; explicit native ownership.
 //◇ Minimal sufficiency: no browser replay, duplicate union, second record read per pass or scheduler state.
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -1206,13 +1207,17 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             }
             //◆ Reclamation, strictly after the completion that permits it. An input frame is removed only where
             //◆  an accepted Completed job with its own qualified output stands in for it, no retained still and
-            //◆  no job that has not completed still references it, and this prefix does not already record its
-            //◆  absence. Nothing a pass merely proposed permits a deletion.
+            //◆  no job that has not completed still references it, and this prefix does not already record a
+            //◆  row for it. Nothing a pass merely proposed permits a deletion.
             //◆ An accepted completion is a prior pass's observation, so this pass confirms the output STILL
             //◆  binds the bytes that completion names before deleting the only other copy of them. A binding
             //◆  this pass positively disproved never authorizes a deletion, however old the row that stands on
             //◆  it; an unestablished answer leaves that accepted row's own authority exactly as it was.
-            for (int i = 0; jobSetKnown && i < jobs.Length && _files != null; i++)
+            //◆ Reclaim only before sealing. Failed removals stay owed while the pass advances other inputs.
+            string unreclaimed = null;
+            //◇ The folded prefix cannot see absences accepted earlier in this pass.
+            Dictionary<string, bool> reclaimedThisPass = null;
+            for (int i = 0; jobSetKnown && i < jobs.Length && _files != null && sources.Finalized == null; i++)
             {
                 VideoJob job = jobs[i];
                 if (job == null) continue;
@@ -1238,7 +1243,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     for (int f = 0; f < owned[w].Frames.Length; f++)
                     {
                         FrameReference frame = owned[w].Frames[f];
-                        if (frame == null || RetainedByStill(evidence, frame) || AlreadyAbsent(evidence, frame)
+                        if (frame == null || RetainedByStill(evidence, frame)
+                            || (reclaimedThisPass != null && frame.Identity != null
+                                && reclaimedThisPass.ContainsKey(frame.Identity))
+                            || HasRecordedInputDisposition(evidence, frame)
                             || PendingJobNeeds(evidence, jobs, frame))
                             continue;
                         CutEnd beforeRemoval = End(cut, cancellation);
@@ -1248,10 +1256,21 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                                 "this execution's inputs were only partly reclaimed: the cut ended first");
                         InputAbsence absence = _files.RemoveCompletedInput(activation, frame, completion, cut,
                             cancellation);
-                        if (absence == null) continue;
+                        //◇ Retain the first obstruction for the blocked answer.
+                        if (absence == null || absence.Absence != Disposition.Absent)
+                        {
+                            if (unreclaimed == null)
+                                unreclaimed = absence == null || string.IsNullOrEmpty(absence.Reason)
+                                    ? "this execution's own file surface established no absence for an input its"
+                                        + " completed output stands in for"
+                                    : absence.Reason;
+                            continue;
+                        }
                         ReconcileAnswer recorded = Append(work.RecordAbsence(absence, cut, cancellation),
-                            "this execution's observed input absence");
+                            "this execution's established input absence");
                         if (recorded != null) return recorded;
+                        if (reclaimedThisPass == null) reclaimedThisPass = new Dictionary<string, bool>();
+                        reclaimedThisPass.Add(absence.FrameId, true);
                         grew = true;
                     }
                 }
@@ -1297,6 +1316,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 return Blocked(ReconcilePending.FinalizationOwed,
                     Merged("no terminal stands for this execution yet, so there is no boundary to"
                         + " finalize on until an eligible cause is established", disclosed));
+            //◆ An owed removal blocks the seal. A later authorized pass can still record its absence.
+            if (unreclaimed != null)
+                return Blocked(ReconcilePending.CleanupOwed,
+                    Merged("this execution's own completed input was not reclaimed, so its prefix is not"
+                        + " sealed over an absence nothing established: " + unreclaimed, disclosed));
             //◆ A finalization this record already accepted names its own stable Commands boundary in the source
             //◆  read itself, so a converging retry publishes against that exact boundary and finalizes nothing
             //◆  again. Otherwise the boundary is this finalization's own post-append answer. Neither is a second
@@ -2142,7 +2166,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 for (int f = 0; f < owned[w].Frames.Length; f++)
                 {
                     FrameReference frame = owned[w].Frames[f];
-                    if (frame == null || RetainedByStill(evidence, frame) || AlreadyAbsent(evidence, frame)
+                    if (frame == null || RetainedByStill(evidence, frame)
+                        || HasRecordedInputDisposition(evidence, frame)
                         || PendingJobNeeds(evidence, jobs, frame))
                         continue;
                     return true;
@@ -2341,8 +2366,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return false;
         }
 
-        //◆ Whether this prefix already records that exact frame's absence, so an exact retry removes it once.
-        private static bool AlreadyAbsent(FoldedEvidence evidence, FrameReference frame)
+        //◆ Any accepted row occupies the frame key, including a historical failed-removal observation.
+        private static bool HasRecordedInputDisposition(FoldedEvidence evidence, FrameReference frame)
         {
             int rows = evidence.Absences.IsDefault ? 0 : evidence.Absences.Length;
             for (int i = 0; i < rows; i++)
@@ -2396,9 +2421,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 ImmutableArray.Create(owed, ReconcilePending.NativeCustodyOwed), true, reason);
         }
 
-        //◆ That SAME owed obligation, reported as work no later pass of this worker can advance: what it waits
-        //◆  on is an input only a producer records. The owed set and the retained custody are stated exactly as
-        //◆  a pending answer states them, so the public record stays Owed and nothing is invented for it.
+        //◆ That SAME owed obligation, reported as work THIS pass cannot advance: what it waits on is outside the
+        //◆  pass — a cause only a producer records, or another holder of an input file. The owed set and the
+        //◆  retained custody are stated exactly as a pending answer states them, so the public record stays
+        //◆  Owed and nothing is invented for it. It is no claim that the obligation is permanent: a blocked
+        //◆  answer appends nothing, so a later authorized pass takes the same arm from the durable facts.
         //◇ The caller classifies on the named owed set beside this status, never on the reason text: a status
         //◇ alone cannot say whether an unavailable answer is a transient one or a durably blocked obligation.
         private static ReconcileAnswer Blocked(ReconcilePending owed, string reason)

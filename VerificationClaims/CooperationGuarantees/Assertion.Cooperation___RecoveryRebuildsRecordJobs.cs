@@ -7,6 +7,7 @@ using System.IO;
 using System.Threading;
 using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Settles_ExecutionObligations;
@@ -39,6 +40,13 @@ namespace Mega.Tests.CooperationGuarantees
         private const string OverlappedId = "window-recovered-2";
         private const string ProfileDigest = "profile-digest-coop";
         private const string Cause = "deadline-recovered-1";
+        //◆ The one raw input the reclamation case holds, by its own recorded identity and contained path.
+        private const string HeldFrameId = "frame-held-recovered-1";
+        private const string HeldFramePath = "frames/held-recovered-1.jpg";
+        //◆ Bounds, not expected pass counts: the terminal, the encode and the reclamation each need their own
+        //◆ fold, and the extra held passes state that a refused removal stays owed rather than settling.
+        private const int HeldPasses = 4;
+        private const int ReleasedPasses = 3;
 
         //◆ The jobs a departed producer never defined become persisted Job rows of its own record, appended once,
         //◆ with the recovery courses released afterwards.
@@ -229,13 +237,22 @@ namespace Mega.Tests.CooperationGuarantees
         }
 
         //◆ One accepted window of this execution's own domain and profile over an exact source interval, so the
-        //◆ shared union sees two real overlapping windows rather than fixture defaults.
+        //◆ shared union sees two real overlapping windows rather than fixture defaults. It promises an
+        //◆ established EMPTY frame set, so nothing of it is ever eligible for reclamation.
         private static WindowFact Overlapping(ReadSelectionRecordCourse course, string windowId, long from,
             long to)
         {
+            return Overlapping(course, windowId, from, to, ImmutableArray<FrameReference>.Empty);
+        }
+
+        //◆ That same accepted window carrying exactly the raw input frames it promises, so one window shape has
+        //◆ one owner here and a case that needs a real eligible input states it rather than defaulting to none.
+        private static WindowFact Overlapping(ReadSelectionRecordCourse course, string windowId, long from,
+            long to, ImmutableArray<FrameReference> frames)
+        {
             return new WindowFact(windowId, null, TriggerClass.ExecutionTimeout,
                 course.VideoObligation(TriggerClass.ExecutionTimeout), ProfileDigest, course.Observed(from),
-                course.Observed(to), false, course.Observed(from), ImmutableArray<FrameReference>.Empty,
+                course.Observed(to), false, course.Observed(from), frames,
                 ImmutableArray<MissingExtent>.Empty, Cause);
         }
 
@@ -428,6 +445,290 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(ReconcileStatus.Settled,
                     recovery.Retire(course.Cut(), CancellationToken.None).Status);
             });
+        }
+
+        //◆ A removal this platform DENIED is not an established absence. While one real input of a completed job
+        //◆ cannot be deleted, this record holds no absence row for it and nothing is sealed over it; once the
+        //◆ holder lets go, an ordinary later pass establishes exactly ONE Absent row over the same output.
+        //◇ Scope: one denied removal of one frame, with only the encode controlled as in the publishing case
+        //◇ above. No media, cut-between-steps, shared-frame, second-execution or shipping claim is made.
+        [Fact]
+        public void Recovery_RecordsNoAbsenceAndSealsNothing_WhenTheEligibleInputsRemovalIsDenied()
+        {
+            new ReadSelectionRecordCourse("RecoveryHoldsInput").Run(course =>
+            {
+                ExecutionFactsOffer facts = course.Records();
+                string locator;
+                FrameReference frame = Eligible(course, out locator);
+                WriteClosedCapture(course, facts,
+                    Overlapping(course, WindowId, 100L, 600L, ImmutableArray.Create(frame)));
+                var encoder = new ControlledEncoder(new byte[] { 5, 5, 5, 5, 5, 5, 5, 5 });
+                IRecovery recovery = Spine(course, facts, encoder);
+
+                //◆ Opened BEFORE the first pass, so no pass of this worker ever sees an unheld input: read
+                //◆ access and no FileShare.Delete, which this case owns and releases itself.
+                FileStream holder = new FileStream(locator, FileMode.Open, FileAccess.Read, FileShare.Read);
+                ReconcileAnswer retired = null;
+                try
+                {
+                    JobProgress completion = null;
+                    QualifiedArtifact output = null;
+                    for (int pass = 1; pass <= HeldPasses; pass++)
+                    {
+                        ReconcileAnswer answer = recovery.ReconcileExecution(
+                            new ReconcileRequest(course.Binding, course.Cut()), CancellationToken.None);
+                        //◆ Each pass names runnable or blocked work by its own typed status. Settled would seal
+                        //◆ this execution over an input whose reclamation nothing established.
+                        Assert.True(answer.Status == ReconcileStatus.Pending
+                                || answer.Status == ReconcileStatus.Unavailable,
+                            "held pass " + pass + " answered " + answer.Status + "/" + Pending(answer)
+                                + " while this execution's own input reclamation was owed; its reason is "
+                                + (answer.Reason == null ? "absent" : "\"" + answer.Reason + "\""));
+                        //◆ Reclamation is reached only once the completion is folded, which is a later pass's
+                        //◆ own fold, so the claims below are made at the pass that actually attempted it.
+                        if (encoder.Verifications == 0) continue;
+                        //◆ Established first: the completion and its qualified output stand, the published
+                        //◆ output is there, and the input this pass could not remove is still present.
+                        completion = Assert.Single(PersistedProgress(course, facts));
+                        Assert.Equal(JobStanding.Completed, completion.Standing);
+                        Assert.NotNull(completion.Output);
+                        output = Assert.Single(PersistedArtifacts(course, facts));
+                        Assert.Equal(completion.Output.ArtifactId, output.ArtifactId);
+                        Assert.True(File.Exists(Published(course, output.RelativePath)),
+                            "the completed output's own relative path must name the published file");
+                        Assert.True(File.Exists(locator),
+                            "the refused input must still stand after held pass " + pass + ": " + locator);
+                        //◆ Decisive: a removal the filesystem refused leaves the reclamation OWED, so NO
+                        //◆ absence row of that frame stands. A red here names the Disposition persisted.
+                        InputAbsence[] attempted = PersistedAbsences(course, facts);
+                        Assert.True(attempted.Length == 0, "held pass " + pass + " left "
+                            + Dispositions(attempted)
+                            + " for an input it did not remove, which still stands at " + locator);
+                        //◆ And nothing is sealed over it: a finalized prefix refuses every later Evidence row,
+                        //◆ so this execution's owed reclamation could then never be recorded at all.
+                        Assert.True(facts.Read.ReadSources(course.Root, course.Binding, course.Cut(),
+                                CancellationToken.None).Finalized == null,
+                            "held pass " + pass + " sealed this execution's prefix while its own input"
+                                + " reclamation was owed");
+                    }
+                    Assert.True(encoder.Verifications > 0,
+                        "no held pass reached reclamation, so nothing was refused: the completed output was"
+                            + " never confirmed and the eligible input was never attempted");
+                    Assert.Single(encoder.Wrote);
+
+                    //◆ Ordinary release by this case, the owner of the handle: no wait, no sleep, no kill.
+                    holder.Dispose();
+
+                    //◆ A later eligible pass now removes it and the stable prefix settles, within a bound.
+                    ReconcileStatus reached = ReconcileStatus.Pending;
+                    for (int pass = 1; pass <= ReleasedPasses && reached != ReconcileStatus.Settled; pass++)
+                    {
+                        ReconcileAnswer answer = recovery.ReconcileExecution(
+                            new ReconcileRequest(course.Binding, course.Cut()), CancellationToken.None);
+                        reached = answer.Status;
+                        Assert.True(reached == ReconcileStatus.Pending || reached == ReconcileStatus.Settled,
+                            "the released pass " + pass + " answered " + reached + "/" + Pending(answer)
+                                + ", reason " + (answer.Reason == null ? "absent" : "\"" + answer.Reason + "\""));
+                    }
+                    Assert.Equal(ReconcileStatus.Settled, reached);
+
+                    //◆ Exactly ONE established absence, of this frame, naming the completion it stands on — and
+                    //◆ the file is actually gone from the one path this case held, which is what establishes
+                    //◆ that the hold and the production removal named the same input.
+                    InputAbsence established = Assert.Single(PersistedAbsences(course, facts));
+                    Assert.Equal(Disposition.Absent, established.Absence);
+                    Assert.Equal(HeldFrameId, established.FrameId);
+                    Assert.Equal(HeldFramePath, established.RelativePath);
+                    Assert.Equal(completion.JobId, established.CompletedJobId);
+                    Assert.False(File.Exists(locator),
+                        "an established absence must name a file that is actually gone: " + locator);
+
+                    //◆ The same qualified output, unchanged and still standing: no second encode and no
+                    //◆ re-derived artifact came out of the refusal or the retry.
+                    QualifiedArtifact after = Assert.Single(PersistedArtifacts(course, facts));
+                    Assert.Equal(output.ArtifactId, after.ArtifactId);
+                    Assert.Equal(output.Content.Sha256, after.Content.Sha256);
+                    Assert.True(File.Exists(Published(course, after.RelativePath)),
+                        "the reused artifact's own relative path must still name the published file");
+                    JobProgress kept = Assert.Single(PersistedProgress(course, facts));
+                    Assert.Equal(JobStanding.Completed, kept.Standing);
+                    Assert.Equal(completion.AttemptId, kept.AttemptId);
+                    Assert.Single(encoder.Wrote);
+
+                    //◆ And the seal binds exactly the prefix that now holds the established absence.
+                    SourceRead settled = facts.Read.ReadSources(course.Root, course.Binding, course.Cut(),
+                        CancellationToken.None);
+                    Assert.NotNull(settled.Finalized);
+                    Assert.Equal(settled.Evidence.End, settled.Finalized.Evidence.End);
+                    Assert.Equal(settled.Evidence.ChainDigest, settled.Finalized.Evidence.ChainDigest);
+                }
+                finally
+                {
+                    //◇ Disposal is idempotent, so the ordinary release above stands and a failed assertion still
+                    //◇ gives up this case's own handle; the worker is retired here rather than asserted on, so
+                    //◇ cleanup never replaces the original failure. Its answer is judged below.
+                    holder.Dispose();
+                    retired = recovery.Retire(course.Cut(), CancellationToken.None);
+                }
+                //◆ Every course this recovery opened is released, so the course's own confirmed cleanup — which
+                //◆ removes this root and fails loudly if anything still holds it — is the ordinary later cleanup.
+                Assert.Equal(ReconcileStatus.Settled, retired.Status);
+                Assert.Empty(recovery.ReadRetainedBindings());
+            });
+        }
+
+        [Fact]
+        public void Recovery_SealsOneInputAbsence_WhenMergedWindowsShareTheSameFrame()
+        {
+            new ReadSelectionRecordCourse("RecoverySharesInput").Run(course =>
+            {
+                ExecutionFactsOffer facts = course.Records();
+                FrameReference frame = Eligible(course, out string locator);
+                ImmutableArray<FrameReference> shared = ImmutableArray.Create(frame);
+                WriteClosedCapture(course, facts, Overlapping(course, WindowId, 100L, 600L, shared),
+                    Overlapping(course, OverlappedId, 150L, 500L, shared));
+                var encoder = new ControlledEncoder(new byte[] { 5, 5, 5, 5, 5, 5, 5, 5 });
+                IRecovery recovery = Spine(course, facts, encoder);
+                ReconcileAnswer retired = null;
+                try
+                {
+                    ReconcileStatus reached = ReconcileStatus.Pending;
+                    for (int pass = 0; pass < 7 && reached != ReconcileStatus.Settled; pass++)
+                    {
+                        ReconcileAnswer answer = recovery.ReconcileExecution(
+                            new ReconcileRequest(course.Binding, course.Cut()), CancellationToken.None);
+                        reached = answer.Status;
+                        Assert.True(reached == ReconcileStatus.Pending || reached == ReconcileStatus.Settled,
+                            "Shared frame " + frame.Identity + " on pass " + (pass + 1)
+                            + " answered " + reached + "/" + Pending(answer) + ": " + answer.Reason);
+                    }
+                    Assert.Equal(ReconcileStatus.Settled, reached);
+                    VideoJob job = Assert.Single(PersistedJobs(course, facts));
+                    Assert.Equal(2, job.WindowIds.Length);
+                    Assert.Contains(WindowId, job.WindowIds);
+                    Assert.Contains(OverlappedId, job.WindowIds);
+                    Assert.Single(encoder.Wrote);
+                    InputAbsence absence = Assert.Single(PersistedAbsences(course, facts));
+                    Assert.Equal(frame.Identity, absence.FrameId);
+                    Assert.Equal(job.JobId, absence.CompletedJobId);
+                    Assert.Equal(Disposition.Absent, absence.Absence);
+                    Assert.False(File.Exists(locator));
+                    SourceRead settled = facts.Read.ReadSources(course.Root, course.Binding, course.Cut(),
+                        CancellationToken.None);
+                    Assert.NotNull(settled.Finalized);
+                    Assert.Equal(settled.Evidence.ChainDigest, settled.Finalized.Evidence.ChainDigest);
+                }
+                finally { retired = recovery.Retire(course.Cut(), CancellationToken.None); }
+                Assert.Equal(ReconcileStatus.Settled, retired.Status);
+                Assert.Empty(recovery.ReadRetainedBindings());
+            });
+        }
+
+
+        [Fact]
+        public void Recovery_RecordsOneAbsenceAfterReentry_WhenTheCutEndsAfterDeletion()
+        {
+            var clock = new LapseAfterInputDeletion();
+            new ReadSelectionRecordCourse("RecoveryCutAfterDelete", clock).Run(course =>
+            {
+                ExecutionFactsOffer facts = course.Records();
+                FrameReference frame = Eligible(course, out string input);
+                WriteClosedCapture(course, facts,
+                    Overlapping(course, WindowId, 100L, 600L, ImmutableArray.Create(frame)));
+                var encoder = new ControlledEncoder(new byte[] { 5, 5, 5, 5, 5, 5, 5, 5 });
+                IRecovery first = Spine(course, facts, encoder);
+                ReconcileAnswer retired = null;
+                JobProgress completion = null;
+                try
+                {
+                    for (int pass = 0; pass < 4 && completion == null; pass++)
+                    {
+                        Reconciled(first, course, ReconcileStatus.Pending);
+                        JobProgress[] progress = PersistedProgress(course, facts);
+                        if (progress.Length != 0) completion = Assert.Single(progress);
+                    }
+                    Assert.NotNull(completion);
+                    Assert.Equal(JobStanding.Completed, completion.Standing);
+                    Assert.True(File.Exists(input));
+                    Assert.Empty(PersistedAbsences(course, facts));
+
+                    clock.Arm(input);
+                    Reconciled(first, course, ReconcileStatus.Expired);
+                    Assert.True(clock.Lapsed);
+                    Assert.False(File.Exists(input));
+                    Assert.Empty(PersistedAbsences(course, facts));
+                    Assert.Null(facts.Read.ReadSources(course.Root, course.Binding, course.Cut(),
+                        CancellationToken.None).Finalized);
+                }
+                finally { retired = first.Retire(course.Cut(), CancellationToken.None); }
+                Assert.Equal(ReconcileStatus.Settled, retired.Status);
+                Assert.Empty(first.ReadRetainedBindings());
+
+                IRecovery later = Spine(course, facts, encoder);
+                try
+                {
+                    ReconcileStatus reached = ReconcileStatus.Pending;
+                    for (int pass = 0; pass < ReleasedPasses && reached != ReconcileStatus.Settled; pass++)
+                    {
+                        ReconcileAnswer answer = later.ReconcileExecution(
+                            new ReconcileRequest(course.Binding, course.Cut()), CancellationToken.None);
+                        reached = answer.Status;
+                        Assert.True(reached == ReconcileStatus.Pending || reached == ReconcileStatus.Settled,
+                            reached + "/" + Pending(answer) + ": " + answer.Reason);
+                    }
+                    Assert.Equal(ReconcileStatus.Settled, reached);
+                    InputAbsence absence = Assert.Single(PersistedAbsences(course, facts));
+                    Assert.Equal(Disposition.Absent, absence.Absence);
+                    Assert.Equal(frame.Identity, absence.FrameId);
+                    Assert.Equal(completion.JobId, absence.CompletedJobId);
+                    Assert.Single(encoder.Wrote);
+                    SourceRead settled = facts.Read.ReadSources(course.Root, course.Binding, course.Cut(),
+                        CancellationToken.None);
+                    Assert.NotNull(settled.Finalized);
+                    Assert.Equal(settled.Evidence.ChainDigest, settled.Finalized.Evidence.ChainDigest);
+                }
+                finally { retired = later.Retire(course.Cut(), CancellationToken.None); }
+                Assert.Equal(ReconcileStatus.Settled, retired.Status);
+                Assert.Empty(later.ReadRetainedBindings());
+            });
+        }
+
+        //◆ One real raw input of this execution: the exact bytes this case writes, at the location this case's
+        //◆ own contained resolver names — the storage ROOT the activation named, this execution's own folder,
+        //◆ then the frame's relative path — bound to the actual SHA-256 of those bytes.
+        //◇ The production file surface's own locator is internal to its assembly and not visible from this test
+        //◇ home, so that path identity is not assumed: the refused pass leaves THIS file standing and the later
+        //◇ eligible pass removes THIS file, which is what establishes that both name one input.
+        private static FrameReference Eligible(ReadSelectionRecordCourse course, out string locator)
+        {
+            locator = Published(course, HeldFramePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(locator));
+            byte[] bytes = new byte[] { 3, 1, 4, 1, 5, 9, 2, 6 };
+            File.WriteAllBytes(locator, bytes);
+            return new FrameReference(HeldFrameId, HeldFramePath, ControlledEncoder.Binding(bytes), null,
+                course.Observed(200L), course.Observed(200L), FrameRepresentation.Observed, 1L);
+        }
+
+        //◆ The absence rows that actually stand, each with its own persisted Disposition, so a failure states
+        //◆ WHICH durable row the record holds rather than how many.
+        private static string Dispositions(InputAbsence[] rows)
+        {
+            if (rows.Length == 0) return "no absence row";
+            string named = string.Empty;
+            for (int at = 0; at < rows.Length; at++)
+                named = (at == 0 ? "" : named + " + ") + rows[at].FrameId + " persisted as " + rows[at].Absence;
+            return named;
+        }
+
+        //◆ Every InputAbsence row this execution's real evidence stream now holds, in appended order.
+        private static InputAbsence[] PersistedAbsences(ReadSelectionRecordCourse course,
+            ExecutionFactsOffer facts)
+        {
+            var found = new System.Collections.Generic.List<InputAbsence>();
+            foreach (RecordedEvidence row in PersistedRows(course, facts))
+                if (row.Kind == EvidenceFactKind.InputAbsence && row.InputAbsence != null)
+                    found.Add(row.InputAbsence);
+            return found.ToArray();
         }
 
         //◆ A FRESH recovery composition — new custody, a new attempt slot and an encoder that has never acted —

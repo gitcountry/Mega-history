@@ -142,8 +142,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
             if (answer.Status == ReconcileStatus.Expired) { ended = CutEnd.Expired; return; }
             if (answer.Status == ReconcileStatus.Cancelled) { ended = CutEnd.Withdrawn; return; }
             //◆ An unavailable answer that still NAMES its own owed obligation is a reconcile this pass can
-            //◆  trust: the obligation is durably owed and no later pass advances it, so it is neither runnable
-            //◆  work nor an untrusted read. The named owed set is the signal; no reason text is read.
+            //◆  trust: the obligation is durably owed and nothing in THIS pass advances it, so it is neither
+            //◆  runnable work nor an untrusted read. The named owed set is the signal; no reason text is read.
+            //◆ It is not counted as permanently stuck: what such an arm waits on can be established later — a
+            //◆  cause only a producer records, or a condition outside this worker — and a later pass takes it
+            //◆  from the durable facts again. This count only keeps it out of this pass's runnable work.
             if (answer.Status == ReconcileStatus.Unavailable && !answer.Pending.IsDefaultOrEmpty)
             { blocked++; return; }
             partial = true;
@@ -211,8 +214,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
         }
 
         //◆ Still-runnable work comes first and keeps this worker sweeping, however much blocked work the same
-        //◆  pass also reached. Unavailable then says this pass reached only work no later pass advances, which
-        //◆  a reached count distinguishes from the requests this dispatcher could not act on at all.
+        //◆  pass also reached. Unavailable then says this pass reached only work THIS pass could not advance —
+        //◆  not that it is unadvanceable for ever — which a reached count distinguishes from the requests this
+        //◆  dispatcher could not act on at all. A later pass may find the same arm runnable.
         //◇ Whether that answers for the WHOLE root is the caller's own census question: this pass states only
         //◇ what it reached, and TraversalComplete and Partial travel beside it unchanged.
         private static DispatchStanding Reached(CutEnd ended, int pending, int blocked)

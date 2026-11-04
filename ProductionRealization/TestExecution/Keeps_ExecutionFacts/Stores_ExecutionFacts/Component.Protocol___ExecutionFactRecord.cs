@@ -5,6 +5,7 @@ using System;
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
@@ -667,9 +668,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             finally { _state.EndOperation(RecordStream.Evidence); }
         }
 
-        //◆ Preserve what a worker observed about one input frame: removed, still present, or unreadable, with its
-        //◆  own raw reason. The named job must already hold an accepted terminal standing of Completed, because an
-        //◆  irrecoverable job never produced the output that stands in for the frame.
+        //◆ Preserve one input frame's established absence, with its own raw reason. The named job must already
+        //◆  hold an accepted terminal standing of Completed, because an irrecoverable job never produced the
+        //◆  output that stands in for the frame.
         //◇ The worker owns the deletion, the completed-output qualification and the retained-still exclusion.
         //◇ Accepting this observation is not permission to delete anything, and Record rebuilds no catalogue of
         //◇ removed frames to second-guess the frame the worker selected.
@@ -693,6 +694,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 if (settled == null) return Answer(WriteStatusOf(standing, fault), fault);
                 if (settled.JobProgress == null || settled.JobProgress.Standing != JobStanding.Completed)
                     return Answer(FactWriteStatus.Refused, RecordFault.PrerequisiteMissing);
+                //◇ Checked only for a key that does NOT yet stand, so an accepted row — including a historical
+                //◇ one of another disposition — still reaches the unchanged convergence and conflict law below.
+                if (absence.Absence != Disposition.Absent
+                    && _state.EvidenceRow(EvidenceKey(EvidenceFactKind.InputAbsence, absence.FrameId)) == null)
+                    return Answer(FactWriteStatus.Refused, RecordFault.Invalid);
                 return WriteEvidenceRow(EvidenceFactKind.InputAbsence, absence.FrameId,
                     RecordFactPayloads.BuildAbsence(absence), cut, cancellation);
             }

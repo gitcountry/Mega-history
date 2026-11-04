@@ -149,7 +149,9 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ Compare observed absence/failure facts; actual selective deletion and healthy progress belong to Worker.
+        //◆ Compare observed absence/failure facts: an established absence is kept and replays, a changed payload
+        //◆ conflicts, and an unestablished removal opens no key. Actual selective deletion and healthy progress
+        //◆ belong to Worker.
         [Fact]
         public void RecordAbsence_PreservesObservedDeletionOutcomeWithoutInventingSuccess()
         {
@@ -184,11 +186,15 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     Progress(arrangement, "job-C", "attempt-2", JobStanding.Completed, "encoded", output),
                     arrangement.Cut(), CancellationToken.None).Status);
 
-                InputAbsence baseline = Absence(arrangement, "frame-2", "job-C");
+                //◆ An ESTABLISHED absence opens this frame's terminal key, which is the only observation that
+                //◆  may: a row for an input that is in fact still there would end its reclamation durably.
+                InputAbsence baseline = Absence(arrangement, "frame-2", "job-C",
+                    disposition: Disposition.Absent, reason: "removed after encode");
                 Assert.Equal(FactWriteStatus.Committed,
                     offer.Work.RecordAbsence(baseline, arrangement.Cut(), CancellationToken.None).Status);
 
-                InputAbsence retry = Absence(arrangement, "frame-2", "job-C");
+                InputAbsence retry = Absence(arrangement, "frame-2", "job-C",
+                    disposition: Disposition.Absent, reason: "removed after encode");
                 Assert.NotSame(baseline, retry);
                 Assert.Equal(FactWriteStatus.Existing,
                     offer.Work.RecordAbsence(retry, arrangement.Cut(), CancellationToken.None).Status);
@@ -205,6 +211,18 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(baseline.CompletedJobId, read.CompletedJobId);
                 Assert.Equal(baseline.Absence, read.Absence);
                 Assert.Equal(baseline.Reason, read.Reason);
+
+                //◆ And a removal nothing established may not OPEN a key of its own: an unavailable observation
+                //◆  of a frame with no row yet is refused, and the prefix does not grow by it. Only the new key
+                //◆  is refused — the accepted key above kept its own exact replay and conflict law.
+                FactWriteAnswer unestablished = offer.Work.RecordAbsence(
+                    Absence(arrangement, "frame-3", "job-C", disposition: Disposition.Unavailable,
+                        reason: "the removal was denied while the input was held"),
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Refused, unestablished.Status);
+                Assert.Equal(RecordFault.Invalid, unestablished.Fault);
+                Assert.DoesNotContain(ReadEvidence(arrangement, offer, arrangement.Binding),
+                    f => f.Kind == EvidenceFactKind.InputAbsence && f.InputAbsence.FrameId == "frame-3");
             }
         }
 
