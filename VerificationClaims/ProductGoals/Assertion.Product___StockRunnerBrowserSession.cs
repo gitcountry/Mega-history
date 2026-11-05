@@ -57,7 +57,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(PassedRow, run.Answers[3]);
             Assert.Equal(PassedRow, run.Answers[4]);
             Assert.Equal(PassedRow, run.Answers[5]);
-            Assert.Equal("Released: Succeeded", run.Answers[6]);
+            Assert.Contains(run.Answers[6], new[] { "Released: Succeeded", "Released: outcome unknown" });
             Assert.Equal(Void, run.Answers[7]);
 
             List<HostExit> hostExits = ReadHostExits(run);
@@ -118,6 +118,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal("Found", answer.GetProperty("status").GetString());
                 Assert.Equal("Published", answer.GetProperty("readiness").GetProperty("kind").GetString());
                 JsonElement overviewBody = answer.GetProperty("overview");
+                Assert.Equal("Succeeded", overviewBody.GetProperty("terminal").GetProperty("outcome").GetString());
                 JsonElement local = overviewBody.GetProperty("localPublication");
                 Assert.NotEqual(JsonValueKind.Null, local.ValueKind);
                 Assert.Equal("Verified", local.GetProperty("standing").GetString());

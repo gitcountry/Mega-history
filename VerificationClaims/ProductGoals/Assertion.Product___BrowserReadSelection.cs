@@ -56,7 +56,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(PassedRow, run.Answers[5]);
             Assert.Equal(PassedRow, run.Answers[6]);
             Assert.Equal(PassedRow, run.Answers[7]);
-            Assert.Equal("Released: Succeeded", run.Answers[8]);
+            Assert.Contains(run.Answers[8], new[] { "Released: Succeeded", "Released: outcome unknown" });
             Assert.Equal(Void, run.Answers[9]);
             Assert.Equal("0", run.RunnerExit);
             Assert.True(run.Drained, run.Describe());
@@ -120,7 +120,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(PassedRow, run.Answers[3]);
             Assert.Equal(PassedRow, run.Answers[4]);
             Assert.Equal(PassedRow, run.Answers[5]);
-            Assert.Equal("Released: Succeeded", run.Answers[6]);
+            Assert.Contains(run.Answers[6], new[] { "Released: Succeeded", "Released: outcome unknown" });
             Assert.Equal(Void, run.Answers[7]);
             Assert.Equal("0", run.RunnerExit);
             Assert.True(run.Drained, run.Describe());
@@ -345,7 +345,9 @@ namespace Mega.Tests.ProductGoals
                 JsonElement answer = document.RootElement.GetProperty("answer");
                 Assert.Equal("Found", answer.GetProperty("status").GetString());
                 Assert.Equal("Published", answer.GetProperty("readiness").GetProperty("kind").GetString());
-                JsonElement local = answer.GetProperty("overview").GetProperty("localPublication");
+                JsonElement overviewBody = answer.GetProperty("overview");
+                Assert.Equal("Succeeded", overviewBody.GetProperty("terminal").GetProperty("outcome").GetString());
+                JsonElement local = overviewBody.GetProperty("localPublication");
                 Assert.NotEqual(JsonValueKind.Null, local.ValueKind);
                 Assert.Equal("Verified", local.GetProperty("standing").GetString());
                 JsonElement binding = local.GetProperty("commands").GetProperty("binding");
