@@ -186,6 +186,49 @@ namespace Mega.Tests.ProductGoals
             }, "unsupported-public-export");
         }
 
+        //◆ A bound build context renders the index's own recorded jenkinsResult standing with a direct,
+        //◆ HTML-escaped link to the build and its completed-build API, never the old permanent "pending"
+        //◆ claim; the canonical facts' jenkinsResult field itself is untouched by rendering.
+        [Fact]
+        public void JenkinsFinalResult_RendersActualStandingWithEscapedDirectLinks_NotAPermanentPendingClaim()
+        {
+            RunInOwnedWork(work =>
+            {
+                const string jobName = "job&real";
+                const string buildNumber = "1";
+                string buildUrl = "http://127.0.0.1:1/job/" + jobName + "/" + buildNumber + "/";
+                string apiUrl = buildUrl + "api/json";
+
+                JsonObject occurrence = Occurrence("occ-jenkins", "Jenkins Standing Case", "profile-jenkins",
+                    "Passed", "1", "exec-jenkins", "act-jenkins", new JsonArray());
+                string manifestPath = Path.Combine(work, "manifest.json");
+                WriteJson(manifestPath, Manifest(FullContext("run-jenkins1", buildNumber, jobName), occurrence));
+                string outDir = Path.Combine(work, "out");
+                Directory.CreateDirectory(outDir);
+                RunReportExpectSuccess(manifestPath, outDir, work);
+
+                string runRoot = Path.Combine(outDir, "run", "run-jenkins1");
+                using (JsonDocument document = ReadJsonDocument(Path.Combine(runRoot, "facts.json")))
+                {
+                    JsonElement jenkinsResult = document.RootElement.GetProperty("jenkinsResult");
+                    Assert.Equal("UnknownUntilCompletedBuildApi", jenkinsResult.GetProperty("status").GetString());
+                    Assert.Equal(apiUrl, jenkinsResult.GetProperty("apiUrl").GetString());
+                }
+
+                string indexHtml = File.ReadAllText(Path.Combine(runRoot, "index.html"));
+                Assert.DoesNotContain("pending its completed build API", indexHtml);
+                Assert.Contains(
+                    "Jenkins final result: unknown until the completed build API confirms it.", indexHtml);
+                Assert.Contains(
+                    "<a href=\"" + System.Net.WebUtility.HtmlEncode(buildUrl) + "\">Build</a>", indexHtml);
+                Assert.Contains(
+                    "<a href=\"" + System.Net.WebUtility.HtmlEncode(apiUrl) + "\">Completed build API</a>",
+                    indexHtml);
+                Assert.Contains("job&amp;real", indexHtml);
+                Assert.DoesNotContain("job&real/", indexHtml);
+            });
+        }
+
         //◆ Matching is by comparisonKey alone: two "Alpha" occurrences with different case profiles stay in
         //◆ separate MissingOrUnselectedUnknown groups, while the true same-profile pair groups correctly
         //◆ despite sitting at different array positions; a prior-only occurrence also stays Unknown.
