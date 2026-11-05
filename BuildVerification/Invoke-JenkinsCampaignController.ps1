@@ -42,12 +42,14 @@ Copy-Item -LiteralPath (Join-Path $prep 'startup.groovy') -Destination "$homeRoo
 # Resolved from the one already HEAD/clean-verified $info.sourceRoot (:24-26), never a script-relative
 # path that could point at a different, unverified tree.
 Add-Type -Path (Join-Path $info.sourceRoot 'VerificationClaims/TestFacilities/Controls_TestProcesses/Arrangement.Setup___OwnedJob.cs')
+# Normal inherited Windows/user context, not a hand-picked standard-variable allowlist; only the named
+# run-owned overrides below are then set/replaced.
 $childEnv=New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::OrdinalIgnoreCase)
-foreach($key in @('SystemRoot','SystemDrive','windir','USERPROFILE','APPDATA','LOCALAPPDATA','ProgramData','COMPUTERNAME','PATHEXT','PROGRAMFILES','PROGRAMFILES(X86)','PROGRAMW6432','DOTNET_ROOT','PLAYWRIGHT_BROWSERS_PATH')){
- $val=[Environment]::GetEnvironmentVariable($key); if($null -ne $val){$childEnv[$key]=$val}
+foreach($entry in [Environment]::GetEnvironmentVariables().GetEnumerator()){
+ if($null -ne $entry.Value){$childEnv[[string]$entry.Key]=$entry.Value}
 }
-$childEnv['COMSPEC']="$env:SystemRoot\System32\cmd.exe"
-$childEnv['PATH']="$env:SystemRoot\System32;$env:SystemRoot\System32\WindowsPowerShell\v1.0;$(Split-Path $node.Source);$(Split-Path $git.Source)"
+# Prepend only the two proved-required pinned directories; the rest of the inherited PATH is kept.
+$childEnv['PATH']="$(Split-Path $node.Source);$(Split-Path $git.Source);$($childEnv['PATH'])"
 $childEnv['TEMP']="$evidence/temp"; $childEnv['TMP']="$evidence/temp"; $childEnv['JENKINS_HOME']=$homeRoot
 $command='"'+$JavaExecutable+'" -Djenkins.install.runSetupWizard=false -jar "'+$JenkinsWar+'" --httpListenAddress=127.0.0.1 --httpPort=4179 --webroot="'+$homeRoot+'/war"'
 $record=[ordered]@{schema='mega-jenkins-controller-launch/v1';prepared=$prep;home=$homeRoot;command=$command;startedUtc=[DateTime]::UtcNow.ToString('o');environmentNames=@($childEnv.Keys);job=$info.job;campaignId=$info.campaignId;controllerId=$info.controllerId;course=$info.course}

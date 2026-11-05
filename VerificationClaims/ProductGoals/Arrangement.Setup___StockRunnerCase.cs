@@ -168,48 +168,48 @@ namespace Mega.Tests.ProductGoals
             "end",
         };
 
-        //◆ The complete environment the Slim child receives, which the runner, the fixture, the private
-        //◆  host and Chrome inherit: the platform's SystemRoot, windir and SystemDrive, this case's TEMP and TMP, every
-        //◆  fixture-entry setting and every live RuntimeDeployment setting. RuntimeImage is the shipping EXE beside
-        //◆  this assembly for the ordinary constructor, or the explicit staged EXE for the deployment profile. The
-        //◆  browser is the pinned image. Nothing else of the test host's environment reaches the child.
+        //◆ The environment the Slim child receives, which the runner, the fixture, the private host and
+        //◆  Chrome inherit: this launcher's own actual Windows/user context (so the target app's browser-check sees
+        //◆  real profile/machine identity, for example ALLUSERSPROFILE, instead of only a hand-picked subset) plus
+        //◆  this case's own run-owned overrides below (TEMP/TMP, every fixture-entry setting, every live
+        //◆  RuntimeDeployment setting). RuntimeImage is the shipping EXE beside this assembly for the ordinary
+        //◆  constructor, or the explicit staged EXE for the deployment profile. The browser is the pinned image.
+        //◇ Indexer assignment, not a collection initializer, so an inherited name that collides with a later
+        //◇  override (there are none today, but a future addition must stay safe) replaces rather than throws.
         internal Dictionary<string, string> CompleteEnvironment()
         {
             string temp = Path.Combine(_root, "temp");
-            return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-            {
-                { "SystemRoot", System.Environment.GetEnvironmentVariable("SystemRoot") },
-                { "windir", System.Environment.GetEnvironmentVariable("windir") },
-                //◇ SystemDrive resolves CommonApplicationData in the child; without it producing startup refuses.
-                { "SystemDrive", System.Environment.GetEnvironmentVariable("SystemDrive") },
-                { "TEMP", temp },
-                { "TMP", temp },
-                { "MEGA_RUNTIME_EXECUTABLE", RuntimeImage },
-                { "MEGA_CHANNEL_MAX_FRAME_BYTES", "65536" },
-                { "MEGA_FIXTURE_START_TIMEOUT_MS", "60000" },
-                { "MEGA_FIXTURE_ACTIVATE_TIMEOUT_MS", "60000" },
-                { "MEGA_FIXTURE_RELEASE_TIMEOUT_MS", "60000" },
-                { "MEGA_FIXTURE_ROW_TIMEOUT_MS", "120000" },
-                { "MEGA_FIXTURE_RETIRE_TIMEOUT_MS", "60000" },
-                { "MEGA_DATA_ROOT", DataRoot },
-                { "MEGA_PUBLICATION_ROOT", PublicationRoot },
-                { "MEGA_BROWSER_EXECUTABLE", PinnedBrowserImage.Image },
-                { "MEGA_BROWSER_VIEWPORT_WIDTH", "960" },
-                { "MEGA_BROWSER_VIEWPORT_HEIGHT", "600" },
-                { "MEGA_EVIDENCE_SETTINGS", SettingsFile },
-                { "MEGA_EXCHANGE_TIMEOUT_MS", "30000" },
-                { "MEGA_WORKER_LAUNCH_TIMEOUT_MS", "30000" },
-                { "MEGA_RECONCILIATION_TIMEOUT_MS", "30000" },
-                { "MEGA_RETIRE_ATTEMPT_TIMEOUT_MS", "10000" },
-                { "MEGA_OPERATOR_READ_TIMEOUT_MS", "30000" },
-                { "MEGA_REPORT_WRITE_TIMEOUT_MS", "30000" },
-                //◆ Required by every RuntimeDeployment mode, the live host this case's runner starts included:
-                //◆ without it the host refuses before admitting a root, so the course would never begin.
-                { "MEGA_RECORD_MAX_ROW_BYTES", "1048576" },
-                //◆ Required by SharedWorker, which this case's own release path launches: one bounded forward
-                //◆ folder page per dispatch pass.
-                { "MEGA_DISPATCH_WINDOW_ITEMS", "64" },
-            };
+            var environment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (System.Collections.DictionaryEntry inherited in System.Environment.GetEnvironmentVariables())
+                environment[(string)inherited.Key] = (string)inherited.Value;
+            environment["TEMP"] = temp;
+            environment["TMP"] = temp;
+            environment["MEGA_RUNTIME_EXECUTABLE"] = RuntimeImage;
+            environment["MEGA_CHANNEL_MAX_FRAME_BYTES"] = "65536";
+            environment["MEGA_FIXTURE_START_TIMEOUT_MS"] = "60000";
+            environment["MEGA_FIXTURE_ACTIVATE_TIMEOUT_MS"] = "60000";
+            environment["MEGA_FIXTURE_RELEASE_TIMEOUT_MS"] = "60000";
+            environment["MEGA_FIXTURE_ROW_TIMEOUT_MS"] = "120000";
+            environment["MEGA_FIXTURE_RETIRE_TIMEOUT_MS"] = "60000";
+            environment["MEGA_DATA_ROOT"] = DataRoot;
+            environment["MEGA_PUBLICATION_ROOT"] = PublicationRoot;
+            environment["MEGA_BROWSER_EXECUTABLE"] = PinnedBrowserImage.Image;
+            environment["MEGA_BROWSER_VIEWPORT_WIDTH"] = "960";
+            environment["MEGA_BROWSER_VIEWPORT_HEIGHT"] = "600";
+            environment["MEGA_EVIDENCE_SETTINGS"] = SettingsFile;
+            environment["MEGA_EXCHANGE_TIMEOUT_MS"] = "30000";
+            environment["MEGA_WORKER_LAUNCH_TIMEOUT_MS"] = "30000";
+            environment["MEGA_RECONCILIATION_TIMEOUT_MS"] = "30000";
+            environment["MEGA_RETIRE_ATTEMPT_TIMEOUT_MS"] = "10000";
+            environment["MEGA_OPERATOR_READ_TIMEOUT_MS"] = "30000";
+            environment["MEGA_REPORT_WRITE_TIMEOUT_MS"] = "30000";
+            //◆ Required by every RuntimeDeployment mode, the live host this case's runner starts included:
+            //◆ without it the host refuses before admitting a root, so the course would never begin.
+            environment["MEGA_RECORD_MAX_ROW_BYTES"] = "1048576";
+            //◆ Required by SharedWorker, which this case's own release path launches: one bounded forward
+            //◆ folder page per dispatch pass.
+            environment["MEGA_DISPATCH_WINDOW_ITEMS"] = "64";
+            return environment;
         }
 
         //◆ One step for SlimSteps: an action and its fields, each any text but null.
