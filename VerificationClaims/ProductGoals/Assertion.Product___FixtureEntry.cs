@@ -512,7 +512,9 @@ namespace Mega.Tests.ProductGoals
             var runner = new StockRunnerCase();
             string[][] rows =
             {
-                new[] { "SetOperationTimeout", "", "2500" },
+                //◇ The normal product-owned AuthoredCommandRules.DefaultOperationTimeout (10 s), not a startup
+                //◇ guarantee: this row's subject is exact cell carriage, never how fast a real browser starts.
+                new[] { "SetOperationTimeout", "", "10000" },
                 new[] { "EstablishSession", runner.Page },
                 new[] { "VerifyProperty", "#greeting", "text", value },
                 new[] { "VerifyProperty", "#field", "value", "" },
@@ -581,7 +583,7 @@ namespace Mega.Tests.ProductGoals
                         .Select(field => field.GetString()).ToArray());
                     Assert.Equal(page, meaning.GetProperty("page").GetString());
                     Assert.Equal(group, meaning.GetProperty("group").GetString());
-                    Assert.Equal("25000000", meaning.GetProperty("effectiveTimeoutTicks").GetString());
+                    Assert.Equal("100000000", meaning.GetProperty("effectiveTimeoutTicks").GetString());
                     Assert.Equal("1", meaning.GetProperty("timeoutSource").GetString());
                 }
                 Assert.Equal("", meanings[1].GetProperty("sessionId").GetString());
