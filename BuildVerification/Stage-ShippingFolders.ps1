@@ -690,12 +690,26 @@ function Get-EntrySettings([string[]]$EntryLines, [hashtable]$Names, [string[]]$
   $repeated = @($rows | Group-Object setting | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
   if ($repeated.Count) { throw ('RuntimeCommandEntry reads more than once: ' + ($repeated -join ', ')) }
   if ($rows.Count -ne $Names.Count) { throw ("generated $($rows.Count) Entry settings but RuntimeDeployment names $($Names.Count)") }
-  # The agreed external surface itself, by name and not by count: a fourth input, a rename or a missing one is
-  # drift even when the counts still agree with each other.
-  $expected = 'MEGA_BROWSER_EXECUTABLE', 'MEGA_DATA_ROOT', 'MEGA_PUBLICATION_ROOT'
-  $actual = @($rows | ForEach-Object { $_.setting } | Sort-Object)
-  if (($actual -join ' ') -cne ($expected -join ' ')) { throw ('the Entry reads ' + ($actual -join ' ') + ' but the agreed external surface is ' + ($expected -join ' ')) }
   return $rows
+}
+# SHIPPING-SPECIFIC BINDING, deliberately separate from the generic grammar above. Get-EntrySettings parses whatever
+# names it is given, which is what lets its own controls exercise the grammar with synthetic ones; this is the only
+# place that asserts WHICH names the shipping Entry may actually read. By name and not by count: a fourth input, a
+# rename or a missing one is drift even when the counts still agree with each other.
+function Assert-ShippingSurface([object[]]$Rows) {
+  $expected = 'MEGA_BROWSER_EXECUTABLE', 'MEGA_DATA_ROOT', 'MEGA_PUBLICATION_ROOT'
+  $actual = @($Rows | ForEach-Object { $_.setting } | Sort-Object)
+  if (($actual -join ' ') -cne ($expected -join ' ')) { throw ('the Entry reads ' + ($actual -join ' ') + ' but the agreed external surface is ' + ($expected -join ' ')) }
+}
+# The fixture entry's own shipping binding: it reads NO setting at all. Counting its rows against its own names would
+# agree at zero forever, so these are the positive bars instead.
+function Assert-ShippingFixtureSurface([string[]]$Lines) {
+  $named = @{}
+  foreach ($l in $Lines) { if ($l -match 'const string (\w+) = "(MEGA_\w+)"') { $named[$matches[2]] = $matches[1] } }
+  if ($named.Count) { throw ('the fixture entry names ' + (($named.Keys | Sort-Object) -join ', ') + ' again, so a runner-side operator setting has returned') }
+  $active = @($Lines | Where-Object { $_ -notmatch '^\s*//' })
+  if (@($active | Where-Object { $_ -cmatch 'Environment\.GetEnvironmentVariable' }).Count) { throw 'the fixture entry reads the process environment again; the settings generator needs review' }
+  if (-not @($active | Where-Object { $_ -cmatch 'ChannelFraming\.MaximumFrameBytes' }).Count) { throw 'the fixture entry no longer takes its frame bound from the channel box; the settings generator needs review' }
 }
 # The other sources of the Entry's folder, its partial-class parts among them, neither read the environment, nor call a
 # reader or ReadDeployment. A reader call is recognised, qualified or not, only in the direct form Name(, so a spaced
@@ -714,21 +728,20 @@ $settings = @()
 try {
   $modes = @(Get-RuntimeModes $deploySource)
   $settings = @(Get-EntrySettings $entrySource $names $modes)
+  Assert-ShippingSurface $settings
   foreach ($part in @(Get-ChildItem -LiteralPath (Join-Path $root 'ProductionRealization\TestExecution\Runs_RuntimeCommands') -Filter '*.cs' -File)) {
     if ($part.Name -cne 'Component.Entry___RuntimeCommandEntry.cs') { Assert-NoSettingRead $part.Name (Read-Source ('ProductionRealization\TestExecution\Runs_RuntimeCommands\' + $part.Name)) }
   }
 }
 catch { Fail $_.Exception.Message }
-# The fixture reads NO setting now, so counting its rows against its own names would agree at zero forever and
-# prove nothing. These are the positive bars instead: it names no MEGA setting, it reads the environment
-# nowhere at all, and it takes the wire bound from the channel box rather than a literal of its own.
+# The fixture reads NO setting now; its shipping bars live in Assert-ShippingFixtureSurface so the controls can
+# exercise them directly instead of restating them. The manifest's fixture rows stay DERIVED from the source
+# through the same comment grammar as before rather than hardcoded empty: today that yields nothing because the
+# source names nothing, and if a marked setting ever returned, the bar above would refuse the stage first.
+try { Assert-ShippingFixtureSurface $fixtureSource } catch { Fail $_.Exception.Message }
 $fixtureNames = @{}
 foreach ($l in $fixtureSource) { if ($l -match 'const string (\w+) = "(MEGA_\w+)"') { $fixtureNames[$matches[2]] = $matches[1] } }
-if ($fixtureNames.Count) { Fail ('the fixture entry names ' + (($fixtureNames.Keys | Sort-Object) -join ', ') + ' again, so a runner-side operator setting has returned') }
-$fixtureActive = @($fixtureSource | Where-Object { $_ -notmatch '^\s*//' })
-if (@($fixtureActive | Where-Object { $_ -cmatch 'Environment\.GetEnvironmentVariable|Environment\.GetEnvironmentVariables' }).Count) { Fail 'the fixture entry reads the process environment again; the settings generator needs review' }
-if (-not @($fixtureActive | Where-Object { $_ -cmatch 'ChannelFraming\.MaximumFrameBytes' }).Count) { Fail 'the fixture entry no longer takes its frame bound from the channel box; the settings generator needs review' }
-$fixtureSettings = @()
+$fixtureSettings = @(Get-FixtureSettings $fixtureSource $fixtureNames)
 # The internal profile the 24 retired settings became. These are the values that actually ship now, so they
 # are read from source and checked as values, not restated as a list: every one must be a positive finite
 # invariant decimal, and the one relation the review read depends on must hold. A profile constant that

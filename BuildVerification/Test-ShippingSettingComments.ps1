@@ -6,7 +6,7 @@ $subject = Join-Path $PSScriptRoot 'Stage-ShippingFolders.ps1'
 $tokens = $null; $parseErrors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile($subject, [ref]$tokens, [ref]$parseErrors)
 if (@($parseErrors).Count) { throw 'staging source does not parse' }
-foreach ($name in 'Get-FixtureSettings', 'Eval-Need', 'Get-RuntimeModes', 'Get-MethodStatements', 'Get-ReadRow', 'Get-MethodRows', 'Get-EntrySettings', 'Assert-NoSettingRead', 'Get-ProveMode', 'Get-ProveCases', 'Assert-ProveArrangement', 'Job-Ended', 'Test-CaseOutcome') {
+foreach ($name in 'Get-FixtureSettings', 'Eval-Need', 'Get-RuntimeModes', 'Get-MethodStatements', 'Get-ReadRow', 'Get-MethodRows', 'Get-EntrySettings', 'Assert-ShippingSurface', 'Assert-ShippingFixtureSurface', 'Assert-NoSettingRead', 'Get-ProveMode', 'Get-ProveCases', 'Assert-ProveArrangement', 'Job-Ended', 'Test-CaseOutcome') {
   $functions = @($ast.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true))
   if ($functions.Count -ne 1) { throw "expected exactly one actual staging $name" }
   . ([scriptblock]::Create($functions[0].Extent.Text))
@@ -43,19 +43,42 @@ Check 'RationaleMarkedSettingIsNotRead' @(('//' + $reason + '    MEGA_A: First')
 
 $fixture = Join-Path $repository 'ProductionRealization\TestRunnerIntegration\Exposes_FitSharpFixture\Component.Entry___FitSharpFixture.cs'
 $fixtureLines = [IO.File]::ReadAllLines($fixture)
-$fixtureNames = @{}
-foreach ($line in $fixtureLines) { if ($line -match 'const string (\w+) = "(MEGA_\w+)"') { $fixtureNames[$matches[2]] = $matches[1] } }
-#   Six rows: the host image is no longer a setting at all, because the fixture derives it from the package
-#   it was loaded from (Component.Mechanism___FixtureDeployment.cs).
-$expectedFixture = @(
-  (Row 'MEGA_CHANNEL_MAX_FRAME_BYTES' 'the channel frame bound the host also reads, 1 to 65536.'),
-  (Row 'MEGA_FIXTURE_START_TIMEOUT_MS' 'StartRuntimeRequest.Budget.'),
-  (Row 'MEGA_FIXTURE_ACTIVATE_TIMEOUT_MS' 'ScriptActivateRequest.Budget.'),
-  (Row 'MEGA_FIXTURE_RELEASE_TIMEOUT_MS' 'the one release bound, ScriptActivateRequest.ReleaseBudget and ScriptEndRequest.Budget.'),
-  (Row 'MEGA_FIXTURE_ROW_TIMEOUT_MS' 'ScriptRowRequest.Budget.'),
-  (Row 'MEGA_FIXTURE_RETIRE_TIMEOUT_MS' 'ScriptRetireRequest.Budget.')
-)
-Check 'CurrentFixtureRetainsAllSixLiteralDescriptions' $fixtureLines $fixtureNames $expectedFixture
+# RETIRED: CurrentFixtureRetainsAllSixLiteralDescriptions. Those six descriptions documented six settings the
+# fixture no longer reads, so there is nothing left for Get-FixtureSettings to find in that source and the old
+# expectation can only ever be empty. The comment GRAMMAR those rows exercised is unchanged and is still
+# covered, on synthetic sources, by the nine Check cases above - that is the right layer for it.
+# What replaces the shipping half is the real binding, exercised against the real fixture source and against
+# sources that violate it, so neither direction is a restatement and neither is always green.
+$fixtureThrown = ''
+try { Assert-ShippingFixtureSurface $fixtureLines } catch { $fixtureThrown = $_.Exception.Message }
+Record 'CurrentFixtureReadsNoSettingAndTakesTheBoxWireBound' ($fixtureThrown -ceq '') 'no refusal' $fixtureThrown
+$boxBound = '            new FixtureOptions(image, ChannelFraming.MaximumFrameBytes, clock));'
+CheckThrows 'FixtureNamingASettingAgainIsRefused' {
+  Assert-ShippingFixtureSurface @('        internal const string RowBudgetSetting = "MEGA_FIXTURE_ROW_TIMEOUT_MS";', $boxBound)
+} 'names MEGA_FIXTURE_ROW_TIMEOUT_MS again'
+CheckThrows 'FixtureReadingTheEnvironmentAgainIsRefused' {
+  Assert-ShippingFixtureSurface @('            string raw = Environment.GetEnvironmentVariable(setting);', $boxBound)
+} 'reads the process environment again'
+CheckThrows 'FixtureDroppingTheBoxWireBoundIsRefused' {
+  Assert-ShippingFixtureSurface @('            new FixtureOptions(image, 65536, clock));')
+} 'no longer takes its frame bound from the channel box'
+#   A commented-out read is not a read: the bars skip whole-line comments, as the grammar above does.
+$commentedThrown = ''
+try { Assert-ShippingFixtureSurface @('            // string raw = Environment.GetEnvironmentVariable(setting);', $boxBound) }
+catch { $commentedThrown = $_.Exception.Message }
+Record 'FixtureCommentedEnvironmentReadIsNotARead' ($commentedThrown -ceq '') 'no refusal' $commentedThrown
+
+# The shipping EXTERNAL surface, separate from the generic grammar: the real source reads exactly the three
+# agreed names, and any other set is refused by name rather than by count.
+CheckThrows 'ShippingSurfaceWithAFourthInputIsRefused' {
+  Assert-ShippingSurface @((Row 'MEGA_DATA_ROOT' ''), (Row 'MEGA_PUBLICATION_ROOT' ''), (Row 'MEGA_BROWSER_EXECUTABLE' ''), (Row 'MEGA_EXTRA' ''))
+} 'but the agreed external surface is'
+CheckThrows 'ShippingSurfaceMissingAnInputIsRefused' {
+  Assert-ShippingSurface @((Row 'MEGA_DATA_ROOT' ''), (Row 'MEGA_PUBLICATION_ROOT' ''))
+} 'but the agreed external surface is'
+CheckThrows 'ShippingSurfaceWithARenamedInputIsRefused' {
+  Assert-ShippingSurface @((Row 'MEGA_DATA_ROOT' ''), (Row 'MEGA_PUBLICATION_ROOT' ''), (Row 'MEGA_BROWSER_IMAGE' ''))
+} 'but the agreed external surface is'
 
 # Entry settings: synthetic sources in the CURRENT merged shape - ReadDeployment alone, PATH reads only, and the
 # two derivations. The four numeric readers were retired with the 24 internal values, so the parser no longer
@@ -147,7 +170,7 @@ CheckRefused 'DuplicateReadIsRefused' (MiniEntry @($readA, '            string b
 CheckRefused 'ReadOfAnUnnamedConstantIsRefused' (MiniEntry @($readA)) @{ BSetting = 'MEGA_B' } 'reads ASetting, which RuntimeDeployment does not name'
 CheckRefused 'UnrecognisedReaderIsRefused' (MiniEntry @('            int a = Probe(RuntimeDeployment.ASetting, live, ref refusal);')) $one 'unrecognised setting read: Probe('
 CheckRefused 'ReadInsideAnIfIsRefused' (MiniEntry @('            if (live) { string a = RequirePath(paths, RuntimeDeployment.ASetting, true, true); }')) $one 'unrecognised statement among setting reads: if (live)'
-CheckRefused 'NestedConditionalArgumentIsRefused' (MiniEntry @('            string a = producing ? RequirePath(paths, RuntimeDeployment.ASetting, true, true) : null;')) $one 'unrecognised statement among setting reads: long a = producing ?'
+CheckRefused 'NestedConditionalArgumentIsRefused' (MiniEntry @('            string a = producing ? RequirePath(paths, RuntimeDeployment.ASetting, true, true) : null;')) $one 'unrecognised statement among setting reads: string a = producing ?'
 CheckRefused 'UnsupportedConditionIsRefused' (MiniEntry @('            string a = RequirePath(paths, RuntimeDeployment.ASetting, true, live && sharedWorker);')) $one 'unsupported condition: live && sharedWorker'
 CheckRefused 'UnboundConditionNameIsRefused' (MiniEntry @('            string a = RequirePath(paths, RuntimeDeployment.ASetting, true, elsewhere);')) $one 'unknown token elsewhere'
 CheckRefused 'DirectEnvironmentReadIsRefused' (MiniEntry @($readA) $standardBools '            try { deployment = ReadDeployment(invocation.Mode, paths); }' @('            string other = Environment.GetEnvironmentVariable("MEGA_OTHER");')) $one 'other than through its one path reader'
@@ -202,6 +225,9 @@ $actualSet = @($sourceRows | ForEach-Object { $_.setting } | Sort-Object) -join 
 #   Three named settings: the two storage destinations and the pinned browser. The runtime image and the evidence
 #   policy are derived from this stage's layout, and the other 24 are the program's own internal profile.
 Record 'CurrentSourceRowsEveryNamedSettingOnce' ($sourceNames.Count -eq 3 -and $actualSet -ceq $expectedSet) $sourceNames.Count $sourceRows.Count
+$realSurfaceThrown = ''
+try { Assert-ShippingSurface $sourceRows } catch { $realSurfaceThrown = $_.Exception.Message }
+Record 'CurrentSourceSatisfiesTheShippingSurfaceBinding' ($realSurfaceThrown -ceq '') 'no refusal' $realSurfaceThrown
 Record 'CurrentSourceNamesExactlyTheThreeExternalInputs' ($actualSet -ceq 'MEGA_BROWSER_EXECUTABLE MEGA_DATA_ROOT MEGA_PUBLICATION_ROOT') 'the three external inputs' $actualSet
 $sampleByConstant = @{
   DataRootSetting = 'Path RRRRR existing local physical path'
@@ -226,11 +252,11 @@ Record 'ProveRealArrangementsAreComplete' ($realCases.Count -eq 11 -and $realThr
 function ProveRow([string]$Setting, [string]$Live, [string]$Review) { return [pscustomobject]@{ setting = $Setting; Live = $Live; SharedWorker = $Live; Recovery = $Live; Review = $Review; FinalWait = 'Ignored' } }
 $proveRows = @((ProveRow 'MEGA_A' 'Required' 'Required'), (ProveRow 'MEGA_B' 'Required' 'Ignored'))
 function ProveCase([object[]]$Arguments, $Held, [string]$Text = 't', $Omits = $null) { return ,@(,@('c', $Arguments, $Held, @(2), $Text, $null, $Omits)) }
-CheckThrows 'ProveMissingKeyInPositiveCaseIsRefused' { Assert-ProveArrangement @((ProveCase @('x') @{ MEGA_A = '1' })) $proveRows @{} 46 } 'lacks MEGA_B for Live'
-CheckThrows 'ProveOmitAllCaseHoldingAKeyIsRefused' { Assert-ProveArrangement @((ProveCase @('x') @{ MEGA_A = '1' } 'MEGA_A is missing' 'all')) $proveRows @{} 46 } 'names every setting omitted'
-CheckThrows 'ProveOmitAllRefusesOnItsFirstRequiredRead' { Assert-ProveArrangement @((ProveCase @('x') @{} 'MEGA_B is missing' 'all')) $proveRows @{} 46 } 'so it refuses on MEGA_A'
-CheckThrows 'ProveCaseBeforeAnyReadHoldingASettingIsRefused' { Assert-ProveArrangement @((ProveCase @() @{ MEGA_A = '1' })) $proveRows @{} 46 } 'refuses before any read but holds settings'
-CheckThrows 'ProveModeWithoutARequiredRowIsRefused' { Assert-ProveArrangement @((ProveCase @('x') @{})) @() @{} 46 } 'has no Required row for Live'
+CheckThrows 'ProveMissingKeyInPositiveCaseIsRefused' { Assert-ProveArrangement @((ProveCase @('x') @{ MEGA_A = '1' })) $proveRows 46 } 'lacks MEGA_B for Live'
+CheckThrows 'ProveOmitAllCaseHoldingAKeyIsRefused' { Assert-ProveArrangement @((ProveCase @('x') @{ MEGA_A = '1' } 'MEGA_A is missing' 'all')) $proveRows 46 } 'names every setting omitted'
+CheckThrows 'ProveOmitAllRefusesOnItsFirstRequiredRead' { Assert-ProveArrangement @((ProveCase @('x') @{} 'MEGA_B is missing' 'all')) $proveRows 46 } 'so it refuses on MEGA_A'
+CheckThrows 'ProveCaseBeforeAnyReadHoldingASettingIsRefused' { Assert-ProveArrangement @((ProveCase @() @{ MEGA_A = '1' })) $proveRows 46 } 'refuses before any read but holds settings'
+CheckThrows 'ProveModeWithoutARequiredRowIsRefused' { Assert-ProveArrangement @((ProveCase @('x') @{})) @() 46 } 'has no Required row for Live'
 $modeSource = ([IO.File]::ReadAllText((Join-Path $repository 'ProductionRealization\TestExecution\Settles_ExecutionObligations\Value.Data___WorkerLaunchTerms.cs'))) + "`n" +
   ([IO.File]::ReadAllText((Join-Path $repository 'ProductionRealization\TestExecution\Runs_RuntimeCommands\Component.Computation___RuntimeArguments.cs')))
 $modeConstants = @('SharedWorkerMode = "--mega-shared-worker"', 'RecoverFlag = "--mega-recover"', 'ReviewFlag = "--mega-review"', 'FinalWaitFlag = "--mega-final-wait"')
@@ -247,7 +273,8 @@ Record 'ProveCaseHoldingAnUnreadSettingIsRefused' ($unreadAnswer -clike '*holds 
 # The budget is the generator's own named constant now, and this keeps the independent literal expectation plus the
 # real behavioural enforcement by Assert-ProveArrangement.
 $atBudget = 'C:\' + ('p' * 43)
-function BudgetAnswer([object[]]$Arguments, [string]$Root) { try { Assert-ProveArrangement @((ProveCase $Arguments @{ MEGA_A = '1'; MEGA_B = '1'; MEGA_PUBLICATION_ROOT = $Root })) $proveRows 46; return '' } catch { return $_.Exception.Message } }
+$budgetRows = @($proveRows) + @((ProveRow 'MEGA_PUBLICATION_ROOT' 'Required' 'Optional'))
+function BudgetAnswer([object[]]$Arguments, [string]$Root) { try { Assert-ProveArrangement @((ProveCase $Arguments @{ MEGA_A = '1'; MEGA_B = '1'; MEGA_PUBLICATION_ROOT = $Root })) $budgetRows 46; return '' } catch { return $_.Exception.Message } }
 $budgetAnswers = @((BudgetAnswer @('x') $atBudget), (BudgetAnswer @('x') ($atBudget + 'p')), (BudgetAnswer @('--mega-review') ($atBudget + 'p')), (BudgetAnswer @('--mega-shared-worker') ($atBudget + 'p')), (BudgetAnswer @('--mega-recover') ($atBudget + 'p')))
 Record 'ProvePublicationBudgetIsEnforcedForProducingModes' ($publicationBudget -eq 46 -and $atBudget.Length -eq 46 -and $budgetAnswers[0] -ceq '' -and $budgetAnswers[1] -clike '*over the budget of 46*' -and $budgetAnswers[2] -ceq '' -and $budgetAnswers[3] -clike '*over the budget of 46*' -and $budgetAnswers[4] -clike '*over the budget of 46*') 'budget 46 enforced for producing modes only' ($budgetAnswers -join ' | ')
 $proveBlock = @($ast.EndBlock.Statements | Where-Object { $_.Extent.Text.StartsWith('if ($Prove) {') })
