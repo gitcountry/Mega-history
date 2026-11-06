@@ -70,22 +70,14 @@ original UTF16 code units, each low byte then high byte. No Unicode normalizatio
 or UTF8 replacement is used. Facts retain the original string/tag and unique
 campaign/controller/job/build/run/runner/iteration/attempt/execution identities.
 
-The run index's Jenkins-result paragraph is a static fact about *this page*, not a
-promise about the build: it was written before the triggering build finished, states
-that plainly, and links straight to Jenkins' own build page and completed-build API as
-the one authoritative, always-current source for the eventual result. It is never
-rewritten after the fact and carries no second, Mega-side copy of that result.
-
-An `Available` MP4 evidence item's listed SHA256/length is the already-recorded,
-already byte-checked reference from Report's own qualification, never a hash freshly
-computed by rendering. It identifies which exact bytes are linked and tells a reviewer
-to download and open with a standard local player, since Jenkins' default
-content-security-policy can block in-page playback; it is not a claim that this page
-independently verified MP4 container or decode correctness, which remains the live
-producer's own separate fact (`Component.Mechanism___MediaFoundationEncoder.cs`). The
-Giga course's `giga-index.html` shows the same digest/length/instruction for its own
-`soft-failure-video.mp4`, computed once at archiving time from the file actually copied
-into the run archive.
+Two human-facing limits, stated once: the run index's Jenkins-result line is written
+before the triggering build finishes and is never rewritten, so it names Jenkins' own
+Build/API link as the current source rather than claiming a result itself. An
+`Available` MP4 item's SHA256/length (recorded reference in `Invoke-JenkinsEvidence.ps1`,
+computed once at archiving time in the Giga course's `giga-index.html`) and its
+download-and-open note never claim independent MP4 container/decode qualification;
+that remains the live producer's own separate fact
+(`Component.Mechanism___MediaFoundationEncoder.cs`), unobserved from either page.
 
 Archive **only** `mega-run.json`, `mega-index.html` and that build's exact
 `run/<runId>/**`, including failed builds. Use fresh owned workspaces and reject
