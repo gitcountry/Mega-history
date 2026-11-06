@@ -905,8 +905,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◆  The duty is that the reservation still ends once and the provider's retirement still reaches Done.
         //◆ The held callback is load-bearing, not decoration: it blocks the SDK's own receive loop, so the
         //◆  disconnection this fan-out schedules cannot get past its blocking browser close to the SDK disposal,
-        //◆  which is what leaves that driver genuinely alive for the scope owner to stop. Released without it,
-        //◆  the provider's own disposal would likely win and the stop would land on a driver already going away.
+        //◆  which is what leaves that driver genuinely alive for the scope owner to stop. That is why the hold
+        //◆  exists here; this case makes no claim about how an unheld ordering would land.
+        //◆ The hold must also be released by this case and never by its own watchdog: that watchdog THROWS
+        //◆  inside the callback and the throw is carried into ingress as a provider degradation, which would
+        //◆  silently shorten the staged window while every other oracle still passed. So after the join this
+        //◆  case requires that no degradation reached ingress at all.
         //◆ Premises are established, never assumed: one adopted identity with its pin held, that process
         //◆  positively alive (an unsignalled pin answers Owed), the held frame observed as this session's own, and
         //◆  the stop revalidated against the registered creation time with its exit observed through the retained
@@ -1002,6 +1006,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(1, ingress.Begins);
                 Assert.Equal(1, ingress.Ends);
                 Assert.Equal(0, ingress.LateEnqueues);
+                //◆ read after the join, so it covers the whole staged window: a hold released by its own
+                //◆  watchdog instead of by this case would have reported a degradation here, and the window
+                //◆  this case claims to have staged would have been shorter than it says.
+                Assert.DoesNotContain(ingress.Events(), each => each.Kind == FrameEventKind.Degradation);
                 int handedOver = ingress.Events().Length;
                 Assert.True(handedOver >= 1, "no frame was ever handed over, so no reservation was ever live: " + ingress.Describe());
                 ProviderCloseOutcome again = provider.Retire(Scope, settled, Cut(Budget), CancellationToken.None);

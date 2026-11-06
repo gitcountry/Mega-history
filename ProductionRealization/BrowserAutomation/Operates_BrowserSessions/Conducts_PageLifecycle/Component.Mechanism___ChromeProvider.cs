@@ -287,6 +287,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆  order is load-bearing: after the disposal there is nothing left to answer a challenge.
             ResumeDriverHandshake(cut, cancellation);
             DisconnectOwned();
+            //◆ before the wait this fact can end, not after it: a relayed exit already supplied by the
+            //◆  caller is read here, so a reservation whose only other witness is unobtainable does not spend a
+            //◆  whole cut discovering evidence that arrived with the request. It changes no other prerequisite.
+            LatchAndRecordRelayedDriverExit(retiredScope, retired);
             Ended ended = AwaitQuiet(cut, cancellation);
             int running = Acting();
             //◆ the exact registered driver's own exit is part of this join: a provider that started a
@@ -1490,6 +1494,31 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private void RecordDriverResume(string outcome)
         {
             lock (_gate) _driverResume = outcome;
+        }
+
+        //◆ The relayed route's own match and latch, read where that fact arrives instead of only after the
+        //◆  quiet wait: when this provider registered a driver whose exit is not yet observed and the relayed
+        //◆  answer is that exact scope's own Retired with nothing still owned, the exit is latched here and the
+        //◆  release is labelled exactly as DriverEnded labels it, because that label is this provider's
+        //◆  disclosure of which route established the exit.
+        //◆ The match is pure — the same static comparison, no native query, no new state and nothing
+        //◆  scheduled — but latching and labelling are effects, which is why this is named for all of it.
+        //◆ Nothing is forged: a provider that created no driver, one whose driver is not known yet, and one
+        //◆  whose exit is already observed all leave here having done nothing, so every course that relays
+        //◆  nothing still reaches DriverEnded's own pin route after its joins, and a late-identified driver is
+        //◆  never given a relay it did not earn.
+        private void LatchAndRecordRelayedDriverExit(OwnedScope retiredScope, RetireOwnedResult retired)
+        {
+            ProcessRef driver;
+            lock (_gate)
+            {
+                if (!_driverCreated || _driverExitObserved) return;
+                driver = _driverProcess;
+            }
+            if (driver == null) return;
+            if (!ScopeRetiredTheDriver(driver, retiredScope, retired)) return;
+            lock (_gate) _driverExitObserved = true;
+            RecordDriverRelease("scope-retired:" + Named(driver.Scope));
         }
 
         //◆ Done only when this provider started no driver, or the exact registered driver's exit was
@@ -2775,8 +2804,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
             }
 
-            //◆ ends the reservation after callbacks join and either stop/detach settle or context closure is
-            //◆  observed in provider retirement. The reservation stays owed until ingress accepts the end.
+            //◆ ends the reservation after callbacks join and either stop/detach settle, context closure is
+            //◆  observed in provider retirement, or that retirement latched the exact registered driver's own
+            //◆  exit — which retires a witness that exit made unobtainable, never a join. The reservation stays
+            //◆  owed until ingress accepts the end.
             private Ended AwaitCast(MonotonicCut cut, CancellationToken cancellation)
             {
                 while (true)
@@ -2790,13 +2821,25 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
 
             //◆ non-blocking: ends the reservation once quiet (exactly once); true when none is open.
+            //◆ The context branch takes a third terminal evidence: this provider's own latched exit of the
+            //◆  exact registered driver. Its role is NOT to assert quiet — the four conjuncts below are the
+            //◆  whole safety argument and none of them moves. It retires an unobtainable requirement: once that
+            //◆  driver is gone, the context closure this branch demands can only be reported over its own dead
+            //◆  connection and the requested close can only fault, so the gate is unsatisfiable rather than
+            //◆  slow, and a reservation would stay owed forever with nothing left that could ever end it.
+            //◆ No claim is made that no callback can arrive after that exit: a captured handler may still
+            //◆  enter this process. It cannot enqueue, because EndCast detaches synchronously, OnCastFrame reads
+            //◆  the closed admission under this gate before any delivery, and every entrant is counted here
+            //◆  until its own finally. Done still needs Acting() == 0, which counts this ledger and these
+            //◆  callbacks independently of any relayed answer, so a relayed fact can end a reservation but can
+            //◆  never stand in for a join.
             internal bool TryEndCast()
             {
                 lock (_owner._gate)
                 {
                     if (!_reserved || _ended) return true;
                     bool castEnded = _castEndsWithContext
-                        ? _contextClosed || (_close != null && _close.Status == TaskStatus.RanToCompletion)
+                        ? _contextClosed || (_close != null && _close.Status == TaskStatus.RanToCompletion) || _owner._driverExitObserved
                         : (_castStop == null || _castStop.IsCompleted) && (_castDetach == null || _castDetach.IsCompleted);
                     bool quiet = _castClosed && !_subscribing && !_castEndPending && _castCallbacks == 0 && castEnded;
                     if (!quiet) return false;
