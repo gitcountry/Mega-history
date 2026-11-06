@@ -130,28 +130,58 @@ namespace Mega.Tests.CooperationGuarantees
 
                 //◆ Read back from the closed v4 streams; nothing below is kept from the live owners.
                 WindowFact window;
-                GapFact loss;
-                ReadCaptured(c, participants.Records, out window, out loss);
+                ImmutableArray<GapFact> frameGaps;
+                ReadCaptured(c, participants.Records, out window, out frameGaps);
 
-                //◆ Real accepted footage AND a real underlying source loss in the same window: the window holds
-                //◆  frames the real pool actually retained from the real provider, and the loss is the ingress
-                //◆  queue's own refusal, naming no member and sitting inside this window's own bounds.
+                //◆ Real accepted footage: the window holds frames the real pool actually retained from the real
+                //◆  provider.
                 Assert.NotEmpty(window.Frames);
                 Assert.Equal(EvidenceRequirement.Required, window.Obligation.Requirement);
                 Assert.Contains(window.WindowId, closure.WindowIds);
+
+                //◆ The real stream's own published answer, retained by the forwarder exactly as returned, so
+                //◆  the loss this case reasons about is the one the producer actually summarised.
+                FrameRetireAnswer retirement = participants.Stream.Retirement;
+                Assert.NotNull(retirement);
+                Assert.Equal(FrameRetireStatus.Retired, retirement.Status);
+                Assert.False(retirement.Losses.IsDefault, "the retired stream published no loss summaries");
+
+                //◆ The loss this case's own hold caused, typed from the producer's summary and never from its
+                //◆  reason text: the ingress tally's ordinary group, refusing for want of room while both slots
+                //◆  were full. Its represented envelope is a KNOWN loss of represented sample points -- the
+                //◆  ingress queue turns each offer's receipt point into a known represented sample in the same
+                //◆  domain before tallying it -- which is not knowledge of browser generation time.
+                FrameLoss held = Assert.Single(retirement.Losses.Where(each =>
+                    each.Stage == FrameLossStage.Ingress && each.Group == FrameLossGroup.Ordinary));
+                Assert.Equal(FrameLossReason.Full, held.Reasons & FrameLossReason.Full);
+                Assert.True(held.CountComplete && held.KnownCount > 0, "the held delivery's own loss counted "
+                    + held.KnownCount + ", complete=" + held.CountComplete);
+                Assert.True(held.SourceComplete, "the ordinary ingress loss established no comparable envelope");
+                Assert.NotNull(held.FirstSource);
+                Assert.NotNull(held.LastSource);
+                Assert.Equal(window.From.ClockDomain, held.FirstSource.ClockDomain);
+                //◆ Inside the protected window, which is what arming the hold after the boundary secured.
+                Assert.InRange(held.FirstSource.ReceiptTick, window.From.ReceiptTick, window.To.ReceiptTick);
+                Assert.InRange(held.LastSource.ReceiptTick, window.From.ReceiptTick, window.To.ReceiptTick);
+
+                //◆ Every summary the stream published has its own durable row, correlated by that summary's own
+                //◆  recorded observation, and no two rows are the same: the ordinary cause and the cutoff cause
+                //◆  are both preserved with their own identities rather than one being taken as "the" gap.
+                GapFact[] correlated = retirement.Losses
+                    .Select(each => Assert.Single(frameGaps.Where(gap => Observes(gap, each)))).ToArray();
+                Assert.Equal(retirement.Losses.Length,
+                    correlated.Select(gap => gap.Identity).Distinct(StringComparer.Ordinal).Count());
+
+                //◆ The held cause's own durable row: no member association invented, the producer's own
+                //◆  represented envelope carried through, and a KNOWN loss of this window's footage.
+                GapFact loss = Assert.Single(frameGaps.Where(gap => Observes(gap, held)));
+                Assert.Equal(EvidenceSourceKind.BrowserFrames, loss.Origin);
                 Assert.Null(loss.Command);
                 Assert.Null(loss.WindowId);
-                Assert.Equal(EvidenceSourceKind.BrowserFrames, loss.Origin);
                 Assert.NotNull(loss.Extent);
-                Assert.Equal(window.From.ClockDomain, loss.Extent.From.ClockDomain);
-                Assert.InRange(loss.Extent.From.ReceiptTick, window.From.ReceiptTick, window.To.ReceiptTick);
-
-                //◆ The real provider establishes no source-known coordinate on a delivered frame, so an ingress
-                //◆  refusal's extent is its reports' receipt bracket rather than an observed source envelope.
-                //◆  That is what makes this a POSSIBLE loss of this window's footage and not a known one, and it
-                //◆  is read from the producer rather than chosen here. A Missing kind would be a real change in
-                //◆  the provider's own coordinates and must fail this expectation rather than pass quietly.
-                Assert.Equal(GapKind.Unknown, loss.Kind);
+                Assert.Equal(held.FirstSource.ReceiptTick, loss.Extent.From.ReceiptTick);
+                Assert.Equal(held.LastSource.ReceiptTick, loss.Extent.To.ReceiptTick);
+                Assert.Equal(GapKind.Missing, loss.Kind);
 
                 string[] inputs = window.Frames.Select(frame => participants.FramePath(frame.RelativePath))
                     .ToArray();
@@ -193,8 +223,11 @@ namespace Mega.Tests.CooperationGuarantees
                     + "/" + answer.Fault + ": " + answer.Reason);
                 CoverageItem video = answer.Overview.Completeness.Items
                     .SingleOrDefault(item => item.Source == EvidenceSourceKind.FailureVideo);
+                //◆ A known loss of represented samples inside this window's own extent, so the required video
+                //◆  is Missing, not merely unestablished -- the honest consequence of the producer actually
+                //◆  establishing that envelope.
                 Assert.NotNull(video);
-                Assert.Equal(CoverageStanding.Unknown, video.Standing);
+                Assert.Equal(CoverageStanding.Missing, video.Standing);
                 Assert.NotEqual(EvidenceCompleteness.Complete, answer.Overview.Completeness.Completeness);
 
                 //◆ Linked to that exact file and that exact source, through the record's own rows: the published
@@ -277,15 +310,26 @@ namespace Mega.Tests.CooperationGuarantees
             return answer.Closure;
         }
 
-        //◆ The one window and the one browser-frame loss this execution durably recorded, read forward through
-        //◆  the public record read with the reader released on its own terms.
+        //◆ The one window and EVERY browser-frame loss this execution durably recorded -- the ingress queue
+        //◆  keeps a separate tally per stage and group, so more than one legitimate cause row is normal.
         private static void ReadCaptured(ReadSelectionRecordCourse course, ExecutionFactsOffer facts,
-            out WindowFact window, out GapFact loss)
+            out WindowFact window, out ImmutableArray<GapFact> frameGaps)
         {
             ImmutableArray<RecordedEvidence> rows = Evidence(course, facts);
             window = Assert.Single(rows.Where(row => row.Window != null).Select(row => row.Window));
-            loss = Assert.Single(rows.Where(row => row.Gap != null
-                && row.Gap.Origin == EvidenceSourceKind.BrowserFrames).Select(row => row.Gap));
+            frameGaps = rows.Where(row => row.Gap != null
+                && row.Gap.Origin == EvidenceSourceKind.BrowserFrames).Select(row => row.Gap).ToImmutableArray();
+            Assert.NotEmpty(frameGaps);
+        }
+
+        //◆ Whether this durable row is the one that carries that loss summary, by the observation the summary
+        //◆  itself recorded. Typed coordinates only: no reason text is read and no row is taken by position.
+        private static bool Observes(GapFact gap, FrameLoss loss)
+        {
+            ObservationTime observed = loss.LastReceipt ?? loss.FirstReceipt;
+            return gap.Observed != null && observed != null
+                && gap.Observed.ClockDomain == observed.ClockDomain
+                && gap.Observed.ReceiptTick == observed.ReceiptTick;
         }
 
         //◆ The accepted job, its own completion and the artifact that completion published, read back the same

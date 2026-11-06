@@ -382,7 +382,16 @@ namespace Mega.Tests.CooperationGuarantees
 
         public long ReadAdmitted(ExecutionBinding binding) { return _real.ReadAdmitted(binding); }
 
-        public FrameRetireAnswer RetireFrames(RetireFramesRequest request) { return _real.RetireFrames(request); }
+        //◆ The real owner's own answer, retained exactly as it was returned and passed on unchanged, so a case
+        //◆  can read the typed loss summaries the stream actually published rather than infer them.
+        internal FrameRetireAnswer Retirement { get; private set; }
+
+        public FrameRetireAnswer RetireFrames(RetireFramesRequest request)
+        {
+            FrameRetireAnswer answer = _real.RetireFrames(request);
+            Retirement = answer;
+            return answer;
+        }
 
         //◆ Arms the hold, so the delivery that is held is the first one AFTER this call. Until then every real
         //◆  offer is forwarded at once and retained as ordinary accepted footage.
