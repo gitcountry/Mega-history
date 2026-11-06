@@ -208,13 +208,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.True(_queue.IsClosed || SealWithinBound(), "the queue sealed after the drain");
         }
 
-        //◆ The oracle is the probe's own finite bound: another thread must complete a queue operation while
-        //◆  this sink call is acting, so a delivery that held the queue gate across the offer would leave the probe
-        //◆  unfinished at ProbeBound and fail the case. AwaitOffers answers at the offer's ENTRY, before the
-        //◆  callback runs, so the case waits for the callback's own completion signal before it reads the probe's
-        //◆  result; without that it would race its own observation instead of the product.
-        //◆ The probe task is joined within the bound whether it finished or not, so no spawned queue work
-        //◆  outlives the case. A probe still unfinished at that point is itself the failure this case reports.
+        //◇ AwaitOffers answers at the offer's ENTRY, before the callback runs.
+        //◇ Proof limit: another thread must complete a queue operation while this sink call is acting, so a
+        //◇  delivery holding the queue gate across the offer leaves the probe unfinished and fails the case. A
+        //◇  bounded wait on a probe that never finished is this case's cleanup request, not evidence that it ended.
         [Fact]
         public void Start_CallsTheSinkOutsideTheQueueGate()
         {
@@ -247,9 +244,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
                 finally
                 {
                     _sink.DuringNextOffer = null;
+                    Task<IngressAnswer> spawned = probing;
+                    if (spawned != null) spawned.Wait(WaitBound);
                 }
-                Task<IngressAnswer> spawned = probing;
-                if (spawned != null) spawned.Wait(WaitBound);
             }
             Assert.True(observed, "the probe inside the sink call never reported its own completion");
             Assert.True(probed, "a queue operation could not complete during a sink call");
