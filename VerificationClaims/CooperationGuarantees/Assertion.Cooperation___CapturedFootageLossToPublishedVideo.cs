@@ -323,6 +323,7 @@ namespace Mega.Tests.CooperationGuarantees
             string first = null;
             string last = null;
             string browser = "never attempted";
+            string observedBrowser = "no prerequisite or fault observed";
             int attempts = 0;
             while (true)
             {
@@ -341,9 +342,14 @@ namespace Mega.Tests.CooperationGuarantees
                 browser = retiring == null ? "no answer"
                     : retiring.Status + (retiring.CurrentPrerequisite == null ? ""
                         : "/firstUnmet=" + retiring.CurrentPrerequisite.FirstUnmet);
+                if (retiring != null && (retiring.CurrentPrerequisite != null || retiring.LastFault != null))
+                    observedBrowser = browser + "/pageUses=" + retiring.PageUsesActing
+                        + "/operations=" + retiring.OutstandingOperations
+                        + "/lastFault=" + (retiring.LastFault == null ? "none"
+                            : retiring.LastFault.Step + "/" + retiring.LastFault.Category);
                 Assert.True(DateTime.UtcNow < bound, "retirement stayed Owed for its whole original cut over "
                     + attempts + " attempts; first owed " + first + "; last owed " + last + "; browser "
-                    + browser);
+                    + browser + "; last observed browser prerequisite " + observedBrowser);
                 Thread.Sleep(RetireStep);
             }
             Assert.NotNull(answer.Closure);
