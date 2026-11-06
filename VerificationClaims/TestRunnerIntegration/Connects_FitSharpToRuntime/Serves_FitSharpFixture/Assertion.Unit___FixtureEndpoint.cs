@@ -825,15 +825,16 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.True(second.ContinueScript);
         }
 
-        //◆ End reports a supported completion failure only from a row this endpoint actually dispatched after
-        //◆ activation whose decoded runtime answer was a failed completion. A row refused here by its own
-        //◆ vocabulary was never sent and is an authoring fault, not a runtime failure, so it reports nothing; a
-        //◆ later passing row never clears a failure already answered.
+        //◆ End reports a supported completion failure from a row this endpoint dispatched after activation whose
+        //◆ decoded runtime answer was a failed completion. A row refused here by its own vocabulary was never sent
+        //◆ and is an authoring fault, not a runtime failure, so it reports nothing; a later passing row never
+        //◆ clears a failure already answered.
         //◆ Distinguishing: the three cases differ only in what the rows did, and the reported bit is read off the
-        //◆ exact End the endpoint constructed, so a witness derived from the row count, from stopping, or from any
-        //◆ non-dispatched refusal would show here.
+        //◆ exact End the endpoint constructed, so a witness derived from the row count, from stopping, or from a
+        //◆ vocabulary refusal would show here. The separate case below covers the operations whose completion was
+        //◆ never established at all, which is the reason this witness exists on the wire.
         [Fact]
-        public void EndExecution_ReportsASupportedCompletionFailure_OnlyFromADispatchedRowsFailedAnswer()
+        public void EndExecution_ReportsASupportedCompletionFailure_FromADispatchedRowsFailedAnswer()
         {
             var healthy = new Case();
             healthy.Activated();
@@ -864,6 +865,88 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(ScriptEndStatus.Released,
                 failed.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None).Status);
             Assert.True(ReportedCompletionFailure(failed));
+        }
+
+        //◆ This is the reason the End witness exists on the wire: an ACTIVATED row of valid supported vocabulary
+        //◆ whose completion this caller could not establish at all. The runtime answered nothing it could record,
+        //◆ so no runtime fact can carry the failure and only this caller can report it. Every such row is covered:
+        //◆ the line that cannot be encoded within the frame bound, the undelivered send, the transport's own
+        //◆ over-bound refusal, a disconnected exchange, and a reply that does not decode.
+        //◆ The runtime's own typed deadline answer is excluded: that is the runtime's deadline duty, which already
+        //◆ carries its own cause and terminal, and marking it here would claim a second failure for one deadline.
+        //◆ Distinguishing: all six cases activate and send the SAME valid supported row, so the witness cannot
+        //◆ follow the authoring, the vocabulary or the stop. Five establish no completion and must report; the
+        //◆ sixth establishes the deadline and must not. A body that marked only a decoded failed answer reports
+        //◆ none of the five; a body that marked every stop reports the sixth too.
+        [Fact]
+        public void EndExecution_ReportsASupportedCompletionFailure_WhenADispatchedRowsCompletionWasNotEstablished()
+        {
+            //◆ The line cannot be encoded within the frame bound, so nothing was sent and nothing answered.
+            var unencodable = new Case();
+            unencodable.Activated();
+            unencodable.Codec.ExecuteExceedsTheFrameBound = true;
+            ScriptRowAnswer overFrame = unencodable.Subject.Execute(Supported(), CancellationToken.None);
+            Assert.Equal(ScriptRowStatus.Refused, overFrame.Status);
+            Assert.Equal("Refused: the line cannot be encoded within the frame bound", overFrame.Message);
+            Assert.DoesNotContain(unencodable.Kinds(), kind => kind == ChannelFrameKind.Execute);
+            Assert.True(EndReports(unencodable), "an unencodable supported line reported no completion failure");
+
+            //◆ Sent, and its outcome unknown: it is never asked again, and no runtime fact can carry it.
+            var undelivered = new Case();
+            undelivered.Activated();
+            undelivered.Status(ChannelReplyStatus.Undelivered);
+            Assert.Equal(ScriptRowStatus.Unestablished,
+                undelivered.Subject.Execute(Supported(), CancellationToken.None).Status);
+            Assert.True(EndReports(undelivered), "an undelivered supported line reported no completion failure");
+
+            //◆ Refused by the transport before dispatch.
+            var overBound = new Case();
+            overBound.Activated();
+            overBound.Status(ChannelReplyStatus.OverBound);
+            Assert.Equal(ScriptRowStatus.Refused,
+                overBound.Subject.Execute(Supported(), CancellationToken.None).Status);
+            Assert.True(EndReports(overBound), "an over-bound supported line reported no completion failure");
+
+            //◆ The exchange ended without an answer of any kind.
+            var disconnected = new Case();
+            disconnected.Activated();
+            disconnected.Status(ChannelReplyStatus.Disconnected);
+            Assert.Equal(ScriptRowStatus.Unestablished,
+                disconnected.Subject.Execute(Supported(), CancellationToken.None).Status);
+            Assert.True(EndReports(disconnected), "a disconnected supported line reported no completion failure");
+
+            //◆ Answered with bytes that establish no line answer.
+            var undecodable = new Case();
+            undecodable.Activated();
+            undecodable.Channel.Queue(frame => Reply(frame, undecodable.Codec.Malformed));
+            Assert.Equal(ScriptRowStatus.Unestablished,
+                undecodable.Subject.Execute(Supported(), CancellationToken.None).Status);
+            Assert.True(EndReports(undecodable), "an undecodable answer reported no completion failure");
+
+            //◆ The runtime's own deadline answered this line: its cause and terminal are the runtime's, so this
+            //◆ caller reports no second failure for it.
+            var expired = new Case();
+            expired.Activated();
+            expired.Channel.Queue(frame => Reply(frame, expired.Codec.EncodeTimeout(
+                new TimeoutNotice(null, StopStanding.Requested, TerminalPersistence.Unconfirmed, null))));
+            Assert.Equal(ScriptRowStatus.Expired,
+                expired.Subject.Execute(Supported(), CancellationToken.None).Status);
+            Assert.False(EndReports(expired), "the runtime's own deadline answer was reported as a second failure");
+        }
+
+        //◆ One row of valid supported vocabulary, identical in every case above, so no case can differ by its
+        //◆ authoring.
+        private static ScriptRowRequest Supported()
+        {
+            return Row("EnterText", "#name", "Ada");
+        }
+
+        //◇ Ends the case and reads the witness off the exact End frame this endpoint sent.
+        private static bool EndReports(Case c)
+        {
+            c.ReleasedEnd();
+            c.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
+            return ReportedCompletionFailure(c);
         }
 
         //◇ Read off the exact End frame this endpoint sent, so the witness is the value it actually reported.

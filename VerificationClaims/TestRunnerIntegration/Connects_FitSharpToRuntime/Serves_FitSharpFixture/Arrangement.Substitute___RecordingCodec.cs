@@ -12,13 +12,15 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
 {
     //◆ A token is four bytes naming one recorded value; a decode of another kind's token, an unknown token
     //◆  or a malformed payload answers null, as the real codec's strict decode does. Encoding null answers no payload,
-    //◆  and so does encoding an Activate request while ActivateExceedsTheFrameBound is set, as the real codec does for
-    //◆  a payload beyond its frame bound.
+    //◆  and so does encoding an Activate or Execute request while its own ExceedsTheFrameBound flag is set, as the
+    //◆  real codec does for a payload beyond its frame bound: an authored value long enough to pass the ceiling is
+    //◆  refused before anything is written, so the caller receives no payload at all.
     internal sealed class RecordingCodec : IPayloadCodec
     {
         private readonly List<object> _values = new List<object>();
 
         internal bool ActivateExceedsTheFrameBound;
+        internal bool ExecuteExceedsTheFrameBound;
 
         internal ImmutableArray<byte> Malformed { get { return ImmutableArray.Create<byte>(0xEE); } }
 
@@ -39,7 +41,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
 
         public ImmutableArray<byte> EncodeActivate(RunActivationRequest request) { return ActivateExceedsTheFrameBound ? default(ImmutableArray<byte>) : Record(request); }
         public RunActivationRequest DecodeActivate(ImmutableArray<byte> payload, MonotonicCut cut) { return Read<RunActivationRequest>(payload); }
-        public ImmutableArray<byte> EncodeExecute(ExecuteRequest request) { return Record(request); }
+        public ImmutableArray<byte> EncodeExecute(ExecuteRequest request) { return ExecuteExceedsTheFrameBound ? default(ImmutableArray<byte>) : Record(request); }
         public ExecuteRequest DecodeExecute(ImmutableArray<byte> payload, string requestId) { return Read<ExecuteRequest>(payload); }
         public ImmutableArray<byte> EncodeEnd(EndRequest request) { return Record(request); }
         public EndRequest DecodeEnd(ImmutableArray<byte> payload, string requestId, MonotonicCut cut) { return Read<EndRequest>(payload); }

@@ -25,6 +25,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         private const string Malformed = "inv-pair-live-malformed";
         private const string Blocked = "inv-pair-live-blocked";
         private const string Successor = "inv-pair-live-successor";
+        private const string OverFrame = "inv-pair-live-overframe";
+        private const string BadVocabulary = "inv-pair-live-authoring";
+        private const string Quiet = "inv-pair-live-quiet";
 
         private static ScriptActivateRequest Activation(string invocation, string durationOverride)
         {
@@ -398,6 +401,121 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             }
             catch (Exception error) { primary = error; }
             DisposeHosts(hosts, primary);
+        }
+
+        //◆ The real fixture, the real authenticated pipe, the real codec and the real lifecycle, over three courses
+        //◆ of one runner. The discriminating one authors a row of valid supported vocabulary whose protected value
+        //◆ makes its encoded line exceed the transport frame: the fixture refuses it before sending, so the
+        //◆ runtime never sees it, records no admission and no conclusion for it, and no browser effect exists to
+        //◆ invent. That execution ran no supported operation to completion and MUST NOT end Succeeded: End carries
+        //◆ this caller's own supported-completion witness and the real lifecycle elects Failed for its normal end.
+        //◆ Beside it, malformed authoring is refused by the fixture and leaves the runtime truthfully Succeeded,
+        //◆ and a course that authored nothing is Succeeded too, so the witness is neither missed nor set by any
+        //◆ stop. Each course releases its own predecessor, which is why the runner admits the next one.
+        //◇ The witness is read off the exact EndRequest the real server decoded, not off a value handed to the
+        //◇ lifecycle directly, so this reaches the actual fixture producer and not a rehearsal of the bit.
+        [Fact]
+        public void EndExecution_ElectsFailed_WhenASupportedRowsCompletionWasNeverEstablished()
+        {
+            var hosts = new List<LivePairHost>();
+            Exception primary = null;
+            try
+            {
+                ChannelPairings.With(pairings =>
+                {
+                    RunnerScope runner = FitSharpToRuntimeBox.CreateRunnerScope();
+
+                    //◆ A supported EnterText whose value alone needs more than the frame bound, twice over: the
+                    //◆ line carries it as the protected value and again among the authored fields.
+                    var authored = new string('x', ChannelPairing.MaxFrameBytes);
+                    LivePairHost unsent = Host(hosts, "overframe");
+                    ChannelPairing overFramePairing = pairings.Create(runner, unsent.Served);
+                    Assert.Equal(StartRuntimeStatus.Started, overFramePairing.Start().Status);
+                    ScriptActivateAnswer running =
+                        overFramePairing.Fixture.Activate(Activation(OverFrame, null), CancellationToken.None);
+                    AssertTheRuntimeActivated(running, unsent, OverFrame);
+
+                    ScriptRowAnswer refusedRow = overFramePairing.Fixture.Execute(
+                        Row(ImmutableArray.Create("EnterText", "#name", authored)), CancellationToken.None);
+                    Assert.True(refusedRow.Status == ScriptRowStatus.Refused && !refusedRow.ContinueScript,
+                        OverFrame + " was not refused before dispatch: " + refusedRow.Status + " "
+                            + refusedRow.Message);
+                    Assert.Equal("Refused: the line cannot be encoded within the frame bound", refusedRow.Message);
+
+                    ScriptEndAnswer failed =
+                        overFramePairing.Fixture.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
+                    Assert.True(failed.Status == ScriptEndStatus.Released, OverFrame + " was not released: end="
+                        + failed.Status + " message=" + failed.Message + " " + Course(unsent));
+                    //◆ The witness crossed the real wire on this execution's own End.
+                    Assert.True(unsent.Served.Ends.Single().SupportedCompletionFailed,
+                        OverFrame + " ended without reporting its unestablished supported completion: "
+                            + Course(unsent));
+                    //◆ And the real lifecycle elected Failed from it, rather than a clean normal end.
+                    Assert.True(failed.OutcomeKnown && failed.Outcome == TerminalOutcome.Failed,
+                        OverFrame + " did not end Failed: known=" + failed.OutcomeKnown + " outcome="
+                            + failed.Outcome + " " + Course(unsent));
+                    //◆ The operation itself stays honest: nothing was admitted, issued or concluded for it, so the
+                    //◆ Failed terminal rests on the unestablished completion and on no invented effect.
+                    AssertNoOperationWasRecorded(unsent, OverFrame);
+
+                    //◆ Malformed authoring: refused by the fixture, never sent, and NOT a runtime failure.
+                    LivePairHost authoring = Host(hosts, "authoring");
+                    ChannelPairing authoringPairing = pairings.Create(runner, authoring.Served);
+                    Assert.Equal(StartRuntimeStatus.Started, authoringPairing.Start().Status);
+                    AssertTheRuntimeActivated(
+                        authoringPairing.Fixture.Activate(Activation(BadVocabulary, null), CancellationToken.None),
+                        authoring, BadVocabulary);
+                    ScriptRowAnswer malformedRow = authoringPairing.Fixture.Execute(
+                        Row(ImmutableArray.Create("NotACommand", "#name")), CancellationToken.None);
+                    Assert.Equal(ScriptRowStatus.Refused, malformedRow.Status);
+                    Assert.Equal("Refused: unsupported command NotACommand", malformedRow.Message);
+                    ScriptEndAnswer authoringEnd =
+                        authoringPairing.Fixture.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
+                    Assert.True(authoringEnd.Status == ScriptEndStatus.Released, BadVocabulary
+                        + " was not released: end=" + authoringEnd.Status + " " + Course(authoring));
+                    Assert.False(authoring.Served.Ends.Single().SupportedCompletionFailed,
+                        BadVocabulary + " reported a runtime completion failure for an authoring fault");
+                    Assert.True(authoringEnd.OutcomeKnown && authoringEnd.Outcome == TerminalOutcome.Succeeded,
+                        BadVocabulary + " invented a runtime failure: outcome=" + authoringEnd.Outcome + " "
+                            + Course(authoring));
+                    AssertNoOperationWasRecorded(authoring, BadVocabulary);
+
+                    //◆ A course that authored nothing at all still ends Succeeded, so neither the End itself nor a
+                    //◆ stopped script is what sets the witness.
+                    LivePairHost quiet = Host(hosts, "quiet");
+                    ChannelPairing quietPairing = pairings.Create(runner, quiet.Served);
+                    Assert.Equal(StartRuntimeStatus.Started, quietPairing.Start().Status);
+                    AssertTheRuntimeActivated(
+                        quietPairing.Fixture.Activate(Activation(Quiet, null), CancellationToken.None), quiet, Quiet);
+                    ScriptEndAnswer quietEnd =
+                        quietPairing.Fixture.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
+                    Assert.True(quietEnd.Status == ScriptEndStatus.Released, Quiet + " was not released: end="
+                        + quietEnd.Status + " " + Course(quiet));
+                    Assert.False(quiet.Served.Ends.Single().SupportedCompletionFailed,
+                        Quiet + " reported a completion failure with no authored row at all");
+                    Assert.True(quietEnd.OutcomeKnown && quietEnd.Outcome == TerminalOutcome.Succeeded,
+                        Quiet + " did not end Succeeded: outcome=" + quietEnd.Outcome + " " + Course(quiet));
+                });
+            }
+            catch (Exception error) { primary = error; }
+            DisposeHosts(hosts, primary);
+        }
+
+        //◆ One authored row under this case's own budget, with the cells exactly as a script supplies them.
+        private static ScriptRowRequest Row(ImmutableArray<string> cells)
+        {
+            return new ScriptRowRequest(4, cells, "group-pair-live", "page-pair-live", Budget);
+        }
+
+        //◆ No admission, issuance, conclusion or uncertainty stands for any authored operation of this execution,
+        //◆ so nothing claims the refused row ran and nothing claims a browser effect for it.
+        private static void AssertNoOperationWasRecorded(LivePairHost host, string invocation)
+        {
+            ImmutableArray<RecordedCommand> accepted = host.ReadCommandFacts(invocation);
+            foreach (RecordedCommand fact in accepted)
+                Assert.True(fact.Kind != CommandFactKind.Admission && fact.Kind != CommandFactKind.Issuance
+                    && fact.Kind != CommandFactKind.Result && fact.Kind != CommandFactKind.Uncertainty,
+                    invocation + " recorded " + fact.Kind + " for an operation that was never sent");
         }
 
         private static void DisposeHosts(List<LivePairHost> hosts, Exception primary)
