@@ -83,6 +83,39 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
+        //◆ The admission closure freezes on its FIRST closer, including a closer that established no observation
+        //◆ at all: the phase that same closure advances is what makes "closed with nothing established"
+        //◆ distinguishable from "never closed", so a later closer carrying a real reading is refused the slot.
+        //◇ Driven at this owner's own state, because the gate and the monotonic phase that carry this law are its
+        //◇ own; the End course below proves the same freeze through the public operation a caller actually drives.
+        //◇ A bare standing is its whole subject here: this law needs no activation, record port or ending pass,
+        //◇ and the phase starts before Admitting, so the first closure is the first phase advance.
+        [Fact]
+        public void CloseAdmission_FreezesItsFirstClosureIncludingAnUnestablishedOne()
+        {
+            //◆ The unestablished first closure. Reaching Ending is what states that a closure happened at all,
+            //◆ and the later real reading must not become this execution's source cutoff.
+            LifecycleStanding unknownFirst = new LifecycleStanding();
+            unknownFirst.CloseAdmission(null);
+            Assert.Equal(LifecyclePhase.Ending, unknownFirst.ReadPhase());
+            Assert.Null(unknownFirst.ReadAdmissionClosure());
+            unknownFirst.CloseAdmission(LifecycleValues.At(70000000L));
+            Assert.Null(unknownFirst.ReadAdmissionClosure());
+            Assert.Equal(LifecyclePhase.Ending, unknownFirst.ReadPhase());
+
+            //◆ The same law in the other direction: an established first closure is replaced neither by a later
+            //◆ different reading nor by a later unestablished one.
+            ObservationTime established = LifecycleValues.At(50000000L);
+            LifecycleStanding knownFirst = new LifecycleStanding();
+            knownFirst.CloseAdmission(established);
+            Assert.Same(established, knownFirst.ReadAdmissionClosure());
+            knownFirst.CloseAdmission(LifecycleValues.At(70000000L));
+            Assert.Same(established, knownFirst.ReadAdmissionClosure());
+            knownFirst.CloseAdmission(null);
+            Assert.Same(established, knownFirst.ReadAdmissionClosure());
+            Assert.Equal(LifecyclePhase.Ending, knownFirst.ReadPhase());
+        }
+
         //◆ The first End's own clock read establishes nothing, so it carries that honest absence two ways:
         //◆ Capture's stop request receives an unestablished cutoff rather than a fabricated one, AND no
         //◆ terminal can be elected at all, because EnsureEndingCause needs its own real reading to retain an
