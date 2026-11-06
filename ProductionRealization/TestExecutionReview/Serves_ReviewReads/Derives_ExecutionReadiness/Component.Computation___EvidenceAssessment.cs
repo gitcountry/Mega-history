@@ -5,6 +5,7 @@ using System;
 using System.Threading;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.TestExecution.Keeps_ExecutionFacts;
@@ -242,7 +243,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 if (MatchesAny(still.Command, facts.Commands))
                     present++;
             return CountedItem(EvidenceSourceKind.VerificationStills, null, expected, present, obligation.Requirement,
-                facts.Gaps, captureClosed);
+                facts.Gaps, captureClosed, StillsReach(facts.Gaps, facts.Stills));
         }
 
         //◆ A per-run obligation's expected collection spans every command row and, as at most one further
@@ -346,7 +347,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 expected++;
                 if (at < 0) { matched[outcomes++] = captureClosed ? CoverageStanding.Missing : CoverageStanding.Pending; continue; }
                 claimed[at] = true;
-                matched[outcomes++] = WindowTally(pool[at], facts.JobProgress, facts.Finalized);
+                matched[outcomes++] = WindowTally(pool[at], facts.Gaps, facts.JobProgress, facts.Finalized);
             }
             //◆ A lifecycle cause is matched first by its own already-owned LifecycleFact.Identity against a
             //◆ window's recorded LifecycleFactIdentity -- the one established link for footage belonging to no
@@ -372,7 +373,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 if (at >= 0)
                 {
                     claimed[at] = true;
-                    matched[outcomes++] = WindowTally(pool[at], facts.JobProgress, facts.Finalized);
+                    matched[outcomes++] = WindowTally(pool[at], facts.Gaps, facts.JobProgress, facts.Finalized);
                     continue;
                 }
                 int unreferenced = UnclaimedWithoutLifecycleReference(pool, claimed);
@@ -397,7 +398,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             {
                 if (claimed[w]) continue;
                 expected++;
-                matched[outcomes++] = WindowTally(pool[w], facts.JobProgress, facts.Finalized);
+                matched[outcomes++] = WindowTally(pool[w], facts.Gaps, facts.JobProgress, facts.Finalized);
             }
             for (int at = 0; at < outcomes; at++)
             {
@@ -425,13 +426,124 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
         //◆ coverage, whatever a later merged job claims. Both bounds present is what establishment means here:
         //◆ SourceKnown on a derived bound says how it was obtained, not whether it was established, so a normal
         //◆ derived extent is not demoted. Whether a present extent is usable for a comparison is a separate
-        //◆ judgment this tally does not make.
-        private static CoverageStanding WindowTally(WindowCoverage window, ImmutableArray<JobProgress> progress,
-            bool finalized)
+        //◆ judgment, made by the reach rule for its own comparison only.
+        //◆ An observed source loss that reaches this window can only ever lower the answer its own job gives,
+        //◆ and only to a standing this item's counters understand: the requirement scaling of a lost member
+        //◆ stays with the item, as it already is for a counted shortfall.
+        private static CoverageStanding WindowTally(WindowCoverage window, ImmutableArray<GapFact> gaps,
+            ImmutableArray<JobProgress> progress, bool finalized)
         {
             if (window.SelectedFrames == null || window.From == null || window.To == null)
                 return CoverageStanding.Unknown;
-            return WindowJobStanding(window, progress, finalized);
+            CoverageStanding own = WindowJobStanding(window, progress, finalized);
+            CoverageStanding reached = FrameLossReach(gaps, window.From, window.To);
+            return Severity(reached) > Severity(own) ? reached : own;
+        }
+
+        //◆ What the actually observed evidence losses establish about one frame consumer whose own extent is
+        //◆ [from, to]; Complete means none of them bears on it, so it never lowers that member's own answer.
+        //◆ Reach IS the whole scope of a browser-frame loss: it names no member, and the obligation its
+        //◆ producer happened to name first is an association, never a scope -- which is why such a loss is
+        //◆ excluded from the obligation fold and answered only here, from its extent.
+        private static CoverageStanding FrameLossReach(ImmutableArray<GapFact> gaps, ObservationTime from,
+            ObservationTime to)
+        {
+            CoverageStanding standing = CoverageStanding.Complete;
+            foreach (GapFact gap in gaps)
+            {
+                if (gap.Kind == GapKind.Withdrawn) continue;
+                CoverageStanding fromGap;
+                if (UnestablishedFrameLoss(gap)) fromGap = CoverageStanding.Unknown;
+                else if (gap.Origin != EvidenceSourceKind.BrowserFrames) continue;
+                //◆ An Unknown-kind loss's extent is its reports' receipt bracket, not an observed source
+                //◆ envelope, so it places the loss nowhere and bears on every frame consumer.
+                else if (gap.Kind == GapKind.Unknown) fromGap = CoverageStanding.Unknown;
+                else fromGap = PlacedAgainst(gap.Extent, from, to);
+                if (Severity(fromGap) > Severity(standing)) standing = fromGap;
+            }
+            return standing;
+        }
+
+        //◆ Where one known loss's observed envelope falls against this member's own extent. An endpoint inside
+        //◆ that extent is a sample this member really lost: Missing. An envelope that only surrounds it
+        //◆ overlaps without placing any lost sample inside, and an envelope that cannot be compared at all is
+        //◆ no better: both leave the relation unestablished, which is Unknown and never a known Missing. An
+        //◆ envelope wholly outside this extent does not bear on this member at all, which is Complete.
+        //◇ The envelope is the bracket of a cause's lost frames, never an exact missing interval, so no lost
+        //◇ sample is ever derived from the span between its endpoints.
+        private static CoverageStanding PlacedAgainst(MissingExtent extent, ObservationTime from, ObservationTime to)
+        {
+            if (!Comparable(extent, from, to)) return CoverageStanding.Unknown;
+            if (extent.To.ReceiptTick < from.ReceiptTick || extent.From.ReceiptTick > to.ReceiptTick)
+                return CoverageStanding.Complete;
+            return Inside(extent.From, from, to) || Inside(extent.To, from, to)
+                ? CoverageStanding.Missing : CoverageStanding.Unknown;
+        }
+
+        //◆ Both intervals carry both endpoints, all four readings come from one producing clock, and neither
+        //◆ interval ends before it begins -- the same validity and domain rules the frame pool's own selection
+        //◆ applies to these coordinates. Receipt ticks are compared because every reading establishes one,
+        //◆ while a source tick is meaningful only where SourceKnown holds; mixing the two would compare
+        //◆ different quantities.
+        private static bool Comparable(MissingExtent extent, ObservationTime from, ObservationTime to)
+        {
+            if (extent == null || extent.From == null || extent.To == null) return false;
+            if (string.IsNullOrEmpty(from.ClockDomain) || from.ClockDomain != to.ClockDomain
+                || extent.From.ClockDomain != from.ClockDomain || extent.To.ClockDomain != from.ClockDomain)
+                return false;
+            return to.ReceiptTick >= from.ReceiptTick && extent.To.ReceiptTick >= extent.From.ReceiptTick;
+        }
+
+        private static bool Inside(ObservationTime point, ObservationTime from, ObservationTime to)
+        {
+            return point.ReceiptTick >= from.ReceiptTick && point.ReceiptTick <= to.ReceiptTick;
+        }
+
+        //◆ What those same losses establish about the verification stills. A still is selected from the frames
+        //◆ of (its own selected point, its command's ending], and this unit establishes no ending: the two
+        //◆ producers of CommandCoverage.Observed do not agree on one yet, so no loss may be placed inside that
+        //◆ span and none of them can ever name a still as known Missing here. A loss whose envelope ended
+        //◆ before every still's own selected point cannot be in any of those spans and bears on none.
+        private static CoverageStanding StillsReach(ImmutableArray<GapFact> gaps, ImmutableArray<StillFact> stills)
+        {
+            foreach (GapFact gap in gaps)
+            {
+                if (gap.Kind == GapKind.Withdrawn) continue;
+                if (UnestablishedFrameLoss(gap) || (gap.Origin == EvidenceSourceKind.BrowserFrames
+                    && (gap.Kind == GapKind.Unknown || !EndedBeforeEveryStill(gap.Extent, stills))))
+                    return CoverageStanding.Unknown;
+            }
+            return CoverageStanding.Complete;
+        }
+
+        //◆ True only where every still establishes a comparable selected point that this envelope ended before.
+        //◆ No still at all is vacuously true: there is no member for a loss to bear on.
+        private static bool EndedBeforeEveryStill(MissingExtent extent, ImmutableArray<StillFact> stills)
+        {
+            if (extent == null || extent.To == null) return false;
+            foreach (StillFact still in stills)
+            {
+                ObservationTime point = still.Frame == null ? null : still.Frame.Represented;
+                if (point == null || point.ClockDomain != extent.To.ClockDomain
+                    || string.IsNullOrEmpty(point.ClockDomain) || extent.To.ReceiptTick >= point.ReceiptTick)
+                    return false;
+            }
+            return true;
+        }
+
+        //◆ A loss whose origin was never established and which is bound to no member of its own: a row read
+        //◆ from a stream that recorded no origin, or the normalized disclosure of a refused one. Nothing can
+        //◆ place it -- not its extent, because which source it was observed at is unknown, and not a member,
+        //◆ because it names none -- so it leaves every frame consumer unestablished rather than any of them
+        //◆ known Missing or certainly intact. A declared source that no frame consumer reads excludes it.
+        //◇ The accepted cost is a false Unknown for some old unassigned rows, including a diagnostics row whose
+        //◇ policy declared no obligation to carry. That is preferred to a false Complete, and the only
+        //◇ alternative is classifying on the opaque Source text.
+        private static bool UnestablishedFrameLoss(GapFact gap)
+        {
+            return gap.Origin == null && gap.Command == null && Established(gap.WindowId) == null
+                && (gap.Obligation == null || gap.Obligation.Source == EvidenceSourceKind.FailureVideo
+                    || gap.Obligation.Source == EvidenceSourceKind.VerificationStills);
         }
 
         private static int UnclaimedByCommand(WindowCoverage[] pool, bool[] claimed, string identity)
@@ -662,14 +774,18 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             return null;
         }
 
+        //◆ reached is what the source-loss reach rule separately established for this item, which only ever
+        //◆ lowers the counted answer; Complete is the ordinary "no loss bears on this item" input.
         private static CoverageItem CountedItem(EvidenceSourceKind source, TriggerClass? triggerClass, long expected,
-            long present, EvidenceRequirement requirement, ImmutableArray<GapFact> gaps, bool captureClosed)
+            long present, EvidenceRequirement requirement, ImmutableArray<GapFact> gaps, bool captureClosed,
+            CoverageStanding reached = CoverageStanding.Complete)
         {
             long missing = expected - present;
             CoverageStanding standing = missing <= 0 ? CoverageStanding.Complete
                 : !captureClosed ? CoverageStanding.Pending
                 : requirement == EvidenceRequirement.Required ? CoverageStanding.Missing : CoverageStanding.Degraded;
             standing = FoldGaps(gaps, source, triggerClass, requirement, standing);
+            if (Severity(reached) > Severity(standing)) standing = reached;
             return new CoverageItem(source, triggerClass, expected, present, missing > 0 ? missing : (long?)null,
                 null, null, requirement, standing, null);
         }
@@ -679,12 +795,18 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
         //◆ classified here. A known loss (Missing/Truncated/Unavailable) only ever demotes, scaled by this item's
         //◆ own Requirement; an Unknown-kind loss carries unknown metadata, never a known Missing/Degraded; a
         //◆ Withdrawn gap is no longer a loss and leaves standing untouched.
+        //◆ A loss the reach rule owns is excluded here before anything else: a browser-frame loss and an
+        //◆ unplaceable unassigned one are scoped by extent and member across every frame consumer, so folding
+        //◆ either into the one obligation it happens to name would both overstate that item and silently
+        //◆ exempt the others.
         private static CoverageStanding FoldGaps(ImmutableArray<GapFact> gaps, EvidenceSourceKind source,
             TriggerClass? triggerClass, EvidenceRequirement requirement, CoverageStanding standing)
         {
             foreach (GapFact gap in gaps)
             {
                 EvidenceObligation obligation = gap.Obligation;
+                if (gap.Origin == EvidenceSourceKind.BrowserFrames || UnestablishedFrameLoss(gap))
+                    continue;
                 if (obligation == null || obligation.Source != source || obligation.TriggerClass != triggerClass
                     || gap.Kind == GapKind.Withdrawn)
                     continue;
