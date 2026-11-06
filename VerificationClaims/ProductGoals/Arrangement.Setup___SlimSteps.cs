@@ -57,6 +57,7 @@ namespace Mega.Tests.ProductGoals
             };
             using (var report = new ReportLines(reportPath))
             {
+                using (var hostWatch = new WatchedHostExit(report.Add))
                 using (var exitedMember = new ExitedMemberPin())
                 using (var awaitedHost = new AwaitedHostPin())
                 using (Process runner = Process.Start(start))
@@ -121,6 +122,18 @@ namespace Mega.Tests.ProductGoals
                                     if (parts[0] == "kill-host")
                                     {
                                         report.Add(KillHost(runner.Id, ChildText.Decode(parts[1])));
+                                        continue;
+                                    }
+                                    //◆ Arms the one owned host observer from here on, for a host that both
+                                    //◆  appears and exits inside a later single call, where await-host-exit
+                                    //◆  can no longer select anything. It observes only; it starts, ends and
+                                    //◆  signals nothing.
+                                    if (parts[0] == "watch-host-exit")
+                                    {
+                                        if (parts.Length != 3) throw new InvalidDataException("watch-host-exit needs the host image and a bound in milliseconds");
+                                        hostWatch.Arm(runner.Id, ChildText.Decode(parts[1]),
+                                            int.Parse(ChildText.Decode(parts[2]), NumberStyles.None, CultureInfo.InvariantCulture),
+                                            () => Left(budget, stepsBudgetMs, int.MaxValue));
                                         continue;
                                     }
                                     if (parts[0] == "await-host-exit")
@@ -656,6 +669,155 @@ namespace Mega.Tests.ProductGoals
         private static string HostExitUnavailable(string reason)
         {
             return "host-exit ~ ~ ~ " + ChildText.Encode("unavailable") + " ~ " + ChildText.Encode(reason);
+        }
+
+        //◆ The one owned observer of a host whose whole life falls inside a single call, which no step can
+        //◆  select afterwards: once armed it polls this child's own Job on its own Task for the single member
+        //◆  whose image is hostImage and whose parent is the runner, opens that exact pid, confirms its
+        //◆  creation time through the very handle it will wait on (so a reused pid is never watched), then
+        //◆  waits for that handle and reads its exit code.
+        //◆ It holds QueryLimitedInformation and Synchronize only, so it can observe and wait but cannot
+        //◆  start, end or signal anything, and it never sleeps in place of an observation: the poll only
+        //◆  looks for the member, and the exit itself comes from the handle.
+        //◆ Every outcome, including its own fault or a host it never found, becomes exactly one host-exit
+        //◆  report line in the existing grammar, written once by Dispose on the caller's own thread. Dispose
+        //◆  stops and joins on every path and never throws, so an unobserved exit is visible evidence rather
+        //◆  than a replaced failure.
+        private sealed class WatchedHostExit : IDisposable
+        {
+            private readonly Action<string> _report;
+            private Task _task;
+            private volatile bool _stopped;
+            private int _boundMs;
+            private IntPtr _handle;
+            private int _pid;
+            private long _created;
+            private long _waited;
+            private string _standing;
+            private string _exitCode = "~";
+            private string _reason;
+
+            internal WatchedHostExit(Action<string> report)
+            {
+                _report = report;
+            }
+
+            //◆ One armed observer per script, from the step that names the host image and its own bound.
+            internal void Arm(int runnerPid, string image, int boundMs, Func<int> remaining)
+            {
+                if (_task != null) throw new InvalidDataException("watch-host-exit arms one owned observer per script");
+                if (string.IsNullOrEmpty(image) || boundMs <= 0) throw new InvalidDataException("watch-host-exit needs a host image and a positive bound");
+                _boundMs = boundMs;
+                _task = Task.Run(() => Watch(runnerPid, image, remaining));
+            }
+
+            private void Watch(int runnerPid, string image, Func<int> remaining)
+            {
+                var waited = Stopwatch.StartNew();
+                try
+                {
+                    while (!Pinned(runnerPid, image))
+                    {
+                        if (_stopped) { Unavailable("the observer was stopped before its host appeared"); return; }
+                        if (Left(waited, remaining) <= 0) { Unavailable("no single matching host appeared within the bound"); return; }
+                        System.Threading.Thread.Sleep(MarkerPollMs);
+                    }
+                    uint signalled = WaitForSingleObject(_handle, (uint)Left(waited, remaining));
+                    _waited = waited.ElapsedMilliseconds;
+                    if (signalled == 258) { _standing = "running"; return; }
+                    if (signalled != 0) { Unavailable("the wait on the owned host failed: " + Number(Marshal.GetLastWin32Error())); return; }
+                    uint code;
+                    _standing = "exited";
+                    if (GetExitCodeProcess(_handle, out code)) _exitCode = Number(code);
+                }
+                catch (Exception failure)
+                {
+                    Unavailable("the owned host observer failed: " + failure.Message);
+                }
+            }
+
+            //◆ What is left of this observer's own bound and of the script's remaining budget, so it can
+            //◆  never outlive either.
+            private int Left(Stopwatch waited, Func<int> remaining)
+            {
+                long elapsed = waited.ElapsedMilliseconds;
+                return (int)Math.Max(0, Math.Min(_boundMs - Math.Min(_boundMs, elapsed), remaining()));
+            }
+
+            //◆ True once this observer holds the one matching host's handle, with its creation time read back
+            //◆  through that handle. A member whose identity changed between the list and the open is no
+            //◆  candidate at all, and nothing is pinned until exactly one candidate survives every check.
+            private bool Pinned(int runnerPid, string image)
+            {
+                var found = new List<KeyValuePair<int, long>>();
+                foreach (int candidate in Members())
+                {
+                    IntPtr listed = OpenProcess(QueryLimited, false, candidate);
+                    if (listed == IntPtr.Zero) continue;
+                    try
+                    {
+                        if (string.Equals(Image(listed), image, StringComparison.OrdinalIgnoreCase) && Parent(listed) == runnerPid)
+                            found.Add(new KeyValuePair<int, long>(candidate, CreatedTicks(listed)));
+                    }
+                    finally
+                    {
+                        CloseHandle(listed);
+                    }
+                }
+                if (found.Count != 1) return false;
+                IntPtr opened = OpenProcess(QueryLimited | Synchronize, false, found[0].Key);
+                if (opened == IntPtr.Zero) return false;
+                long created = CreatedTicks(opened);
+                if (created != found[0].Value || created <= 0)
+                {
+                    CloseHandle(opened);
+                    return false;
+                }
+                _handle = opened;
+                _pid = found[0].Key;
+                _created = created;
+                return true;
+            }
+
+            private void Unavailable(string reason)
+            {
+                _standing = "unavailable";
+                _reason = reason;
+            }
+
+            //◆ Stops the poll, joins the owned Task within this observer's own declared bound, releases the
+            //◆  pin and writes the one line. An observer that will not end is reported as exactly that, from
+            //◆  this thread alone: nothing it may still be writing is read, so a late finish can never be
+            //◆  reported as an observed exit, and its handle is not closed while it may still be waiting.
+            public void Dispose()
+            {
+                _stopped = true;
+                if (_task == null) return;
+                bool ended;
+                try { ended = _task.Wait(_boundMs); }
+                catch (AggregateException) { ended = _task.IsCompleted; }
+                if (!ended)
+                {
+                    _report(Unobserved("the owned host observer did not end within its own bound and may still be waiting"));
+                    return;
+                }
+                if (_handle != IntPtr.Zero)
+                {
+                    CloseHandle(_handle);
+                    _handle = IntPtr.Zero;
+                }
+                _report(_standing == "exited" || _standing == "running"
+                    ? "host-exit " + ChildText.Encode(Number(_pid)) + " " + ChildText.Encode(Number(_created)) + " "
+                        + ChildText.Encode(Number(_waited)) + " " + ChildText.Encode(_standing) + " "
+                        + (_exitCode == "~" ? "~" : ChildText.Encode(_exitCode)) + " ~"
+                    : Unobserved(_reason));
+            }
+
+            private static string Unobserved(string reason)
+            {
+                return "host-exit ~ ~ ~ " + ChildText.Encode("unavailable") + " ~ "
+                    + (reason == null ? "~" : ChildText.Encode(reason));
+            }
         }
 
         //◆ Retains the one host handle this script observes across every await-host-exit call, so a host that

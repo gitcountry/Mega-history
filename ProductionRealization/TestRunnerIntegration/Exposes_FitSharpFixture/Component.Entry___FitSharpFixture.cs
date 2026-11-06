@@ -15,6 +15,9 @@ namespace Mega.Automation.RunnerIntegration
 {
     //◆ FitNesse pins namespace, class, assembly and member names: Mega.Automation.RunnerIntegration.Mega.
     //◆ Visible refusals/failures throw ArgumentException naming the cause; FitSharp shows it on the row.
+    //◆  DoTable is the one exception: it answers a typed code per row and throws only when the whole table is
+    //◆  refused before anything is sent. Every other public member, including the packed row member kept until
+    //◆  its callers migrate, throws as above.
     //◇ FitSharp offers no cancellation, so calls forward CancellationToken.None.
     public sealed class Mega : IDisposable
     {
@@ -223,32 +226,26 @@ namespace Mega.Automation.RunnerIntegration
             return answer.Message;
         }
 
-        //◆ The pinned native table surface: stock FitSharp binds a table-table call to this member by its
-        //◆  name alone, case-insensitively, with exactly one parameter, and fills these jagged arrays because
-        //◆  an array is assignable to IList and its element type is what each branch is parsed as, one row at a
-        //◆  time and then one cell at a time; the returned arrays compose back as nested Slim lists the same
-        //◆  way. A Java List of lists therefore arrives here unchanged. An interface parameter type would have
-        //◆  no instance to create and would not bind.
-        //◇ Arrays, not List<List<string>>: the binder's array path is the same carriage, and an Entry may not
-        //◇  use a framework mutable collection (MEGA012), which is the kind's own restriction and not a shape
-        //◇  this adapter needs.
-        //◆ The received rows are the authored rows only: FitNesse's own fixture-name row is consumed by the
-        //◆  Slim make and is not row 0 here. Row 0 is the Begin row, the last row is the End row, and the
-        //◆  result has one row per received row and one cell per received cell, which may be longer but never
-        //◆  shorter than what arrived.
-        //◆ Adapter only. It runs this entry's own existing members and port in authored order and writes one
-        //◆  code per row from the answer each already returns; it classifies nothing itself. Structure and
-        //◆  lifecycle cell counts are read BEFORE any runtime is started, so an authoring mistake costs no host
-        //◆  process and sends nothing. Every data cell crosses verbatim to the existing ScriptRowRequest and
-        //◆  vocabulary, which alone own command spelling, field arity and meaning; no cell is split, trimmed,
-        //◆  padded, escaped or capped here.
-        //◆ Stopping stays the fixture execution's decision: this call only observes that a row answered
-        //◆  ContinueScript false and reports, on the End row, how many rows failed, how many the port then
-        //◆  refused with nothing sent, and which row stopped first. Those counts are observations of one call's
-        //◆  own answers, never a gate, and no message text is parsed to obtain them.
-        //◆ Finally, the existing typed Retire runs exactly once when a Begin was actually attempted. A
-        //◆  retirement that stays Owed is appended as one additional failing row, never in place of the row
-        //◆  results above it; an already confirmed Released gate is not closed again.
+        //◆ The one native table surface a FitNesse table table calls: the authored rows only, so the wiki's
+        //◆  own fixture-name row is not row 0 here; Begin first and End last; and one answer row per received
+        //◆  row with one cell per received cell, this row's code on its first cell.
+        //◇ Jagged arrays, not List<List<string>>: the pinned binder fills either, and an Entry may not use a
+        //◇  framework mutable collection (MEGA012).
+        //◆ Adapter only: it runs this entry's own existing Begin, row port and End in authored order and
+        //◆  writes one code per row from the answer each already returns. Structure and lifecycle cell counts
+        //◆  are read BEFORE any runtime is started, so a wrong table costs no host process and sends nothing.
+        //◆  Data cells cross verbatim to the existing ScriptRowRequest, whose vocabulary alone owns command
+        //◆  spelling, field arity and meaning; a row's identity is its index in the received table, and a
+        //◆  table carries no page or group, so both cross as absent rather than as an invented name.
+        //◆ Stopping stays the fixture execution's own latch; this call only observes a row answering
+        //◆  ContinueScript false and reports on the End row how many rows failed, how many the port then
+        //◆  refused with nothing sent and which row stopped first, reading no message text to obtain them.
+        //◆ Finally the existing typed Retire runs once when a Begin was attempted: a retirement left Owed
+        //◆  becomes one additional failing row, never one in place of a result, and a confirmed Released gate
+        //◆  is not closed again.
+        //◆ One development authoring route, not a compatibility claim: the actual company PFBN front-end
+        //◆  syntax is not established here, so no company script is assumed to take this shape and the packed
+        //◆  row member above stays until a real inventory settles what those scripts need.
         public string[][] DoTable(string[][] rows)
         {
             if (_rowsRefused) throw new ArgumentException(RowsStopped);

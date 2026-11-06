@@ -208,21 +208,20 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ A table retires its own fixture when it ends, so the next table of the same runner process begins a
-        //◆  new execution without any Dispose call between them: the host of the first table has exited before
-        //◆  the second begins, the second answers its own distinct execution identity, and the release the
-        //◆  first table confirmed is not closed again by that retirement.
+        //◆  new execution without any Dispose call between them: the second answers its own distinct execution
+        //◆  identity, and the release the first table confirmed is not closed again by that retirement.
         //◆ One table per fixture stays the only workflow: a second table on the fixture that already began is
         //◆  refused by the existing one-start rule, its later rows by the existing stop latch and its End by
         //◆  the gone runtime, so nothing runs twice and no second lifecycle is invented.
+        //◆ The exit of a retired table's own host is witnessed by its own second run below, because a host
+        //◆  that both appears and exits inside one table call cannot be selected by any later step.
         [Fact]
         public void FixtureTable_RetiresItsOwnFixtureAndLetsTheNextTableBegin_InOneRunnerProcess()
         {
             var runner = new StockRunnerCase();
-            string derived = SiblingPackageImage(runner.Deployment);
 
             var steps = new List<string> { StockRunnerCase.Step("make-as", "one") };
             steps.AddRange(SlimTableCarriage.Steps("one", Lifecycle("first")));
-            steps.Add(StockRunnerCase.Step("await-host-exit", derived, "20000"));
             steps.Add(StockRunnerCase.Step("call-as", "one", "ExecutionIdentity"));
             steps.AddRange(SlimTableCarriage.Steps("one", Lifecycle("again")));
             steps.Add(StockRunnerCase.Step("make-as", "two"));
@@ -239,10 +238,6 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(Reported, SlimTableCarriage.Verdict(ended[3][0]));
             Assert.Contains("Released", ended[3][0], StringComparison.Ordinal);
             Assert.Contains("failed 0, not sent 0, first stop none", ended[3][0], StringComparison.Ordinal);
-
-            string[] exit = Assert.Single(run.Report.Where(line => line.StartsWith("host-exit ", StringComparison.Ordinal))).Split(' ');
-            Assert.Equal("exited", ChildText.Decode(exit[4]));
-            Assert.Equal("0", ChildText.Decode(exit[5]));
 
             string[][] refusedAgain = SlimTableCarriage.Rows(run.Answers[3]);
             Assert.NotNull(refusedAgain);
@@ -262,6 +257,40 @@ namespace Mega.Tests.ProductGoals
             Assert.Contains("Released", again[3][0], StringComparison.Ordinal);
             Assert.DoesNotContain(SlimException, run.Answers[6], StringComparison.Ordinal);
             Assert.NotEqual(run.Answers[2], run.Answers[6]);
+
+            AssertTheRetiredHostWasObservedToExit(runner);
+        }
+
+        //◆ The retired table's own host, observed by exact identity: one script in which exactly one host can
+        //◆  ever exist, so the observer that holds its handle before the retirement cannot be holding another
+        //◆  table's host. The table releases and then its host is observed to exit with code 0 on the very
+        //◆  handle whose creation time was read back through it.
+        //◇ Its own run, because the observer's pin must be taken while the host lives and the only moment
+        //◇  that is possible is inside the one call that both starts and retires it. An observer that never
+        //◇  pins reports unavailable with its reason and this case fails: the witness is never assumed from
+        //◇  the host's absence, and no other run's host can be mistaken for this one.
+        private static void AssertTheRetiredHostWasObservedToExit(StockRunnerCase runner)
+        {
+            string derived = SiblingPackageImage(runner.Deployment);
+            var steps = new List<string>
+            {
+                StockRunnerCase.Step("watch-host-exit", derived, "60000"),
+                StockRunnerCase.Step("make-as", "retired"),
+            };
+            steps.AddRange(SlimTableCarriage.Steps("retired", Lifecycle("retired")));
+            SlimRun run = runner.Run(steps.ToArray());
+            AssertSlimRan(run, 2);
+
+            string[][] ended = SlimTableCarriage.Rows(run.Answers[1]);
+            Assert.NotNull(ended);
+            Assert.Equal(Reported, SlimTableCarriage.Verdict(ended[3][0]));
+            Assert.Contains("Released", ended[3][0], StringComparison.Ordinal);
+
+            string[] exit = Assert.Single(run.Report.Where(line => line.StartsWith("host-exit ", StringComparison.Ordinal))).Split(' ');
+            Assert.Equal("exited", ChildText.Decode(exit[4]));
+            Assert.Equal("0", ChildText.Decode(exit[5]));
+            Assert.True(long.Parse(ChildText.Decode(exit[1]), CultureInfo.InvariantCulture) > 0, run.Describe());
+            Assert.True(long.Parse(ChildText.Decode(exit[2]), CultureInfo.InvariantCulture) > 0, run.Describe());
         }
 
         //◆ Begin, the two setting rows the live host admits without a browser, and End: the smallest table
