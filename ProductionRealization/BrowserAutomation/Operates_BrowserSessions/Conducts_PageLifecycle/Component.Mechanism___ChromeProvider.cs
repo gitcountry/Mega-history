@@ -144,6 +144,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  or null when no retirement has asked. It decides nothing.
         private string _driverResume;
         private readonly CutAttempts _cut = new CutAttempts();
+        //◆ diagnostic only: the step of its own disconnection the admitted attempt entered last, or null when
+        //◆  none has run. A label is never a completion and decides nothing (see CutPhase).
+        private string _cutPhase;
         private IBrowser _cutBrowser;
         private IBrowser _cutLate;
         private IPlaywright _cutDriver;
@@ -1736,6 +1739,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     + "; setups " + _opens.ToString(CultureInfo.InvariantCulture)
                     + "; connecting " + Standing(_connecting)
                     + "; startingDriver " + Standing(_startingDriver)
+                    + "; cutPhase " + (_cutPhase ?? "none")
                     + "; cutAdmitted " + (cutAdmitted ? "true" : "false")
                     + "; cutFaultsEver " + cutFaultsEver.ToString(CultureInfo.InvariantCulture) + "/" + (cutLastFault ?? "none")
                     + "; pages " + PagesLocked();
@@ -1951,16 +1955,29 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  never empties ahead of a recorded throw.
         private void Attempt(IBrowser browser, IBrowser late, IPlaywright driver)
         {
+            CutPhase("entered");
             try
             {
                 Cut(browser, late, driver);
             }
             catch (Exception failure)
             {
+                CutPhase("ended-throwing");
                 _cut.Ended(Describe(failure));
                 return;
             }
+            CutPhase("ended");
             _cut.Ended(null);
+        }
+
+        //◆ diagnostic only: which step of its own disconnection the admitted attempt entered last, so a
+        //◆  receipt can say where a disconnection that never returned is standing instead of leaving it to be
+        //◆  guessed. One label, written under the gate before each step, read only by this owner's own
+        //◆  disclosure. It decides nothing, waits for nothing and is never a completion: a label says a step was
+        //◆  ENTERED, never that it returned, and the attempt's own admission and faults remain separate facts.
+        private void CutPhase(string phase)
+        {
+            lock (_gate) _cutPhase = phase;
         }
 
         //◆ every step runs even when an earlier one threw; the first failure is then thrown. The driver is
@@ -1968,14 +1985,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private void Cut(IBrowser browser, IBrowser late, IPlaywright driver)
         {
             Exception failure = null;
-            if (late != null) failure = Quietly(late);
+            if (late != null) failure = Quietly(late, "late");
             if (browser != null)
             {
-                Exception closed = Quietly(browser);
+                Exception closed = Quietly(browser, "browser");
                 failure = failure ?? closed;
             }
             try
             {
+                CutPhase("driver-dispose");
                 if (driver != null) driver.Dispose();
             }
             catch (Exception thrown)
@@ -1993,12 +2011,20 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◇  file's own cut and not a browser stop.
         //◆ Residual: a genuine loss falling between the detach and the close cannot be told from this own
         //◆  close by any means this file has, so it is not recorded.
-        private Exception Quietly(IBrowser browser)
+        //◆ `which` names this connection in the attempt's phase label only. The two labels are deliberately
+        //◆  distinct: one says the close call has been made and its own task is in hand, the other says this
+        //◆  attempt is standing in the blocking wait on that task. Neither is an outcome, and the task is
+        //◆  joined here exactly as before - nothing is submitted and abandoned, and no fault is swallowed, since
+        //◆  a throw is still returned to the caller unchanged.
+        private Exception Quietly(IBrowser browser, string which)
         {
             try
             {
                 browser.Disconnected -= OnDisconnected;
-                browser.CloseAsync(new BrowserCloseOptions { Reason = "mega-provider-retire" }).GetAwaiter().GetResult();
+                CutPhase(which + "-close");
+                Task closing = browser.CloseAsync(new BrowserCloseOptions { Reason = "mega-provider-retire" });
+                CutPhase(which + "-close-awaiting");
+                closing.GetAwaiter().GetResult();
                 return null;
             }
             catch (Exception failure)

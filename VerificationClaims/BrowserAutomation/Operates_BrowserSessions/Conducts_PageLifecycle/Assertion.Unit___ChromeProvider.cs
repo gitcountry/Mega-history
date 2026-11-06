@@ -957,6 +957,15 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     + " with callbacks still running " + fanOut.CallbacksStillRunning.ToString(CultureInfo.InvariantCulture)
                     + "; " + ingress.Describe());
 
+                //◆ and the premise this case rests on is now waited for rather than assumed: that fan-out's
+                //◆  own disconnection must actually be standing in its blocking wait on the browser close when
+                //◆  the driver is stopped. The wait is this file's own bounded one on real time, never a sleep,
+                //◆  and the callback stays held throughout. A phase that never arrives fails here with the
+                //◆  phase it did reach, which separates a blocked close from an attempt that was admitted and
+                //◆  never started, and from one that got past the close on its own.
+                Assert.True(Within(() => Field(provider.ReadRetirementDiagnosis(), "cutPhase") == "browser-close-awaiting"),
+                    "the disconnection never reached its own blocking wait on the browser close: " + provider.ReadRetirementDiagnosis());
+
                 //◆ the scope owner's own stop of that exact driver, revalidated, exit observed on the pin.
                 Assert.True(launcher.KillDriver(),
                     "the registered driver was not stopped and observed exited through its own retained pin: " + provider.ReadRetirementDiagnosis());
