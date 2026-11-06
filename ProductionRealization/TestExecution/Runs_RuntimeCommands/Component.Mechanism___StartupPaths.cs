@@ -42,9 +42,11 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆  chain up to and including the target itself, that already exists as the requested kind; this
         //◆  never creates, repairs or installs the configured root or file.
         //◆ A relative, malformed, NUL-bearing or UNC-spelled path is refused by its own text, with no native
-        //◆  probe at all. A drive-letter path onto a mapped network, disconnected or otherwise unready volume
-        //◆  passes that text check but is still refused, by the one bounded native drive-type query below,
-        //◆  before any existence probe reaches that volume.
+        //◆  probe at all. A drive-letter path onto a mapped network drive, or any other drive whose KIND is
+        //◆  not Fixed, Removable or Ram, passes that text check but is still refused by the one bounded
+        //◆  native drive-type query below, before any existence probe reaches that volume. That query reads
+        //◆  only the drive's KIND, never its readiness: a drive of an accepted kind that is disconnected or
+        //◆  otherwise unready is instead refused by the first native call below that actually touches it.
         //◆ Every ancestor is checked for a reparse point OUTSIDE-IN, root first, one level deeper only once
         //◆  every shallower level is confirmed plain: resolving a path that ENDS at a reparse point reports
         //◆  that entry's own attributes without following it, but resolving any LONGER path through it would

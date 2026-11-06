@@ -600,18 +600,17 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(Void, run.Answers[14]);
         }
 
-        //◆ A real local junction AT the configured MEGA_DATA_ROOT itself is refused with exit 2: existence
-        //◆ alone does not establish that the configured path is the plain local directory StartupPaths.Admit
-        //◆ requires, even though Directory.Exists reports true for a junction too.
-        //◇ Against the body before this fix, Admit named only existence and local drive-rooted spelling, so
-        //◇  this exact junction would have been admitted and the run would have reached the healthy locate
-        //◇  answer instead of a pre-root refusal: red against that body, green against the corrected one.
-        //◇ Real EXE, not direct construction: StartupPaths is internal, and MegaUnitFriend's generated
-        //◇  InternalsVisibleTo fires only where MegaIsUnit's own folder-depth pattern matches a 3-segment
-        //◇  Unit path (Mega.Skeleton.targets); Runs_RuntimeCommands sits at the 2-segment Entry depth
-        //◇  CONVENTIONS "Folder grammar" reserves for it, so no friend grant reaches ProductGoals' existing
-        //◇  ProjectReference. Confirmed by an actual CS0122 probe, reported in D22's result rather than
-        //◇  worked around with a new project or a widened production surface.
+        //◆ A real local junction AT the configured MEGA_DATA_ROOT itself is refused with exit 2: the intended
+        //◆ reason is that StartupPaths.Admit's own root-outward walk finds the ReparsePoint attribute at the
+        //◆ target itself, the first and only level it ever reaches here, before admitting it as plain.
+        //◇ Proof scope: this and the next case are real positive counterexamples that a reparse point
+        //◇  anywhere in the admitted chain is refused, through the real EXE (StartupPaths is internal, so
+        //◇  this owner's existing idiom is used rather than a friend grant or a new test project). They
+        //◇  discriminate only on exit code 2, not on the specific root-outward ORDER the production fix
+        //◇  establishes: both arrangements name no ancestor beyond the junction level itself, so a leaf-first
+        //◇  walk over the same chain would reach and flag the identical ReparsePoint. That order distinction
+        //◇  needs a redirecting, non-terminal ancestor with its own observable side effect to discriminate,
+        //◇  which this suite does not attempt to fabricate.
         [Fact]
         public void RuntimeCommand_RefusesWithExit2_WhenMegaDataRootIsAReparsePointItself()
         {
@@ -635,8 +634,9 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ A plain directory UNDER a reparsed ancestor - the configured MEGA_DATA_ROOT itself is an ordinary
-        //◆ directory - is refused the same way, because the chain it sits under is not the plain local tree
-        //◆ its own existence check implied.
+        //◆ directory, with no ReparsePoint attribute of its own - is refused the same way: the intended reason
+        //◆ is that StartupPaths.Admit's root-outward walk reaches and flags its reparsed parent before the
+        //◆ walk ever gets to probe this plain leaf.
         [Fact]
         public void RuntimeCommand_RefusesWithExit2_WhenMegaDataRootIsAPlainDirectoryUnderAReparsedAncestor()
         {
@@ -664,6 +664,7 @@ namespace Mega.Tests.ProductGoals
         //◆ One real local junction, the same technique BrowserAutomation's own ProfileStorage already uses
         //◆ for its sibling reparse check (fresh code here, not a cross-box fixture import): no admin
         //◆ privilege or symlink right is needed for a junction, so this needs no install or privilege change.
+        private const int StimulusTimeoutMs = 10000;
         private static void CreateJunction(string link, string target)
         {
             var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
@@ -672,9 +673,14 @@ namespace Mega.Tests.ProductGoals
             using (Process child = Process.Start(start))
             {
                 if (child == null) throw new InvalidOperationException("junction stimulus did not start");
-                if (!child.WaitForExit(10000))
+                if (!child.WaitForExit(StimulusTimeoutMs))
                 {
+                    //◆ Kill only requests termination; it neither waits for nor confirms the exit, and neither
+                    //◆ does the using block's own Dispose below. Join with the same bounded wait already used
+                    //◆ above so this helper never claims the child is gone without having actually observed
+                    //◆ it - whatever that join finds, the timeout already decided is the one failure reported.
                     child.Kill();
+                    child.WaitForExit(StimulusTimeoutMs);
                     throw new TimeoutException("junction stimulus timed out");
                 }
                 if (child.ExitCode != 0) throw new InvalidOperationException("junction stimulus failed");

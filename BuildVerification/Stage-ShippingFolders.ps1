@@ -5,7 +5,10 @@
 #   -Verify: re-hash a (transferred) stage against its stage-manifest.json, hidden files included; needs nothing but the stage itself. Pass -ExpectedManifestSha256 (carried apart from the stage) to bind the manifest too, and it prints this host's Chrome and Media Foundation facts for the receiving side to record
 # The shipped set is the whole resolved output folder of each Role=Entry project in the build's inventory.json (no file
 # list), plus the whole stock FitSharp runner variant folder. Nothing is installed; no machine or user environment, registry,
-# PATH or policy is changed; the package cache and every other tree are only read. Writes go under StageRoot (and EvidenceDir).
+# PATH or policy is changed; the package cache and every other tree are only read. Writes go under StageRoot (and
+# EvidenceDir), with one deliberate exception: stage mode also writes, OUTSIDE StageRoot, the one active
+# <StageRoot>.evidence.settings sibling file StartupPaths.AdmitOwnStageSettings derives - copied from the shipped
+# default INSIDE the stage, and only when that sibling is absent; existing bytes there are never touched.
 param(
   [string]$BuildName = '',
   [string]$StageRoot = '',
