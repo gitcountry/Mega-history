@@ -269,6 +269,14 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return "data:text/html," + Uri.EscapeDataString(html);
         }
 
+        //◆ a page that really repaints for about a second and then stops for good: #tick changes every 30 ms
+        //◆  for 32 updates and the interval clears itself, so nothing in this document drives a later paint.
+        private static string SettlingPage()
+        {
+            const string html = "<div id='tick'>0</div><script>var n = 0; var h = setInterval(function () { n++; document.getElementById('tick').textContent = String(n); if (n >= 32) clearInterval(h); }, 30)</script>";
+            return "data:text/html," + Uri.EscapeDataString(html);
+        }
+
         //◆ a page whose load is held by a busy script for about 2.5 s; #act records a click in #result.
         private static string BusyPage()
         {
@@ -626,6 +634,90 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(0, frame.Encoded.Length % 4);
             Assert.Same(Session, frame.Session);
             Assert.Equal("exec-1", frame.ExecutionId);
+        }
+
+        //◆ The provider half of the quiet-page promise, which only a real browser can show: a page that
+        //◆  stops repainting really does hand its last paint to ingress, and the cast then goes silent
+        //◆  instead of producing further samples. Whether a still page's last sample is kept is the queue's
+        //◆  own rule, proved on a controlled clock; whether one arrives at all is this fact.
+        //◆ Bounds are this case's own observation windows, never a product promise: the settle poll ends
+        //◆  when the handed-over count has not moved for SettleQuietMs inside the shared watchdog, and the
+        //◆  quiet window that follows is a fixed observation of a page already established as still. A page
+        //◆  that never settles exhausts the watchdog and fails here rather than being waited out.
+        //◇ The quiet-window count is recorded, not thresholded: a compositor that keeps painting a still
+        //◇  page is exactly the fact a later delayed-acknowledgement experiment would need, and this case
+        //◇  must report it rather than fail on a number nobody has accepted.
+        [Fact]
+        public void ChromeProvider_HandsOverTheSettlingPagesLastPaint_AndThenStaysQuietWhileItIsStill()
+        {
+            using (var launcher = new JobLaunchedChrome())
+            {
+                var ingress = new RecordingIngress();
+                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System),
+                    ingress, TimeProvider.System);
+                IProviderPage page = Opened(provider, launcher);
+                Assert.Equal(ProviderStatus.Done,
+                    page.Subscribe(Bounds, Session, Cut(Budget), CancellationToken.None).Status);
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate,
+                    SettlingPage(), null, Cut(Budget), CancellationToken.None).Status);
+
+                //◆ the moving phase really produced samples through this provider's own callback.
+                AssertFrameForSession(ingress.AwaitFrame());
+
+                int settled = 0;
+                Assert.True(Within(() =>
+                {
+                    int seen = FramesHandedOver(ingress);
+                    if (seen == settled && seen > 0) return true;
+                    settled = seen;
+                    Thread.Sleep(SettleQuietMs);
+                    return false;
+                }), "the page never stopped handing over samples within the watchdog: "
+                    + ingress.Describe());
+
+                FrameEvent last = LastFrameHandedOver(ingress);
+                //◆ the last paint is a real sample of this session, with its own encoded bytes and its own
+                //◆  receipt in the host's own clock domain: nothing invented and nothing re-timed.
+                AssertFrameForSession(last);
+                Assert.Equal(ScriptedHostObservation.Domain, last.Source.ClockDomain);
+                Assert.False(last.Source.SourceKnown);
+
+                Thread.Sleep(QuietObservationMs);
+                int afterQuiet = FramesHandedOver(ingress);
+                _output.WriteLine("settling page handed over " + settled.ToString(CultureInfo.InvariantCulture)
+                    + " samples before it settled and "
+                    + (afterQuiet - settled).ToString(CultureInfo.InvariantCulture) + " more in the following "
+                    + QuietObservationMs.ToString(CultureInfo.InvariantCulture)
+                    + " ms of a page already still; the cadence this provider was asked for is "
+                    + Bounds.Cadence.TotalMilliseconds.ToString(CultureInfo.InvariantCulture) + " ms");
+                Assert.DoesNotContain(ingress.Events(), each => each.Kind == FrameEventKind.Degradation);
+                Assert.Equal(0, ingress.LateEnqueues);
+
+                RetiredWithAccountedCleanup(provider, launcher);
+                Assert.Equal(0, ingress.LateEnqueues);
+            }
+        }
+
+        //◆ this case's own observation windows: how long the handed-over count must stand still before the
+        //◆  page counts as settled, and how long a settled page is then watched. Neither is a product bound.
+        private const int SettleQuietMs = 1500;
+        private const int QuietObservationMs = 3000;
+
+        private static int FramesHandedOver(RecordingIngress ingress)
+        {
+            int frames = 0;
+            foreach (FrameEvent each in ingress.Events())
+                if (each.Kind == FrameEventKind.Frame) frames++;
+            return frames;
+        }
+
+        private static FrameEvent LastFrameHandedOver(RecordingIngress ingress)
+        {
+            FrameEvent last = null;
+            foreach (FrameEvent each in ingress.Events())
+                if (each.Kind == FrameEventKind.Frame) last = each;
+            Assert.NotNull(last);
+            return last;
         }
 
         //◇ The clock is made to throw only while the case waits on the animated page's frames, when nothing else
