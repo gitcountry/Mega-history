@@ -28,6 +28,13 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
 
     public enum EffectReason { First, ConclusiveBeforeEffect, ProvenIdempotent }
 
+    //◆ The answer to ONE ask for permission to issue a state-changing effect for one exact command, and the caller
+    //◆  duty each answer carries. FreshIssued permits this attempt. ExistingResult and ExistingIssuance permit no
+    //◆  second effect and name what already stands. Refused, Uncertain, Unavailable, Expired and Cancelled are
+    //◆  negatives: every one of them authorizes no new effect and no replay.
+    //◆ A negative proves no historical absence. It is this ask's own outcome, not a finding that no effect was ever
+    //◆  issued for the command, so a caller may not read one as permission to retry, as evidence the command never
+    //◆  acted, or as a conclusion about the command's result.
     public enum IssueStatus { FreshIssued,
             ExistingResult,
             ExistingIssuance,

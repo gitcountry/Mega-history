@@ -20,11 +20,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆  zero can never be read as a fact kind. A code this cut does not implement decodes as not valid rather
         //◆  than as an invented fact.
         internal const int StreamHeadCode = 0;
-        //◆ The exact format this cut reads and writes, stated in every stream's own authenticated head. A head
-        //◆  naming any other version is refused outright: no field is ever defaulted from bytes that never carried
-        //◆  it, so an older source reads as a refusal rather than as a fact with an invented part.
+        //◆ The exact version text of each RecordFormat, as stated in a stream's own authenticated head, and the
+        //◆  format a new head is written with. Compatibility is RecordFormat's rule; these are only its wire names.
         private const string FormatFamily = "mega-record-frames/v";
-        internal const string FormatId = FormatFamily + "3";
+        internal const string FormatId = FormatFamily + "4";
+        internal const string RetainedFormatId = FormatFamily + "3";
+        internal const RecordFormat WriteFormat = RecordFormat.V4;
         //◆ Evidence families carry their own code band, so a Commands payload can never decode as an Evidence fact
         //◆  nor the reverse, even though the two streams share one frame format and one digest chain rule.
         private const int EvidenceCodeBase = 1000;
@@ -67,14 +68,14 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     if (reader.ReadInt32() != StreamHeadCode) return NoStreamHead();
                     //◆ Fail closed on the stated version before any later field is read: a head this cut does not
                     //◆  own is not established, and nothing beyond it is interpreted.
-                    string format = TakeText(reader, bytes.Length);
-                    if (!string.Equals(format, FormatId, StringComparison.Ordinal))
-                        return NoStreamHead(IsRecordVersion(format));
+                    string stated = TakeText(reader, bytes.Length);
+                    RecordFormat? format = Established(stated);
+                    if (!format.HasValue) return NoStreamHead(IsRecordVersion(stated));
                     var stream = (RecordStream)TakeCode(reader, 1);
                     string root = TakeText(reader, bytes.Length);
                     string executionId = TakeText(reader, bytes.Length);
                     string activationId = TakeText(reader, bytes.Length);
-                    return new StreamHeadDecode(true, stream, root, executionId, activationId);
+                    return new StreamHeadDecode(true, format.Value, stream, root, executionId, activationId);
                 }
             }
             catch (InvalidDataException) { return NoStreamHead(); }
@@ -205,14 +206,15 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return ImmutableArray.Create(bytes);
         }
 
-        internal static ImmutableArray<byte> BuildGap(GapFact gap)
+        //◆ A gap row in the shape of the stream it is appended to, which is the only family that differs.
+        internal static ImmutableArray<byte> BuildGap(GapFact gap, RecordFormat format)
         {
             byte[] bytes;
             using (var buffer = new MemoryStream())
             using (var writer = new BinaryWriter(buffer, new UTF8Encoding(false, true), true))
             {
                 PutEvidencePreamble(writer, EvidenceFactKind.Gap, gap.Identity);
-                PutGap(writer, gap);
+                PutGap(writer, gap, format);
                 writer.Flush();
                 bytes = buffer.ToArray();
             }
@@ -365,7 +367,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆ Decode one Evidence payload at its frame's sequence. Valid is false for a head frame, a Commands payload,
         //◆  an Evidence family this cut does not write, or any payload the format does not establish, so undecodable
         //◆  bytes are reported as damage and never become an empty healthy Evidence fact.
-        internal static RecordedEvidenceDecode DecodeEvidence(ImmutableArray<byte> payload, long sequence)
+        //◆ format is what this stream's own authenticated head stated, which the caller has already read.
+        internal static RecordedEvidenceDecode DecodeEvidence(ImmutableArray<byte> payload, long sequence,
+            RecordFormat format)
         {
             byte[] bytes = new byte[payload.Length];
             for (int i = 0; i < payload.Length; i++) bytes[i] = payload[i];
@@ -415,7 +419,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                         return DecodedEvidence(new RecordedEvidence(sequence, kind, null, null, null, null, null,
                             null, null, null, null, null, TakeUnassigned(reader, cap)));
                     return DecodedEvidence(new RecordedEvidence(sequence, kind, null, null, null, null,
-                        TakeGap(reader, cap), null, null, null, null, null));
+                        TakeGap(reader, cap, format), null, null, null, null, null));
                 }
             }
             catch (InvalidDataException) { return new RecordedEvidenceDecode(false, null); }
@@ -609,6 +613,15 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 fact.Command.Issuance != null && fact.Command.Issuance.AttemptId != null, fact);
         }
 
+        //◆ The format a stated version establishes, or null for one this cut does not; each id is matched whole
+        //◆  and ordinally.
+        private static RecordFormat? Established(string stated)
+        {
+            if (string.Equals(stated, FormatId, StringComparison.Ordinal)) return RecordFormat.V4;
+            if (string.Equals(stated, RetainedFormatId, StringComparison.Ordinal)) return RecordFormat.V3;
+            return null;
+        }
+
         private static bool IsRecordVersion(string format)
         {
             if (format == null || !format.StartsWith(FormatFamily, StringComparison.Ordinal)
@@ -620,7 +633,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         private static StreamHeadDecode NoStreamHead(bool unsupportedFormat = false)
         {
-            return new StreamHeadDecode(false, RecordStream.Commands, null, null, null, unsupportedFormat);
+            return new StreamHeadDecode(false, WriteFormat, RecordStream.Commands, null, null, null,
+                unsupportedFormat);
         }
 
         private static void Put(BinaryWriter writer, string text)
@@ -1825,7 +1839,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆ A degradation exactly as its producer observed it: its own typed kind, raw reason, missing extent and the
         //◆  obligation it bears against. The command reference it may name is stored as supplied and is never
         //◆  rewritten, attributed or completed here.
-        private static void PutGap(BinaryWriter writer, GapFact value)
+        //◆ V4 ends with the origin's presence flag and, only when present, its closed code: an explicitly
+        //◆  unestablished origin is a written false flag, which is a recorded fact and not an omitted field.
+        private static void PutGap(BinaryWriter writer, GapFact value, RecordFormat format)
         {
             writer.Write(value != null);
             if (value == null) return;
@@ -1838,9 +1854,15 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             PutExtent(writer, value.Extent);
             PutObligation(writer, value.Obligation);
             PutTime(writer, value.Observed);
+            if (format != RecordFormat.V4) return;
+            writer.Write(value.Origin.HasValue);
+            if (value.Origin.HasValue) writer.Write((int)value.Origin.Value);
         }
 
-        private static GapFact TakeGap(BinaryReader reader, int cap)
+        //◆ A V4 row MUST carry that presence field: a payload ending before it runs off its own end and is reported
+        //◆  as damage, never as an absent origin. A V3 row's origin is unestablished and is never reconstructed from
+        //◆  Source, Identity or reason text.
+        private static GapFact TakeGap(BinaryReader reader, int cap, RecordFormat format)
         {
             if (!reader.ReadBoolean()) return null;
             string identity = TakeText(reader, cap);
@@ -1851,8 +1873,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             string windowId = TakeText(reader, cap);
             MissingExtent extent = TakeExtent(reader, cap);
             EvidenceObligation obligation = TakeObligation(reader);
-            return new GapFact(identity, source, kind, reason, command, windowId, extent, obligation,
-                TakeTime(reader, cap));
+            ObservationTime observed = TakeTime(reader, cap);
+            EvidenceSourceKind? origin = null;
+            if (format == RecordFormat.V4 && reader.ReadBoolean())
+                origin = (EvidenceSourceKind)TakeCode(reader, (int)EvidenceSourceKind.FailureVideo);
+            return new GapFact(identity, source, origin, kind, reason, command, windowId, extent, obligation,
+                observed);
         }
 
         private static void PutPrefix(BinaryWriter writer, RecordPrefix value)

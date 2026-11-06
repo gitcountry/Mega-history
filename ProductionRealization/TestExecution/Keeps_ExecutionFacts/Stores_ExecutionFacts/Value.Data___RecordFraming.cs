@@ -8,6 +8,14 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
     //◆  chain digest does not hold, which is committed damage and never a repairable tail.
     internal enum FrameScanOutcome { Frame, End, Incomplete, Corrupt }
 
+    //◆ The canonical compatibility rule of the two frame formats this cut establishes, each stated in its own
+    //◆  stream's authenticated head. V4 is written for every new stream. V3 is read, and appended to in V3, so an
+    //◆  existing stream's bytes and digest chain are never re-encoded; only the gap family differs between them, and
+    //◆  a V3 gap therefore retains no origin. Any other stated version establishes neither format and is refused.
+    //◇ Per stream, not per record, and internal: the two streams of one execution may differ, the shape decides how
+    //◇ the rows it precedes are decoded, and no consumer outside this unit has any use for the number.
+    internal enum RecordFormat { V3, V4 }
+
     internal sealed class FrameHeadScan
     {
         internal FrameHeadScan(FrameScanOutcome outcome, int payloadLength, long sequence)
@@ -49,10 +57,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
     //◆  the caller compares the stated identity against the binding it asked for.
     internal sealed class StreamHeadDecode
     {
-        internal StreamHeadDecode(bool valid, RecordStream stream, string rootIdentity, string executionId,
-            string activationId, bool unsupportedFormat = false)
+        internal StreamHeadDecode(bool valid, RecordFormat format, RecordStream stream, string rootIdentity,
+            string executionId, string activationId, bool unsupportedFormat = false)
         {
             Valid = valid;
+            Format = format;
             Stream = stream;
             RootIdentity = rootIdentity;
             ExecutionId = executionId;
@@ -60,6 +69,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             UnsupportedFormat = unsupportedFormat;
         }
         internal bool Valid { get; }
+        //◆ The format this head states, meaningful only when Valid.
+        internal RecordFormat Format { get; }
         internal RecordStream Stream { get; }
         internal string RootIdentity { get; }
         internal string ExecutionId { get; }
@@ -90,16 +101,20 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
     //◆ FinalizedCommands is that walk's own extent immediately after the finalized frame, built while passing it.
     //◆  It is how a reader learns the stable finalized boundary without a second pass and without the operational
     //◆  Publication tail that may follow it; null whenever no finalized row was passed.
+    //◆ Format is what this walk's own head frame stated, or what a new stream's appended head was written with. It
+    //◆  is how a writer and a locator read learn their stream's shape without a second scan or a public field.
     internal sealed class ScanFacts
     {
-        internal ScanFacts(ActivationSnapshot activation, HandoffFact handoff, FinalizedFact finalized,
-            RecordPrefix finalizedCommands)
+        internal ScanFacts(RecordFormat format, ActivationSnapshot activation, HandoffFact handoff,
+            FinalizedFact finalized, RecordPrefix finalizedCommands)
         {
+            Format = format;
             Activation = activation;
             Handoff = handoff;
             Finalized = finalized;
             FinalizedCommands = finalizedCommands;
         }
+        internal RecordFormat Format { get; }
         internal ActivationSnapshot Activation { get; }
         internal HandoffFact Handoff { get; }
         internal FinalizedFact Finalized { get; }

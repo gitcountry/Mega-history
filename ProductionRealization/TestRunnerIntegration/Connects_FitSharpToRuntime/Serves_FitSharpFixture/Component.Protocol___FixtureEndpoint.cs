@@ -29,6 +29,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private bool _activateAttempted;
         private ExecutionBinding _activated;
         private bool _rowsStopped;
+        //◆ Set once a row this endpoint actually dispatched after activation came back from the runtime with a
+        //◆  completed-failed answer. It is taken from a decoded runtime answer only, so a row refused by this
+        //◆  endpoint's own vocabulary or parameters, an unestablished outcome, a lapse and a withdrawal never set
+        //◆  it: a malformed script stays a framework refusal and does not become a runtime failure.
+        //◆ Sticky, because a real failure already answered is not undone by a later passing row.
+        private bool _supportedCompletionFailed;
         private bool _released;
         private bool _retireFrameReached;
         private long _frames;
@@ -236,6 +242,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             LineAnswer answer = _codec.DecodeLineAnswer(reply.Payload);
             if (answer == null) return Stop(LineStatus.Unestablished, "malformed line answer");
             ScriptRowAnswer row = FitSharpVocabulary.Answer(answer);
+            //◆ This row was activated, accepted by the vocabulary and actually dispatched, so a failed completion
+            //◆  in its decoded answer is the one witness End carries. Continuation is a separate decision: both
+            //◆  the continued and the stopping failure are real completion failures.
+            if (row.Status == ScriptRowStatus.FailedContinue || row.Status == ScriptRowStatus.FailedStop)
+                _supportedCompletionFailed = true;
             if (!row.ContinueScript) _rowsStopped = true;
             return row;
         }
@@ -294,7 +305,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             ImmutableArray<ReleaseBlocker> blockers = ImmutableArray<ReleaseBlocker>.Empty;
             ScriptEndAnswer before = Before(cut, cancellation, null, blockers, "End");
             if (before != null) return before;
-            ImmutableArray<byte> endPayload = _codec.EncodeEnd(new EndRequest(binding, null, cut));
+            ImmutableArray<byte> endPayload = _codec.EncodeEnd(new EndRequest(binding, null, cut,
+                _supportedCompletionFailed));
             ChannelReply ended = _channel.Send(new ChannelFrame(ChannelFrameKind.End, NextId(), endPayload), cut, cancellation);
             if (ended.Status != ChannelReplyStatus.Answered) return Exit(EndStatusOf(ended.Status), null, blockers, ReplyMessage(ended.Status));
             if (_codec.ReplyKindOf(ended.Payload) == ReplyPayloadKind.Timeout)

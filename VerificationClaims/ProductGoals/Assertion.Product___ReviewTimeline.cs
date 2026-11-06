@@ -1038,7 +1038,8 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(FactWriteStatus.Committed, seed.RecordSample(sample).Status);
                 ObservationTime from = seed.Observed(receiptTick + 1);
                 ObservationTime to = seed.Observed(receiptTick + 2);
-                var gap = new GapFact("series-missing-tick", "resource", GapKind.Missing, "sample not available",
+                var gap = new GapFact("series-missing-tick", "resource", EvidenceSourceKind.ResourceSeries,
+                    GapKind.Missing, "sample not available",
                     null, null, new MissingExtent(from, to, "one missed sample"),
                     new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null), from);
                 Assert.Equal(FactWriteStatus.Committed, seed.RecordGap(gap).Status);
@@ -1101,6 +1102,9 @@ namespace Mega.Tests.ProductGoals
                     Assert.Equal("Missing", missing.GetProperty("kind").GetString());
                     Assert.Equal("sample not available", missing.GetProperty("reason").GetString());
                     Assert.Equal("resource", missing.GetProperty("source").GetString());
+                    //◆ The typed origin is published as its own declared field beside the producer's raw text, by
+                    //◆ the producer's own value and not derived from that text.
+                    Assert.Equal("ResourceSeries", missing.GetProperty("origin").GetString());
                     Assert.Equal(JsonValueKind.Null, missing.GetProperty("command").ValueKind);
                     Assert.Equal(JsonValueKind.Null, missing.GetProperty("windowId").ValueKind);
                     JsonElement extent = missing.GetProperty("extent");
@@ -1120,7 +1124,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(textPage.Launch.NormalCompletion && textPage.Launch.SingleProcess, textPage.Describe());
                 Assert.Equal(0, textPage.Launch.ExitCode);
                 Assert.Contains("samples: 0 gaps: 1", textPage.Output);
-                Assert.Contains("gap: series-missing-tick kind: Missing", textPage.Output);
+                Assert.Contains("gap: series-missing-tick kind: Missing origin: ResourceSeries", textPage.Output);
 
                 using (JsonDocument document = ReadPage(secondAfter))
                 {

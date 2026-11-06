@@ -214,7 +214,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             var binding = new ExecutionBinding(new StorageRoot(root), executionId, activationId);
             var job = new VideoJob(jobId, "profile-slot", "mega-clock-slot", 0, 10000000,
                 ImmutableArray.Create("w-" + jobId));
-            return new EncodeJob(binding, job, windows, new VideoSpecification(960, 600, 4, 700000, 100663296),
+            return new EncodeJob(binding, job, windows, ImmutableArray<MissingExtent>.Empty,
+                new VideoSpecification(960, 600, 4, 700000, 100663296),
                 Capture(), attemptId, scratchLocator);
         }
 

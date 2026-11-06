@@ -589,6 +589,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 ? UncertaintyKind.DeliveryUnconfirmed : UncertaintyKind.CompletionUnobserved;
         }
 
+        //◆ Why THIS attempt established nothing. Every branch states only that no effect was issued here and no
+        //◆  conclusion was reached; none of them says the command never acted, because a negative issuance answer
+        //◆  proves no historical absence.
         private static string UnestablishedNote(ProviderOutcome outcome, IssueStatus? issue)
         {
             if (outcome == ProviderOutcome.Unknown)

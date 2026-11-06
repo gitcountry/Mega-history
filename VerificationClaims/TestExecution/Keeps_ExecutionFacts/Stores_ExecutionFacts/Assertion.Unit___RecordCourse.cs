@@ -2996,14 +2996,14 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ The frame format states its own version in the authenticated stream head, and this cut reads only its
-        //◆ own. A head naming an older version is refused outright rather than read with the newer field defaulted
-        //◆ from bytes that never carried it, and the refused source is left exactly as it is while a fresh
-        //◆ execution records normally.
-        //◇ The version gate is asserted directly on the head payload, so the refusal is attributable to the stated
-        //◇ version alone and not to the chain digest; the public port case then shows the whole course refuse.
+        //◆ The frame format states its own version in the authenticated stream head. This cut reads the two it
+        //◆ establishes and refuses every other outright, rather than reading one with a newer field defaulted from
+        //◆ bytes that never carried it, and the refused source is left exactly as it is while a fresh execution
+        //◆ records normally. The refusal is reported as the format it was, not as damaged bytes.
+        //◇ The version gate is asserted directly on the head payload, so each outcome is attributable to the
+        //◇ stated version alone and not to the chain digest; the public port case then shows the whole course refuse.
         [Fact]
-        public void Open_RefusesAStreamHeadNamingAnOlderFormatAndKeepsHealthyProgress()
+        public void Open_RefusesAStreamHeadNamingAnUnestablishedFormatAndKeepsHealthyProgress()
         {
             using (var arrangement = new RecordCourseArrangement("format-version"))
             {
@@ -3018,9 +3018,15 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 int lastCharAt = 9 + (RecordFactPayloads.FormatId.Length - 1) * 2;
                 byte[] older = new byte[current.Length];
                 for (int i = 0; i < current.Length; i++) older[i] = current[i];
-                Assert.Equal((byte)'3', older[lastCharAt]);
+                Assert.Equal((byte)'4', older[lastCharAt]);
+                //◆ The retained version is read, and is read AS that version: this is the one head an older build
+                //◆ wrote, so it establishes its stream rather than refusing it.
+                older[lastCharAt] = (byte)'3';
+                Assert.True(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(older)).Valid);
+                Assert.False(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(older)).UnsupportedFormat);
                 older[lastCharAt] = (byte)'2';
-                //◆ Fail closed on the stated version alone: no field is defaulted and no older head reads healthy.
+                //◆ Fail closed on the stated version alone: no field is defaulted, and a version this cut does not
+                //◆ establish is never read as the nearer of the two it does.
                 Assert.False(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(older)).Valid);
                 Assert.True(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(older)).UnsupportedFormat);
                 older[lastCharAt] = (byte)'x';
@@ -3052,6 +3058,9 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(RecordOpenStatus.Refused, refused.Status);
                 Assert.Null(refused.Commands);
                 Assert.Null(refused.Activation);
+                //◆ The open states the actual reason: the stream's stated format, which is what lets its caller
+                //◆ explain an incompatible record instead of reporting damage it did not observe.
+                Assert.True(refused.UnsupportedFormat);
                 Assert.Equal(onDisk, File.ReadAllBytes(arrangement.CommandsPath));
                 //◆ Reading it is equally truthful: no activation is invented from a head this cut cannot read.
                 ActivationRead unread = olderRead.ReadActivation(arrangement.Root, arrangement.Binding,
@@ -5219,7 +5228,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 UnassignedDiagnostics healthy = arrangement.Unassigned("diag-decode-boundary", "console line",
                     57L, 3L, 1536L, true, 2);
                 ImmutableArray<byte> current = RecordFactPayloads.BuildSessionDiagnostics(healthy);
-                Assert.True(RecordFactPayloads.DecodeEvidence(current, 1).Valid);
+                Assert.True(RecordFactPayloads.DecodeEvidence(current, 1, RecordFactPayloads.WriteFormat).Valid);
 
                 //◆ The format's own layout: an int32 kind code, then Identity's own presence+length+UTF16LE
                 //◆ preamble text, then this body's own present flag, then the schema tag -- so the tag sits at
@@ -5235,14 +5244,65 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 byte[] untagged = new byte[bytes.Length - 1];
                 Array.Copy(bytes, 0, untagged, 0, tagAt);
                 Array.Copy(bytes, tagAt + 1, untagged, tagAt, bytes.Length - tagAt - 1);
-                Assert.False(RecordFactPayloads.DecodeEvidence(ImmutableArray.Create(untagged), 1).Valid);
+                Assert.False(RecordFactPayloads.DecodeEvidence(ImmutableArray.Create(untagged), 1, RecordFactPayloads.WriteFormat).Valid);
 
                 //◆ A negative stored scalar, reached directly through the codec rather than through the write
                 //◆ gate, fails just as deterministically as the untagged frame above.
                 UnassignedDiagnostics tainted = arrangement.Unassigned("diag-decode-boundary", "console line",
                     57L, 3L, 1536L, true, -2);
                 ImmutableArray<byte> malformed = RecordFactPayloads.BuildSessionDiagnostics(tainted);
-                Assert.False(RecordFactPayloads.DecodeEvidence(malformed, 1).Valid);
+                Assert.False(RecordFactPayloads.DecodeEvidence(malformed, 1, RecordFactPayloads.WriteFormat).Valid);
+            }
+        }
+
+        //◆ A gap row's typed origin crosses the format in each direction: a stated source returns as that exact
+        //◆ value, and an explicitly unestablished one returns unestablished rather than as any source. The retained
+        //◆ format has no field for it, so a row appended there is byte-identical to the shape it always had and
+        //◆ reads back unestablished; the newer format's presence field is what makes the two tellable apart, so a
+        //◆ retained-shape body offered as a newer row runs off its own end and is damage, never a defaulted origin.
+        //◇ Exercised directly through this unit's codec, so each outcome is attributable to the gap payload alone
+        //◇ rather than to a stream head, a chain digest or a write gate.
+        [Fact]
+        public void GapCodec_CarriesEachStatedOrigin_KeepsTheRetainedShapeUnestablished_AndRefusesAnOmittedField()
+        {
+            using (var arrangement = new RecordCourseArrangement("gap-origin-codec"))
+            {
+                GapFact browserFrames = arrangement.Gap("gap-origin-frames", GapKind.Missing, "frames lost", null,
+                    EvidenceSourceKind.BrowserFrames);
+                ImmutableArray<byte> stated = RecordFactPayloads.BuildGap(browserFrames, RecordFormat.V4);
+                RecordedEvidenceDecode read = RecordFactPayloads.DecodeEvidence(stated, 1, RecordFormat.V4);
+                Assert.True(read.Valid);
+                Assert.Equal(EvidenceSourceKind.BrowserFrames, read.Fact.Gap.Origin);
+                //◆ The raw producer text beside it is unchanged, so the typed value is not derived from it.
+                Assert.Equal("ResourceSeries", read.Fact.Gap.Source);
+
+                GapFact unestablished = arrangement.Gap("gap-origin-unknown", GapKind.Unknown, "source unknown",
+                    null, null);
+                ImmutableArray<byte> explicitly = RecordFactPayloads.BuildGap(unestablished, RecordFormat.V4);
+                RecordedEvidenceDecode unknown = RecordFactPayloads.DecodeEvidence(explicitly, 1, RecordFormat.V4);
+                Assert.True(unknown.Valid);
+                Assert.Null(unknown.Fact.Gap.Origin);
+
+                //◆ The retained shape of the SAME row is the newer row minus exactly that field: one byte for an
+                //◆ explicitly unestablished origin, five for a stated one, and every earlier byte identical. The
+                //◆ old stream therefore holds exactly the bytes it always did.
+                ImmutableArray<byte> retainedUnknown = RecordFactPayloads.BuildGap(unestablished, RecordFormat.V3);
+                Assert.Equal(retainedUnknown.Length + 1, explicitly.Length);
+                for (int i = 0; i < retainedUnknown.Length; i++) Assert.Equal(retainedUnknown[i], explicitly[i]);
+                ImmutableArray<byte> retainedStated = RecordFactPayloads.BuildGap(browserFrames, RecordFormat.V3);
+                Assert.Equal(retainedStated.Length + 5, stated.Length);
+                for (int i = 0; i < retainedStated.Length; i++) Assert.Equal(retainedStated[i], stated[i]);
+
+                //◆ A row appended to a retained stream keeps a stated origin out of its bytes and reads back
+                //◆ unestablished: the old stream cannot hold it, and nothing fabricates one from its Source text.
+                RecordedEvidenceDecode old = RecordFactPayloads.DecodeEvidence(retainedStated, 1, RecordFormat.V3);
+                Assert.True(old.Valid);
+                Assert.Null(old.Fact.Gap.Origin);
+                Assert.Equal("ResourceSeries", old.Fact.Gap.Source);
+
+                //◆ The mechanical distinction: either retained body read as a newer row is damage.
+                Assert.False(RecordFactPayloads.DecodeEvidence(retainedStated, 1, RecordFormat.V4).Valid);
+                Assert.False(RecordFactPayloads.DecodeEvidence(retainedUnknown, 1, RecordFormat.V4).Valid);
             }
         }
 

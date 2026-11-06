@@ -171,6 +171,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 {
                     Head(s, w, EndTag);
                     WriteBinding(s, w, request.Binding);
+                    w.Write(request.SupportedCompletionFailed);
                     return ImmutableArray.Create(s.ToArray());
                 }
             }
@@ -188,8 +189,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 {
                     if (!Head(r, EndTag)) return null;
                     ExecutionBinding binding = ReadBinding(s, r);
+                    //◆ The witness is read before the exact-length check, so a payload that omits it is not a
+                    //◆  decodable End at all. The field is required on this wire rather than defaulted: a false
+                    //◆  default would read a sender that stated nothing as a sender that observed no failure.
+                    bool supportedCompletionFailed = r.ReadBoolean();
                     if (s.Position != s.Length) return null;
-                    return new EndRequest(binding, requestId, cut);
+                    return new EndRequest(binding, requestId, cut, supportedCompletionFailed);
                 }
             }
             catch (EndOfStreamException) { return null; }

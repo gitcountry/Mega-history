@@ -302,9 +302,26 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             OriginalActivation original = _original;
             return original != null ? original.LiveCut : (MonotonicCut?)null;
         }
-        //◆ The accepted constant summary: it changes only with an accepted append of that same exact fact.
+        //◆ A supported-completion failure the ending caller reported, held apart from the accepted summary because
+        //◆ an accepted command append replaces that summary wholesale and would otherwise drop it. Set only: a
+        //◆ failure already answered is not undone by later healthy work.
+        private int _reportedSupportedFailure;
+        internal void ObserveReportedSupportedFailure()
+        { Interlocked.Exchange(ref _reportedSupportedFailure, Held); }
+
+        //◆ The accepted summary, raised by a reported supported-completion failure. Otherwise it changes only with
+        //◆ an accepted append of that same exact fact.
+        //◆ The report raises SupportedFailure and nothing else: it is not a newly counted soft failure, so it
+        //◆ consumes none of the frozen continuation allowance, and it is not an unresolved command.
         internal CommandOutcomeSummary ReadCommandSummary()
-        { return _commands; }
+        {
+            CommandOutcomeSummary accepted = _commands;
+            return !accepted.SupportedFailure
+                && Interlocked.CompareExchange(ref _reportedSupportedFailure, Free, Free) == Held
+                ? new CommandOutcomeSummary(accepted.SoftFailureCount, true,
+                    accepted.UnresolvedWithoutProviderLossCount)
+                : accepted;
+        }
         //◆ One slot holding the outstanding command's own last accepted state, taken from that append's answer.
         //◆ It is the caller's PriorCommand only when the AdmissionId matches, so a preceding different authored
         //◆ command is never offered as a command's own previous state, and it is no per-line history cache.

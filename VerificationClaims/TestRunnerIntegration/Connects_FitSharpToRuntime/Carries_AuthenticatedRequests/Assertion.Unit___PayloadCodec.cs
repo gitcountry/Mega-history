@@ -175,16 +175,30 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         }
 
         [Fact]
-        public void End_CarriesOnlyTheBinding_AndTakesTheFramesRequestIdAndTheReceiversCut()
+        public void End_CarriesTheBindingAndTheCompletionWitness_AndTakesTheFramesRequestIdAndTheReceiversCut()
         {
             var binding = new ExecutionBinding(new StorageRoot("r"), "e1", "a1");
-            Assert.Equal(PayloadVectors.EndR, Codec.EncodeEnd(new EndRequest(binding, "not-on-wire", SenderCut)).ToArray());
+            Assert.Equal(PayloadVectors.EndR, Codec.EncodeEnd(new EndRequest(binding, "not-on-wire", SenderCut, false)).ToArray());
             EndRequest decoded = Codec.DecodeEnd(Of(PayloadVectors.EndR), "r4", ReceiverCut);
             Assert.Equal("r", decoded.Binding.Root.Identity);
             Assert.Equal("e1", decoded.Binding.ExecutionId);
             Assert.Equal("a1", decoded.Binding.ActivationId);
             Assert.Equal("r4", decoded.RequestId);
             Assert.Equal(ReceiverCut.EntryTimestamp, decoded.Cut.EntryTimestamp);
+            Assert.False(decoded.SupportedCompletionFailed);
+        }
+
+        //◆ The witness crosses by its own value in both directions, and a sender that states nothing is not a
+        //◆ sender that observed no failure: a payload ending before the witness byte decodes to nothing at all.
+        [Fact]
+        public void End_CarriesTheCompletionWitnessByItsExactValue_AndRefusesAPayloadThatOmitsIt()
+        {
+            var binding = new ExecutionBinding(new StorageRoot("r"), "e1", "a1");
+            Assert.Equal(PayloadVectors.EndRFailed,
+                Codec.EncodeEnd(new EndRequest(binding, "not-on-wire", SenderCut, true)).ToArray());
+            Assert.True(Codec.DecodeEnd(Of(PayloadVectors.EndRFailed), "r4", ReceiverCut).SupportedCompletionFailed);
+            Assert.Null(Codec.DecodeEnd(Cut(PayloadVectors.EndR, PayloadVectors.EndWitnessOffset), "r",
+                ReceiverCut));
         }
 
         [Fact]

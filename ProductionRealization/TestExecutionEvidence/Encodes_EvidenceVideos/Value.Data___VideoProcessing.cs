@@ -20,6 +20,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
             ExecutionBinding binding,
             VideoJob job,
             ImmutableArray<WindowFact> windows,
+            ImmutableArray<MissingExtent> losses,
             VideoSpecification specification,
             CaptureTerms capture,
             AdmissionTerms admission,
@@ -30,6 +31,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
             Binding = binding;
             Job = job;
             Windows = windows;
+            Losses = losses;
             Specification = specification;
             Capture = capture;
             Admission = admission;
@@ -40,6 +42,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
         public ExecutionBinding Binding { get; }
         public VideoJob Job { get; }
         public ImmutableArray<WindowFact> Windows { get; }
+        //◆ The final established source losses overlapping this job's own windows, as the caller already recorded
+        //◆  them. An empty array is the caller's statement that it observed none; a default array is unestablished
+        //◆  loss, which this request may not carry, so it is refused rather than read as none.
+        //◇ Required because an encode that cannot tell "no loss observed" from "loss never established" would let
+        //◇ a successful output stand in for footage nobody established was there.
+        public ImmutableArray<MissingExtent> Losses { get; }
         public VideoSpecification Specification { get; }
         public CaptureTerms Capture { get; }
         //◆ this exact execution's frozen PolicyTerms.Admission, carried unchanged: the thresholds and the

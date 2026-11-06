@@ -1235,6 +1235,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             if (value == null) { Emit("null"); return; }
             Emit("{\"identity\":"); JStr(value.Identity);
             Emit(",\"source\":"); JStr(value.Source);
+            //◆ Additive, declared like every other passive field of this row, and null for an origin this row never
+            //◆  established. Null is this output's own representation of the unestablished value; it is not derived
+            //◆  from source text and no output version is stated for it.
+            Emit(",\"origin\":"); JStr(value.Origin == null ? null : value.Origin.Value.ToString());
             Emit(",\"kind\":"); JStr(value.Kind.ToString());
             Emit(",\"reason\":"); JStr(value.Reason);
             Emit(",\"command\":"); JCommandReference(value.Command);
@@ -1693,8 +1697,11 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private void WriteGapLines(ImmutableArray<GapFact> gaps)
         {
             if (gaps.IsDefault) return;
+            //◆ 'unknown' is the plain word for an origin this row never established. It does not assert that the
+            //◆  origin went unrecorded, which is a different claim this reader cannot make.
             foreach (GapFact gap in gaps)
-                Emit("  gap: " + TextOrDash(gap.Identity) + " kind: " + gap.Kind.ToString() + "\n");
+                Emit("  gap: " + TextOrDash(gap.Identity) + " kind: " + gap.Kind.ToString()
+                    + " origin: " + (gap.Origin == null ? "unknown" : gap.Origin.Value.ToString()) + "\n");
         }
 
         private void JReadReviewFailureItemsRequest(ReadReviewFailureItemsRequest value)

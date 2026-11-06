@@ -368,9 +368,13 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆ An observed degradation of the required resource series, with its own missing extent and the obligation it
         //◆  bears against. The command it names is supplied by the caller exactly as a producer would supply it,
         //◆  including a null one for activity nobody could attribute.
-        internal GapFact Gap(string identity, GapKind kind, string reason, CommandReference command)
+        //◆ origin defaults to the source this producer observes; a caller states another value, or an explicitly
+        //◆  unestablished one, exactly as a producer that did not establish its source would.
+        internal GapFact Gap(string identity, GapKind kind, string reason, CommandReference command,
+            EvidenceSourceKind? origin = EvidenceSourceKind.ResourceSeries)
         {
-            return new GapFact(identity, "ResourceSeries", kind, reason, command, "window-3",
+            return new GapFact(identity, "ResourceSeries", origin, kind, reason,
+                command, "window-3",
                 new MissingExtent(Observed(112345670L), Observed(112345680L), "the sampler did not run"),
                 new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null),
                 Observed(112345690L));

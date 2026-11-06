@@ -215,7 +215,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 Request(binding, job, default(ImmutableArray<WindowFact>), specification, capture, terms, "attempt-1",
                     Scratch, cut),
                 Request(binding, job, ImmutableArray.Create(Window("w-1", 10000000, 0)), specification, capture, terms,
-                    "attempt-1", Scratch, cut)
+                    "attempt-1", Scratch, cut),
+                //◇ An unestablished loss array cannot say whether any source loss was observed, so this encode
+                //◇ never starts. The empty array beside it is an established answer and runs healthy below.
+                Request(binding, job, windows, specification, capture, terms, "attempt-1", Scratch, cut,
+                    default(ImmutableArray<MissingExtent>))
             };
             foreach (ProcessVideoRequest request in unbound)
                 Assert.Equal(VideoProcessingStatus.Refused,
@@ -1909,11 +1913,15 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 attemptId, attemptId == "attempt-1" ? Scratch : "C:\\mega-scratch\\exec\\" + attemptId + ".mp4", cut);
         }
 
+        //◆ losses defaults to empty, the established "none observed" answer every ordinary case here states; the
+        //◆ case that exercises an unestablished loss array supplies its own default value explicitly.
         private static ProcessVideoRequest Request(ExecutionBinding binding, VideoJob job,
             ImmutableArray<WindowFact> windows, VideoSpecification specification, CaptureTerms capture,
-            AdmissionTerms admission, string attemptId, string scratchLocator, MonotonicCut cut)
+            AdmissionTerms admission, string attemptId, string scratchLocator, MonotonicCut cut,
+            ImmutableArray<MissingExtent>? losses = null)
         {
-            return new ProcessVideoRequest(binding, job, windows, specification, capture, admission, attemptId,
+            return new ProcessVideoRequest(binding, job, windows,
+                losses ?? ImmutableArray<MissingExtent>.Empty, specification, capture, admission, attemptId,
                 scratchLocator, cut);
         }
 

@@ -226,13 +226,24 @@ namespace Mega.TestExecution.Controls_LiveExecution
     {
         public EndRequest(ExecutionBinding binding,
             string requestId,
-            MonotonicCut cut) { Binding = binding;
+            MonotonicCut cut,
+            bool supportedCompletionFailed) { Binding = binding;
             RequestId = requestId;
             Cut = cut;
+            SupportedCompletionFailed = supportedCompletionFailed;
             }
         public ExecutionBinding Binding { get; }
         public string RequestId { get; }
         public MonotonicCut Cut { get; }
+        //◆ The caller's own witness that at least one ALREADY ACTIVATED operation of valid supported vocabulary was
+        //◆  dispatched and answered as completed-failed. Required, so no end omits what its caller observed.
+        //◆ It says nothing else: a locally refused or malformed authored row, an unestablished outcome, a lapse and
+        //◆  a withdrawal are not completion failures and leave it false. False is therefore the absence of such a
+        //◆  witness, never a claim that every operation succeeded.
+        //◇ Needed because the caller observes each operation's own answer, while the runtime's accepted command
+        //◇ summary is what the ending reads: without this one bit, a real supported failure the caller already saw
+        //◇ could be absent from the aggregate the terminal is elected from.
+        public bool SupportedCompletionFailed { get; }
     }
 
     public enum EndStatus { TerminalReported, Owed, Refused, Expired, Cancelled }

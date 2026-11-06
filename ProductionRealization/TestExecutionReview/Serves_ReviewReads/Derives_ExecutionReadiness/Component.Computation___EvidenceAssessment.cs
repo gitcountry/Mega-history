@@ -421,12 +421,16 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 pendingCount, unknownCount, obligation.Requirement, standing, null);
         }
 
-        //◆ A window's own unresolved selected-frame count or timing never counts as satisfied coverage,
-        //◆ whatever a later merged job claims.
+        //◆ A window's own unresolved selected-frame count or unestablished bounds never count as satisfied
+        //◆ coverage, whatever a later merged job claims. Both bounds present is what establishment means here:
+        //◆ SourceKnown on a derived bound says how it was obtained, not whether it was established, so a normal
+        //◆ derived extent is not demoted. Whether a present extent is usable for a comparison is a separate
+        //◆ judgment this tally does not make.
         private static CoverageStanding WindowTally(WindowCoverage window, ImmutableArray<JobProgress> progress,
             bool finalized)
         {
-            if (window.SelectedFrames == null || window.TimingEstablished == null) return CoverageStanding.Unknown;
+            if (window.SelectedFrames == null || window.From == null || window.To == null)
+                return CoverageStanding.Unknown;
             return WindowJobStanding(window, progress, finalized);
         }
 

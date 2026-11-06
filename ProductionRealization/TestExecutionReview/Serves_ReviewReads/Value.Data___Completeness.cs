@@ -58,8 +58,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
             CommandReference command,
             EvidenceObligation obligation,
             long? selectedFrames,
-            long? missingFrames,
-            bool? timingEstablished,
+            ObservationTime from,
+            ObservationTime to,
             ImmutableArray<string> jobIds,
             string lifecycleFactIdentity = null)
         {
@@ -67,8 +67,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
             Command = command;
             Obligation = obligation;
             SelectedFrames = selectedFrames;
-            MissingFrames = missingFrames;
-            TimingEstablished = timingEstablished;
+            From = from;
+            To = to;
             JobIds = jobIds;
             LifecycleFactIdentity = lifecycleFactIdentity;
         }
@@ -76,8 +76,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         public CommandReference Command { get; }
         public EvidenceObligation Obligation { get; }
         public long? SelectedFrames { get; }
-        public long? MissingFrames { get; }
-        public bool? TimingEstablished { get; }
+        //◆ This window's recorded derived bounds, carried from WindowFact exactly as its producer recorded them,
+        //◆  so a consumer can compare an interval against them. Either being null is honestly unestablished.
+        //◆ These are derived bounds: SourceKnown on them is a property of how the bound was obtained and is not
+        //◆  establishment, so neither producer nor consumer may read a false SourceKnown as missing timing.
+        public ObservationTime From { get; }
+        public ObservationTime To { get; }
         public ImmutableArray<string> JobIds { get; }
         //◆ The already-owned LifecycleFact.Identity this window's recorded cause was observed as, carried from
         //◆ WindowFact unchanged, for a boundary window that belongs to no command. Null is honestly

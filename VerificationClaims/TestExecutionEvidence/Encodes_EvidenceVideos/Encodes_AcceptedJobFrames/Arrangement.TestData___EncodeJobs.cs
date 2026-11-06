@@ -45,7 +45,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return new EncodeJob(
                 new ExecutionBinding(sourceRoot, executionId, activationId),
                 new VideoJob(jobId, "profile-test", Domain, 0, 1000, ImmutableArray.Create(ids)),
-                ImmutableArray.Create(windows), specification, capture, attemptId, scratchLocator);
+                ImmutableArray.Create(windows), ImmutableArray<MissingExtent>.Empty, specification, capture,
+                attemptId, scratchLocator);
         }
 
         //◆ One accepted window of the named execution; its command names that execution, which is what the

@@ -1267,17 +1267,13 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return true;
         }
 
-        //◆ Frame counts are the window's own. No recorded missing extent is zero missing frames; recorded extents
-        //◆ carry no frame count, so that count stays unknown rather than guessed from their span.
+        //◆ Frame counts are the window's own. The recorded bounds and the recorded cause reference travel verbatim:
+        //◆ this read establishes no association and no timing the source did not record, and an omitted reference
+        //◆ or bound stays unestablished rather than becoming a match or a derived span.
         private static WindowCoverage CoverageOf(WindowFact window)
         {
-            long? missing = window.Missing.IsDefault ? (long?)null : window.Missing.Length == 0 ? (long?)0 : null;
-            bool? timing = window.From == null || window.To == null
-                ? (bool?)null : window.From.SourceKnown && window.To.SourceKnown;
-            //◆ The recorded cause reference travels verbatim: this read establishes no association the source
-            //◆ did not record, and an omitted reference stays unestablished rather than becoming a match.
             return new WindowCoverage(window.WindowId, window.Command, window.Obligation,
-                window.Frames.IsDefault ? (long?)null : window.Frames.Length, missing, timing,
+                window.Frames.IsDefault ? (long?)null : window.Frames.Length, window.From, window.To,
                 default(ImmutableArray<string>), window.LifecycleFactIdentity);
         }
 
@@ -1831,7 +1827,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     //◆ cause reference included -- is carried over rather than silently dropped to unestablished.
                     WindowCoverage held = this.windowList[window];
                     this.windowList[window] = new WindowCoverage(held.WindowId, held.Command, held.Obligation,
-                        held.SelectedFrames, held.MissingFrames, held.TimingEstablished, WithJob(held.JobIds, job.JobId),
+                        held.SelectedFrames, held.From, held.To, WithJob(held.JobIds, job.JobId),
                         held.LifecycleFactIdentity);
                 }
                 return true;

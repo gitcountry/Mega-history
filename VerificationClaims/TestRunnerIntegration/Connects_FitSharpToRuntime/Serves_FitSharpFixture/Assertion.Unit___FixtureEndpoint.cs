@@ -825,6 +825,54 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.True(second.ContinueScript);
         }
 
+        //◆ End reports a supported completion failure only from a row this endpoint actually dispatched after
+        //◆ activation whose decoded runtime answer was a failed completion. A row refused here by its own
+        //◆ vocabulary was never sent and is an authoring fault, not a runtime failure, so it reports nothing; a
+        //◆ later passing row never clears a failure already answered.
+        //◆ Distinguishing: the three cases differ only in what the rows did, and the reported bit is read off the
+        //◆ exact End the endpoint constructed, so a witness derived from the row count, from stopping, or from any
+        //◆ non-dispatched refusal would show here.
+        [Fact]
+        public void EndExecution_ReportsASupportedCompletionFailure_OnlyFromADispatchedRowsFailedAnswer()
+        {
+            var healthy = new Case();
+            healthy.Activated();
+            healthy.Answer(new LineAnswer(LineStatus.Passed, "ok", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+            Assert.True(healthy.Subject.Execute(Row("EnterText", "#name", "Ada"), CancellationToken.None).Passed);
+            healthy.ReleasedEnd();
+            Assert.Equal(ScriptEndStatus.Released,
+                healthy.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None).Status);
+            Assert.False(ReportedCompletionFailure(healthy));
+
+            var malformed = new Case();
+            malformed.Activated();
+            Assert.Equal(ScriptRowStatus.Refused,
+                malformed.Subject.Execute(Row("NotACommand", "#x"), CancellationToken.None).Status);
+            Assert.DoesNotContain(malformed.Kinds(), kind => kind == ChannelFrameKind.Execute);
+            malformed.ReleasedEnd();
+            malformed.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
+            Assert.False(ReportedCompletionFailure(malformed));
+
+            var failed = new Case();
+            failed.Activated();
+            failed.Answer(new LineAnswer(LineStatus.FailedContinue, "mismatch", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+            Assert.False(failed.Subject.Execute(Row("VerifyProperty", "#total", "text", "42"),
+                CancellationToken.None).Passed);
+            failed.Answer(new LineAnswer(LineStatus.Passed, "ok", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+            Assert.True(failed.Subject.Execute(Row("EnterText", "#name", "Ada"), CancellationToken.None).Passed);
+            failed.ReleasedEnd();
+            Assert.Equal(ScriptEndStatus.Released,
+                failed.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None).Status);
+            Assert.True(ReportedCompletionFailure(failed));
+        }
+
+        //◇ Read off the exact End frame this endpoint sent, so the witness is the value it actually reported.
+        private static bool ReportedCompletionFailure(Case c)
+        {
+            ChannelFrame end = c.Channel.Sent.Single(frame => frame.Kind == ChannelFrameKind.End);
+            return c.Codec.DecodeEnd(end.Payload, end.RequestId, default(MonotonicCut)).SupportedCompletionFailed;
+        }
+
         [Fact]
         public void Execute_StopsAnExplicitUnestablishedAnswer_EvenWhenItsContinuationClaimsContinue()
         {

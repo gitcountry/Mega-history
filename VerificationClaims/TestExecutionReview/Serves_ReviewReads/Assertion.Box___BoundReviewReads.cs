@@ -84,7 +84,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 //◆  inventing a healthy empty record. One minimal Gap is coherent recorded metadata here, not a
                 //◆  physical-copy byte proof against the declared End.
                 EvidenceObligation evidenceObligation = new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Optional, null);
-                GapFact evidenceGap = new GapFact("gap-0", "resource", GapKind.Unknown, "no original source loss established",
+                GapFact evidenceGap = new GapFact("gap-0", "resource", EvidenceSourceKind.ResourceSeries,
+                    GapKind.Unknown, "no original source loss established",
                     null, null, new MissingExtent(Observed(0), Observed(1), "no samples"), evidenceObligation, Observed(0));
                 record.SetEvidenceRows(evidence,
                     new RecordedEvidence(0, EvidenceFactKind.Gap, null, null, null, null, evidenceGap, null, null, null, null, null));
@@ -152,7 +153,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 record.SetCommandRows(commands, ActivationRow(binding), succeeded, failed, lifecycleRow);
 
                 EvidenceObligation gapObligation = new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Optional, TriggerClass.BlockingFailure);
-                GapFact gap = new GapFact("gap-1", "capture", GapKind.Missing, "frames were not observed", null, "window-01",
+                GapFact gap = new GapFact("gap-1", "capture", EvidenceSourceKind.FailureVideo, GapKind.Missing,
+                    "frames were not observed", null, "window-01",
                     new MissingExtent(Observed(0), Observed(2), "no frames"), gapObligation, Observed(0));
                 RecordedEvidence gapRow = new RecordedEvidence(0, EvidenceFactKind.Gap, null, null, null, null, gap, null, null, null, null, null);
 
@@ -367,7 +369,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 RecordedEvidence otherWindowRow = new RecordedEvidence(2, EvidenceFactKind.Window, null, otherWindow, null, null, null, null, null, null, null, null);
 
                 EvidenceObligation gapObligation = new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null);
-                GapFact gap = new GapFact("gap-ctx", "resource", GapKind.Missing, "no interval was sampled", null, null,
+                GapFact gap = new GapFact("gap-ctx", "resource", EvidenceSourceKind.ResourceSeries, GapKind.Missing,
+                    "no interval was sampled", null, null,
                     new MissingExtent(Observed(3), Observed(5), "no samples"), gapObligation, Observed(3));
                 RecordedEvidence gapRow = new RecordedEvidence(3, EvidenceFactKind.Gap, null, null, null, null, gap, null, null, null, null, null);
 
@@ -447,7 +450,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 
                 //◆ A recorded resource-series loss: real provenance (source/kind/reason), not a measured zero.
                 EvidenceObligation resourceObligation = new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null);
-                GapFact resourceGap = new GapFact("res-gap-1", "resource", GapKind.Missing, "no interval was sampled", null, null,
+                GapFact resourceGap = new GapFact("res-gap-1", "resource", EvidenceSourceKind.ResourceSeries,
+                    GapKind.Missing, "no interval was sampled", null, null,
                     new MissingExtent(Observed(1), Observed(3), "no samples"), resourceObligation, Observed(1));
                 RecordedEvidence resourceGapRow = new RecordedEvidence(1, EvidenceFactKind.Gap, null, null, null, null, resourceGap,
                     null, null, null, null, null);
@@ -522,7 +526,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                     sample, null, null, null, null, null, null);
 
                 EvidenceObligation obligation = new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null);
-                GapFact gap = new GapFact("gap-series-1", "resource", GapKind.Missing, "no interval was sampled", null, null,
+                GapFact gap = new GapFact("gap-series-1", "resource", EvidenceSourceKind.ResourceSeries,
+                    GapKind.Missing, "no interval was sampled", null, null,
                     new MissingExtent(Observed(1), Observed(2), "no samples"), obligation, Observed(1));
                 RecordedEvidence gapRow = new RecordedEvidence(1, EvidenceFactKind.Gap, null, null, null, null, gap,
                     null, null, null, null, null);
@@ -755,14 +760,16 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                     null, null, null, progress, null, null, null);
 
                 EvidenceObligation requiredObligation = new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null);
-                GapFact requiredGap = new GapFact("gap-required", "resource", GapKind.Missing, "no interval was sampled",
+                GapFact requiredGap = new GapFact("gap-required", "resource", EvidenceSourceKind.ResourceSeries,
+                    GapKind.Missing, "no interval was sampled",
                     null, null, new MissingExtent(Observed(1), Observed(2), "no samples"), requiredObligation, Observed(1));
                 RecordedEvidence requiredGapRow = new RecordedEvidence(1, EvidenceFactKind.Gap, null, null, null, null,
                     requiredGap, null, null, null, null, null);
 
                 //◆ Optional, not required: a negative control that must never itself read as a failure item.
                 EvidenceObligation optionalObligation = new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Optional, TriggerClass.BlockingFailure);
-                GapFact optionalGap = new GapFact("gap-optional", "capture", GapKind.Missing, "optional footage not observed",
+                GapFact optionalGap = new GapFact("gap-optional", "capture", EvidenceSourceKind.FailureVideo,
+                    GapKind.Missing, "optional footage not observed",
                     null, null, new MissingExtent(Observed(2), Observed(3), "no frames"), optionalObligation, Observed(2));
                 RecordedEvidence optionalGapRow = new RecordedEvidence(2, EvidenceFactKind.Gap, null, null, null, null,
                     optionalGap, null, null, null, null, null);

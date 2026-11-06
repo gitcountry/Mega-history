@@ -12,6 +12,7 @@ using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Settles_ExecutionObligations;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
 using Xunit;
 
@@ -99,8 +100,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                         CancellationToken.None), opened, Opening);
                     ActivationSnapshot activation = opened.ReadCommandFacts(Opening, requireComplete: true)
                         .Single(fact => fact.Kind == CommandFactKind.Activation).Activation;
-                    var conflicting = new GapFact(gapId, "BrowserFrames", GapKind.Withdrawn,
-                        "different content", null, null, null, null, activation.Activated);
+                    var conflicting = new GapFact(gapId, "BrowserFrames", EvidenceSourceKind.BrowserFrames,
+                        GapKind.Withdrawn, "different content", null, null, null, null, activation.Activated);
                     FactWriteAnswer seededWrite = null;
                     bool answered = SpinWait.SpinUntil(() =>
                     {
