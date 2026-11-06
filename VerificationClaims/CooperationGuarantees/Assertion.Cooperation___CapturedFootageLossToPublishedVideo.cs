@@ -22,7 +22,9 @@ namespace Mega.Tests.CooperationGuarantees
     //◆ Everything on this path is the real owner: the pinned Chrome and its screencast delivery, the frame
     //◆  ingress queue, Capture and its temporary pool, the durable v4 Record, the native encode, its
     //◆  qualification, the later-writer recovery with its no-replace publication and input reclamation, and the
-    //◆  public review. The only test-side part is WHEN one real delivery is forwarded.
+    //◆  public review. Two things are test-side: WHEN one real delivery is forwarded, and the ENCODER'S OWN
+    //◆  CAPACITY reading, which this case's arrangement declares rather than measures, for the reason stated
+    //◆  there. The native encode itself is real; nothing here claims real resource admission was proved.
     //◆ The fault is backpressure the ingress queue already documents: its two JPEG slots fill while one real
     //◆  delivery is held and the page keeps repainting, so the frames it then refuses are refused by that real
     //◆  queue at its own bound and reported in its own final summaries. No bound is widened, no frame is
@@ -159,10 +161,18 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.True(held.SourceComplete, "the ordinary ingress loss established no comparable envelope");
                 Assert.NotNull(held.FirstSource);
                 Assert.NotNull(held.LastSource);
+                //◆ One comparable envelope: both endpoints in the window's own clock domain and ordered.
                 Assert.Equal(window.From.ClockDomain, held.FirstSource.ClockDomain);
-                //◆ Inside the protected window, which is what arming the hold after the boundary secured.
+                Assert.Equal(window.From.ClockDomain, held.LastSource.ClockDomain);
+                Assert.True(held.LastSource.ReceiptTick >= held.FirstSource.ReceiptTick,
+                    "the ordinary ingress envelope ends before it begins");
+                //◆ The envelope REACHES this window: its start falls inside the protected extent, which is what
+                //◆  arming the hold after the boundary secured. Its end deliberately is not required to, because
+                //◆  this tally covers the whole source cause until retirement while the window is the lead-in
+                //◆  plus this operation's own bound; the recovery passes whole-prefix losses with no window
+                //◆  filter and leaves the interval judgment to the frame disclosure. Clipping the producer's
+                //◆  envelope to the window here would assert a contract that does not exist.
                 Assert.InRange(held.FirstSource.ReceiptTick, window.From.ReceiptTick, window.To.ReceiptTick);
-                Assert.InRange(held.LastSource.ReceiptTick, window.From.ReceiptTick, window.To.ReceiptTick);
 
                 //◆ Every summary the stream published has its own durable row, correlated by that summary's own
                 //◆  recorded observation, and no two rows are the same: the ordinary cause and the cutoff cause
