@@ -344,11 +344,9 @@ namespace Mega.Tests.ProductGoals
         private const string IoFailurePageReason =
             "a source reader close was not observed; its native custody is retained until retirement";
 
-        //◆ J05-TESTFIRST, series qualification only (no production edit yet): the real producer's own law
-        //◆ (ReviewRetrieval.cs Series) makes a mid-page Partial/Capacity answer with a nonempty After the
-        //◆ legitimate paging signal, never loss; only a Found/None page with After null closes the chain.
-        //◆ Root's narrowing: Capacity's own clean-fault precedence can still mask a later page's real
-        //◆ damage, so wholeness is the WHOLE chain reaching that terminal page, never one page's fault alone.
+        //◆ A mid-page Partial/Capacity answer with a nonempty After is the producer's own legitimate paging
+        //◆ signal (ReviewRetrieval.cs Series), never loss; only a Found/None page with After null closes the
+        //◆ chain, so a Capacity page's clean fault alone never establishes wholeness by itself.
         [Fact]
         public void SeriesLaw_MidPageCapacityWithNonemptyAfterThenFoundNoneTerminal_QualifiesTheWholeChain()
         {
@@ -378,24 +376,17 @@ namespace Mega.Tests.ProductGoals
                     ReadJsonDocument(Path.Combine(outDir, "run", "run-series-pos", "facts.json")))
                 {
                     JsonElement review = document.RootElement.GetProperty("occurrences")[0].GetProperty("review");
-                    //◇ Expected value is derived from the producer's own law above, independent of what the
-                    //◇ current unmodified script actually computes; the unmodified script still requires every
-                    //◇ page Found and reports ReturnedPagesOnlyOrUnavailable here until Root's minimum fix lands.
                     Assert.Equal("WholePinnedReturnedSeries", review.GetProperty("seriesStanding").GetString());
                 }
             });
         }
 
-        //◆ Four owned-bundle variants, one focused Fact: a Capacity page's clean fault can still mask later
-        //◆ real damage (IoFailure surfacing on the claimed terminal page); Capacity itself, even with After
-        //◆ null, is never a valid terminal page; a produced After value reused later is a non-progressing/
-        //◆ cyclic cursor undetected by adjacent-only chaining; an existing source-pin change must still be
-        //◆ rejected once the Capacity/Found-only rule is no longer the sole reason it was rejected before.
-        //◇ Each variant already reports not-whole against today's unmodified script (for its own, cruder,
-        //◇ blanket-Partial reason); this Fact exists to stay green after Root's narrowed fix lands too, so a
-        //◇ future widening cannot silently start blessing damage, a stuck cursor, or a foreign source.
+        //◆ Four owned variants a correct wholeness check must still reject: real damage (IoFailure) surfacing
+        //◆ only on the page after a clean Capacity page; Capacity claiming After null as a terminal page;
+        //◆ a produced After value reused rather than advanced (undetected by adjacent-only chaining); and a
+        //◆ source-pin change on the claimed terminal page.
         [Fact]
-        public void SeriesLaw_RejectsDamagedCapacityWithoutAfterRepeatedCursorAndSourceChange_EvenUnderTheNarrowedRule()
+        public void SeriesLaw_RejectsDamagedCapacityWithoutAfterRepeatedCursorAndSourceChange()
         {
             RunInOwnedWork(work =>
             {
@@ -403,8 +394,8 @@ namespace Mega.Tests.ProductGoals
                 {
                     SeriesPageEnvelope("exec-series-io", "act-series-io", "A", null, "Partial", "Capacity",
                         CapacityPageReason, "cursor-io-1", new JsonArray()),
-                    //◇ Damage surfaces only on this claimed-terminal page: Capacity's own fault precedence on
-                    //◇ page 1 could not have shown it, exactly Root's masking concern.
+                    //◇ Damage surfaces only on this claimed-terminal page; page 1's own clean Capacity fault
+                    //◇ could not have shown it.
                     SeriesPageEnvelope("exec-series-io", "act-series-io", "A", "cursor-io-1", "Partial", "IoFailure",
                         IoFailurePageReason, null, new JsonArray())
                 });
@@ -435,8 +426,8 @@ namespace Mega.Tests.ProductGoals
                 {
                     SeriesPageEnvelope("exec-series-sc", "act-series-sc", "A", null, "Partial", "Capacity",
                         CapacityPageReason, "cursor-sc-1", new JsonArray()),
-                    //◇ A different pin on the claimed terminal page: the existing source-pin guard, untouched
-                    //◇ by the narrowed Capacity rule, must still catch this on its own.
+                    //◇ A different source pin on the claimed terminal page, caught by the pin-consistency
+                    //◇ check alone, independent of the page's own status/fault.
                     SeriesPageEnvelope("exec-series-sc", "act-series-sc", "B", "cursor-sc-1", "Found", "None", null,
                         null, new JsonArray(RealShapedResourceSample("tick-sc-1")))
                 });
