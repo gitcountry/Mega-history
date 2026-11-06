@@ -188,17 +188,29 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.False(decoded.SupportedCompletionFailed);
         }
 
-        //◆ The witness crosses by its own value in both directions, and a sender that states nothing is not a
-        //◆ sender that observed no failure: a payload ending before the witness byte decodes to nothing at all.
+        //◆ The witness is a canonical required flag: exactly 0 or exactly 1, nothing else, in a payload of exactly
+        //◆ the declared length. 0 is the sender's observed no-failure and decodes to false; 1 decodes to true;
+        //◆ every other byte, an omitted flag and a trailing byte establish no End request at all, so an absent or
+        //◆ malformed statement is never read as either answer.
+        //◆ Distinguishing: the six payloads differ only at the witness position or in length, so a decode that
+        //◆ accepted any nonzero byte as true, or that defaulted a missing flag, would show here.
         [Fact]
-        public void End_CarriesTheCompletionWitnessByItsExactValue_AndRefusesAPayloadThatOmitsIt()
+        public void End_CarriesTheCompletionWitnessAsACanonicalFlag_AndRefusesEveryOtherByteOrLength()
         {
             var binding = new ExecutionBinding(new StorageRoot("r"), "e1", "a1");
             Assert.Equal(PayloadVectors.EndRFailed,
                 Codec.EncodeEnd(new EndRequest(binding, "not-on-wire", SenderCut, true)).ToArray());
+            Assert.False(Codec.DecodeEnd(Of(PayloadVectors.EndR), "r4", ReceiverCut).SupportedCompletionFailed);
             Assert.True(Codec.DecodeEnd(Of(PayloadVectors.EndRFailed), "r4", ReceiverCut).SupportedCompletionFailed);
+            //◆ A noncanonical byte is malformed, never a reported failure.
+            Assert.Null(Codec.DecodeEnd(Changed(PayloadVectors.EndR, PayloadVectors.EndWitnessOffset, 0x02), "r",
+                ReceiverCut));
+            Assert.Null(Codec.DecodeEnd(Changed(PayloadVectors.EndR, PayloadVectors.EndWitnessOffset, 0xFF), "r",
+                ReceiverCut));
+            //◆ Omitted, and one byte beyond the declared length: neither is an End request.
             Assert.Null(Codec.DecodeEnd(Cut(PayloadVectors.EndR, PayloadVectors.EndWitnessOffset), "r",
                 ReceiverCut));
+            Assert.Null(Codec.DecodeEnd(Extended(PayloadVectors.EndR), "r", ReceiverCut));
         }
 
         [Fact]
