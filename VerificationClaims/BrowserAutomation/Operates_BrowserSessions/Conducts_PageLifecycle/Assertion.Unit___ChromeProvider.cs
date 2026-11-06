@@ -1545,7 +1545,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Null(report.Source);
                 Assert.Equal(FrameLossStage.Provider, report.Loss.Stage);
                 Assert.Equal(FrameLossGroup.Ordinary, report.Loss.Group);
-                Assert.Equal(FrameLossReason.Provider, report.Loss.Reasons);
+                //◆ the distinction is carried by the TYPED reason, beside the provider bit, because the queue
+                //◆  keeps reasons and omits provider stage text: a reader of the summary must still be able to
+                //◆  tell an unconfirmed start from a counted provider loss. Asserted as the reason a consumer
+                //◆  actually reads, which is also what the public gap text is built from.
+                Assert.Equal("Provider, StartUnconfirmed", report.Loss.Reasons.ToString());
                 Assert.Equal(0, report.Loss.KnownCount);
                 Assert.False(report.Loss.CountComplete);
                 Assert.Equal(1, report.Loss.Reports);
