@@ -219,7 +219,7 @@ function Read-ProveResourceProfile([string]$Text, [string]$Name) {
 # and the profile cannot replace a value the case names; no MEGA value comes from the launching environment.
 function Get-ProveCases([string]$Exe, [string]$Data, [string]$Pub, [string]$Scratch, [string]$Report, [string]$SettingsFile, $Resources) {
   $liveEnv = [ordered]@{
-    MEGA_DATA_ROOT = $Data; MEGA_PUBLICATION_ROOT = $Pub; MEGA_RUNTIME_EXECUTABLE = $Exe; MEGA_BROWSER_EXECUTABLE = $Exe
+    MEGA_DATA_ROOT = $Data; MEGA_PUBLICATION_ROOT = $Pub; MEGA_BROWSER_EXECUTABLE = $Exe
     MEGA_BROWSER_VIEWPORT_WIDTH = '1280'; MEGA_BROWSER_VIEWPORT_HEIGHT = '720'; MEGA_EVIDENCE_SETTINGS = $SettingsFile
     MEGA_CHANNEL_MAX_FRAME_BYTES = '65536'; MEGA_EXCHANGE_TIMEOUT_MS = '5000'; MEGA_WORKER_LAUNCH_TIMEOUT_MS = '5000'
     MEGA_RETIRE_ATTEMPT_TIMEOUT_MS = '5000'
@@ -812,7 +812,7 @@ Line "| setting | meaning |"
 Line "|---|---|"
 foreach ($s in $fixtureSettings) { Line ("| ``$($s.setting)`` | $($s.meaning) |") }
 Line ""
-Line "Cross-side agreement (the two sides are configured separately): ``MEGA_RUNTIME_EXECUTABLE`` must name the same installed Entry image on both sides (the fixture starts it; Entry live and recovery read the same name; the child inherits the unchanged environment), and ``MEGA_CHANNEL_MAX_FRAME_BYTES`` must have the SAME value in the runner process and in the Entry environment (1 to 65536)."
+Line "Cross-side agreement (the two sides are configured separately): ``MEGA_RUNTIME_EXECUTABLE`` names the installed Entry image the fixture starts, and must name the image of THIS stage; Entry live and recovery no longer read it, because a worker runs the Entry's own image in its own deployment folder. ``MEGA_CHANNEL_MAX_FRAME_BYTES`` must have the SAME value in the runner process and in the Entry environment (1 to 65536)."
 Line ""
 Line "## 6. Host evidence"
 Line ""

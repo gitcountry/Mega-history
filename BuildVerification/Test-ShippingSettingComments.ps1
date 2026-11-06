@@ -187,11 +187,11 @@ $sourceModes = @(Get-RuntimeModes $deployLines)
 $sourceRows = @(Get-EntrySettings $entryLines $sourceNames $sourceModes)
 $expectedSet = @($sourceNames.Values | Sort-Object) -join ' '
 $actualSet = @($sourceRows | ForEach-Object { $_.setting } | Sort-Object) -join ' '
-Record 'CurrentSourceRowsEveryNamedSettingOnce' ($sourceNames.Count -eq 24 -and $actualSet -ceq $expectedSet) $sourceNames.Count $sourceRows.Count
+#   23 named settings: the runtime image is no longer one of them, because a worker runs the Entry's own image.
+Record 'CurrentSourceRowsEveryNamedSettingOnce' ($sourceNames.Count -eq 23 -and $actualSet -ceq $expectedSet) $sourceNames.Count $sourceRows.Count
 $sampleByConstant = @{
   DataRootSetting = 'Path RRRRR existing local physical path'
   PublicationRootSetting = 'Path RRROO existing local physical path'
-  RuntimeExecutableSetting = 'Path ROROO existing local physical path'
   RetirementBudgetSetting = 'Budget RRRRR positive decimal milliseconds'
   ReconciliationBudgetSetting = 'Budget OROOO positive decimal milliseconds'
   ReadBudgetSetting = 'Budget OOORO positive decimal milliseconds'

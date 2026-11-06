@@ -98,7 +98,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 ? RequireCommonApplicationData(paths) + "\\" + RuntimeDeployment.EncoderExclusionFolderName
                 : null;
 
-            string runtimeExecutable = RequirePath(paths, RuntimeDeployment.RuntimeExecutableSetting, false, live || recovery);
+            string runtimeExecutable = RequireOwnImage(paths, live || recovery);
             string browserExecutable = RequirePath(paths, RuntimeDeployment.BrowserExecutableSetting, false, live);
             string evidenceSettings = RequirePath(paths, RuntimeDeployment.EvidenceSettingsSetting, false, live);
 
@@ -160,6 +160,24 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 return null;
             }
             return answer.CanonicalPath;
+        }
+
+        //◆ The image a worker of this program runs: this program's own file in its own admitted deployment
+        //◆ directory, which no environment names. The port owns asking the platform where this program is; this
+        //◆ derives only the fixed child. A mode that launches no worker keeps the same standing an absent
+        //◆ configured image had, so an unadmitted deployment refuses only the modes that would run it.
+        private static string RequireOwnImage(IStartupPaths paths, bool required)
+        {
+            StartupPathAnswer answer = paths.AdmitOwnDeployment(new MonotonicCut(0, TimeSpan.MaxValue),
+                CancellationToken.None);
+            if (!answer.Admitted)
+            {
+                if (required)
+                    throw new ArgumentException("this program's own deployment directory is not an existing local "
+                        + "physical path: " + answer.Reason);
+                return null;
+            }
+            return answer.CanonicalPath.TrimEnd('\\') + "\\" + RuntimeDeployment.RuntimeImageName;
         }
 
         //◆ The machine CommonApplicationData parent, admitted through the port that owns asking the platform

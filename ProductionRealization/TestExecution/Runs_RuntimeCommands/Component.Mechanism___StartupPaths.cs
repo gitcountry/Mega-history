@@ -83,6 +83,16 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return Admit(resolved, true, cut, cancellation);
         }
 
+        //◆ The directory this program was deployed into, as the platform reports it for this running program,
+        //◆ then admitted like any other location. A host that reports none is that answer, never a guess.
+        public StartupPathAnswer AdmitOwnDeployment(MonotonicCut cut, CancellationToken cancellation)
+        {
+            string resolved = AppContext.BaseDirectory;
+            if (string.IsNullOrEmpty(resolved))
+                return new StartupPathAnswer(false, null, "this host reports no deployment directory for this program");
+            return Admit(resolved, true, cut, cancellation);
+        }
+
         //◆ Retired only once every admission this instance submitted has actually returned.
         public OutputRetirement Retire(MonotonicCut cut, CancellationToken cancellation)
         {

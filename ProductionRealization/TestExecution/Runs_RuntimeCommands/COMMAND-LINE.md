@@ -125,11 +125,14 @@ construction. Positive integer fields are invariant unsigned Int32/Int64 as
 typed; millisecond budgets are finite overflow-checked positive durations.
 Fields unused by a mode are not mandatory and never become invented defaults.
 
+The image a worker runs is not an input: a worker runs this same program, so
+Live and Recovery name this program's own file in its own deployment directory.
+No environment value selects it, and none can name a different build.
+
 | Fields | Required modes |
 |---|---|
 | MEGA_DATA_ROOT | all; validated canonical physical existing root |
 | MEGA_PUBLICATION_ROOT | producing modes; configured distinct destination, optional for read-only review |
-| MEGA_RUNTIME_EXECUTABLE | Live and exact Recovery that can launch worker |
 | MEGA_BROWSER_EXECUTABLE, MEGA_BROWSER_VIEWPORT_WIDTH/HEIGHT, MEGA_EVIDENCE_SETTINGS | Live |
 | MEGA_CHANNEL_MAX_FRAME_BYTES, MEGA_EXCHANGE_TIMEOUT_MS | Live; frame bytes1..65,536 matching FitSharp |
 | MEGA_WORKER_LAUNCH_TIMEOUT_MS | Live/Recovery |

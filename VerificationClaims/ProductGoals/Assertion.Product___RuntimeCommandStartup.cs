@@ -47,6 +47,29 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
+        //◆ The runtime image is no longer a deployment input. Recovery, the mode that required it, names the
+        //◆ image it already runs, so a kick settles and its recovery exits 0 with that name absent from the
+        //◆ environment: the retired input cannot be reintroduced by an operator value this entry no longer reads.
+        //◇ The launched worker's own argument vector is asserted where that cohort is owned
+        //◇ (RecoverAcceptedEvidence's real kick), so the derived value is proved there rather than twice.
+        [Fact]
+        public void RuntimeCommand_KicksRecoveryWithoutTheRetiredImageInput_NamingTheImageItAlreadyRuns()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                Dictionary<string, string> withoutImage = command.CompleteEnvironment();
+                withoutImage.Remove("MEGA_RUNTIME_EXECUTABLE");
+                WatchedRecovery kicked = RecoveryWatchLaunch.Run(command.Root, withoutImage, RecoveryDrainMs,
+                    "--mega-recover", "mega-" + Guid.NewGuid().ToString("N"), "a1");
+                Assert.True(kicked.Launch.LauncherConsoleAttached, kicked.Describe());
+                Assert.True(kicked.Launch.NormalCompletion, kicked.Describe());
+                Assert.Equal(RecoveryWatch.Settled, kicked.Launch.ExitCode);
+                Assert.True(kicked.RecoveryExitCode == 0, kicked.Describe());
+            });
+        }
+
+        private const int RecoveryDrainMs = 180000;
+
         //◇ A locate --after token missing the required "N:" prefix is rejected by RuntimeArguments.Parse
         //◇ itself, before any root or read, so this needs no Locate unit (still owed) to actually run.
         [Fact]

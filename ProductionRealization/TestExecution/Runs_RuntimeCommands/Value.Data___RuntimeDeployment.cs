@@ -37,7 +37,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆ PRODUCT665's machine-wide default uses CommonApplicationData, separate from worker locks.
         //◆ Equal configured scopes meet the same lock path across DataRoots, never a per-user TEMP namespace.
         internal const string EncoderExclusionFolderName = "Mega\\encoder-exclusion";
-        internal const string RuntimeExecutableSetting = "MEGA_RUNTIME_EXECUTABLE";
+        //◆ Not a deployment input: a worker runs this same program, so the image is this program's own file
+        //◆ in its own deployment directory. An operator value could only name a different build.
+        internal const string RuntimeImageName = "Mega.TestExecution.Runs_RuntimeCommands.Entry.exe";
         internal const string BrowserExecutableSetting = "MEGA_BROWSER_EXECUTABLE";
         internal const string EvidenceSettingsSetting = "MEGA_EVIDENCE_SETTINGS";
         internal const string ViewportWidthSetting = "MEGA_BROWSER_VIEWPORT_WIDTH";
