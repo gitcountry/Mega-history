@@ -1672,17 +1672,24 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             lock (_gate) _driverStanding = standing;
         }
 
-        //◆ the driver identity this provider established, its exact adopted pid and birth, the fixed
-        //◆  categories of its last pin release and last read-only standing, and the phase its retained start
-        //◆  custody is in: for the retirement activity's disclosure, never a cleanup claim and never an exit.
+        //◆ this provider's whole retirement standing, for the retirement activity's disclosure, never a
+        //◆  cleanup claim and never an exit: the driver identity it established, its exact adopted pid and birth,
+        //◆  the fixed categories of its last pin release and last read-only standing, the phase its retained
+        //◆  start custody is in, and — for a retirement that has not reached Done — the ledger, callback, setup
+        //◆  and cut-attempt facts plus each page's own cast, reservation and context-closure standing, each
+        //◆  documented on the helper that composes it. Every part is a snapshot and none of them is a join.
         //◆ The custody phase is what makes a refused retirement readable: none is a start that staged no
         //◆  channel at all, channel is one that never read an announce, pinned is an issued challenge still
         //◆  unanswered, authenticated is this provider's own proved identity awaiting its exit, and released is a
         //◆  custody whose channel and pin are both gone, whether after an observed exit or after a refusal.
         //◆ The adoption secret is deliberately absent. It authenticates one handshake and nothing is
         //◆  served by disclosing it; the birth is the part that identifies the process.
-        internal string ReadDriverIdentity()
+        internal string ReadRetirementDiagnosis()
         {
+            bool cutAdmitted;
+            int cutFaultsEver;
+            string cutLastFault;
+            _cut.ReadAttempts(out cutAdmitted, out cutFaultsEver, out cutLastFault);
             lock (_gate)
             {
                 string adopted = _driverProcess == null
@@ -1704,8 +1711,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     + "; setups " + _opens.ToString(CultureInfo.InvariantCulture)
                     + "; connecting " + Standing(_connecting)
                     + "; startingDriver " + Standing(_startingDriver)
-                    + "; cutAdmitted " + (_cut.Admitted ? "true" : "false")
-                    + "; cutFaults " + _cut.Faults.ToString(CultureInfo.InvariantCulture) + "/" + (_cut.LastFault ?? "none")
+                    + "; cutAdmitted " + (cutAdmitted ? "true" : "false")
+                    + "; cutFaultsEver " + cutFaultsEver.ToString(CultureInfo.InvariantCulture) + "/" + (cutLastFault ?? "none")
                     + "; pages " + PagesLocked();
             }
         }

@@ -529,7 +529,14 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         private void RetiredWithAccountedCleanup(ChromeProvider provider, JobLaunchedChrome launcher)
         {
-            RetiredWithAccountedCleanup(provider, launcher, Cut(Budget));
+            RetiredWithAccountedCleanup(provider, launcher, TimeProvider.System);
+        }
+
+        //◆ for a case whose provider received a substitute clock: this course's own first cut is stamped on
+        //◆  that same clock, as every later pass's is, so none of them is a coordinate from another domain.
+        private void RetiredWithAccountedCleanup(ChromeProvider provider, JobLaunchedChrome launcher, TimeProvider clock)
+        {
+            RetiredWithAccountedCleanup(provider, launcher, Stamped(clock, Budget), clock);
         }
 
         //◆ what a failing retirement needs in its receipt: the exact driver-identification branch the
@@ -545,7 +552,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private static string DriverDiagnosis(ChromeProvider provider, ProviderCloseOutcome retired, ProviderStatus firstStatus, int passes)
         {
             string identity;
-            try { identity = provider.ReadDriverIdentity(); }
+            try { identity = provider.ReadRetirementDiagnosis(); }
             catch (Exception) { identity = "unreadable"; }
             string asset = "unknown";
             try
@@ -580,7 +587,27 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return described + "]";
         }
 
+        //◆ one cut of `bound`, stamped on the clock whose domain it is meant for. A cut carries no clock
+        //◆  reference, and the provider measures the elapsed time of every cut it receives on ITS OWN clock, so a
+        //◆  later pass's cut must be stamped on the same clock that provider was given: one stamped elsewhere is
+        //◆  not a coordinate in that domain, and a substitute that has advanced reads it as long lapsed and
+        //◆  answers Expired about nothing. This is the pattern the leased-custody cases already use.
+        private static MonotonicCut Stamped(TimeProvider clock, TimeSpan bound)
+        {
+            return new MonotonicCut(clock.GetTimestamp(), bound);
+        }
+
         private void RetiredWithAccountedCleanup(ChromeProvider provider, JobLaunchedChrome launcher, MonotonicCut cut)
+        {
+            RetiredWithAccountedCleanup(provider, launcher, cut, TimeProvider.System);
+        }
+
+        //◆ clock is the SAME TimeProvider this provider received, because this course stamps every pass
+        //◆  after the first from it (see Stamped). The aggregate wall below stays real time deliberately: the
+        //◆  containment of this suite's own course is not something a subject's clock may extend or shorten.
+        //◆  The launcher's own retirement cut below stays on the system clock, which is the clock that
+        //◆  arrangement itself reads when it answers.
+        private void RetiredWithAccountedCleanup(ChromeProvider provider, JobLaunchedChrome launcher, MonotonicCut cut, TimeProvider clock)
         {
             var failures = new List<Exception>();
             try
@@ -591,15 +618,18 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     //◆  which its contract permits ("Each retry uses its own cut and never publishes late setup").
                     //◆  The success bar is unchanged and is still an actual observed exit reaching Done: a pass that
                     //◆  answers Expired or Unknown is never accepted, and the bound below is what fails the case.
-                    //◆ That bound is ONE aggregate wall watchdog over this whole course, of this suite's own
-                    //◆  existing Budget length: the first pass keeps the caller's supplied cut exactly as it was,
-                    //◆  and every later pass takes a fresh cut of the shipping pass length capped by whatever the
-                    //◆  wall has left, so each call still carries a real own cut of its own. The course stops when
-                    //◆  the provider converges, when it answers a terminal refusal, or when that wall is spent,
-                    //◆  and a spent wall fails the case with its ledger diagnosis below.
+                    //◆ Two bounds hold together, and the course ends at whichever is reached first: the
+                    //◆  existing maximum pass count, so a course whose passes refuse fast still fails in seconds
+                    //◆  rather than issuing hundreds of them; and ONE aggregate wall of this suite's own existing
+                    //◆  Budget length over every pass AFTER the first, so a course whose passes each spend their
+                    //◆  whole cut is cut off there. The first pass keeps the caller's supplied cut exactly as it
+                    //◆  was, and every later pass takes a fresh cut of the shipping pass length capped by whatever
+                    //◆  that wall has left, so each call still carries a real own cut of its own.
+                    //◆ The wall is a no-new-pass bound and never an interrupt: a call already in flight keeps
+                    //◆  its own cut, so the worst case is the first cut, plus the wall, plus one last pass.
                     //◆ It is test containment and never a product deadline: nothing here shortens, lengthens
                     //◆  or reinterprets any cut the product itself owns, and a stuck retirement now discloses what
-                    //◆  it was holding instead of spending twenty minutes per event and stranding the host.
+                    //◆  it was holding rather than spending about twenty minutes on one event.
                     //◇ Neither the SDK's Dispose returning nor its closed flag is a join, so the driver may not
                     //◇  have signalled when the first pass polls once. Convergence across passes is the thing
                     //◇  shipping needs; one pass sufficing is deliberately not claimed here, and a healthy course
@@ -608,7 +638,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     ProviderCloseOutcome retired = null;
                     ProviderStatus firstStatus = ProviderStatus.Unknown;
                     Stopwatch wall = Stopwatch.StartNew();
-                    while (true)
+                    while (passes < RetirePasses)
                     {
                         TimeSpan left = Budget - wall.Elapsed;
                         if (passes > 0 && left <= TimeSpan.Zero) break;
@@ -616,7 +646,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                         //◆  evidence for its driver is the release of its own pin. That is the direct native route
                         //◆  and it is what every case reaching here exercises; the relayed-fact route is covered
                         //◆  separately and never substitutes for this one.
-                        retired = provider.Retire(null, null, passes == 0 ? cut : Cut(left < PassBudget ? left : PassBudget), CancellationToken.None);
+                        retired = provider.Retire(null, null, passes == 0 ? cut : Stamped(clock, left < PassBudget ? left : PassBudget), CancellationToken.None);
                         if (passes == 0) firstStatus = retired.Status;
                         passes++;
                         if (retired.Status == ProviderStatus.Done && retired.CallbacksStillRunning == 0) break;
@@ -925,7 +955,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     //◆ the premise the driver leg needs before anything is required of it: this provider
                     //◆  adopted one exact driver identity and the arrangement still holds that pin, so a real exit
                     //◆  exists for an owner to observe later.
-                    Assert.True(launcher.DriverPinHeld, "the driver was never adopted, so this course proves nothing about it: " + provider.ReadDriverIdentity());
+                    Assert.True(launcher.DriverPinHeld, "the driver was never adopted, so this course proves nothing about it: " + provider.ReadRetirementDiagnosis());
                     Assert.Equal(1, launcher.Registrations);
                     ProcessRef driver = launcher.Driver;
                     Assert.NotNull(driver);
@@ -954,11 +984,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     scopeRetired = true;
                     _output.WriteLine("the owned scope's own retirement answered " + settled.Status.ToString()
                         + " with still owned [" + StillOwned(settled) + "]; releases " + launcher.Releases.ToString(CultureInfo.InvariantCulture)
-                        + "; pin held " + launcher.DriverPinHeld.ToString() + "; driver " + provider.ReadDriverIdentity());
+                        + "; pin held " + launcher.DriverPinHeld.ToString() + "; driver " + provider.ReadRetirementDiagnosis());
                     Assert.True(settled.Status == RetireOwnedStatus.Retired && !settled.StillOwned.IsDefault && settled.StillOwned.Length == 0,
                         "the scope owner could not establish every member's exit, so no owned-scope fact exists to relay: it answered "
                         + settled.Status + " still owning [" + StillOwned(settled) + "]. The SDK disposal this provider scheduled is the only thing that ends that driver, so this names an unfinished disconnection: "
-                        + provider.ReadDriverIdentity() + "; " + ingress.Describe());
+                        + provider.ReadRetirementDiagnosis() + "; " + ingress.Describe());
 
                     //◆ and this provider's own route is genuinely gone by now, so relaying is required
                     //◆  rather than preferred: the owner that observed the exit has returned the pin, and asking
@@ -981,7 +1011,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     }
                     _output.WriteLine("post-exit retirement converged to " + retired.Status.ToString()
                         + " after " + passes.ToString(CultureInfo.InvariantCulture) + " of " + RetirePasses.ToString(CultureInfo.InvariantCulture)
-                        + " passes; " + ingress.Describe() + "; driver " + provider.ReadDriverIdentity());
+                        + " passes; " + ingress.Describe() + "; driver " + provider.ReadRetirementDiagnosis());
                     if (retired.Status != ProviderStatus.Done || retired.CallbacksStillRunning != 0)
                         throw new InvalidOperationException(DriverDiagnosis(provider, retired, unawaited.Status, passes) + "; " + ingress.Describe());
                     Assert.Equal(ProviderStatus.Done, retired.Status);
@@ -995,7 +1025,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
                     //◆ and the exit that was accounted is the relayed one, by that scope, not a pin read
                     //◆  this provider no longer holds: the branch is named so a later change of route is visible.
-                    string identity = provider.ReadDriverIdentity();
+                    string identity = provider.ReadRetirementDiagnosis();
                     Assert.Contains("release scope-retired:Execution/scope-chrome", identity);
                     Assert.Contains("exitObserved true", identity);
 
@@ -1401,7 +1431,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal("", Actual(page.Observe(new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty), "#clicks", clock.Cut(Budget), CancellationToken.None)));
 
                 //◆ and the owned retirement still ends the reservation it took, once, with no second report.
-                RetiredWithAccountedCleanup(provider, launcher, clock.Cut(Budget));
+                RetiredWithAccountedCleanup(provider, launcher, clock.Cut(Budget), clock);
                 Assert.Equal(1, ingress.Ends);
                 Assert.Equal(0, ingress.LateEnqueues);
                 Assert.Single(ingress.Events());
@@ -1530,7 +1560,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◇  observed closure or from the page's already-closed state: an implementation that answered Done purely
         //◇  from the page's closed flag would satisfy every assertion here too, because no observation exposed by
         //◇  this provider (ReadPageClosed, ReadDisconnect, ReadBinding, ReadBoundary,
-        //◇  ReadBrowserLaunchContainment, ReadProfiles, ReadConsole, ReadDriverIdentity) reports the context's own
+        //◇  ReadBrowserLaunchContainment, ReadProfiles, ReadConsole, ReadRetirementDiagnosis) reports the context's own
         //◇  closure, and adding one would be a new production observability seam. The nearest indirect catch is the
         //◇  shared cleanup's drain to ActiveProcesses() == 0, which would only red if a leaked-open context kept
         //◇  the browser process alive; that is plausible but is neither claimed nor asserted here as the mechanism.
@@ -1579,7 +1609,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             {
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), TimeProvider.System);
                 Opened(provider, launcher);
-                Assert.True(launcher.DriverPinHeld, "the driver was never adopted, so this control has no premise: " + provider.ReadDriverIdentity());
+                Assert.True(launcher.DriverPinHeld, "the driver was never adopted, so this control has no premise: " + provider.ReadRetirementDiagnosis());
                 ProcessRef driver = launcher.Driver;
                 Assert.NotNull(driver);
                 Assert.Equal(1, launcher.Registrations);
@@ -1596,12 +1626,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 //◆ the provider refuses Done on a pin it no longer holds, and says why.
                 ProviderCloseOutcome refused = provider.Retire(null, null, Cut(Budget), CancellationToken.None);
                 Assert.Equal(ProviderStatus.Unknown, refused.Status);
-                Assert.Contains("release NoPin", provider.ReadDriverIdentity());
-                Assert.Contains("exitObserved false", provider.ReadDriverIdentity());
+                Assert.Contains("release NoPin", provider.ReadRetirementDiagnosis());
+                Assert.Contains("exitObserved false", provider.ReadRetirementDiagnosis());
                 //◆ and this provider has no pin of its own to fall back on: the adoption succeeded, so its
                 //◆  own start's pin was released then. NoPin is the whole of the evidence and it establishes
                 //◆  nothing, which is why Done is refused here.
-                Assert.Contains("custody released", provider.ReadDriverIdentity());
+                Assert.Contains("custody released", provider.ReadRetirementDiagnosis());
 
                 //◆ owned cleanup still drains the launched tree, whatever the provider answered.
                 Assert.Equal(RetireOwnedStatus.Retired, launcher.Retire(new RetireOwnedRequest(Scope, Cut(Budget)), CancellationToken.None).Status);
@@ -1627,7 +1657,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             {
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), TimeProvider.System);
                 Opened(provider, launcher);
-                Assert.True(launcher.DriverPinHeld, "the driver was never adopted, so this control has no premise: " + provider.ReadDriverIdentity());
+                Assert.True(launcher.DriverPinHeld, "the driver was never adopted, so this control has no premise: " + provider.ReadRetirementDiagnosis());
                 ProcessRef driver = launcher.Driver;
                 Assert.NotNull(driver);
                 Assert.Equal(1, launcher.Registrations);
@@ -1670,7 +1700,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 foreach (KeyValuePair<OwnedScope, RetireOwnedResult> offered in refused)
                 {
                     ProviderCloseOutcome answer = provider.Retire(offered.Key, offered.Value, Cut(Budget), CancellationToken.None);
-                    string disclosed = provider.ReadDriverIdentity();
+                    string disclosed = provider.ReadRetirementDiagnosis();
                     Assert.Equal(ProviderStatus.Unknown, answer.Status);
                     Assert.Contains("release NoPin", disclosed);
                     Assert.Contains("exitObserved false", disclosed);
@@ -1680,8 +1710,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ProviderCloseOutcome accepted = provider.Retire(Scope, settled, Cut(Budget), CancellationToken.None);
                 Assert.Equal(ProviderStatus.Done, accepted.Status);
                 Assert.Equal(0, accepted.CallbacksStillRunning);
-                Assert.Contains("release scope-retired:Execution/scope-chrome", provider.ReadDriverIdentity());
-                Assert.Contains("exitObserved true", provider.ReadDriverIdentity());
+                Assert.Contains("release scope-retired:Execution/scope-chrome", provider.ReadRetirementDiagnosis());
+                Assert.Contains("exitObserved true", provider.ReadRetirementDiagnosis());
 
                 //◆ and the fact released no pin of its own: the one release was the scope owner's.
                 Assert.Equal(1, launcher.Releases);
@@ -1706,7 +1736,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), TimeProvider.System);
                 IProviderPage page = Opened(provider, launcher);
                 Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, GreetingPage(), null, Cut(Budget), CancellationToken.None).Status);
-                Assert.True(launcher.DriverPinHeld, "the driver was never adopted, so this course proves nothing about it: " + provider.ReadDriverIdentity());
+                Assert.True(launcher.DriverPinHeld, "the driver was never adopted, so this course proves nothing about it: " + provider.ReadRetirementDiagnosis());
                 Assert.Equal(1, launcher.Registrations);
                 Assert.NotEmpty(provider.ReadProfiles());
                 ProcessRef driver = launcher.Driver;
@@ -1723,13 +1753,14 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(ExitPinRelease.NoPin, launcher.ReleaseExited(driver, Cut(Budget), CancellationToken.None));
 
                 //◆ the same bounded course the direct native route uses, on fresh cuts of the shipping pass
-                //◆  length under this course's own one aggregate wall, with the relayed answer supplied each
-                //◆  pass. Convergence is the subject; one pass sufficing is not claimed.
+                //◆  length under the same two bounds — the existing maximum pass count and one aggregate wall —
+                //◆  with the relayed answer supplied each pass. Convergence is the subject; one pass sufficing is
+                //◆  not claimed. This provider's clock is the system one, so these cuts are stamped on it.
                 int passes = 0;
                 ProviderCloseOutcome retired = null;
                 ProviderStatus firstStatus = ProviderStatus.Unknown;
                 Stopwatch wall = Stopwatch.StartNew();
-                while (true)
+                while (passes < RetirePasses)
                 {
                     TimeSpan left = Budget - wall.Elapsed;
                     if (passes > 0 && left <= TimeSpan.Zero) break;
@@ -1746,13 +1777,13 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     + " after " + passes.ToString(CultureInfo.InvariantCulture) + " passes in "
                     + wall.Elapsed.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture) + " s of this course's own "
                     + Budget.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture) + " s wall"
-                    + "; driver " + provider.ReadDriverIdentity());
+                    + "; driver " + provider.ReadRetirementDiagnosis());
                 if (retired.Status != ProviderStatus.Done || retired.CallbacksStillRunning != 0)
                     throw new InvalidOperationException(DriverDiagnosis(provider, retired, firstStatus, passes));
                 Assert.Equal(ProviderStatus.Done, retired.Status);
                 Assert.Equal(0, retired.CallbacksStillRunning);
-                Assert.Contains("release scope-retired:Execution/scope-chrome", provider.ReadDriverIdentity());
-                Assert.Contains("exitObserved true", provider.ReadDriverIdentity());
+                Assert.Contains("release scope-retired:Execution/scope-chrome", provider.ReadRetirementDiagnosis());
+                Assert.Contains("exitObserved true", provider.ReadRetirementDiagnosis());
                 Assert.Equal(1, launcher.Releases);
 
                 //◆ the provider's own filesystem work still had to happen, and did.
@@ -1777,7 +1808,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             {
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), TimeProvider.System);
                 Opened(provider, launcher);
-                Assert.True(launcher.DriverPinHeld, "the driver was never adopted, so this control has no premise: " + provider.ReadDriverIdentity());
+                Assert.True(launcher.DriverPinHeld, "the driver was never adopted, so this control has no premise: " + provider.ReadRetirementDiagnosis());
                 var settled = new RetireOwnedResult(RetireOwnedStatus.Retired, ImmutableArray<ProcessRef>.Empty);
 
                 //◆ first retirement, zero cut: the browser is still alive, so the disposal this call
@@ -1786,13 +1817,13 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.NotEqual(ProviderStatus.Done, unjoined.Status);
                 //◆ the driver's exit was nonetheless established and latched by that fact, so what refused
                 //◆  Done was this provider's own unfinished work and nothing else.
-                Assert.Contains("exitObserved true", provider.ReadDriverIdentity());
+                Assert.Contains("exitObserved true", provider.ReadRetirementDiagnosis());
 
                 //◆ and once that work really joins, the same provider answers Done.
                 RetiredWithAccountedCleanup(provider, launcher);
                 //◆ the registered course keeps nothing of its own: B1 holds that identity's handle, so this
                 //◆  provider released its start's channel and its provisional pin when the adoption succeeded.
-                Assert.Contains("custody released", provider.ReadDriverIdentity());
+                Assert.Contains("custody released", provider.ReadRetirementDiagnosis());
             }
         }
 
@@ -1818,7 +1849,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 //◆ the phase, read from the provider's own disclosure: the challenge was answered and the
                 //◆  single announcer confirmed, so only the adoption failed. Without that the retained pin would
                 //◆  name an announcer rather than this driver, and its exit could speak for nothing.
-                string authenticated = provider.ReadDriverIdentity();
+                string authenticated = provider.ReadRetirementDiagnosis();
                 Assert.Contains("register:Refused", authenticated);
                 Assert.Contains("adopted none", authenticated);
                 Assert.Contains("custody authenticated", authenticated);
@@ -1840,7 +1871,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     //◆  degraded by the lapse.
                     ProviderCloseOutcome unestablished = provider.Retire(null, null, Cut(TimeSpan.Zero), CancellationToken.None);
                     Assert.NotEqual(ProviderStatus.Done, unestablished.Status);
-                    string refused = provider.ReadDriverIdentity();
+                    string refused = provider.ReadRetirementDiagnosis();
                     Assert.Contains("release pin-not-polled:Expired", refused);
                     Assert.Contains("exitObserved false", refused);
                     Assert.Contains("custody authenticated", refused);
@@ -1848,7 +1879,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     //◆ and once the SDK's own disposal has really ended that process, the same provider
                     //◆  reaches Done on its own observation of it, and only then.
                     RetiredWithAccountedCleanup(provider, launcher);
-                    string observed = provider.ReadDriverIdentity();
+                    string observed = provider.ReadRetirementDiagnosis();
                     Assert.Contains("release pin-exit-observed", observed);
                     Assert.Contains("exitObserved true", observed);
                     Assert.Contains("custody released", observed);
@@ -1889,7 +1920,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.True(provider.ReadDisconnect().Disconnected);
                 Assert.NotNull(provider.ReadDisconnect().Received);
                 Assert.Equal(ProviderStatus.Done, retired.Status);
-                RetiredWithAccountedCleanup(provider, launcher);
+                RetiredWithAccountedCleanup(provider, launcher, clock);
             }
         }
 
@@ -1918,7 +1949,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.True(page.ReadPageClosed().Closed);
                 Assert.NotNull(page.ReadPageClosed().Received);
                 Assert.False(provider.ReadDisconnect().Disconnected);
-                RetiredWithAccountedCleanup(provider, launcher);
+                RetiredWithAccountedCleanup(provider, launcher, clock);
             }
         }
 
@@ -1944,7 +1975,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ProviderObservation after = page.Observe(new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty), "#result", clock.Cut(Budget), CancellationToken.None);
                 Assert.Equal(ProviderOperationStatus.Completed, after.Status);
                 Assert.Equal("none", Assert.Single(Assert.Single(after.Details).Cells).ProtectedObserved);
-                RetiredWithAccountedCleanup(provider, launcher, clock.Cut(Budget));
+                RetiredWithAccountedCleanup(provider, launcher, clock.Cut(Budget), clock);
             }
         }
 
@@ -2009,7 +2040,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget, "#visible", null, clock.Cut(Budget), CancellationToken.None).Status);
                 Assert.Equal("visible;", Actual(page.Observe(new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty), "#clicks", clock.Cut(Budget), CancellationToken.None)));
 
-                RetiredWithAccountedCleanup(provider, launcher, clock.Cut(Budget));
+                RetiredWithAccountedCleanup(provider, launcher, clock.Cut(Budget), clock);
             }
         }
 
@@ -2216,7 +2247,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 //◆ positively unauthenticated, and positively not the already-authenticated phase: no
                 //◆  identity was adopted and none was proved, so Done must be unreachable until a cleanup pass
                 //◆  actually completes the handshake.
-                string unidentified = provider.ReadDriverIdentity();
+                string unidentified = provider.ReadRetirementDiagnosis();
                 Assert.Equal("none", Field(unidentified, "adopted"));
                 Assert.Contains(Field(unidentified, "custody"), new[] { "channel", "pinned" });
                 Assert.Contains("exitObserved false", unidentified);
@@ -2239,12 +2270,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     {
                         stop = provider.Retire(null, null, clock.Cut(TimeSpan.Zero), CancellationToken.None);
                         return stop.CallbacksStillRunning == 0;
-                    }), "the driver start never settled: " + provider.ReadDriverIdentity());
+                    }), "the driver start never settled: " + provider.ReadRetirementDiagnosis());
                     Assert.NotEqual(ProviderStatus.Done, stop.Status);
                     Assert.False(node.HasExited, "the stop fan-out disposed the acquired driver before its one admitted cleanup pass");
                     //◆ and those passes spent nothing: a zero cut never looked, so the one lease is still
                     //◆  unopened and the admitted passes below are the first to ask.
-                    Assert.Equal("not-admitted", Field(provider.ReadDriverIdentity(), "resume"));
+                    Assert.Equal("not-admitted", Field(provider.ReadRetirementDiagnosis(), "resume"));
 
                     //◆ then the scope's own retirement, before the provider's, in the order Pass() uses.
                     RetireOwnedResult settled = launcher.Retire(new RetireOwnedRequest(Scope, clock.Cut(Budget)), CancellationToken.None);
@@ -2265,7 +2296,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                         if (retired.Status == ProviderStatus.Failed || retired.Status == ProviderStatus.Closed) break;
                         if (passes < RetirePasses) Thread.Sleep(RetirePauseMilliseconds);
                     }
-                    string observed = provider.ReadDriverIdentity();
+                    string observed = provider.ReadRetirementDiagnosis();
                     _output.WriteLine("unidentified start converged to " + retired.Status.ToString()
                         + " after " + passes.ToString(CultureInfo.InvariantCulture) + " of " + RetirePasses.ToString(CultureInfo.InvariantCulture)
                         + " passes; driver " + observed);
@@ -2332,7 +2363,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     {
                         stop = provider.Retire(null, null, clock.Cut(TimeSpan.Zero), CancellationToken.None);
                         return stop.CallbacksStillRunning == 0;
-                    }), "the driver start never settled: " + provider.ReadDriverIdentity());
+                    }), "the driver start never settled: " + provider.ReadRetirementDiagnosis());
                     Assert.NotEqual(ProviderStatus.Done, stop.Status);
                     Assert.False(node.HasExited);
 
@@ -2347,9 +2378,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                         ProviderCloseOutcome pass = provider.Retire(Scope, settled, clock.Cut(PassBudget), CancellationToken.None);
                         Assert.NotEqual(ProviderStatus.Done, pass.Status);
                         return node.HasExited;
-                    }), "the deferred driver disposal never proceeded: " + provider.ReadDriverIdentity());
+                    }), "the deferred driver disposal never proceeded: " + provider.ReadRetirementDiagnosis());
 
-                    string owed = provider.ReadDriverIdentity();
+                    string owed = provider.ReadRetirementDiagnosis();
                     _output.WriteLine("unidentifiable custody settled as " + owed);
                     Assert.Contains(Field(owed, "resume"), new[] { "lease-ended", "Refused" });
                     Assert.Equal("released", Field(owed, "custody"));
@@ -2407,12 +2438,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Exception failure = null;
                 try
                 {
-                    clock.Starter.AwaitEntered(() => "driver " + provider.ReadDriverIdentity());
+                    clock.Starter.AwaitEntered(() => "driver " + provider.ReadRetirementDiagnosis());
 
                     //◆ the premise, positively: that start is inside its own identification, holding a
                     //◆  retained channel it has not authenticated, and the subject it is identifying is alive.
                     Assert.False(opening.Finished);
-                    string acting = provider.ReadDriverIdentity();
+                    string acting = provider.ReadRetirementDiagnosis();
                     Assert.Contains(Field(acting, "custody"), new[] { "channel", "pinned" });
                     Assert.Equal("none", Field(acting, "adopted"));
                     string channel = clock.Channel;
@@ -2428,7 +2459,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                         //◆  whole window all the same.
                         ProviderCloseOutcome postponed = provider.Retire(null, null, clock.Cut(LeasedPassBudget), CancellationToken.None);
                         Assert.NotEqual(ProviderStatus.Done, postponed.Status);
-                        Assert.Equal("setup-acting", Field(provider.ReadDriverIdentity(), "resume"));
+                        Assert.Equal("setup-acting", Field(provider.ReadRetirementDiagnosis(), "resume"));
                         Assert.False(opening.Finished);
 
                         //◆ and that bound is enough on its own: the owner's ordinary re-asks end the
@@ -2440,7 +2471,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                         {
                             provider.Retire(null, null, clock.Cut(LeasedPassBudget), CancellationToken.None);
                             return node.HasExited;
-                        }), "the deferred driver disposal never proceeded while the setup acted: " + provider.ReadDriverIdentity());
+                        }), "the deferred driver disposal never proceeded while the setup acted: " + provider.ReadRetirementDiagnosis());
                         Assert.False(opening.Finished, "the setup finished, so this case no longer establishes an acting setup");
                         Assert.True(node.HasExited);
                     }
@@ -2460,7 +2491,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                         //◆  so the custody is released as unidentifiable and stays honestly owed.
                         for (int pass = 0; pass < 3; pass++)
                             Assert.NotEqual(ProviderStatus.Done, provider.Retire(null, null, clock.Cut(PassBudget), CancellationToken.None).Status);
-                        string owed = provider.ReadDriverIdentity();
+                        string owed = provider.ReadRetirementDiagnosis();
                         _output.WriteLine("setup-acting custody settled as " + owed);
                         Assert.Contains("exitObserved false", owed);
                         Assert.Equal("released", Field(owed, "custody"));
