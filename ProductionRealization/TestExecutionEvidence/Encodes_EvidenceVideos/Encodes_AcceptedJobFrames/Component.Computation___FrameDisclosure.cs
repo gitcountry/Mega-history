@@ -17,29 +17,14 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆  included, carries the magenta boundary band, and otherwise the first Frame or Gap after a membership
         //◆  transition carries the blue boundary band. Separate cyan marks unestablished image selection; it never
         //◆  claims a temporal boundary. No text and no fabricated image.
-        internal static Disclosures For(TimelineInterval interval, WindowFact window, bool firstOfWindow)
-        {
-            return For(interval, window, ImmutableArray<MissingExtent>.Empty, firstOfWindow);
-        }
-
         //◆ `losses` is this attempt's own frozen ProcessVideoRequest.Losses: the observed envelopes of known
-        //◆  BrowserFrames losses (GapKind.Missing, so counted and sourced), retained with the job and not filtered
-        //◆  to any window. An envelope WARNS, on every represented interval its own receipt span reaches and on no
-        //◆  other, that this displayed span's coverage is not established as complete. It never asserts that the
-        //◆  footage shown is absent - that is the Gap card - nor that every time in the interval was lost, so the
-        //◆  envelope's own granularity is the whole interval it reaches, and no narrower claim is withheld.
-        //◆ A default `losses` is unestablished and conservatively Missing everywhere, exactly like a default
-        //◆  window.Missing; empty is an observed "none of those" and discloses nothing.
-        internal static Disclosures For(TimelineInterval interval, WindowFact window, ImmutableArray<MissingExtent> losses, bool firstOfWindow)
-        {
-            return Shown(interval, Missing(interval, window, losses), firstOfWindow);
-        }
-
-        internal static Disclosures For(TimelineInterval interval, ImmutableArray<WindowFact> windows, bool firstOfWindow)
-        {
-            return For(interval, windows, ImmutableArray<MissingExtent>.Empty, firstOfWindow);
-        }
-
+        //◆  BrowserFrames frame losses, retained with the job and not filtered to any window. An envelope WARNS,
+        //◆  on every represented interval its own receipt span reaches and on no other, that this displayed span's
+        //◆  coverage is not established as complete over footage that remains visible. It never asserts the footage
+        //◆  shown is absent - that is the Gap card - nor that every time in the interval was lost, so the whole
+        //◆  reached interval is the envelope's own granularity and no narrower claim is withheld.
+        //◆ A default `losses` is unestablished and conservatively Missing on every interval of a covering
+        //◆  window, exactly like a default window.Missing; empty is an observed "none of those" and warns nothing.
         internal static Disclosures For(TimelineInterval interval, ImmutableArray<WindowFact> windows,
             ImmutableArray<MissingExtent> losses, bool firstOfWindow)
         {
@@ -54,8 +39,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return Shown(interval, missing, firstOfWindow);
         }
 
-        //◆ One mapping from the interval's own facts and that one Missing answer, so every overload
-        //◆  discloses the same thing for the same interval: only the covering windows and losses they are given differ.
+        //◆ One mapping from the interval's own facts and that one Missing answer, so the Between card, the
+        //◆  held border and the two boundary bands are decided in exactly one place for every interval.
         private static Disclosures Shown(TimelineInterval interval, bool missing, bool firstOfWindow)
         {
             DisclosureBoundary unestablished = interval.UnestablishedBoundary

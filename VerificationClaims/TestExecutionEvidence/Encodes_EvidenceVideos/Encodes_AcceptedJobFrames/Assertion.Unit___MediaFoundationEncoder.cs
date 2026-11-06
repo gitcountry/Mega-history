@@ -532,12 +532,21 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     bool[] unestablished = DisclosureObservationsTestData.UnestablishedBoundary();
                     Assert.Equal(Rows, durations.Length);
                     Assert.Equal(Rows, represented.Length);
+
+                    //◆ The job this encode will actually compose from, built before the expected disclosures
+                    //◆  are derived, so this case reads the very windows AND the very attempt-level loss array
+                    //◆  production is given, instead of an assumed empty one that merely agrees today.
+                    string scratch = roots.ScratchLocator("attempt-disclosures.mp4");
+                    EncodeJob job = EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-1",
+                        "attempt-1", scratch, video, capture, accepted);
+                    Assert.Equal(windows, job.Windows);
+
                     ImmutableArray<bool> firstOf = FrameDisclosure.FirstOfWindow(represented);
                     var shown = new Disclosures[Rows];
                     for (int i = 0; i < Rows; i++)
                     {
                         TimelineInterval interval = represented[i];
-                        shown[i] = FrameDisclosure.For(interval, windows, firstOf[i]);
+                        shown[i] = FrameDisclosure.For(interval, job.Windows, job.Losses, firstOf[i]);
                         string at = "arranged interval " + i;
                         Assert.True(interval.End - interval.Start == durations[i] * Unit, at + " spans "
                             + (interval.End - interval.Start) + " units instead of the row's own "
@@ -562,11 +571,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     }
 
                     //◇ One real encode of exactly those fifteen intervals, then its own verification.
-                    string scratch = roots.ScratchLocator("attempt-disclosures.mp4");
                     IEncodeSession session;
-                    EncodeOutcome opened = encoder.Begin(EncodeJobsTestData.Job(roots.SourceRoot, "exec-a",
-                        "act-1", "job-1", "attempt-1", scratch, video, capture, accepted),
-                        Cut(time, 240), CancellationToken.None, out session);
+                    EncodeOutcome opened = encoder.Begin(job, Cut(time, 240), CancellationToken.None,
+                        out session);
                     Assert.True(opened.Status == EncodeStatus.Started, "the disclosure course did not open: "
                         + opened.Status + "; Failure=" + (opened.Failure ?? "(none)"));
                     EncodeSlice written = session.EncodeFor(TimeSpan.FromSeconds(120), Cut(time, 240),
@@ -752,6 +759,116 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.True(lossTopV > DisclosureObservationsTestData.MissingVAbove,
                         "the second interval lies exactly inside the frozen EncodeJob's own loss extent and must "
                         + "show the Missing band even though window.Missing is empty; top V was " + lossTopV);
+
+                    Assert.Equal(EncoderRetirementStatus.Retired,
+                        encoder.Retire(Cut(time, 120), CancellationToken.None).Status);
+                }
+                catch (Exception thrown) { primary = thrown; }
+                roots.Settle(primary);
+            }
+        }
+
+        //◆ root-gap-final-15: the composed, independently decoded proof of what the band MEANS, on a loss
+        //◆  aligned to no represented boundary. Three real footage intervals and one authored envelope that
+        //◆  begins and ends strictly inside the middle one: only that sample warns, its neighbours stay clear,
+        //◆  and the warned sample's own image region still decodes as the accepted footage. That is the whole
+        //◆  claim - a coverage warning painted over footage that remains visible - and it fails both for a body
+        //◆  that spread the band across the timeline and for one that stopped warning at all.
+        [Fact]
+        public void Disclosures_ANonalignedLossWarnsOnlyTheIntervalsItReaches_WhileItsOwnFootageStillDecodes()
+        {
+            //◇ One container unit of this profile's own timescale, as in the disclosure row above.
+            const long Unit = 2500;
+            using (var roots = new OwnedEncoderRootsSetup())
+            {
+                Exception primary = null;
+                try
+                {
+                    TimeProvider time = TimeProvider.System;
+                    var jpeg = new FramingRulesSubstitute();
+                    MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
+                    VideoSpecification product = EncodeJobsTestData.ProductVideo();
+                    CaptureTerms capture = EncodeJobsTestData.ProductCapture();
+                    var video = new VideoSpecification(DisclosureObservationsTestData.Width,
+                        DisclosureObservationsTestData.Height, 4, product.TargetBitsPerSecond, product.MaxVideoBytes);
+
+                    const string FrameName = "frames/frame-000000000001.jpg";
+                    byte[] frameBytes = roots.WriteOwnedJpeg(roots.InExecution("exec-a", FrameName), 64, 48,
+                        Color.FromArgb(0xE8, 0xE8, 0xE8), Color.FromArgb(0xD0, 0xD0, 0xD0));
+                    string digest = OwnedEncoderRootsSetup.Digest(frameBytes);
+
+                    //◆ Real accepted footage across all three intervals, no window.Missing anywhere, and one
+                    //◆  frozen attempt-level envelope whose own bounds lie strictly between the middle
+                    //◆  interval's boundaries, so no represented boundary coincides with either end of it.
+                    WindowFact window = EncodeJobsTestData.Window("w1", "exec-a", 0L, 24000 * Unit,
+                        EncodeJobsTestData.Frame(0L, FrameName, frameBytes.Length, digest),
+                        EncodeJobsTestData.Frame(8000 * Unit, FrameName, frameBytes.Length, digest),
+                        EncodeJobsTestData.Frame(16000 * Unit, FrameName, frameBytes.Length, digest));
+                    Assert.Empty(window.Missing);
+                    ImmutableArray<MissingExtent> losses =
+                        ImmutableArray.Create(EncodeJobsTestData.Gap(10000 * Unit, 14000 * Unit));
+
+                    ImmutableArray<TimelineInterval> represented =
+                        EncodeTimeline.Represented(ImmutableArray.Create(window));
+                    Assert.Equal(3, represented.Length);
+                    Assert.All(represented, interval => Assert.Equal(TimelineSegment.Frame, interval.Segment));
+                    Assert.True(represented[1].Start < 10000 * Unit && 14000 * Unit < represented[1].End,
+                        "this envelope must lie strictly inside the middle interval for the case to be about "
+                        + "nonalignment at all; it spans " + represented[1].Start + ".." + represented[1].End);
+
+                    string scratch = roots.ScratchLocator("attempt-nonaligned.mp4");
+                    EncodeJob job = EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-1",
+                        "attempt-1", scratch, video, capture, losses, window);
+                    Assert.Equal(losses, job.Losses);
+
+                    IEncodeSession session;
+                    EncodeOutcome opened = encoder.Begin(job, Cut(time, 120), CancellationToken.None, out session);
+                    Assert.True(opened.Status == EncodeStatus.Started, "the nonaligned-loss course did not "
+                        + "open: " + opened.Status + "; Failure=" + (opened.Failure ?? "(none)"));
+                    EncodeSlice written = session.EncodeFor(TimeSpan.FromSeconds(90), Cut(time, 120),
+                        CancellationToken.None);
+                    Assert.True(written.AllFramesWritten, "the three-interval course wrote only "
+                        + written.FramesWritten + " with status " + written.Status);
+                    Assert.Equal(EncodeStatus.Finalized,
+                        session.Finalize(Cut(time, 120), CancellationToken.None).Status);
+
+                    //◇ All three intervals show real footage: none of them is a card.
+                    Assert.Equal(3, jpeg.Calls().Length);
+
+                    DecodeBackOutcome decoded = encoder.DecodeBack(ScratchTarget(roots, "exec-a", scratch),
+                        represented.Length, Cut(time, 120), CancellationToken.None);
+                    Assert.Equal(DecodeBackStatus.Decoded, decoded.Status);
+
+                    DecodedNv12 planes = roots.OwnedDecoder().Decode(scratch, represented.Length + 2);
+                    Assert.Equal(represented.Length, planes.Frames.Count);
+                    Assert.True(planes.VisibleWidth >= DisclosureObservationsTestData.Width
+                        && planes.VisibleHeight >= DisclosureObservationsTestData.Height,
+                        "the decoder's visible region cannot contain this row's own frame; " + planes.Observed);
+
+                    //◆ Every sample measured in the same retained regions and thresholds the fifteen-sample row
+                    //◆  uses, in BOTH directions: the band exactly where the envelope reaches and nowhere else,
+                    //◆  and the accepted image at the centre of all three - the warned sample included.
+                    for (int i = 0; i < represented.Length; i++)
+                    {
+                        byte[] frame = planes.Frames[i];
+                        string at = "sample " + i;
+                        double topV = planes.Chroma(frame, DisclosureObservationsTestData.TopPlane,
+                            DisclosureObservationsTestData.TopXFrom, DisclosureObservationsTestData.TopXTo,
+                            DisclosureObservationsTestData.TopYFrom, DisclosureObservationsTestData.TopYTo);
+                        bool reached = i == 1;
+                        Assert.True(reached
+                            ? topV > DisclosureObservationsTestData.MissingVAbove
+                            : topV <= DisclosureObservationsTestData.MissingVAbove, at + " shows top V " + topV
+                            + " against an envelope that " + (reached ? "reaches" : "does not reach")
+                            + " this interval; the warning may not spread beyond its own reach");
+                        double centre = planes.Luma(frame, DisclosureObservationsTestData.CentreXFrom,
+                            DisclosureObservationsTestData.CentreXTo, DisclosureObservationsTestData.CentreYFrom,
+                            DisclosureObservationsTestData.CentreYTo);
+                        Assert.True(centre >= DisclosureObservationsTestData.GapYBelow, at + " shows centre "
+                            + "luma " + centre + " where the accepted image must still be at or above "
+                            + DisclosureObservationsTestData.GapYBelow + ": a warned span's footage stays "
+                            + "visible and is never replaced by a card");
+                    }
 
                     Assert.Equal(EncoderRetirementStatus.Retired,
                         encoder.Retire(Cut(time, 120), CancellationToken.None).Status);
