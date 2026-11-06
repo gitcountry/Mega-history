@@ -88,15 +88,15 @@ namespace Mega.Tests.ProductGoals
         [Fact]
         public void AcceptedVideoCompletes_WhileTheSuccessorExecutionsOwnAuthoredCommandIsOutstanding_ThenThatCommandPassesAndReleases()
         {
-            var runnerCase = new StockRunnerCase();
+            var runnerCase = StockRunnerCase.OwnStage();
             Dictionary<string, string> live = runnerCase.CompleteEnvironment();
-            live["MEGA_EVIDENCE_SETTINGS"] = RequiredContinuedFailureVideo(runnerCase);
+            Assert.True(File.Exists(RequiredContinuedFailureVideo(runnerCase)), "the owned stage policy was not written");
 
             LiveSuccessorVideoCourse.Run(runnerCase, course =>
             {
                 string exclusion = Path.Combine(runnerCase.DataRoot, ".worker-exclusion");
                 Directory.CreateDirectory(exclusion);
-                Dictionary<string, string> read = Reading(runnerCase);
+                Dictionary<string, string> read = runnerCase.CompleteEnvironment();
                 string execution;
                 string activation;
                 using (var dispatch = new FileStream(Path.Combine(exclusion, "run.lock"),
@@ -409,15 +409,15 @@ namespace Mega.Tests.ProductGoals
         [Fact]
         public void AcceptedVideosFinalization_StaysOwedWhileItsOwnPromisedInputCannotBeDeleted_ThenOneNamedRecoverySettlesItUnchanged()
         {
-            var runnerCase = new StockRunnerCase();
+            var runnerCase = StockRunnerCase.OwnStage();
             Dictionary<string, string> live = runnerCase.CompleteEnvironment();
-            live["MEGA_EVIDENCE_SETTINGS"] = RequiredContinuedFailureVideo(runnerCase);
+            Assert.True(File.Exists(RequiredContinuedFailureVideo(runnerCase)), "the owned stage policy was not written");
 
             LiveSuccessorVideoCourse.Run(runnerCase, course =>
             {
                 string exclusion = Path.Combine(runnerCase.DataRoot, ".worker-exclusion");
                 Directory.CreateDirectory(exclusion);
-                Dictionary<string, string> read = Reading(runnerCase);
+                Dictionary<string, string> read = runnerCase.CompleteEnvironment();
                 string execution;
                 string activation;
                 using (var dispatch = new FileStream(Path.Combine(exclusion, "run.lock"),
@@ -805,23 +805,9 @@ namespace Mega.Tests.ProductGoals
         {
             var lines = new List<string>(StockRunnerCase.EvidenceSettings);
             lines.Insert(lines.Count - 1, "obligation=FailureVideo,Required,ContinuedFailure");
-            string path = runnerCase.NewFile("evidence-settings-continued-failure-video.txt");
+            string path = runnerCase.SettingsFile;
             File.WriteAllText(path, string.Join("\n", lines) + "\n", new UTF8Encoding(false));
             return path;
-        }
-
-        //◆ The live profile plus the read-root allowances a review or final-wait mode requires.
-        private static Dictionary<string, string> Reading(StockRunnerCase runnerCase)
-        {
-            Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
-            environment["MEGA_REVIEW_MAX_CONCURRENT_READS"] = "4";
-            environment["MEGA_REVIEW_PAGE_ITEMS"] = RowPageItems;
-            environment["MEGA_REVIEW_PAGE_BYTES"] = "1048576";
-            environment["MEGA_REVIEW_SOURCE_PAGE_FACTS"] = "2048";
-            environment["MEGA_REVIEW_SOURCE_PAGE_BYTES"] = "65536";
-            environment["MEGA_REVIEW_OUTPUT_BUFFER_BYTES"] = "8192";
-            environment["MEGA_REVIEW_MAX_OUTPUT_BYTES"] = "16777216";
-            return environment;
         }
 
         //◆ One bounded rows read of this execution's own media rows in one artifact role, which must complete

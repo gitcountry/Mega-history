@@ -41,6 +41,17 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
         public ProcessRef Host { get; }
     }
 
+    //◆ the one supported whole-frame wire bound, owned here because both sides of this channel must agree on
+    //◆  it and both entries construct from this box: the FitSharp Entry's runner-side client and the runtime
+    //◆  Entry's host-side server. It is no longer an operator value, so no environment can set the two sides
+    //◆  differently; the codec's own ceiling and the connection's read bound are this same number.
+    //◇ Published as a box-level value rather than from the private codec unit, so neither entry references
+    //◇  that unit and MEGA003 stays as it is.
+    public sealed class ChannelFraming
+    {
+        public const int MaximumFrameBytes = 65536;
+    }
+
     public enum ChannelConnectAnswer { Connected, Refused, Unavailable, Expired, Cancelled }
 
     public sealed class StartRuntimeRequest

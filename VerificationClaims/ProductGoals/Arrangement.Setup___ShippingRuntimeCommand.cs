@@ -214,35 +214,13 @@ namespace Mega.Tests.ProductGoals
                 { "SystemDrive", Environment.GetEnvironmentVariable("SystemDrive") },
                 { "TEMP", temp },
                 { "TMP", temp },
+                //◆ The three supported deployment inputs. Every budget and capacity, and the initial viewport,
+                //◆ is the runtime's own internal profile now, and the active policy file is derived from this
+                //◆ program's own stage, so none of them appears here. A read that wants a larger or smaller
+                //◆ page asks publicly with --max-items/--max-bytes.
                 { "MEGA_DATA_ROOT", DataRoot },
                 { "MEGA_PUBLICATION_ROOT", PublicationRoot },
-                { "MEGA_RUNTIME_EXECUTABLE", ExecutablePath },
                 { "MEGA_BROWSER_EXECUTABLE", ExecutablePath },
-                { "MEGA_BROWSER_VIEWPORT_WIDTH", "1280" },
-                { "MEGA_BROWSER_VIEWPORT_HEIGHT", "720" },
-                { "MEGA_EVIDENCE_SETTINGS", Path.Combine(_root, "settings", "evidence.json") },
-                { "MEGA_CHANNEL_MAX_FRAME_BYTES", "65536" },
-                { "MEGA_EXCHANGE_TIMEOUT_MS", "1500" },
-                { "MEGA_WORKER_LAUNCH_TIMEOUT_MS", "5000" },
-                { "MEGA_RECONCILIATION_TIMEOUT_MS", "5000" },
-                //◆ One bounded forward folder page per shared-worker pass; SharedWorker requires it, so a
-                //◆ complete environment must carry it or that mode refuses before its root is built.
-                { "MEGA_DISPATCH_WINDOW_ITEMS", "64" },
-                { "MEGA_RETIRE_ATTEMPT_TIMEOUT_MS", "2000" },
-                { "MEGA_OPERATOR_READ_TIMEOUT_MS", "5000" },
-                { "MEGA_REPORT_WRITE_TIMEOUT_MS", "5000" },
-                { "MEGA_RECORD_MAX_ROW_BYTES", "1048576" },
-                { "MEGA_REVIEW_MAX_CONCURRENT_READS", "4" },
-                { "MEGA_REVIEW_PAGE_ITEMS", "100" },
-                { "MEGA_REVIEW_PAGE_BYTES", "1048576" },
-                //◆ ChargeBudget reserves a whole SOURCE page per ask against the operation's own total
-                //◆ MaximumPageBytes above, not the actual small bytes an ask returns. The source page must
-                //◆ stay well below that total (64KiB here, ample for this fixture's longest seeded row) so
-                //◆ the sweep can afford more than one ask and still reach Evidence before the budget ends.
-                { "MEGA_REVIEW_SOURCE_PAGE_FACTS", "2048" },
-                { "MEGA_REVIEW_SOURCE_PAGE_BYTES", "65536" },
-                { "MEGA_REVIEW_OUTPUT_BUFFER_BYTES", "8192" },
-                { "MEGA_REVIEW_MAX_OUTPUT_BYTES", "16777216" },
             };
         }
 
@@ -252,12 +230,37 @@ namespace Mega.Tests.ProductGoals
             get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Executable); }
         }
 
+        //◆ Set when a case needs the runtime's own derived policy file, which the runtime takes from the stage
+        //◆  its package sits in. Run in place, that stage is this build's output folder and the file beside it
+        //◆  would be shared by every case here; so a case that needs one takes a private staged copy of the
+        //◆  package instead, and the default policy published with that stage is its own.
+        private string _ownStage;
+
+        //◆ A mode that requires the active evidence policy (Live) needs a stage whose adjacent policy file
+        //◆  exists. This stages this build's own runtime package privately, through the same plain copy
+        //◆  StockRunnerCase uses, and runs the EXE from there so the derived file is this case's.
+        internal void StagePrivateRuntimePackage()
+        {
+            _ownStage = StockRunnerCase.StageOwnHostPackage();
+        }
+
+        //◆ The policy the runtime will derive for whatever stage this case runs from.
+        internal string DerivedSettingsFile
+        {
+            get { return StockRunnerCase.SettingsFileFor(_ownStage ?? Path.GetDirectoryName(AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'))); }
+        }
+
+        private string RunImage
+        {
+            get { return _ownStage == null ? ExecutablePath : Path.Combine(_ownStage, "Runs_RuntimeCommands.Entry", Executable); }
+        }
+
         internal CommandRun Run(IDictionary<string, string> environment, int timeoutMs, params string[] arguments)
         {
             int run = ++_runs;
             string stdout = Path.Combine(_root, "run-" + run + ".out");
             string stderr = Path.Combine(_root, "run-" + run + ".err");
-            var line = new StringBuilder(Quote(ExecutablePath));
+            var line = new StringBuilder(Quote(RunImage));
             foreach (string argument in arguments) line.Append(' ').Append(Quote(argument));
             JobLaunchResult result = JobLaunch.RunWithEnvironment(line.ToString(), _root, environment, stdout, stderr, timeoutMs);
             return new CommandRun(result, File.ReadAllText(stdout), File.ReadAllText(stderr));

@@ -23,13 +23,13 @@ namespace Mega.Tests.ProductGoals
         [Fact]
         public void FailureFootage_ContainsTheClosedWindowUnionOnceAndPreservesRetainedStills()
         {
-            var runnerCase = new StockRunnerCase();
+            var runnerCase = StockRunnerCase.OwnStage();
             File.AppendAllText(new Uri(runnerCase.Page).LocalPath,
                 "<style>@keyframes footage-motion{from{transform:translateX(0)}to{transform:translateX(24px)}}"
                 + "#footage-motion{width:16px;height:16px;background:#08a;animation:footage-motion .5s linear infinite alternate}"
                 + "</style><div id=\"footage-motion\"></div>", new UTF8Encoding(false));
             Dictionary<string, string> live = runnerCase.CompleteEnvironment();
-            live["MEGA_EVIDENCE_SETTINGS"] = FootageAndStills(runnerCase);
+            Assert.True(File.Exists(FootageAndStills(runnerCase)), "the owned stage policy was not written");
 
             SlimRun run = runnerCase.Run(live,
                 StockRunnerCase.Step("make"),
@@ -82,7 +82,7 @@ namespace Mega.Tests.ProductGoals
             Assert.True(run.Drained, run.Describe());
             Assert.True(run.Launch.CleanupConfirmed && !run.Launch.ForcedCleanup, run.Describe());
 
-            Dictionary<string, string> read = Reading(runnerCase);
+            Dictionary<string, string> read = runnerCase.CompleteEnvironment();
             string activation = Activation(runnerCase, read, execution);
 
             //◆ One bounded public wait: exit 0 is accepted source plus verified local final review, which only a
@@ -338,26 +338,9 @@ namespace Mega.Tests.ProductGoals
             var lines = new List<string>(StockRunnerCase.EvidenceSettings);
             lines.Insert(lines.Count - 1, "obligation=FailureVideo,Required,ContinuedFailure");
             lines.Insert(lines.Count - 1, "obligation=VerificationStills,Optional,ContinuedFailure");
-            string path = runnerCase.NewFile("evidence-settings-footage-and-stills.txt");
+            string path = runnerCase.SettingsFile;
             File.WriteAllText(path, string.Join("\n", lines) + "\n", new UTF8Encoding(false));
             return path;
-        }
-
-        //◆ The live profile plus the read-root allowances a review or final-wait mode requires. The page
-        //◆  allowances are this case's own: one complete page must hold the whole execution, whose index carries
-        //◆  one entry per promised frame of each window, so the cardinality claims rest on a page with no
-        //◆  continuation rather than on a bounded slice.
-        private static Dictionary<string, string> Reading(StockRunnerCase runnerCase)
-        {
-            Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
-            environment["MEGA_REVIEW_MAX_CONCURRENT_READS"] = "4";
-            environment["MEGA_REVIEW_PAGE_ITEMS"] = "8192";
-            environment["MEGA_REVIEW_PAGE_BYTES"] = "8388608";
-            environment["MEGA_REVIEW_SOURCE_PAGE_FACTS"] = "2048";
-            environment["MEGA_REVIEW_SOURCE_PAGE_BYTES"] = "1048576";
-            environment["MEGA_REVIEW_OUTPUT_BUFFER_BYTES"] = "65536";
-            environment["MEGA_REVIEW_MAX_OUTPUT_BYTES"] = "33554432";
-            return environment;
         }
 
         //◆ One rows read of exactly this execution's own binding, bounded by this case's own page allowance. No

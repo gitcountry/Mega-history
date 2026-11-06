@@ -80,30 +80,168 @@ namespace Mega.Tests.ProductGoals
             return root;
         }
         private const string EntryOutput = "Exposes_FitSharpFixture.Entry";
+        //◆ The host package's own folder name, the name the stage and this build's output both give it, and the
+        //◆  name the fixture derives beside its own package. Independent of production's own two constants.
+        private const string HostPackage = "Runs_RuntimeCommands.Entry";
         private const int SlimRunBoundMs = 420000;
         private const int ReviewBoundMs = 60000;
         private readonly string _root;
+        //◆ The stage this case's fixture package sits in: shared immutable code for a reader of default
+        //◆  policy, this case's own when it edits policy (OwnStage) or has no host package at all.
+        private readonly string _stage;
         private int _runs;
+
+        //◆ One deployment root per host package, holding that 105 MB package staged once with every case's own
+        //◆  1.3 MB fixture package beside it: the fixture derives its host image from its own package's parent, so
+        //◆  the sibling must really be there, and a copy per case would buy nothing. Only immutable deployed code
+        //◆  and the one identical default policy are shared; every mutable root (data, publication, site, TEMP)
+        //◆  stays this case's own.
+        //◆ The runtime now derives its active policy file from the stage it was deployed into, so that file is a
+        //◆  property of the STAGE, not of a case. It is published exactly once, here, while the shared immutable
+        //◆  stage is prepared, and never rewritten afterwards: a case that rewrote it would silently change the
+        //◆  policy of every other case staged on the same package, including ones already running.
+        //◆ A case that MUTATES policy therefore cannot use a shared stage at all; it asks for its own
+        //◆  (OwnStage) and gets a private package copy whose adjacent file is its own to edit.
+        //◇ Keyed by source package so a staged-bytes profile never silently runs the build output's host.
+        private static readonly Dictionary<string, string> StagedHostPackages =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        //◆ The shared stage for this host package, prepared once. Every reader of identical default policy uses
+        //◆  it; no caller may edit its adjacent policy file.
+        private static string SharedDeploymentRootFor(string hostImage)
+        {
+            string source = Path.GetDirectoryName(Path.GetFullPath(hostImage));
+            lock (StagedHostPackages)
+            {
+                string staged;
+                if (!StagedHostPackages.TryGetValue(source, out staged))
+                {
+                    staged = StageHostPackage(source, hostImage);
+                    StagedHostPackages.Add(source, staged);
+                }
+                return staged;
+            }
+        }
+
+        //◆ One private stage of the same package, for a case that edits policy. It is the ordinary plain copy
+        //◆  the shared stage also uses, so nothing new is introduced to own it: the cost is one package copy for
+        //◆  that case, paid deliberately to keep its edit out of every other case's policy.
+        private static string OwnDeploymentRootFor(string hostImage)
+        {
+            return StageHostPackage(Path.GetDirectoryName(Path.GetFullPath(hostImage)), hostImage);
+        }
+
+        private static string StageHostPackage(string source, string hostImage)
+        {
+            string staged = Path.Combine(Path.GetTempPath(), "mega-sh-" + Guid.NewGuid().ToString("N"));
+            string destination = Path.Combine(staged, HostPackage);
+            //◆ Native path admission is a property of the supported deployment, not an incidental detail:
+            //◆  a root too long for the package's deepest file refuses here, naming both lengths, instead of
+            //◆  failing mid-copy.
+            int longest = 0;
+            foreach (string file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+                longest = Math.Max(longest, file.Length - source.Length);
+            if (destination.Length + longest > 259)
+                throw new IOException("staging " + source + " under " + destination + " needs "
+                    + (destination.Length + longest) + " characters");
+            CopyPackage(source, destination);
+            //◆ A partial or absent package fails here, before any child runs, rather than looking like a
+            //◆  fixture derivation fault.
+            string copiedImage = Path.Combine(destination, Path.GetFileName(hostImage));
+            if (!File.Exists(copiedImage))
+                throw new InvalidOperationException("staging " + source + " did not produce " + copiedImage);
+            PublishDefaultPolicy(staged);
+            return staged;
+        }
+
+        //◆ The one active editable policy of a stage, beside that immutable stage and named after it, exactly
+        //◆  as the runtime derives it. Written once with the shipped default terms; CreateNew so a second
+        //◆  publication of the same stage would fail loudly rather than overwrite an edit.
+        private static void PublishDefaultPolicy(string stage)
+        {
+            using (var file = new FileStream(SettingsFileFor(stage), FileMode.CreateNew, FileAccess.Write))
+            using (var writer = new StreamWriter(file, new UTF8Encoding(false)))
+                writer.Write(string.Join("\n", EvidenceSettings) + "\n");
+        }
+
+        //◆ The derived location the runtime itself computes: the stage path plus the fixed suffix.
+        internal static string SettingsFileFor(string stage)
+        {
+            return stage.TrimEnd('\\') + ".evidence.settings";
+        }
+
+        //◆ A private stage holding the shipping host package and its own default policy file, for a course
+        //◆  that drives the runner itself instead of through this case but still mutates policy. It is the same
+        //◆  plain copy this case uses; the caller puts its own fixture package beside it with CopyPackage.
+        internal static string StageOwnHostPackage()
+        {
+            return OwnDeploymentRootFor(ShippingRuntimeCommand.ExecutablePath);
+        }
+
+        internal static void CopyPackage(string source, string destination)
+        {
+            Directory.CreateDirectory(destination);
+            foreach (string file in Directory.GetFiles(source))
+                File.Copy(file, Path.Combine(destination, Path.GetFileName(file)));
+            foreach (string folder in Directory.GetDirectories(source))
+                CopyPackage(folder, Path.Combine(destination, Path.GetFileName(folder)));
+        }
+
+        //◆ A case whose fixture package has no host package beside it, for the genuinely absent image: its own
+        //◆  1.3 MB fixture closure in its own root, never the staged 105 MB host.
+        internal static StockRunnerCase WithoutHostPackage()
+        {
+            return new StockRunnerCase(PinnedStockRunner.Folder,
+                Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", EntryOutput)), null, false);
+        }
+
+        //◆ A case that EDITS this stage's policy: it owns a private stage, so its adjacent active file is its
+        //◆  own and no other case's policy moves. Use this, and only this, before writing SettingsFile.
+        internal static StockRunnerCase OwnStage()
+        {
+            return new StockRunnerCase(PinnedStockRunner.Folder,
+                Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", EntryOutput)),
+                ShippingRuntimeCommand.ExecutablePath, true);
+        }
 
         //◆ Copy and reverify pinned runner plus every top-level Entry closure file; subfolders refuse before launch.
         //◆ Isolate runner/data/.frames/settings/page/TEMP and retain own publication root as diagnostic evidence.
         internal StockRunnerCase()
             : this(PinnedStockRunner.Folder,
                 Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", EntryOutput)),
-                ShippingRuntimeCommand.ExecutablePath)
+                ShippingRuntimeCommand.ExecutablePath, false)
         {
         }
 
-        //◆ Explicit deployment profile: all three paths come from one verified immutable stage. No
-        //◆  omitted-path fallback is provided; the ordinary constructor supplies exactly its existing build inputs.
-        //◆  The same pin, complete-copy and subfolder checks apply before any child can start.
         internal StockRunnerCase(string runnerSourceFolder, string fixtureEntryFolder, string runtimeImage)
+            : this(runnerSourceFolder, fixtureEntryFolder, runtimeImage, false)
+        {
+        }
+
+        //◆ Explicit deployment profile: all three paths come from one verified immutable stage. The named host
+        //◆  image's own package is staged once beside this case's fixture package, so the fixture derives exactly
+        //◆  that image and a staged-bytes profile never runs the build output's host. A null image is the
+        //◆  no-host-package case (WithoutHostPackage), whose fixture package has no sibling at all.
+        //◆  The same pin, complete-copy and subfolder checks apply before any child can start.
+        internal StockRunnerCase(string runnerSourceFolder, string fixtureEntryFolder, string runtimeImage,
+            bool ownStage)
         {
             Require(PinnedBrowserImage.Image, PinnedBrowserImage.Sha256);
-            if (string.IsNullOrEmpty(runtimeImage)) throw new ArgumentException("the explicit runtime image is required", nameof(runtimeImage));
-            RuntimeImage = runtimeImage;
             _root = Path.Combine(Path.GetTempPath(), "mega-sr-" + Guid.NewGuid().ToString("N"));
-            Deployment = Path.Combine(_root, "runner");
+            if (runtimeImage == null)
+            {
+                //◆ No host package at all, so this case's own root is its stage and its policy file is its own.
+                _stage = _root;
+                Deployment = Path.Combine(_root, "runner");
+                RuntimeImage = Path.Combine(_root, HostPackage, Path.GetFileName(ShippingRuntimeCommand.ExecutablePath));
+                PublishDefaultPolicy(_stage);
+            }
+            else
+            {
+                _stage = ownStage ? OwnDeploymentRootFor(runtimeImage) : SharedDeploymentRootFor(runtimeImage);
+                Deployment = Path.Combine(_stage, "runner-" + Guid.NewGuid().ToString("N"));
+                RuntimeImage = Path.Combine(_stage, HostPackage, Path.GetFileName(runtimeImage));
+            }
             DataRoot = Path.Combine(_root, "data");
             PublicationRoot = Path.Combine(Path.GetTempPath().TrimEnd('\\'), Guid.NewGuid().ToString("N").Substring(0, 8));
             Directory.CreateDirectory(Deployment);
@@ -120,7 +258,6 @@ namespace Mega.Tests.ProductGoals
             if (!File.Exists(Path.Combine(entry, FixtureAssembly))) throw new InvalidOperationException("the Entry build output has no " + FixtureAssembly + ": " + entry);
             if (Directory.GetDirectories(entry).Length != 0) throw new InvalidOperationException("the Entry build output holds a subfolder the top-level closure copy would drop: " + entry);
             foreach (string file in Directory.GetFiles(entry)) File.Copy(file, Path.Combine(Deployment, Path.GetFileName(file)));
-            File.WriteAllText(SettingsFile, string.Join("\n", EvidenceSettings) + "\n", new UTF8Encoding(false));
             File.WriteAllText(Path.Combine(_root, "site", "page.html"), "<!doctype html><html><head><meta charset=\"utf-8\"><title>Mega real path</title></head><body><h1 id=\"greeting\">Hello Mega</h1><input id=\"field\"><p id=\"empty\"></p></body></html>", new UTF8Encoding(false));
         }
 
@@ -128,7 +265,10 @@ namespace Mega.Tests.ProductGoals
         internal string DataRoot { get; }
         internal string PublicationRoot { get; }
         internal string RuntimeImage { get; }
-        internal string SettingsFile { get { return Path.Combine(_root, "settings", "evidence-settings.txt"); } }
+        //◆ This stage's one active policy file, at the location the runtime derives for itself. Writing it is
+        //◆  only legitimate on a stage this case owns (OwnStage or no host package); on the shared stage it is
+        //◆  read-only, because every case staged on that package reads the same file.
+        internal string SettingsFile { get { return SettingsFileFor(_stage); } }
 
         //◆ A local page: #greeting's text is exactly "Hello Mega", #field an empty text input, #empty an
         //◆  element with no text.
@@ -184,31 +324,14 @@ namespace Mega.Tests.ProductGoals
                 environment[(string)inherited.Key] = (string)inherited.Value;
             environment["TEMP"] = temp;
             environment["TMP"] = temp;
-            environment["MEGA_RUNTIME_EXECUTABLE"] = RuntimeImage;
-            environment["MEGA_CHANNEL_MAX_FRAME_BYTES"] = "65536";
-            environment["MEGA_FIXTURE_START_TIMEOUT_MS"] = "60000";
-            environment["MEGA_FIXTURE_ACTIVATE_TIMEOUT_MS"] = "60000";
-            environment["MEGA_FIXTURE_RELEASE_TIMEOUT_MS"] = "60000";
-            environment["MEGA_FIXTURE_ROW_TIMEOUT_MS"] = "120000";
-            environment["MEGA_FIXTURE_RETIRE_TIMEOUT_MS"] = "60000";
+            //◆ The complete supported deployment input: exactly the three external values, plus the standard
+            //◆  TEMP above. Every other finite value the runtime and the fixture need is their own selected
+            //◆  profile, and the runtime derives its own image and its active policy file from this stage's
+            //◆  layout, so nothing here names either. A retired name set here would be ignored, which is why
+            //◆  none is set: this dictionary is the honest shape of a supported run.
             environment["MEGA_DATA_ROOT"] = DataRoot;
             environment["MEGA_PUBLICATION_ROOT"] = PublicationRoot;
             environment["MEGA_BROWSER_EXECUTABLE"] = PinnedBrowserImage.Image;
-            environment["MEGA_BROWSER_VIEWPORT_WIDTH"] = "960";
-            environment["MEGA_BROWSER_VIEWPORT_HEIGHT"] = "600";
-            environment["MEGA_EVIDENCE_SETTINGS"] = SettingsFile;
-            environment["MEGA_EXCHANGE_TIMEOUT_MS"] = "30000";
-            environment["MEGA_WORKER_LAUNCH_TIMEOUT_MS"] = "30000";
-            environment["MEGA_RECONCILIATION_TIMEOUT_MS"] = "30000";
-            environment["MEGA_RETIRE_ATTEMPT_TIMEOUT_MS"] = "10000";
-            environment["MEGA_OPERATOR_READ_TIMEOUT_MS"] = "30000";
-            environment["MEGA_REPORT_WRITE_TIMEOUT_MS"] = "30000";
-            //◆ Required by every RuntimeDeployment mode, the live host this case's runner starts included:
-            //◆ without it the host refuses before admitting a root, so the course would never begin.
-            environment["MEGA_RECORD_MAX_ROW_BYTES"] = "1048576";
-            //◆ Required by SharedWorker, which this case's own release path launches: one bounded forward
-            //◆ folder page per dispatch pass.
-            environment["MEGA_DISPATCH_WINDOW_ITEMS"] = "64";
             return environment;
         }
 

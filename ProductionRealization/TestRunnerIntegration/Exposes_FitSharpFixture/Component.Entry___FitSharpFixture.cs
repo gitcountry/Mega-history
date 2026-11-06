@@ -17,14 +17,21 @@ namespace Mega.Automation.RunnerIntegration
     //◇ FitSharp offers no cancellation, so calls forward CancellationToken.None.
     public sealed class Mega : IDisposable
     {
-        internal const string RuntimeExecutableSetting = "MEGA_RUNTIME_EXECUTABLE";
-        internal const string MaxFrameBytesSetting = "MEGA_CHANNEL_MAX_FRAME_BYTES";
-        internal const string StartBudgetSetting = "MEGA_FIXTURE_START_TIMEOUT_MS";
-        internal const string ActivateBudgetSetting = "MEGA_FIXTURE_ACTIVATE_TIMEOUT_MS";
-        internal const string ReleaseBudgetSetting = "MEGA_FIXTURE_RELEASE_TIMEOUT_MS";
-        internal const string RowBudgetSetting = "MEGA_FIXTURE_ROW_TIMEOUT_MS";
-        internal const string RetireBudgetSetting = "MEGA_FIXTURE_RETIRE_TIMEOUT_MS";
-        private const int MaxFrameBytesBound = 65536;
+        //◆ Not a setting: the host image comes from this deployment, so a refusal about it names the deployed
+        //◆  image rather than a value an operator could set, and no environment name can replace it.
+        internal const string DeployedHostImage = "the deployed Mega host image";
+        //◆ This fixture's own selected profile: the finite transport budgets the runner side runs with, no
+        //◆ longer read from the runner process environment. Each is the value the current supported setup
+        //◆ already ran with; they are current source-derived finite values, NOT measured guarantees about any
+        //◆ particular host. The row budget guards the channel round trip only, and stays wide enough for the
+        //◆ legal 90-second authored operation maximum plus observed overhead; authored
+        //◆ SetOperationTimeout/ResetOperationTimeout and BeginExecutionWithDuration remain the places that
+        //◆ express test timing, so none of these is a duplicate knob for it.
+        internal const int ProfileStartBudgetMs = 60000;
+        internal const int ProfileActivateBudgetMs = 60000;
+        internal const int ProfileReleaseBudgetMs = 60000;
+        internal const int ProfileRowBudgetMs = 120000;
+        internal const int ProfileRetireBudgetMs = 60000;
         private const string EndpointPrefix = "Mega.Fixture.";
         private const string RowsStopped = "Mega row refused: an earlier row was refused, so the script stopped; nothing was sent.";
         private const string UnsupportedFinalization = "FinalizationIdentity is not supported by this fixture; finalization runs separately from release.";
@@ -38,7 +45,7 @@ namespace Mega.Automation.RunnerIntegration
 
         //◆ binds this fixture object to RunnerComposition.CreateFixture(Root), the runner scope's one
         //◆  fixture execution, or throws the cached HostConfigurationRefusal (ArgumentException, ParamName = the
-        //◆  refused setting).
+        //◆  refused subject, which is now only ever the deployed host image).
         public Mega()
         {
             RootOrRefusal root = Root.Value;
@@ -51,55 +58,46 @@ namespace Mega.Automation.RunnerIntegration
         internal IScriptExecution Execution { get; }
 
         //◆ the runner process's one root, created lazily on the first fixture construction from the startup
-        //◆  input this entry acquires (ReadEnvironment), and kept for the AppDomain's life. A malformed configuration
-        //◆  is cached as its specific HostConfigurationRefusal and every fixture constructor throws it visibly; never a
+        //◆  input this entry locates (Locate), and kept for the AppDomain's life. An unusable deployment is
+        //◆  cached as its specific HostConfigurationRefusal and every fixture constructor throws it visibly; never a
         //◆  type-initialization failure.
         //◆ Owed: a provider observation that the stock runner's AppDomain is process-wide, which this one root per
         //◆  runner process relies on; the discriminating case runs two tests in one stock runner process and observes
         //◆  a single Acquire.
         private static readonly Lazy<RootOrRefusal> Root = new Lazy<RootOrRefusal>(Acquire);
 
-        //◆ selects the runner process's one clock, TimeProvider.System, for every participant.
+        //◆ selects the runner process's one clock, TimeProvider.System, for every participant, and the one
+        //◆  deployment adapter that answers where this fixture package is.
         private static RootOrRefusal Acquire()
         {
-            return ReadEnvironment(TimeProvider.System);
+            return Locate(TimeProvider.System, RunnerComposition.CreateDeployment());
         }
 
-        //◆ Entry startup input: reads exactly these settings from the process environment, once, in this
-        //◆  order, and refuses the first missing or malformed one with its specific HostConfigurationRefusal; reads
-        //◆  nothing else (no file, registry, PATH or current directory) and starts nothing:
-        //◆    MEGA_RUNTIME_EXECUTABLE: the private host image, an absolute drive path (letter, ':', '\', no '"').
-        //◆    MEGA_CHANNEL_MAX_FRAME_BYTES: the channel frame bound the host also reads, 1 to 65536.
-        //◆    MEGA_FIXTURE_START_TIMEOUT_MS: StartRuntimeRequest.Budget.
-        //◆    MEGA_FIXTURE_ACTIVATE_TIMEOUT_MS: ScriptActivateRequest.Budget.
-        //◆    MEGA_FIXTURE_RELEASE_TIMEOUT_MS: the one release bound, ScriptActivateRequest.ReleaseBudget and
-        //◆      ScriptEndRequest.Budget.
-        //◆    MEGA_FIXTURE_ROW_TIMEOUT_MS: ScriptRowRequest.Budget.
-        //◆    MEGA_FIXTURE_RETIRE_TIMEOUT_MS: ScriptRetireRequest.Budget.
-        //◆  Numbers follow RuntimeDeployment's grammar: ASCII decimal digits only (no sign, space or separator),
-        //◆  positive, overflow checked; budgets are whole milliseconds. No default: an absent or empty value is
-        //◆  Missing, other text Malformed, zero or a value past its bound OutOfRange. A refusal names the setting,
-        //◆  never its value.
-        private static RootOrRefusal ReadEnvironment(TimeProvider clock)
+        //◆ Entry startup input: this fixture reads NO setting from the process environment, and nothing else
+        //◆  either (no file, registry, PATH or current directory), and starts nothing. The private host image is
+        //◆  this deployment's own (IFixtureDeployment), the channel frame bound is the channel box's own
+        //◆  published value, which the host uses as the same number, and the five transport budgets are this
+        //◆  entry's own profile above. No environment name, alias or legacy override reaches any of them.
+        //◆ A deployment that reports no image refuses here exactly as a missing setting did, and one whose
+        //◆  image is not an absolute drive path the host can be started from refuses as Malformed; neither is
+        //◆  replaced by a default, a last-good value or any other location. That deployed-image refusal is now
+        //◆  the only startup refusal this entry can raise, so no runner-side configuration can be wrong.
+        private static RootOrRefusal Locate(TimeProvider clock, IFixtureDeployment deployment)
         {
-            string image = Environment.GetEnvironmentVariable(RuntimeExecutableSetting);
-            if (string.IsNullOrEmpty(image)) return Refuse(RuntimeExecutableSetting, HostConfigurationProblem.Missing, "no value is set");
-            if (!AbsoluteDrivePath(image)) return Refuse(RuntimeExecutableSetting, HostConfigurationProblem.Malformed, "not an absolute drive path");
-            HostConfigurationRefusal refusal;
-            long frameBytes = Count(MaxFrameBytesSetting, MaxFrameBytesBound, out refusal);
-            if (refusal != null) return new RootOrRefusal(null, null, refusal);
-            TimeSpan start = Budget(StartBudgetSetting, out refusal);
-            if (refusal != null) return new RootOrRefusal(null, null, refusal);
-            TimeSpan activate = Budget(ActivateBudgetSetting, out refusal);
-            if (refusal != null) return new RootOrRefusal(null, null, refusal);
-            TimeSpan release = Budget(ReleaseBudgetSetting, out refusal);
-            if (refusal != null) return new RootOrRefusal(null, null, refusal);
-            TimeSpan row = Budget(RowBudgetSetting, out refusal);
-            if (refusal != null) return new RootOrRefusal(null, null, refusal);
-            TimeSpan retire = Budget(RetireBudgetSetting, out refusal);
-            if (refusal != null) return new RootOrRefusal(null, null, refusal);
-            var options = new RunnerOptions(new OwnedProcessesOptions(clock, null), new FixtureOptions(image, (int)frameBytes, clock));
-            return new RootOrRefusal(RunnerComposition.Compose(options), new FixtureBudgets(start, activate, release, row, retire), null);
+            string image = deployment.HostImage();
+            if (string.IsNullOrEmpty(image)) return Refuse(DeployedHostImage, HostConfigurationProblem.Missing, "this deployment reports no package location");
+            if (!AbsoluteDrivePath(image)) return Refuse(DeployedHostImage, HostConfigurationProblem.Malformed, "not an absolute drive path");
+            var options = new RunnerOptions(new OwnedProcessesOptions(clock, null),
+                new FixtureOptions(image, ChannelFraming.MaximumFrameBytes, clock));
+            return new RootOrRefusal(RunnerComposition.Compose(options),
+                new FixtureBudgets(Milliseconds(ProfileStartBudgetMs), Milliseconds(ProfileActivateBudgetMs),
+                    Milliseconds(ProfileReleaseBudgetMs), Milliseconds(ProfileRowBudgetMs),
+                    Milliseconds(ProfileRetireBudgetMs)), null);
+        }
+
+        private static TimeSpan Milliseconds(int value)
+        {
+            return new TimeSpan(value * TimeSpan.TicksPerMillisecond);
         }
 
         //◆ at its first Begin, acquire one fresh immutable per-fixture LaunchBootstrap (endpoint,
@@ -263,24 +261,6 @@ namespace Mega.Automation.RunnerIntegration
         private static RootOrRefusal Refuse(string setting, HostConfigurationProblem problem, string detail)
         {
             return new RootOrRefusal(null, null, new HostConfigurationRefusal(setting, problem, detail));
-        }
-
-        private static TimeSpan Budget(string setting, out HostConfigurationRefusal refusal)
-        {
-            long milliseconds = Count(setting, TimeSpan.MaxValue.Ticks / TimeSpan.TicksPerMillisecond, out refusal);
-            return refusal != null ? TimeSpan.Zero : TimeSpan.FromTicks(milliseconds * TimeSpan.TicksPerMillisecond);
-        }
-
-        private static long Count(string setting, long bound, out HostConfigurationRefusal refusal)
-        {
-            string text = Environment.GetEnvironmentVariable(setting);
-            refusal = null;
-            if (string.IsNullOrEmpty(text)) { refusal = new HostConfigurationRefusal(setting, HostConfigurationProblem.Missing, "no value is set"); return 0; }
-            for (int i = 0; i < text.Length; i++)
-                if (text[i] < '0' || text[i] > '9') { refusal = new HostConfigurationRefusal(setting, HostConfigurationProblem.Malformed, "not ASCII decimal digits"); return 0; }
-            long value = Digits(text, bound);
-            if (value <= 0) { refusal = new HostConfigurationRefusal(setting, HostConfigurationProblem.OutOfRange, "zero or past its bound"); return 0; }
-            return value;
         }
 
         //◆ the value of non-empty ASCII decimal digits when at most bound; -1 for anything else.

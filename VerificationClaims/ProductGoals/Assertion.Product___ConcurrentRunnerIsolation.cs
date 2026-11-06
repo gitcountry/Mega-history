@@ -229,13 +229,6 @@ namespace Mega.Tests.ProductGoals
             environment["MEGA_DATA_ROOT"] = cohort.SharedDataRoot;
             if (cohort.SharedPublicationRoot != null)
                 environment["MEGA_PUBLICATION_ROOT"] = cohort.SharedPublicationRoot;
-            environment["MEGA_REVIEW_MAX_CONCURRENT_READS"] = "4";
-            environment["MEGA_REVIEW_PAGE_ITEMS"] = "50";
-            environment["MEGA_REVIEW_PAGE_BYTES"] = "1048576";
-            environment["MEGA_REVIEW_SOURCE_PAGE_FACTS"] = "2048";
-            environment["MEGA_REVIEW_SOURCE_PAGE_BYTES"] = "65536";
-            environment["MEGA_REVIEW_OUTPUT_BUFFER_BYTES"] = "65536";
-            environment["MEGA_REVIEW_MAX_OUTPUT_BYTES"] = "33554432";
             CommandRun run = runner.Command(environment,
                 new[] { "--mega-review", view, "--format", "json" }.Concat(arguments).ToArray());
             Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());

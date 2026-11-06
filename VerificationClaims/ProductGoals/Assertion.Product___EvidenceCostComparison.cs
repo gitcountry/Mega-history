@@ -177,9 +177,9 @@ namespace Mega.Tests.ProductGoals
         //◆ over that same default, exactly as the existing worker-loss case already does for its own file.
         private static ArmResult RunArm(string label, Func<StockRunnerCase, string> settingsFactory)
         {
-            var runnerCase = new StockRunnerCase();
+            var runnerCase = StockRunnerCase.OwnStage();
             Dictionary<string, string> live = runnerCase.CompleteEnvironment();
-            if (settingsFactory != null) live["MEGA_EVIDENCE_SETTINGS"] = settingsFactory(runnerCase);
+            if (settingsFactory != null) Assert.True(File.Exists(settingsFactory(runnerCase)), "the owned stage policy was not written");
 
             var budget = System.Diagnostics.Stopwatch.StartNew();
             SlimRun run = runnerCase.Run(live,
@@ -214,7 +214,7 @@ namespace Mega.Tests.ProductGoals
             //◆  exited by itself; nothing here waits for it a second way.
             Assert.True(run.Drained, run.Describe());
 
-            Dictionary<string, string> read = ReviewEnvironment(runnerCase);
+            Dictionary<string, string> read = runnerCase.CompleteEnvironment();
             string activation = Activation(runnerCase, read, execution);
             return new ArmResult(label, runnerCase, read, execution, activation, budget.ElapsedMilliseconds);
         }
@@ -233,14 +233,14 @@ namespace Mega.Tests.ProductGoals
         [Fact]
         public void LongPhysicalCapture_EndsAtTheDefault20MinuteDeadlineAcrossSeparatedContinuedFailureWindows()
         {
-            var runnerCase = new StockRunnerCase();
+            var runnerCase = StockRunnerCase.OwnStage();
             File.AppendAllText(new Uri(runnerCase.Page).LocalPath,
                 "<style>@keyframes capture-motion{from{transform:translateX(0)}to{transform:translateX(24px)}}"
                 + "#capture-motion{width:16px;height:16px;background:#a40;animation:capture-motion .5s linear infinite alternate}"
                 + "</style><div id=\"capture-motion\"></div>", new UTF8Encoding(false));
             Dictionary<string, string> live = runnerCase.CompleteEnvironment();
-            live["MEGA_EVIDENCE_SETTINGS"] = RequiredFailureVideoSettings(runnerCase);
-            Dictionary<string, string> read = LongCourseReadEnvironment(runnerCase);
+            Assert.True(File.Exists(RequiredFailureVideoSettings(runnerCase)), "the owned stage policy was not written");
+            Dictionary<string, string> read = runnerCase.CompleteEnvironment();
 
             string markerPath = runnerCase.NewFile("after-deadline-marker.txt");
             string nonce = Guid.NewGuid().ToString("N");
@@ -410,7 +410,7 @@ namespace Mega.Tests.ProductGoals
         {
             var runnerCase = new StockRunnerCase();
             Dictionary<string, string> live = runnerCase.CompleteEnvironment();
-            Dictionary<string, string> read = ReviewEnvironment(runnerCase);
+            Dictionary<string, string> read = runnerCase.CompleteEnvironment();
 
             string markerPath = runnerCase.NewFile("calibration-after-deadline-marker.txt");
             string nonce = Guid.NewGuid().ToString("N");
@@ -486,12 +486,12 @@ namespace Mega.Tests.ProductGoals
         [Fact]
         public void ExecutionDeadline_CutsTheHeldNavigationAtItsOriginalCutoffWithOneTimeoutWindowAndNoReplay()
         {
-            var runnerCase = new StockRunnerCase();
+            var runnerCase = StockRunnerCase.OwnStage();
             using (var navigation = new HeldLoopbackNavigation("<html><body>Held navigation</body></html>"))
             {
                 Dictionary<string, string> live = runnerCase.CompleteEnvironment();
-                live["MEGA_EVIDENCE_SETTINGS"] = RequiredFailureVideoSettings(runnerCase, "ExecutionTimeout");
-                Dictionary<string, string> read = LongCourseReadEnvironment(runnerCase);
+                Assert.True(File.Exists(RequiredFailureVideoSettings(runnerCase, "ExecutionTimeout")), "the owned stage policy was not written");
+                Dictionary<string, string> read = runnerCase.CompleteEnvironment();
                 string marker = runnerCase.NewFile("held-navigation-deadline-marker.txt");
                 string nonce = Guid.NewGuid().ToString("N");
                 StockRunnerAfterLabelObserver observer = null;
@@ -910,36 +910,6 @@ namespace Mega.Tests.ProductGoals
             string path = runnerCase.NewFile("evidence-settings-failure-video.txt");
             File.WriteAllText(path, string.Join("\n", lines) + "\n", new UTF8Encoding(false));
             return path;
-        }
-
-        //◆ The live profile plus the read-root allowances a review or final-wait mode requires.
-        private static Dictionary<string, string> ReviewEnvironment(StockRunnerCase runnerCase)
-        {
-            Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
-            environment["MEGA_REVIEW_MAX_CONCURRENT_READS"] = "4";
-            environment["MEGA_REVIEW_PAGE_ITEMS"] = "200";
-            environment["MEGA_REVIEW_PAGE_BYTES"] = "1048576";
-            environment["MEGA_REVIEW_SOURCE_PAGE_FACTS"] = "2048";
-            environment["MEGA_REVIEW_SOURCE_PAGE_BYTES"] = "65536";
-            environment["MEGA_REVIEW_OUTPUT_BUFFER_BYTES"] = "8192";
-            environment["MEGA_REVIEW_MAX_OUTPUT_BYTES"] = "16777216";
-            return environment;
-        }
-
-        //◆ As ReviewEnvironment, with the 1MiB source page the record frame-row cap already admits: a 64KiB
-        //◆  source page can leave readiness Pending (Capacity) once the source grows past the small pair
-        //◆  workload, while this coherent 1MiB inner ask reaches Published. The outer page allowance is
-        //◆  raised to several asks wide (32MiB): equal to the inner ask, the first charged offer would zero
-        //◆  the whole outer budget before End ever arrives (Sweep.OfferBudget charges the offered allowance,
-        //◆  not bytes read), leaving every page Partial/Capacity forever. The item ceiling is raised with it
-        //◆  for this course's own doubled index (two windows' VideoInput entries).
-        private static Dictionary<string, string> LongCourseReadEnvironment(StockRunnerCase runnerCase)
-        {
-            Dictionary<string, string> environment = ReviewEnvironment(runnerCase);
-            environment["MEGA_REVIEW_SOURCE_PAGE_BYTES"] = "1048576";
-            environment["MEGA_REVIEW_PAGE_BYTES"] = "33554432";
-            environment["MEGA_REVIEW_PAGE_ITEMS"] = "2048";
-            return environment;
         }
 
         //◆ The one owned member whose image is this case's own shipping runtime; a different count is this
