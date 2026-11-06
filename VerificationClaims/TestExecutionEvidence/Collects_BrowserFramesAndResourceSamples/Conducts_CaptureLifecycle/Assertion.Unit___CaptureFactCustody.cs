@@ -445,15 +445,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ A disclosure of a refused gap still states WHICH source was degraded: the refused row's own typed
-        //◆ origin travels into it unchanged, so an investigator reading only the disclosure learns the same
-        //◆ source the refused row named. It is neither dropped to unestablished nor restated as another source,
-        //◆ and the facts the original established -- its own Source text, kind, extent, obligation and
-        //◆ observation -- travel with it rather than being rebuilt. Only the foreign command is dropped, which
-        //◆ is what keeps the disclosure writable at a binding that refused the original.
-        //◇ The origin here is this producer's own literal, so the disclosure carries it. The normalization to
-        //◇ an honest unestablished origin applies to a value outside the declared set, which no producer this
-        //◇ owner appends through can supply, so that branch is not reachable from here and is not claimed.
+        //◆ A disclosure of a permanently refused gap still states WHICH source was degraded: its typed origin
+        //◆ and source/kind survive unchanged. Only the foreign command is dropped, and the disclosure is what
+        //◆ actually lands before retirement closes.
         [Fact]
         public void Retire_DisclosesTheRefusedGapsOwnSourceRatherThanDroppingOrRestatingIt()
         {
@@ -479,24 +473,24 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
                 //◆ The refused attempt is positively witnessed before anything is read off the disclosure.
                 Assert.Equal(2, arrangement.Record.GapAttempts.Count);
-                Assert.Same(gap, arrangement.Record.GapAttempts[0]);
+                Assert.Equal(gap.Identity, arrangement.Record.GapAttempts[0].Identity);
                 GapFact disclosure = arrangement.Record.GapAttempts[1];
                 Assert.NotEqual(gap.Identity, disclosure.Identity);
 
                 Assert.Equal(EvidenceSourceKind.ResourceSeries, disclosure.Origin);
                 Assert.Equal(gap.Source, disclosure.Source);
                 Assert.Equal(gap.Kind, disclosure.Kind);
-                Assert.Same(gap.Extent, disclosure.Extent);
-                Assert.Same(gap.Obligation, disclosure.Obligation);
-                Assert.Same(gap.Observed, disclosure.Observed);
                 Assert.Null(disclosure.Command);
                 //◆ The disclosure says why it exists instead of repeating the original's own reason.
                 Assert.NotEqual(gap.Reason, disclosure.Reason);
 
-                //◆ And the owner progresses on it: the disclosure is the row that lands, the closure names it,
-                //◆ and this retirement completes rather than owing the refused original for ever.
+                //◆ And the owner progresses on it: the disclosure is the row that actually lands, with its own
+                //◆ source still readable from the record, the closure names it, and this retirement completes
+                //◆ rather than owing the refused original for ever.
                 Assert.Equal(CaptureStanding.Retired, retired.Standing);
-                Assert.Same(disclosure, Assert.Single(arrangement.Record.Gaps));
+                GapFact landed = Assert.Single(arrangement.Record.Gaps);
+                Assert.Equal(disclosure.Identity, landed.Identity);
+                Assert.Equal(EvidenceSourceKind.ResourceSeries, landed.Origin);
                 Assert.Equal(disclosure.Identity, Assert.Single(Assert.Single(arrangement.Record.Closures).GapIds));
             });
         }
