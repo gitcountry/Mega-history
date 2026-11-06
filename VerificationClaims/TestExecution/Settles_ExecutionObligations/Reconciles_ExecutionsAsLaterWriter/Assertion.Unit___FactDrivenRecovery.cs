@@ -1459,7 +1459,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             //◆  which are not the job's profile digest.
             QualifiedArtifact recorded = Assert.Single(offers.Created[0].Artifacts);
             Assert.Equal("sha-256-of-the-encoded-output", recorded.Content.Sha256);
-            Assert.Equal(RepresentationRules.Mp4V1RuleId, recorded.QualificationRule);
+            Assert.Equal(VideoRules.Mp4V1RuleId, recorded.QualificationRule);
             Assert.NotNull(recorded.SourceDigest);
             Assert.NotEqual("profile-digest", recorded.SourceDigest);
         }
@@ -1582,9 +1582,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Contains("do not match the length and digest", owed.Reason);
         }
 
-        //◆ A retained still candidate is actually qualified: through the passed qualifier, at the candidate the
-        //◆  file surface names, against the admitted JPEG version and rule and the bounds this execution's own
-        //◆  policy froze, and bound to the frame's own producer binding.
+        //◆ A retained still candidate is actually qualified: through the passed qualifier, at the rooted
+        //◆  candidate the file surface names, against the bounds this execution's own policy froze, and bound
+        //◆  to the frame's own producer binding.
         [Fact]
         public void ReconcileExecution_QualifiesARetainedStillAtItsOwnNamedCandidate()
         {
@@ -1592,17 +1592,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var read = new ScriptedRecordRead();
             var files = new ScriptedWorkFiles();
             var qualifier = new ScriptedQualifier();
-            qualifier.ScriptResult(ScriptedQualifier.Qualified(64, "sha-256-of-frame-b"));
+            qualifier.ScriptResult(ScriptedQualifier.Qualified());
             Settling(read, StillRow(5, "still-1", "frame-b"));
             Reached(Recovery(offers, new RecoveryCustody(), read, Union(), new ScriptedOutcomePolicy(),
                 Assessed(), new ScriptedVideo(), files, qualifier, new ScriptedProcessRead(),
                 new ScriptedHostObservation()), Request(Binding("exec-01", "activation-01")));
             QualificationRequest asked = Assert.Single(qualifier.Asked);
-            Assert.Equal(CandidateSourceKind.Locator, asked.Source.Kind);
-            Assert.Equal("C:\\data\\exec-01\\frames/frame-b.jpg", asked.Source.Locator);
-            Assert.Equal(RepresentationKind.Jpeg, asked.Kind);
-            Assert.Equal(RepresentationRules.JpegV1Version, asked.Version);
-            Assert.Equal(RepresentationRules.JpegV1RuleId, asked.RuleId);
+            Assert.Equal("C:\\data\\exec-01\\frames/frame-b.jpg", asked.Locator);
             //◆ The frozen bounds and the frame's own producer binding, neither invented here.
             Assert.Equal(1048576L, asked.Bounds.MaxBytes);
             Assert.Equal(320, asked.Bounds.MaxWidth);
@@ -3199,7 +3195,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         private static RecordedEvidence ProgressRow(long sequence, string jobId, string attemptId,
             JobStanding standing)
         {
-            var output = new QualifiedArtifact("artifact-1", jobId, null, "Mp4", RepresentationRules.Mp4V1RuleId,
+            var output = new QualifiedArtifact("artifact-1", jobId, null, "Mp4", VideoRules.Mp4V1RuleId,
                 "video/" + jobId + ".mp4", PublishedBytes(), null,
                 null);
             var progress = new JobProgress(jobId, attemptId, standing, null, null, "its own original reason",
@@ -3284,7 +3280,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 CaptureClosedRow(2, ImmutableArray.Create(new[] { "window-a" })),
                 JobRow(3, Job("job-1", "window-a")),
                 ProgressRow(4, "job-1", "attempt-1", JobStanding.Completed),
-                ArtifactRow(5, "artifact-1", "job-1", "Mp4", RepresentationRules.Mp4V1RuleId,
+                ArtifactRow(5, "artifact-1", "job-1", "Mp4", VideoRules.Mp4V1RuleId,
                     "videos/job-1.mp4"),
                 //◇ A still's own payload carries no job, which is why this one's JobId is none. No StillFact is
                 //◇ scripted here: this arrangement is about copying payloads the prefix names, and an

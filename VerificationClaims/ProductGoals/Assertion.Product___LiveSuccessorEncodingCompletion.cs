@@ -10,6 +10,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using Mega.TestExecution.Settles_ExecutionObligations;
+using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 using Mega.TestExecutionReview.Serves_ReviewReads;
 using Xunit;
@@ -347,7 +348,7 @@ namespace Mega.Tests.ProductGoals
                     Assert.Equal("Unknown", entry.GetProperty("availability").GetString());
                     JsonElement artifact = entry.GetProperty("artifact");
                     Assert.NotEqual(JsonValueKind.Null, artifact.ValueKind);
-                    Assert.Equal(RepresentationRules.Mp4V1RuleId,
+                    Assert.Equal(VideoRules.Mp4V1RuleId,
                         artifact.GetProperty("qualificationRule").GetString());
                     Assert.Equal(job, artifact.GetProperty("jobId").GetString());
                     relativePath = artifact.GetProperty("relativePath").GetString();
@@ -645,7 +646,7 @@ namespace Mega.Tests.ProductGoals
                         JsonElement artifact = index[0].GetProperty("artifact");
                         Assert.Equal("VideoOutput", index[0].GetProperty("role").GetString());
                         Assert.NotEqual(JsonValueKind.Null, artifact.ValueKind);
-                        Assert.Equal(RepresentationRules.Mp4V1RuleId,
+                        Assert.Equal(VideoRules.Mp4V1RuleId,
                             artifact.GetProperty("qualificationRule").GetString());
                         Assert.Equal(job, artifact.GetProperty("jobId").GetString());
                         relativePath = artifact.GetProperty("relativePath").GetString();

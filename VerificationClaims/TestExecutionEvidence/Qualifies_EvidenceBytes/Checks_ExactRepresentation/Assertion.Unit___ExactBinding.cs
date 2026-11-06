@@ -73,7 +73,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
 
         private static QualificationRequest BoundRequest(ContentBinding binding, RepresentationBounds bounds)
         {
-            return QualificationSpecimen.Request(RepresentationKind.Jpeg, QualificationSpecimen.Version, QualificationSpecimen.JpegRule, binding, bounds);
+            return QualificationSpecimen.Request(binding, bounds);
         }
 
         private static void AssertRefused(QualificationRefusal refusal, QualificationResult result)
@@ -86,7 +86,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.NotNull(result);
             Assert.Equal(status, result.Status);
             Assert.Equal(refusal, result.Refusal);
-            Assert.Null(result.Qualified);
         }
     }
 }

@@ -9,6 +9,7 @@ using System.Linq;
 using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Text.Json;
+using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 using Xunit;
 
@@ -614,7 +615,7 @@ namespace Mega.Tests.ProductGoals
                     Assert.Equal(job.GetProperty("jobId").GetString(), artifact.GetProperty("jobId").GetString());
                     Assert.Equal(progress.GetProperty("output").GetProperty("artifactId").GetString(),
                         artifact.GetProperty("artifactId").GetString());
-                    Assert.Equal(RepresentationRules.Mp4V1RuleId, artifact.GetProperty("qualificationRule").GetString());
+                    Assert.Equal(VideoRules.Mp4V1RuleId, artifact.GetProperty("qualificationRule").GetString());
                     string outputPath = Produced(runnerCase.DataRoot, selection[1], artifact.GetProperty("relativePath").GetString());
                     using (FileStream output = File.OpenRead(outputPath))
                     {
@@ -838,7 +839,7 @@ namespace Mega.Tests.ProductGoals
                     JsonElement artifact = indexed.GetProperty("artifact");
                     Assert.NotEqual(JsonValueKind.Null, artifact.ValueKind);
                     Assert.Contains(artifact.GetProperty("jobId").GetString(), jobIds);
-                    Assert.Equal(RepresentationRules.Mp4V1RuleId,
+                    Assert.Equal(VideoRules.Mp4V1RuleId,
                         artifact.GetProperty("qualificationRule").GetString());
                     string relativePath = artifact.GetProperty("relativePath").GetString();
                     Assert.DoesNotContain(relativePath, seenArtifacts);
@@ -1182,7 +1183,7 @@ namespace Mega.Tests.ProductGoals
             Assert.NotEqual(JsonValueKind.Null, artifact.ValueKind);
             Assert.Equal(JsonValueKind.Null, artifact.GetProperty("command").ValueKind);
             Assert.Equal(jobId, artifact.GetProperty("jobId").GetString());
-            Assert.Equal(RepresentationRules.Mp4V1RuleId, artifact.GetProperty("qualificationRule").GetString());
+            Assert.Equal(VideoRules.Mp4V1RuleId, artifact.GetProperty("qualificationRule").GetString());
             Assert.Equal(output.GetProperty("artifactId").GetString(), artifact.GetProperty("artifactId").GetString());
             //◆ No stills were requested for this case's own obligations, so none may be presented.
             Assert.Equal(0, Roles(read.RowsAnswer, "AdmittedStill").Count);

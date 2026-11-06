@@ -1098,23 +1098,21 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
     internal sealed class ScriptedQualifier : IRepresentationQualification
     {
         private readonly List<QualificationRequest> _asked = new List<QualificationRequest>();
-        private QualificationResult _result = new QualificationResult(QualificationStatus.Unavailable, null,
+        private QualificationResult _result = new QualificationResult(QualificationStatus.Unavailable,
             QualificationRefusal.Changed);
 
         internal IList<QualificationRequest> Asked { get { return _asked; } }
 
         internal void ScriptResult(QualificationResult result) { _result = result; }
 
-        internal static QualificationResult Qualified(long length, string sha256)
+        internal static QualificationResult Qualified()
         {
-            return new QualificationResult(QualificationStatus.Qualified,
-                new QualifiedRepresentation(RepresentationKind.Jpeg, length, sha256, 320, 240,
-                    RepresentationRules.JpegV1RuleId), QualificationRefusal.None);
+            return new QualificationResult(QualificationStatus.Qualified, QualificationRefusal.None);
         }
 
         internal static QualificationResult Refused(QualificationRefusal refusal)
         {
-            return new QualificationResult(QualificationStatus.Refused, null, refusal);
+            return new QualificationResult(QualificationStatus.Refused, refusal);
         }
 
         public QualificationResult QualifyRepresentation(QualificationRequest request,

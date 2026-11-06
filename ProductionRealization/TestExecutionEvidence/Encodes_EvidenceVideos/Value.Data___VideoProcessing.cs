@@ -10,6 +10,14 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
 {
     public enum VideoProcessingStatus { Verified, Pending, Irrecoverable, Busy, Refused, Uncertain, Unavailable, Expired, Cancelled }
 
+    //◆ Persisted rule for this encoder's single video track with declared Baseline AVC, named here at its own
+    //◆  producer. Already recorded artifacts carry these exact bytes, so a changed rule would take a new id.
+    public sealed class VideoRules
+    {
+        private VideoRules() { }
+        public const string Mp4V1RuleId = "mp4-mega-encoder-layout-v1";
+    }
+
     public enum VideoPendingReason { None, Cpu, Disk, EncoderBusy, Sharing, IoFailure, Unknown, NativeTail }
 
     public enum CleanupOutcome { Removed, AlreadyAbsent, Remaining, RemovalUnconfirmed }

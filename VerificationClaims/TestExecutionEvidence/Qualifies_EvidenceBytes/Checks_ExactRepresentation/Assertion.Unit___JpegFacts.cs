@@ -13,35 +13,29 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         private static readonly byte[] Framed = QualificationSpecimen.Bytes(0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x06, 0x4A, 0x46, 0x49, 0x46, 0xFF, 0xD9);
 
         [Fact]
-        public void Decide_Qualifies_WithTheDecoderDimensionsAndTheBoundDigest()
+        public void Decide_Qualifies_WhenTheDecoderFactsStandWithinTheBounds()
         {
-            QualificationResult result = JpegFacts.Decide(QualificationSpecimen.Read(Framed), QualificationSpecimen.Decoded(960, 600), QualificationSpecimen.Request(RepresentationKind.Jpeg, Framed), AdmittedFraming());
+            QualificationResult result = JpegFacts.Decide(QualificationSpecimen.Read(Framed), QualificationSpecimen.Decoded(960, 600), QualificationSpecimen.Request(Framed), AdmittedFraming());
             Assert.Equal(QualificationStatus.Qualified, result.Status);
             Assert.Equal(QualificationRefusal.None, result.Refusal);
-            Assert.Equal(RepresentationKind.Jpeg, result.Qualified.Kind);
-            Assert.Equal(12, result.Qualified.Length);
-            Assert.Equal(QualificationSpecimen.Sha256Hex(Framed), result.Qualified.Sha256);
-            Assert.Equal(960, result.Qualified.Width);
-            Assert.Equal(600, result.Qualified.Height);
-            Assert.Equal("jpeg-decoded-facts-v1", result.Qualified.RuleId);
         }
 
         [Fact]
         public void Decide_RefusesOverBound_OnlyAboveEitherMaximum()
         {
             var bounds = new RepresentationBounds(1024, 960, 600);
-            QualificationRequest request = QualificationSpecimen.Request(RepresentationKind.Jpeg, Framed, bounds);
+            QualificationRequest request = QualificationSpecimen.Request(Framed, bounds);
             Assert.Equal(QualificationStatus.Qualified, JpegFacts.Decide(QualificationSpecimen.Read(Framed), QualificationSpecimen.Decoded(960, 600), request, AdmittedFraming()).Status);
             Assert.Equal(QualificationStatus.Qualified, JpegFacts.Decide(QualificationSpecimen.Read(Framed), QualificationSpecimen.Decoded(1, 1), request, AdmittedFraming()).Status);
             AssertRefused(QualificationRefusal.OverBound, JpegFacts.Decide(QualificationSpecimen.Read(Framed), QualificationSpecimen.Decoded(961, 600), request, AdmittedFraming()));
             AssertRefused(QualificationRefusal.OverBound, JpegFacts.Decide(QualificationSpecimen.Read(Framed), QualificationSpecimen.Decoded(960, 601), request, AdmittedFraming()));
-            AssertRefused(QualificationRefusal.OverBound, JpegFacts.Decide(QualificationSpecimen.Read(Framed), QualificationSpecimen.Decoded(1, 1), QualificationSpecimen.Request(RepresentationKind.Jpeg, Framed, new RepresentationBounds(1024, 0, 0)), AdmittedFraming()));
+            AssertRefused(QualificationRefusal.OverBound, JpegFacts.Decide(QualificationSpecimen.Read(Framed), QualificationSpecimen.Decoded(1, 1), QualificationSpecimen.Request(Framed, new RepresentationBounds(1024, 0, 0)), AdmittedFraming()));
         }
 
         [Fact]
         public void Decide_RefusesMalformed_ForZeroDimensionsOrUndecodableBytes()
         {
-            QualificationRequest request = QualificationSpecimen.Request(RepresentationKind.Jpeg, Framed);
+            QualificationRequest request = QualificationSpecimen.Request(Framed);
             AssertRefused(QualificationRefusal.Malformed, JpegFacts.Decide(QualificationSpecimen.Read(Framed), QualificationSpecimen.Decoded(0, 600), request, AdmittedFraming()));
             AssertRefused(QualificationRefusal.Malformed, JpegFacts.Decide(QualificationSpecimen.Read(Framed), QualificationSpecimen.Decoded(960, 0), request, AdmittedFraming()));
             AssertRefused(QualificationRefusal.Malformed, JpegFacts.Decide(QualificationSpecimen.Read(Framed), new ImageDecodeFacts(ImageDecodeStatus.Undecodable, 0, 0, null), request, AdmittedFraming()));
@@ -50,7 +44,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         [Fact]
         public void Decide_ClaimsNoDefect_WhenTheDecoderEstablishedNoFacts()
         {
-            QualificationRequest request = QualificationSpecimen.Request(RepresentationKind.Jpeg, Framed);
+            QualificationRequest request = QualificationSpecimen.Request(Framed);
             CandidateRead read = QualificationSpecimen.Read(Framed);
             AssertAnswer(QualificationStatus.Unavailable, JpegFacts.Decide(read, null, request, AdmittedFraming()));
             AssertAnswer(QualificationStatus.Unavailable, JpegFacts.Decide(read, new ImageDecodeFacts(ImageDecodeStatus.Unavailable, 960, 600, "jpeg"), request, AdmittedFraming()));
@@ -62,32 +56,32 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         [Fact]
         public void Decide_RefusesUnsupportedLayout_WhenTheDecoderIdentifiedAnotherFormat()
         {
-            QualificationRequest request = QualificationSpecimen.Request(RepresentationKind.Jpeg, Framed);
+            QualificationRequest request = QualificationSpecimen.Request(Framed);
             AssertRefused(QualificationRefusal.UnsupportedLayout, JpegFacts.Decide(QualificationSpecimen.Read(Framed), new ImageDecodeFacts(ImageDecodeStatus.Decoded, 960, 600, "png"), request, AdmittedFraming()));
             AssertRefused(QualificationRefusal.UnsupportedLayout, JpegFacts.Decide(QualificationSpecimen.Read(Framed), new ImageDecodeFacts(ImageDecodeStatus.Decoded, 960, 600, "JPEG"), request, AdmittedFraming()));
             AssertRefused(QualificationRefusal.UnsupportedLayout, JpegFacts.Decide(QualificationSpecimen.Read(Framed), new ImageDecodeFacts(ImageDecodeStatus.Decoded, 960, 600, null), request, AdmittedFraming()));
         }
 
         [Fact]
-        public void Decide_JudgesRuleAndBindingBeforeDecoderFacts()
+        public void Decide_JudgesShapeAndBindingBeforeDecoderFacts()
         {
             ImageDecodeFacts image = QualificationSpecimen.Decoded(960, 600);
-            QualificationRequest other = QualificationSpecimen.Request(RepresentationKind.Jpeg, QualificationSpecimen.Version, QualificationSpecimen.JpegRule, QualificationSpecimen.BindingOf(QualificationSpecimen.Bytes(0xFF, 0xD8, 0xFF, 0xD9)), QualificationSpecimen.Roomy);
+            QualificationRequest other = QualificationSpecimen.Request(QualificationSpecimen.BindingOf(QualificationSpecimen.Bytes(0xFF, 0xD8, 0xFF, 0xD9)), QualificationSpecimen.Roomy);
             AssertRefused(QualificationRefusal.BindingMismatch, JpegFacts.Decide(QualificationSpecimen.Read(Framed), image, other, AdmittedFraming()));
+            //◆ A shape this request cannot carry an exception to: impossible bounds are judged before the
+            //◆  decoder's own facts, however healthy those facts are.
             ContentBinding binding = QualificationSpecimen.BindingOf(Framed);
-            AssertRefused(QualificationRefusal.UnsupportedRule, JpegFacts.Decide(QualificationSpecimen.Read(Framed), image, QualificationSpecimen.Request(RepresentationKind.Jpeg, "1", "mp4-mega-encoder-layout-v1", binding, QualificationSpecimen.Roomy), AdmittedFraming()));
-            AssertRefused(QualificationRefusal.UnsupportedRule, JpegFacts.Decide(QualificationSpecimen.Read(Framed), image, QualificationSpecimen.Request((RepresentationKind)9, "1", "jpeg-decoded-facts-v1", binding, QualificationSpecimen.Roomy), AdmittedFraming()));
-            AssertRefused(QualificationRefusal.UnsupportedRule, JpegFacts.Decide(QualificationSpecimen.Read(Framed), image, QualificationSpecimen.Request(RepresentationKind.Jpeg, "0", "jpeg-decoded-facts-v1", binding, QualificationSpecimen.Roomy), AdmittedFraming()));
+            AssertRefused(QualificationRefusal.OverBound, JpegFacts.Decide(QualificationSpecimen.Read(Framed), image, QualificationSpecimen.Request(binding, new RepresentationBounds(1 << 20, 0, 600)), AdmittedFraming()));
         }
 
         [Fact]
         public void BeforeDecode_JudgesShapeBindingAndFrame_LikeDecide()
         {
             byte[] within = Framed;
-            AssertRefused(QualificationRefusal.UnsupportedRule, JpegFacts.BeforeDecode(null, QualificationSpecimen.Request(RepresentationKind.Jpeg, "1", "jpeg-decoded-facts", QualificationSpecimen.BindingOf(within), QualificationSpecimen.Roomy), AdmittedFraming()));
-            AssertRefused(QualificationRefusal.BindingMismatch, JpegFacts.BeforeDecode(QualificationSpecimen.Read(within), QualificationSpecimen.Request(RepresentationKind.Jpeg, QualificationSpecimen.Bytes(0xFF, 0xD8, 0xFF, 0xD9)), AdmittedFraming()));
+            AssertRefused(QualificationRefusal.OverBound, JpegFacts.BeforeDecode(null, QualificationSpecimen.Request(QualificationSpecimen.BindingOf(within), new RepresentationBounds(1 << 20, 0, 600)), AdmittedFraming()));
+            AssertRefused(QualificationRefusal.BindingMismatch, JpegFacts.BeforeDecode(QualificationSpecimen.Read(within), QualificationSpecimen.Request(QualificationSpecimen.Bytes(0xFF, 0xD8, 0xFF, 0xD9)), AdmittedFraming()));
             byte[] open = QualificationSpecimen.Bytes(0xFF, 0xD8, 0xFF, 0xE0);
-            AssertRefused(QualificationRefusal.Truncated, JpegFacts.BeforeDecode(QualificationSpecimen.Read(open), QualificationSpecimen.Request(RepresentationKind.Jpeg, open), new JpegFrameCheck(QualificationRefusal.Truncated, false, 0, 0)));
+            AssertRefused(QualificationRefusal.Truncated, JpegFacts.BeforeDecode(QualificationSpecimen.Read(open), QualificationSpecimen.Request(open), new JpegFrameCheck(QualificationRefusal.Truncated, false, 0, 0)));
         }
 
         [Fact]
@@ -113,7 +107,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             {
                 byte[] bytes = candidates[i];
                 JpegFrameCheck framing = checks[i];
-                QualificationRequest request = QualificationSpecimen.Request(RepresentationKind.Jpeg, bytes);
+                QualificationRequest request = QualificationSpecimen.Request(bytes);
                 AssertRefused(framing.Refusal,
                     JpegFacts.BeforeDecode(QualificationSpecimen.Read(bytes), request, framing));
                 AssertRefused(framing.Refusal,
@@ -131,7 +125,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.NotNull(result);
             Assert.Equal(QualificationStatus.Refused, result.Status);
             Assert.Equal(refusal, result.Refusal);
-            Assert.Null(result.Qualified);
         }
 
         private static void AssertAnswer(QualificationStatus status, QualificationResult result)
@@ -139,7 +132,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.NotNull(result);
             Assert.Equal(status, result.Status);
             Assert.Equal(QualificationRefusal.None, result.Refusal);
-            Assert.Null(result.Qualified);
         }
     }
 }

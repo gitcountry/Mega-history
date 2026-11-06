@@ -601,7 +601,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 var accepted = new ContentBinding(bytes.Length, Sha256(bytes));
                 OutputPublicationAnswer answer = new WorkFiles(root.Root, TimeProvider.System).CopyRetainedArtifact(
                     root.Activation,
-                    Payload("videos/job-7-attempt-3.mp4", accepted, RepresentationRules.Mp4V1RuleId),
+                    Payload("videos/job-7-attempt-3.mp4", accepted, VideoRules.Mp4V1RuleId),
                     root.StageRoot, Healthy(), CancellationToken.None);
                 Assert.Equal(OutputPublicationStanding.Published, answer.Standing);
                 Assert.Equal("videos/job-7-attempt-3.mp4", answer.RelativePath);
@@ -630,7 +630,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 string source = root.WriteInput("videos/job-7-attempt-3.mp4", bytes);
                 var accepted = new ContentBinding(bytes.Length, Sha256(bytes));
                 QualifiedArtifact payload = Payload("videos/job-7-attempt-3.mp4", accepted,
-                    RepresentationRules.Mp4V1RuleId);
+                    VideoRules.Mp4V1RuleId);
                 var files = new WorkFiles(root.Root, TimeProvider.System);
                 string distant = root.CreateRootOfLength(212);
                 StorageRoot overLong = files.PublicationStage(root.Activation, distant);
@@ -687,11 +687,15 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
-        //◇ An unadmitted rule is how a temporary frame or an unqualified still is kept out: only the
-        //◇ qualifier's own declared Jpeg and Mp4 rule ids are copied as retained payloads.
+        //◇ An unadmitted rule is how a temporary frame or an unqualified still is kept out: only the two
+        //◇ rule ids their own producers declare are copied as retained payloads.
         [Fact]
         public void CopyRetainedArtifact_RefusesUnqualifiedForeignOrEscapingPayloads_AndThenCopiesAHealthyOne()
         {
+            //◆ Both admitted ids pinned as literals, so a rename or an edit under the same id fails here
+            //◆  rather than moving this check and its subject together.
+            Assert.Equal("jpeg-decoded-facts-v1", RepresentationRules.JpegV1RuleId);
+            Assert.Equal("mp4-mega-encoder-layout-v1", VideoRules.Mp4V1RuleId);
             using (var root = new OwnedWorkRoot())
             {
                 byte[] bytes = Pattern(512);
@@ -704,11 +708,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 {
                     files.CopyRetainedArtifact(root.Activation, Payload(relative, accepted, "frame-not-qualified"), root.StageRoot, Healthy(), CancellationToken.None),
                     files.CopyRetainedArtifact(root.Activation, Payload(relative, accepted, null), root.StageRoot, Healthy(), CancellationToken.None),
-                    files.CopyRetainedArtifact(root.Foreign, Payload(relative, accepted, RepresentationRules.Mp4V1RuleId), root.StageRoot, Healthy(), CancellationToken.None),
-                    files.CopyRetainedArtifact(root.Activation, Payload("../escape.mp4", accepted, RepresentationRules.Mp4V1RuleId), root.StageRoot, Healthy(), CancellationToken.None),
-                    files.CopyRetainedArtifact(root.Activation, Payload(relative, null, RepresentationRules.Mp4V1RuleId), root.StageRoot, Healthy(), CancellationToken.None),
-                    files.CopyRetainedArtifact(root.Activation, Payload(relative, accepted, RepresentationRules.Mp4V1RuleId), root.ForeignStageRoot, Healthy(), CancellationToken.None),
-                    files.CopyRetainedArtifact(root.Activation, Payload(relative, accepted, RepresentationRules.Mp4V1RuleId), null, Healthy(), CancellationToken.None),
+                    files.CopyRetainedArtifact(root.Foreign, Payload(relative, accepted, VideoRules.Mp4V1RuleId), root.StageRoot, Healthy(), CancellationToken.None),
+                    files.CopyRetainedArtifact(root.Activation, Payload("../escape.mp4", accepted, VideoRules.Mp4V1RuleId), root.StageRoot, Healthy(), CancellationToken.None),
+                    files.CopyRetainedArtifact(root.Activation, Payload(relative, null, VideoRules.Mp4V1RuleId), root.StageRoot, Healthy(), CancellationToken.None),
+                    files.CopyRetainedArtifact(root.Activation, Payload(relative, accepted, VideoRules.Mp4V1RuleId), root.ForeignStageRoot, Healthy(), CancellationToken.None),
+                    files.CopyRetainedArtifact(root.Activation, Payload(relative, accepted, VideoRules.Mp4V1RuleId), null, Healthy(), CancellationToken.None),
                 };
                 for (int i = 0; i < refused.Length; i++)
                 {
@@ -719,7 +723,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.Empty(Directory.GetFileSystemEntries(root.StagePath));
                 Assert.False(Directory.Exists(root.ForeignStagePath));
                 Assert.Equal(OutputPublicationStanding.Published, files.CopyRetainedArtifact(root.Activation,
-                    Payload(relative, accepted, RepresentationRules.Mp4V1RuleId), root.StageRoot, Healthy(),
+                    Payload(relative, accepted, VideoRules.Mp4V1RuleId), root.StageRoot, Healthy(),
                     CancellationToken.None).Standing);
             }
         }
@@ -733,7 +737,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 root.WriteInput("videos/job-7-attempt-3.mp4", bytes);
                 root.CreateStage();
                 QualifiedArtifact payload = Payload("videos/job-7-attempt-3.mp4",
-                    new ContentBinding(bytes.Length, Sha256(bytes)), RepresentationRules.Mp4V1RuleId);
+                    new ContentBinding(bytes.Length, Sha256(bytes)), VideoRules.Mp4V1RuleId);
                 var files = new WorkFiles(root.Root, TimeProvider.System);
                 Assert.Equal(OutputPublicationStanding.Expired, files.CopyRetainedArtifact(root.Activation,
                     payload, root.StageRoot, Lapsed, CancellationToken.None).Standing);
@@ -797,7 +801,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 root.WriteInput("videos/job-7-attempt-3.mp4", bytes);
                 var accepted = new ContentBinding(bytes.Length, Sha256(bytes));
                 QualifiedArtifact payload = Payload("videos/job-7-attempt-3.mp4", accepted,
-                    RepresentationRules.Mp4V1RuleId);
+                    VideoRules.Mp4V1RuleId);
                 var files = new WorkFiles(root.Root, TimeProvider.System);
                 root.CreateStage();
                 //◆ The exact accepted bytes already stand at that one staged name, as a lost acknowledgement
@@ -851,7 +855,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 root.WriteStaged("commands.mrf", Pattern(64));
                 Assert.Equal(OutputPublicationStanding.Published, files.CopyRetainedArtifact(root.Activation,
                     Payload("videos/job-7-attempt-3.mp4", new ContentBinding(video.Length, Sha256(video)),
-                        RepresentationRules.Mp4V1RuleId),
+                        VideoRules.Mp4V1RuleId),
                     root.StageRoot, Healthy(), CancellationToken.None).Standing);
                 Assert.Equal(OutputPublicationStanding.Published, files.CopyRetainedArtifact(root.Activation,
                     Payload("stills/still-1.jpg", new ContentBinding(still.Length, Sha256(still)),
@@ -881,7 +885,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 byte[] bytes = Pattern(8192);
                 var accepted = new ContentBinding(bytes.Length, Sha256(bytes));
                 QualifiedArtifact payload = Payload("videos/job-7-attempt-3.mp4", accepted,
-                    RepresentationRules.Mp4V1RuleId);
+                    VideoRules.Mp4V1RuleId);
                 var files = new WorkFiles(root.Root, TimeProvider.System);
                 //◆ Nothing published yet: absent, and this call established nothing of its own.
                 Assert.Equal(Disposition.Absent, files.VerifyPublishedPayload(root.Activation, payload,
@@ -895,7 +899,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 //◆ A different binding over those same bytes is absent, not observed, and nothing is rewritten.
                 Assert.Equal(Disposition.Absent, files.VerifyPublishedPayload(root.Activation,
                     Payload("videos/job-7-attempt-3.mp4", new ContentBinding(bytes.Length, Sha256(Pattern(64))),
-                        RepresentationRules.Mp4V1RuleId),
+                        VideoRules.Mp4V1RuleId),
                     root.Destination, Healthy(), CancellationToken.None));
                 Assert.Equal(bytes, File.ReadAllBytes(Path.Combine(root.NamespacePath, "videos",
                     "job-7-attempt-3.mp4")));

@@ -1,4 +1,4 @@
-//◆ Checks qualification rule, byte ceiling, dimensions and binding before reading.
+//◆ Checks byte ceiling, dimensions and binding before reading.
 //◆ Best-known arts: validate at boundary; bounded resource admission.
 //◇ Minimal sufficiency: rejects unsupported shapes early; no configurable validation engine.
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
@@ -8,14 +8,12 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
 {
     internal static class RequestShape
     {
-        //◆ null when the request may reach a read for `kind`; otherwise its refusal, in this order:
-        //◆  - not `kind`, or not that kind's RepresentationRules (Version, RuleId): UnsupportedRule;
+        //◆ null when the request may reach a read; otherwise its refusal, in this order:
         //◆  - no Bounds or a negative MaxBytes, or a MaxWidth or MaxHeight below 1: OverBound;
         //◆  - no Binding, a negative length, or a digest that is not 64 lowercase hex characters: BindingMismatch;
         //◆  - a bound length above MaxBytes: OverBound (the exact bytes could not be within the ceiling).
-        internal static QualificationResult Check(QualificationRequest request, RepresentationKind kind)
+        internal static QualificationResult Check(QualificationRequest request)
         {
-            if (!Admits(request, kind)) return QualificationAnswer.Refused(QualificationRefusal.UnsupportedRule);
             RepresentationBounds bounds = request.Bounds;
             if (bounds == null || bounds.MaxBytes < 0) return QualificationAnswer.Refused(QualificationRefusal.OverBound);
             if (bounds.MaxWidth < 1 || bounds.MaxHeight < 1) return QualificationAnswer.Refused(QualificationRefusal.OverBound);
@@ -23,16 +21,6 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             if (binding == null || binding.Length < 0 || !CanonicalDigest(binding.Sha256)) return QualificationAnswer.Refused(QualificationRefusal.BindingMismatch);
             if (binding.Length > bounds.MaxBytes) return QualificationAnswer.Refused(QualificationRefusal.OverBound);
             return null;
-        }
-
-        private static bool Admits(QualificationRequest request, RepresentationKind kind)
-        {
-            if (request.Kind != kind) return false;
-            switch (kind)
-            {
-                case RepresentationKind.Jpeg: return string.Equals(request.Version, RepresentationRules.JpegV1Version) && string.Equals(request.RuleId, RepresentationRules.JpegV1RuleId);
-                default: return false;
-            }
         }
 
         private static bool CanonicalDigest(string digest)

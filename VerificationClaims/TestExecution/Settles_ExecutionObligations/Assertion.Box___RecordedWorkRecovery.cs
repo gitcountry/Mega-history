@@ -239,7 +239,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             public QualificationResult QualifyRepresentation(QualificationRequest request,
                 CancellationToken cancellation)
             {
-                return new QualificationResult(QualificationStatus.Unavailable, null, QualificationRefusal.None);
+                return new QualificationResult(QualificationStatus.Unavailable, QualificationRefusal.None);
             }
         }
 
