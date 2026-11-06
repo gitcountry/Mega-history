@@ -26,21 +26,9 @@ namespace Mega.Tests.ProductGoals
         //◆  output both give it beside the fixture's package.
         private const string RuntimePackage = "Runs_RuntimeCommands.Entry";
 
-        //◇ ARRANGEMENT LOST, reported not hidden - FixtureEntry_ThrowsTheCachedRefusalOnEveryConstructor_...
-        //◇  is retired here. Its law is that ONE refused startup is cached for the runner process: every later
-        //◇  constructor throws that same first refusal and nothing is read a second time.
-        //◇ My D13 version drove it through an absent deployed host image and the real run disproved the
-        //◇  premise: answer[0] was "OK". IFixtureDeployment.HostImage composes a path and does not probe it, and
-        //◇  Locate refuses only an EMPTY image or one that is not an absolute drive path, so an absent file
-        //◇  constructs fine and the absence surfaces at Begin instead - which
-        //◇  FixtureEntryBegin_FailsVisiblyAndLaunchesNoHost_WhenNoHostPackageIsDeployedBesideTheFixture already
-        //◇  proves exactly. Nothing was broken; my expectation was wrong about where the refusal lives.
-        //◇ The two refusals that remain need a deployment reporting no image or a non-drive path, and the real
-        //◇  adapter cannot be made to do either from outside the process: Root is a private static Lazy and
-        //◇  Locate takes its deployment from RunnerComposition, so there is no seam to substitute one without a
-        //◇  production change, which this owner may not make unasked. The root-keeping half of the promise is
-        //◇  still proved by the ignored-names case below, which passed; what is lost is refusal caching alone.
-        //◇  D19 reports it with the smallest fix I can see, and asserts nothing weaker in its place.
+        //◇ Refusal caching (one refused startup cached for the runner process) has no hermetic arrangement
+        //◇  here: HostImage composes a path without probing it, so an absent file constructs fine and the
+        //◇  absence surfaces at Begin, already proved by FixtureEntryBegin_FailsVisiblyAndLaunchesNoHost_...
 
 
         //◆ The root is created once and kept for the runner process. A retired setting name present in the

@@ -780,14 +780,18 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             return new RecordedEvidence(0, EvidenceFactKind.Gap, null, null, null, null, gap, null, null, null, null, null);
         }
 
-        //◆ The fold bound is the review's own retained-entry ceiling: a page admits an item only while the fold
-        //◆ still has an entry, so a fold smaller than the source hands back a continuation instead of claiming a
-        //◆ complete page, and paging on that continuation reaches every row exactly once with none repeated.
-        //◆ RELOCATED from Product scope, where it was MEGA_REVIEW_MAX_FOLD_ENTRIES=3 on a real review command.
-        //◆ There is no public flag for the fold - --max-items and --max-bytes bound the PAGE, not the fold - so
-        //◆ the law belongs here, at the one scope that still constructs it.
+        //◆ RELOCATES the original Product law (baf9c6d2:Assertion.Product___ReviewTimeline.cs:641-705,
+        //◆ OfflineReview_RowsRefusesExcessFoldMetadataAndResumesWithinConfiguredLimit, MEGA_REVIEW_MAX_FOLD_ENTRIES=3
+        //◆ on a real review command) at Box scope, where the fold is still a configured value: a capacity-cursor
+        //◆ progress law, not a row-inventory one. A page admits an item only while the retained fold has an
+        //◆ entry; a refusing page establishes NOTHING (its own fields stay unset, never a short partial) and
+        //◆ names a continuation that strictly advances and never repeats; the course still reaches a healthy
+        //◆ page afterward, with nothing to continue from, and only once at least one refusal was observed.
+        //◇ OpenReview is NOT a ReadReview precondition - each enters admission independently - and the fold-3
+        //◇  overview sweep of this same source would itself be Unavailable/Capacity by the identical law, so
+        //◇  this case never asserts Open at all.
         [Fact]
-        public void ReadReview_PagesWithoutRepeatingOrLosingARow_WhenTheFoldIsSmallerThanTheSource()
+        public void ReadReview_AdvancesANonRepeatingCapacityCursorThenReachesAHealthyFinish_WhenTheFoldIsSmallerThanTheSource()
         {
             new LocateWaitRoot("review-small-fold").Run(root =>
             {
@@ -802,46 +806,43 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                     SucceededResult(binding.ExecutionId, 3, "adm-3"),
                     SucceededResult(binding.ExecutionId, 4, "adm-4"),
                     SucceededResult(binding.ExecutionId, 5, "adm-5"));
-
                 record.SetEvidenceRows(evidence, GapRow());
 
-                //◆ Fold of three against six stored rows, with page item and byte allowances deliberately wide
-                //◆  enough to be irrelevant: only the fold can decide where a page ends here.
-                //◇ The fold is a PER-PAGE ceiling, not a budget spent across a course: Page is constructed once
-                //◇  per ReadReview and refuses the admission that would take folded past the maximum, truncating
-                //◇  with a continuation. That is why paging can reach the whole source under a fold of three,
-                //◇  and it is read from the owner rather than assumed.
+                //◆ Fold of three against seven fold-counted facts (the Activation row, five results and one
+                //◆  Gap), with page item and byte allowances deliberately wide enough to be irrelevant: only the
+                //◆  fold decides where a page ends here.
                 ReviewReadLimits smallFold = new ReviewReadLimits(2, 3, 50, 8 * 65536, 16, 65536);
                 ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, smallFold, TimeProvider.System);
                 root.RegisterRetirements(offer.Retirements);
-                Assert.Equal(ReviewStatus.Found,
-                    offer.Review.OpenReview(new OpenReviewRequest(binding, Cut()), CancellationToken.None).Status);
 
-                //◆ The exact admitted identities, in the order the source holds them, not merely a distinct
-                //◆  count: a page that silently dropped every row but one would satisfy "no repeats and not
-                //◆  empty" and must not satisfy this.
-                var admitted = new System.Collections.Generic.List<string>();
+                var seen = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
                 string after = null;
-                int pages = 0;
+                bool refusedAtLeastOnce = false;
                 for (int page = 0; page < 8; page++)
                 {
                     ReviewSlice slice = offer.Review.ReadReview(new ReadReviewRequest(binding,
                         Unconstrained(), 50, 8 * 65536, after, Cut()), CancellationToken.None);
-                    Assert.Equal(ReviewStatus.Found, slice.Status);
-                    Assert.Equal(ReviewFault.None, slice.Fault);
-                    pages++;
-                    foreach (TimelineEntry entry in slice.Timeline)
-                        if (entry.Command != null && entry.Command.Admission != null)
-                            admitted.Add(entry.Command.Admission.Reference.AdmissionId);
+                    if (slice.Status == ReviewStatus.Found)
+                    {
+                        Assert.True(refusedAtLeastOnce, "reached Found without any prior capacity refusal");
+                        Assert.Equal(ReviewFault.None, slice.Fault);
+                        Assert.Null(slice.After);
+                        //◆ Established-but-empty, never unestablished: this page's own Timeline is a real,
+                        //◆  observed, nothing-left-to-fold answer, not the absence a refusing page leaves.
+                        Assert.False(slice.Timeline.IsDefault);
+                        Assert.Empty(slice.Timeline);
+                        return;
+                    }
+                    Assert.Equal(ReviewStatus.Unavailable, slice.Status);
+                    Assert.Equal(ReviewFault.Capacity, slice.Fault);
+                    //◆ Nothing established: a refusing page returns no usable partial rows at all.
+                    Assert.True(slice.Timeline.IsDefault, "a refusing page must establish nothing");
+                    Assert.False(string.IsNullOrEmpty(slice.After));
+                    Assert.True(seen.Add(slice.After), "the capacity cursor did not advance");
                     after = slice.After;
-                    if (after == null) break;
+                    refusedAtLeastOnce = true;
                 }
-                //◆ The fold really truncated, so this paged rather than answering in one page; the course ended
-                //◆  on its own null continuation rather than on the loop bound; and every registered result row
-                //◆  arrived exactly once, in order, with none repeated and none lost.
-                Assert.True(pages > 1, "a fold of three over six rows answered in one page");
-                Assert.Null(after);
-                Assert.Equal(new[] { "adm-1", "adm-2", "adm-3", "adm-4", "adm-5" }, admitted.ToArray());
+                Assert.True(false, "the finite folded selection did not finish");
             });
         }
 

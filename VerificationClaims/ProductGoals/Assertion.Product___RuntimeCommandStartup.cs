@@ -131,14 +131,9 @@ namespace Mega.Tests.ProductGoals
 
         //◆ The literal empty-locate document, byte for byte, with no stage left behind: the whole stdout is that
         //◆ exact text and the operator stage root the run was given is as empty after it as before.
-        //◇ This case also carried the output ceiling: it set MEGA_REVIEW_MAX_OUTPUT_BYTES one byte below the
-        //◇  document's own UTF8 length and required exit 2 with no partial stdout, then equality at exactly that
-        //◇  length. The ceiling is internal now, so the real run answered exit 0 and the refusal half was
-        //◇  asserting something the product no longer owes an operator. There is no public flag for it -
-        //◇  --max-items and --max-bytes bound the PAGE, not the output - and the Entry owner has no test
-        //◇  project to relocate it into, so that half is reported in D19 as a law whose arrangement is lost
-        //◇  rather than quietly dropped or rewritten into a weaker bound. What remains here is the exact-bytes
-        //◇  half, which needs no ceiling at all and is the part this case was named for.
+        //◇ The output ceiling this case once refused at (one byte below the document's own length) has no
+        //◇  public flag now and no owner test project to relocate into; --max-items/--max-bytes bound the page,
+        //◇  not the output. The whole-output ceiling obligation is named at ProfileMaximumOutputBytes.
         [Fact]
         public void OfflineReview_PublishesTheExactWholeDocumentAndLeavesNoStage()
         {
@@ -244,12 +239,8 @@ namespace Mega.Tests.ProductGoals
         //◆ TEMP is the one exercised here because a review mode needs it for its own operator staging and a
         //◆ complete environment can be built without it, while removing a storage destination is already the
         //◆ separate path-admission refusal below.
-        //◇ Its old malformed/nonpositive/overflowing rows drove MEGA_REVIEW_PAGE_ITEMS and
-        //◇  MEGA_OPERATOR_READ_TIMEOUT_MS, which are no longer read at all: with those internalized there is no
-        //◇  value left to be malformed, so the real run answered exit 0 and this case was asserting a refusal
-        //◇  the product no longer owes. Those rows are retired with the capability rather than re-pointed at a
-        //◇  name that would refuse for a different reason. The numeric grammar they exercised now has no
-        //◇  operator surface; see D19's report for the output-ceiling law that lost its arrangement with them.
+        //◇ MEGA_REVIEW_PAGE_ITEMS and MEGA_OPERATOR_READ_TIMEOUT_MS are no longer read, so there is no value
+        //◇  left to malform; those rows retire with the capability rather than refuse for a different reason.
         [Fact]
         public void Review_RefusesAMissingRequiredInput_ThenReadsWithTheHealthyEnvironment()
         {
