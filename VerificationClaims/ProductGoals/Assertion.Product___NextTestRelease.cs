@@ -453,20 +453,64 @@ namespace Mega.Tests.ProductGoals
 
             //◇ The host keeps sampling across its runner's death. Its own readings and the independently
             //◇ observed exit establish temporal coverage. The external runner is not an owned counter row.
-            CommandRun series = runnerCase.Command(read, "--mega-review", "series", "--execution", execution,
-                "--activation", activation, "--format", "json", "--max-items", "500", "--max-bytes", "1048576");
-            Assert.True(series.Launch.NormalCompletion && series.Launch.SingleProcess, series.Describe());
-            Assert.Equal(0, series.Launch.ExitCode);
-            using (JsonDocument document = JsonDocument.Parse(series.Output))
+            //◆ The whole series of this execution, over the full fixed Evidence prefix, through the supported
+            //◆  --after continuation at this case's own unchanged page allowance. This view bounds a page by
+            //◆  its own byte budget, so a page may establish no sample and still name the next unscanned
+            //◆  address: that answer is Partial with Capacity and a continuation, and it is the only answer
+            //◆  accepted beside a whole Found page, whose own fault is always None. A stalled read offers no
+            //◆  position and is never Found, so it cannot satisfy the last page below.
+            const int SeriesPageCeiling = 8;
+            var samples = new List<JsonElement>();
+            var pages = new List<JsonDocument>();
+            try
             {
-                JsonElement answer = document.RootElement.GetProperty("answer");
-                string status = answer.GetProperty("status").GetString();
-                Assert.True(status == "Found" || status == "Partial", "series status: " + status);
-                Assert.Equal(JsonValueKind.Null, answer.GetProperty("after").ValueKind);
-                Assert.Equal(evidencePrefix, answer.GetProperty("source").GetProperty("evidence").GetRawText());
+                string after = null;
+                var cursors = new List<string>();
+                while (true)
+                {
+                    var arguments = new List<string> { "--mega-review", "series", "--execution", execution,
+                        "--activation", activation, "--format", "json", "--max-items", "500",
+                        "--max-bytes", "1048576" };
+                    if (after != null) { arguments.Add("--after"); arguments.Add(after); }
+                    CommandRun series = runnerCase.Command(read, arguments.ToArray());
+                    Assert.True(series.Launch.NormalCompletion && series.Launch.SingleProcess, series.Describe());
+                    Assert.Equal(0, series.Launch.ExitCode);
+                    JsonDocument document = JsonDocument.Parse(series.Output);
+                    pages.Add(document);
+                    JsonElement answer = document.RootElement.GetProperty("answer");
+                    //◆ Every page reads the one Evidence prefix the rows view already named.
+                    Assert.Equal(evidencePrefix, answer.GetProperty("source").GetProperty("evidence").GetRawText());
+                    string status = answer.GetProperty("status").GetString();
+                    string fault = answer.GetProperty("fault").GetString();
+                    //◆ Only samples this page established, never a null group read as none.
+                    JsonElement established = answer.GetProperty("samples");
+                    Assert.Equal(JsonValueKind.Array, established.ValueKind);
+                    foreach (JsonElement sample in established.EnumerateArray()) samples.Add(sample);
+                    JsonElement continuation = answer.GetProperty("after");
+                    if (continuation.ValueKind == JsonValueKind.Null)
+                    {
+                        Assert.Equal("Found", status);
+                        Assert.Equal("None", fault);
+                        break;
+                    }
+                    Assert.True(status == "Found" && fault == "None"
+                        || status == "Partial" && fault == "Capacity",
+                        "series page answered " + status + "/" + fault + ": "
+                            + answer.GetProperty("reason").GetRawText());
+                    string next = continuation.GetString();
+                    Assert.False(string.IsNullOrEmpty(next), answer.GetRawText());
+                    Assert.DoesNotContain(next, cursors);
+                    cursors.Add(next);
+                    Assert.True(cursors.Count < SeriesPageCeiling, "this series did not complete within "
+                        + SeriesPageCeiling + " real pages: " + series.Describe());
+                    after = next;
+                }
+                _output.WriteLine("Series of {0}: {1} real page(s), {2} established sample(s).", execution,
+                    pages.Count, samples.Count);
+
                 bool beforeExit = false;
                 bool afterExit = false;
-                foreach (JsonElement sample in answer.GetProperty("samples").EnumerateArray())
+                foreach (JsonElement sample in samples)
                 {
                     if (sample.GetProperty("cpuPercent").GetProperty("disposition").GetString() != "Observed"
                         || sample.GetProperty("memoryInUseBytes").GetProperty("disposition").GetString() != "Observed"
@@ -484,6 +528,10 @@ namespace Mega.Tests.ProductGoals
                     }
                 }
                 Assert.True(beforeExit && afterExit, "expected exact host and machine readings on both sides of runner exit");
+            }
+            finally
+            {
+                foreach (JsonDocument document in pages) document.Dispose();
             }
         }
 
