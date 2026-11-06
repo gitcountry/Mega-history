@@ -21,6 +21,10 @@ namespace Mega.Tests.ProductGoals
         private const string RowsStopped = "Mega row refused: an earlier row was refused, so the script stopped; nothing was sent.";
         private const string NotStarted = "Mega runtime did not start: ";
 
+        //◆ The runtime Entry project's own package folder name, the name the shipping stage and this build's
+        //◆  output both give it beside the fixture's package.
+        private const string RuntimePackage = "Runs_RuntimeCommands.Entry";
+
         [Fact]
         public void FixtureEntry_ThrowsTheCachedRefusalOnEveryConstructor_WhenTheRuntimeExecutableIsMissing()
         {
@@ -128,6 +132,53 @@ namespace Mega.Tests.ProductGoals
                 AssertRan(past, 1);
                 AssertRefused(past.Steps[0], "MEGA_FIXTURE_RETIRE_TIMEOUT_MS", "OutOfRange");
             }
+        }
+
+        //◆ The pinned stock runner maps the fixture assembly from the very package folder the fixture was
+        //◆  deployed to, and from one path only: no shadow copy, cache or second closure stands between the loaded
+        //◆  fixture and that folder, so that folder is a sound basis for locating anything beside it. The runtime
+        //◆  Entry package staged as its sibling then carries a live private host: the image named relative to the
+        //◆  fixture's own package folder is the exact image the host runs and exits 0 from.
+        //◇ The image is named through the existing input only to reach the derivation's own question: whether
+        //◇  the fixture's loaded package folder can locate that image at all. Stage-ShippingFolders owns the real
+        //◇  stage layout and its manifest; this case stages the same sibling shape, so it proves the carriage of a
+        //◇  deployment-relative image, not the manifest.
+        [Fact]
+        public void FixtureEntry_MapsTheFixtureFromItsOwnPackageFolder_AndRunsTheSiblingDerivedHostImage()
+        {
+            var runner = new StockRunnerCase();
+            string derived = SiblingPackageImage(runner.Deployment);
+            StageSiblingRuntimePackage(derived);
+
+            Dictionary<string, string> environment = runner.CompleteEnvironment();
+            environment["MEGA_RUNTIME_EXECUTABLE"] = derived;
+            string[] labels = { "derive-attempt", "", "derive-invocation", "derive-run", "derive-test", "", "", "" };
+            SlimRun run = runner.Run(environment,
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", new[] { "BeginExecution" }.Concat(labels).ToArray()),
+                StockRunnerCase.Step("await-host-exit", derived, "200"),
+                StockRunnerCase.Step("observe"),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"),
+                StockRunnerCase.Step("await-host-exit", derived, "20000"));
+            AssertSlimRan(run, 4);
+            Assert.Contains(run.Answers[2], new[] { "Released: Succeeded", "Released: outcome unknown" });
+
+            SlimObservation observed = Assert.Single(run.Observations);
+            AssertClosureLoadedOnce(observed, runner.Deployment);
+            SlimMember host = Assert.Single(observed.Members
+                .Where(m => string.Equals(m.Image, derived, StringComparison.OrdinalIgnoreCase)));
+            Assert.True(host.CreatedTicks > 0 && host.CommandLine != null, run.Describe());
+            Assert.Equal(4, HostArguments(host.CommandLine).Length);
+
+            string[][] exits = run.Report.Where(line => line.StartsWith("host-exit ", StringComparison.Ordinal))
+                .Select(line => line.Split(' ')).ToArray();
+            Assert.Equal(2, exits.Length);
+            Assert.Equal("running", ChildText.Decode(exits[0][4]));
+            Assert.Equal(ChildText.Decode(exits[0][1]), ChildText.Decode(exits[1][1]));
+            Assert.Equal(ChildText.Decode(exits[0][2]), ChildText.Decode(exits[1][2]));
+            Assert.Equal("exited", ChildText.Decode(exits[1][4]));
+            Assert.Equal("0", ChildText.Decode(exits[1][5]));
         }
 
         [Fact]
@@ -573,6 +624,42 @@ namespace Mega.Tests.ProductGoals
         {
             string tail = commandLine.StartsWith("\"") ? commandLine.Substring(commandLine.IndexOf('"', 1) + 1) : commandLine.Substring(commandLine.IndexOf(' ') + 1);
             return tail.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+        }
+
+        //◆ The runtime Entry image named from the fixture's own deployed package folder: its parent holds one
+        //◆  package folder per Entry project, exactly as the shipping stage lays them out beside each other.
+        private static string SiblingPackageImage(string fixturePackage)
+        {
+            return System.IO.Path.GetFullPath(System.IO.Path.Combine(fixturePackage, "..", RuntimePackage,
+                ShippingRuntimeCommand.Executable));
+        }
+
+        //◆ Copies this build's whole runtime Entry output, subfolders included, to the sibling package the
+        //◆  derived image names, then requires that exact image: a partial or absent package fails here, before any
+        //◆  child runs, rather than looking like a fixture derivation fault.
+        private static void StageSiblingRuntimePackage(string derivedImage)
+        {
+            string source = System.IO.Path.GetFullPath(System.IO.Path.Combine(
+                AppDomain.CurrentDomain.BaseDirectory, "..", RuntimePackage));
+            string destination = System.IO.Path.GetDirectoryName(derivedImage);
+            //◆ Native path admission is a property of the supported deployment, not a test detail: a root too
+            //◆  long for the package's deepest file refuses here, naming both lengths, instead of failing mid-copy.
+            int longest = 0;
+            foreach (string file in System.IO.Directory.GetFiles(source, "*", System.IO.SearchOption.AllDirectories))
+                longest = Math.Max(longest, file.Length - source.Length);
+            Assert.True(destination.Length + longest <= 259, "staging " + source + " under " + destination
+                + " needs " + (destination.Length + longest) + " characters");
+            CopyPackage(source, destination);
+            Assert.True(System.IO.File.Exists(derivedImage), derivedImage);
+        }
+
+        private static void CopyPackage(string source, string destination)
+        {
+            System.IO.Directory.CreateDirectory(destination);
+            foreach (string file in System.IO.Directory.GetFiles(source))
+                System.IO.File.Copy(file, System.IO.Path.Combine(destination, System.IO.Path.GetFileName(file)));
+            foreach (string folder in System.IO.Directory.GetDirectories(source))
+                CopyPackage(folder, System.IO.Path.Combine(destination, System.IO.Path.GetFileName(folder)));
         }
 
         //◆ Every file the runner mapped whose name is a file of the deployed closure was mapped from the
