@@ -50,7 +50,6 @@ namespace Mega.Tests.CooperationGuarantees
 
         private readonly ReadSelectionRecordCourse _course;
         private readonly string _profiles;
-        private readonly string _scratch;
         private readonly string _exclusion;
         private readonly IHostObservation _realHost;
         private readonly EvidenceVideosOffer _videos;
@@ -58,12 +57,11 @@ namespace Mega.Tests.CooperationGuarantees
         private readonly WorkerObligationsOffer _worker;
         private bool _disposed;
 
-        private CapturedFootageParticipants(ReadSelectionRecordCourse course, string profiles, string scratch,
+        private CapturedFootageParticipants(ReadSelectionRecordCourse course, string profiles,
             string exclusion, OwnedProcessesOffer owned, IHostObservation realHost, BrowserSessionsOffer browser)
         {
             _course = course;
             _profiles = profiles;
-            _scratch = scratch;
             _exclusion = exclusion;
             _realHost = realHost;
             Owned = owned;
@@ -72,11 +70,16 @@ namespace Mega.Tests.CooperationGuarantees
             Stream = new HeldDeliveryFrameStream(browser.Frames);
             Records = course.Records();
             //◆ The capacity port is this owner's own declared reading, for the reason stated above; the framing
-            //◆  rule and the candidate containment root are the real ones. A recovery-named candidate stands
-            //◆  under the record's own root, which is the root WorkFiles itself requires a scratch to lie under,
-            //◆  so that is the qualifier's allowed candidate root.
-            _videos = EvidenceVideosBox.Create(new EvidenceVideosOptions(course.Root, scratch, exclusion,
-                course.Clock), this, EvidenceBytesBox.CreateJpegRules());
+            //◆  rule and both containment roots are the real ones.
+            //◆ The encoder's attempt-scratch SCOPE is this record's own root namespace, which is what the
+            //◆  shipping composition supplies and why: WorkFiles names every attempt locator under
+            //◆  <root>/<execution>, and the encoder refuses a job whose locator is not under the scope it was
+            //◆  given. A separate folder here is not a smaller scope, it is a disjoint one, so no recovery-named
+            //◆  attempt could ever be encodable. The qualifier's allowed candidate root is that same root, for
+            //◆  the same reason. This composition supplies only roots, and creates and reserves nothing.
+            EncoderScratchRoot = course.RootPath;
+            _videos = EvidenceVideosBox.Create(new EvidenceVideosOptions(course.Root, EncoderScratchRoot,
+                exclusion, course.Clock), this, EvidenceBytesBox.CreateJpegRules());
             _bytes = EvidenceBytesBox.Create(new EvidenceBytesOptions(course.RootPath, course.Clock),
                 EvidenceBytesBox.CreateJpegRules());
             var worker = new WorkerOptions(course.Root, _exclusion, TimeSpan.FromSeconds(30), 16,
@@ -91,6 +94,10 @@ namespace Mega.Tests.CooperationGuarantees
             Capture = CaptureBox.Create(CaptureOptions(), Records.Capture, Stream, realHost, owned.Read,
                 EvidenceBytesBox.CreateJpegRules());
         }
+
+        //◆ The exact scope the encoder was composed with, so a case can witness that a recovery-named attempt
+        //◆  could be in scope at all rather than discover an out-of-scope refusal as a status.
+        internal string EncoderScratchRoot { get; }
 
         internal OwnedProcessesOffer Owned { get; }
         internal BrowserSessionsOffer Browser { get; }
@@ -119,10 +126,8 @@ namespace Mega.Tests.CooperationGuarantees
             if (actual != ChromeSha256)
                 throw new InvalidOperationException("the pinned Chrome image's SHA-256 is " + actual);
             string profiles = Path.Combine(course.OwnedRoot, "profiles");
-            string scratch = Path.Combine(course.OwnedRoot, "scratch");
             string exclusion = Path.Combine(course.OwnedRoot, "exclusion");
             Directory.CreateDirectory(profiles);
-            Directory.CreateDirectory(scratch);
             Directory.CreateDirectory(exclusion);
             OwnedProcessesOffer owned = OwnedProcessesBox.Create(
                 new OwnedProcessesOptions(course.Clock, null));
@@ -135,7 +140,7 @@ namespace Mega.Tests.CooperationGuarantees
             BrowserSessionsOffer browser = BrowserSessionsBox.Create(
                 new BrowserSessionsOptions(new BrowserLaunchTerms(ChromeImage, profiles, Width, Height),
                     course.Clock), owned.Control, realHost, new IssuingAuthorization());
-            return new CapturedFootageParticipants(course, profiles, scratch, exclusion, owned, realHost, browser);
+            return new CapturedFootageParticipants(course, profiles, exclusion, owned, realHost, browser);
         }
 
         //◆ One real reading of the host clock the provider itself stamps frames from; a reading that establishes
