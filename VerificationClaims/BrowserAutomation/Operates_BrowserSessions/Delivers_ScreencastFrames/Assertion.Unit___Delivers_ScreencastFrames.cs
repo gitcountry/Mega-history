@@ -136,9 +136,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(2, _control.ReadAdmitted(FrameSamples.Binding()));
         }
 
-        //◇ The discriminating difference from oversampling: while the sink holds the activity, a sample that was
-        //◇ already due for its cadence point is given up, so that point has no frame at all and the summary must
-        //◇ say so; the samples between two points still do not.
+        //◇ The discriminating difference from oversampling: the held sink keeps the activity past a second
+        //◇ cadence point, so the sample given up there can no longer be served by the claim still pending and
+        //◇ that point has no frame at all. The summary must say so, while the samples inside one point still
+        //◇ must not be counted.
         [Fact]
         public void Stream_RecordsAnHonestGap_WhenASlowSinkLetsADueSelectionGoBy()
         {
@@ -152,6 +153,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             {
                 Assert.Equal(IngressAnswer.Buffered, _ingress.Enqueue(FrameSamples.Frame(200)));
                 Assert.True(_sink.AwaitOffers(2), "the second frame was not offered");
+                _clock.Advance(FrameSamples.Cadence);
                 _clock.Advance(FrameSamples.Cadence);
                 Assert.Equal(IngressAnswer.Buffered, _ingress.Enqueue(FrameSamples.Frame(300)));
                 Assert.Equal(IngressAnswer.Buffered, _ingress.Enqueue(FrameSamples.Frame(400)));

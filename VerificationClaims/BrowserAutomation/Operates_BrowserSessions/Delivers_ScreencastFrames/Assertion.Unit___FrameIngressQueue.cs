@@ -119,10 +119,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(Disposition.Unavailable, loss.LastSource.UtcDisposition);
         }
 
-        //◇ Discriminates the two reasons a candidate can give way: between two cadence points of one session the
-        //◇ consumer asked for no second sample, while a sample already due, or one of another session, had its own
-        //◇ owed place in the evidence. A superseded sample is also never the one a claim answers, so nothing ever
-        //◇ decodes it.
+        //◇ Discriminates the two reasons a candidate can give way: inside one session's served interval the
+        //◇ consumer asked for no second sample, while a point left behind the pending claim's own, or a sample of
+        //◇ another session, had its own owed place in the evidence. A superseded sample is also never the one a
+        //◇ claim answers, so nothing ever decodes it.
         [Fact]
         public void TryEnqueue_DiscardsOversamplingWithoutLoss_AndRecordsAFullLossForADueOrForeignSupersededSample()
         {
@@ -135,6 +135,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Empty(_queue.Losses());
             Assert.Equal(1, _queue.Discarded);
 
+            _clock.Advance(FrameSamples.Cadence);
             _clock.Advance(FrameSamples.Cadence);
             Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(130)));
             Assert.Equal(2, _queue.Discarded);
@@ -150,17 +151,19 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal("Ingress|Ordinary|1|2|True|2|0|2|True|120/120|150/150|120/120|150/150|0", FrameSamples.Describe(loss));
         }
 
-        //◇ One cadence point has one owed place and one sample can hold it, so while delivery lags the
-        //◇ repaints that supersede each other inside that one overdue interval are oversampling: a charge per
-        //◇ superseded sample would publish lost evidence that scales with the repaint rate (Chrome paints far
-        //◇ faster than the cadence) where one promised frame was owed. The clock stands still inside the
-        //◇ interval here, so the count cannot come from elapsed time.
+        //◇ One cadence point has one owed place and one sample can hold it, so the repaints superseding each
+        //◇ other while one point is already missing are oversampling: a charge per superseded sample would
+        //◇ publish lost evidence that scales with the repaint rate (Chrome paints far faster than the cadence)
+        //◇ where one promised frame was owed. The lag runs two cadences so exactly one point is behind the
+        //◇ pending claim's own, and the clock stands still across the burst, so the count cannot come from
+        //◇ elapsed time.
         [Fact]
         public void Supersede_ChargesTheOverdueCadencePointOnce_WhateverTheRepaintRate()
         {
             Bind();
             Assert.Equal(IngressAnswer.Accepted, Deliver(FrameSamples.Frame(100)));
             Assert.Equal(1, Taken().Sequence);
+            _clock.Advance(FrameSamples.Cadence);
             _clock.Advance(FrameSamples.Cadence);
 
             FrameEvent owed = FrameSamples.Frame(200);
@@ -182,16 +185,17 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(onePoint, FrameSamples.Describe(Assert.Single(_queue.Losses())));
         }
 
-        //◇ A lag that outlasts a whole further cadence point loses that point too, so the charge grows with
-        //◇ the points the schedule actually passed, not with the arrivals: two points here, whatever the three
-        //◇ supersedes. Each charge keeps a really dropped sample's own represented point, so the envelope stays
-        //◇ an observation rather than arithmetic.
+        //◇ A lag that outlasts a further cadence point leaves that point behind the pending claim's own too,
+        //◇ so the charge grows with the points left behind, not with the arrivals: two missing points here over
+        //◇ a three-cadence lag, whatever the three supersedes. Each charge keeps a really dropped sample's own
+        //◇ represented point, so the envelope stays an observation rather than arithmetic.
         [Fact]
         public void Supersede_ChargesEachFurtherOverdueCadencePointOnce_WhenTheLagSpansMoreThanOne()
         {
             Bind();
             Assert.Equal(IngressAnswer.Accepted, Deliver(FrameSamples.Frame(100)));
             Assert.Equal(1, Taken().Sequence);
+            _clock.Advance(FrameSamples.Cadence);
             _clock.Advance(FrameSamples.Cadence);
             Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(200)));
             Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(210)));
@@ -219,11 +223,13 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(IngressAnswer.Accepted, Deliver(FrameSamples.Frame(100)));
             Assert.Equal(1, Taken().Sequence);
             _clock.Advance(FrameSamples.Cadence);
+            _clock.Advance(FrameSamples.Cadence);
             Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(200)));
             Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(210)));
             Assert.Equal(IngressAnswer.Accepted, Select());
             Assert.Equal(2, Taken().Sequence);
 
+            _clock.Advance(FrameSamples.Cadence);
             _clock.Advance(FrameSamples.Cadence);
             Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(400)));
             Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(410)));
@@ -462,6 +468,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Bind();
             Assert.Equal(IngressAnswer.Accepted, Deliver(FrameSamples.Frame(100)));
             Taken();
+            _clock.Advance(FrameSamples.Cadence);
             _clock.Advance(FrameSamples.Cadence);
             Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(110)));
             Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(120)));

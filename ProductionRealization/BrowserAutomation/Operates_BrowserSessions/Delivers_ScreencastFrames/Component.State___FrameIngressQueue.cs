@@ -336,33 +336,35 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
         }
 
         //◆ under the gate: the waiting candidate gives way to `arriving`. A sample of another session is a
-        //◆  Full Ingress/Ordinary loss at its own represented point whatever the schedule. Of one session, a
-        //◆  cadence point that came due with none taken is charged once, at the represented point of the sample
-        //◆  really superseded then, however many further repaints replace each other inside it: one point has one
-        //◆  owed place and one sample can hold it, so the rest is oversampling and is discarded without a loss.
-        //◆  Charging only a point this queue really saw superseded means a count never exceeds the samples it
-        //◆  actually lost, and a source that simply stopped repainting is charged nothing.
+        //◆  Full Ingress/Ordinary loss at its own represented point whatever the schedule. Of one session, only a
+        //◆  cadence point left behind the pending due point is missing: the claim still owed can serve that due
+        //◆  point late, and late is not missing. Each such earlier point is charged once, at the represented point
+        //◆  of the sample really superseded then, however many further repaints replace each other inside it,
+        //◆  because one point has one owed place and one sample can hold it; the rest is oversampling, discarded
+        //◆  without a loss. Charging only a point this queue really saw superseded keeps the count at or below the
+        //◆  samples it actually lost, and a source that simply stopped repainting is charged nothing.
         private void Supersede(FrameEvent arriving, long now)
         {
             if (!SameSession(_candidate.Session, arriving.Session)) _ingress.AddSample(FrameLossReason.Full, Represented(_candidate.Source));
             else
             {
-                long points = OverdueCadencePoints(now);
-                if (points > _chargedPoints)
+                long missing = OverdueCadencePoints(now) - 1;
+                if (missing > _chargedPoints)
                 {
-                    _chargedPoints = points;
+                    _chargedPoints = missing;
                     _ingress.AddSample(FrameLossReason.Full, Represented(_candidate.Source));
                 }
             }
             _discarded++;
         }
 
-        //◆ under the gate: how many whole cadences have passed since the last selection, which is how many
-        //◆  of this stream's sampling points came due with none taken. Zero before the first selection, when
-        //◆  the cadence is not configured, and until a whole cadence has passed. Both terms are TimeSpan ticks
-        //◆  of the one received clock, so no provider timestamp enters the arithmetic.
+        //◆ under the gate: how many whole cadences have passed since the last selection, so the latest of
+        //◆  them is the point the pending claim can still serve and the ones before it are the missing samples.
+        //◆  Zero before the first selection, when the cadence is not configured, and until a whole cadence has
+        //◆  passed. Both terms are TimeSpan ticks of the one received clock, so no provider timestamp enters
+        //◆  the arithmetic.
         //◇ The closing latch is deliberately not read here: it shortens the final interval so the waiting
-        //◇  candidate can be selected at once, which is not a point coming due unserved.
+        //◇  candidate can be selected at once, which leaves no point behind.
         private long OverdueCadencePoints(long now)
         {
             if (!_selectedEver) return 0;
