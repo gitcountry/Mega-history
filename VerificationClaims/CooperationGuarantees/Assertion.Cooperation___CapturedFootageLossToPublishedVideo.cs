@@ -1,0 +1,272 @@
+//◆ Declares the real join from a browser-captured frame loss to a published video and the public assessment.
+//◆ Best-known arts: real-owner integration; interposed fault at a documented bound; positive producer witnesses.
+//◇ Minimal sufficiency: one held delivery and one blocking boundary drive the whole slice without a runner child.
+using System;
+using System.Collections.Immutable;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using Mega.BrowserAutomation.Operates_BrowserSessions;
+using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecution.Settles_ExecutionObligations;
+using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
+using Mega.TestExecutionReview.Serves_ReviewReads;
+using Xunit;
+
+namespace Mega.Tests.CooperationGuarantees
+{
+    //◆ Everything on this path is the real owner: the pinned Chrome and its screencast delivery, the frame
+    //◆  ingress queue, Capture and its temporary pool, the durable v4 Record, the native encode, its
+    //◆  qualification, the later-writer recovery with its no-replace publication and input reclamation, and the
+    //◆  public review. The only test-side part is WHEN one real delivery is forwarded.
+    //◆ The fault is backpressure the ingress queue already documents: its two JPEG slots fill while one real
+    //◆  delivery is held and the page keeps repainting, so the frames it then refuses are refused by that real
+    //◆  queue at its own bound and reported in its own final summaries. No bound is widened, no frame is
+    //◆  injected, no gap is authored and the failing participant is never replaced.
+    public sealed class CapturedFootageLossToPublishedVideoCooperationTest
+    {
+        private static readonly TimeSpan Budget = TimeSpan.FromSeconds(60);
+        //◆ Long enough for the 200 ms cadence to overrun two slots several times over, and bounded so a held
+        //◆  delivery can never outlive the case.
+        private static readonly TimeSpan Hold = TimeSpan.FromSeconds(3);
+
+        //◆ The one owed native claim of this slice, driven end to end over one execution identity.
+        //◇ Root's QUIET GO owns execution: this case launches a real browser and a real encoder.
+        [Fact]
+        public void AHeldDeliveryThatCostsRealFrames_StillPublishesAVerifiedVideoAndLeavesThePublicAssessmentShort()
+        {
+            var course = new ReadSelectionRecordCourse("captured-footage-loss");
+            //◆ The produced artifact and the whole evidence root are kept for the run owner to inspect the
+            //◆  rendered footage; nothing here reads the MP4's pixels.
+            course.RetainOwnedInputs();
+            course.Run(c => CapturedFootageParticipants.Run(c, participants =>
+            {
+                ActivationSnapshot activation = participants.Activation();
+                Assert.Equal(RecordOpenStatus.Opened, c.Open(participants.Records).Status);
+                Assert.Equal(FactWriteStatus.Committed, participants.Records.Commands
+                    .Activate(activation, c.Cut(), CancellationToken.None).Status);
+
+                SessionAnswer session = participants.Browser.Sessions.EstablishSession(
+                    new EstablishSessionRequest(c.Binding, participants.Scope,
+                        CapturedFootageParticipants.ChangingPage(), participants.Attempt("establish", 1L),
+                        participants.Cut(Budget)), CancellationToken.None);
+                Assert.Equal(SessionStatus.Established, session.Status);
+                Assert.Equal(CaptureAttachment.Attached, session.Capture);
+
+                CaptureClosure closure;
+                try
+                {
+                    Assert.Equal(CaptureStanding.Started, participants.Capture.Control
+                        .StartCapture(activation, participants.Cut(Budget), participants.Cut(Budget),
+                            CancellationToken.None).Standing);
+                    var failure = new CommandReference(c.Binding.ExecutionId, "failure-command", 1L);
+                    Assert.Equal(CaptureStanding.Protected, participants.Capture.Control
+                        .RecordCommandBoundary(failure, BoundaryPhase.Start, null, false,
+                            TimeSpan.FromSeconds(3), participants.Now(), participants.Cut(Budget),
+                            CancellationToken.None).Standing);
+
+                    //◆ The fault, positively witnessed: a real delivery is actually being held before the hold
+                    //◆  is timed at all, so the case never assumes its own intervention landed.
+                    Assert.True(participants.Stream.AwaitHeldDelivery(Budget),
+                        "no real frame delivery was ever held, so no ingress backpressure was exercised");
+                    Assert.NotNull(participants.Stream.HeldAt);
+                    Thread.Sleep(Hold);
+                    participants.Stream.Release();
+
+                    Assert.Equal(CaptureStanding.Recorded, participants.Capture.Control
+                        .RecordCommandBoundary(failure, BoundaryPhase.EndFailed, TriggerClass.BlockingFailure,
+                            false, TimeSpan.FromSeconds(3), participants.Now(), participants.Cut(Budget),
+                            CancellationToken.None).Standing);
+                    //◆ The original cutoff and the original drain: sources are stopped at one observed cutoff
+                    //◆  and retirement joins them, so the losses the record holds are this execution's final ones.
+                    Assert.Equal(CaptureStanding.StopRequested,
+                        participants.Capture.Control.StopCaptureSources(participants.Now()).Standing);
+                    CaptureAnswer retired = participants.Capture.Control.RetireCapture(
+                        Ending(c.Binding.ExecutionId, participants.Now()), participants.Now(),
+                        participants.Cut(Budget), CancellationToken.None);
+                    Assert.Equal(CaptureStanding.Retired, retired.Standing);
+                    closure = retired.Closure;
+                }
+                finally
+                {
+                    participants.Stream.Release();
+                }
+
+                RecordCloseAnswer closed = participants.Records.Control.Close(c.Cut(), CancellationToken.None);
+                Assert.True(closed.CommandsClosed && closed.EvidenceClosed,
+                    "the live course did not close both streams: " + closed.Fault);
+
+                //◆ Read back from the closed v4 streams; nothing below is kept from the live owners.
+                WindowFact window;
+                GapFact loss;
+                ReadCaptured(c, participants.Records, out window, out loss);
+
+                //◆ Real accepted footage AND a real underlying source loss in the same window: the window holds
+                //◆  frames the real pool actually retained from the real provider, and the loss is the ingress
+                //◆  queue's own refusal, naming no member and sitting inside this window's own bounds.
+                Assert.NotEmpty(window.Frames);
+                Assert.Equal(EvidenceRequirement.Required, window.Obligation.Requirement);
+                Assert.Contains(window.WindowId, closure.WindowIds);
+                Assert.Null(loss.Command);
+                Assert.Null(loss.WindowId);
+                Assert.Equal(EvidenceSourceKind.BrowserFrames, loss.Origin);
+                Assert.NotNull(loss.Extent);
+                Assert.Equal(window.From.ClockDomain, loss.Extent.From.ClockDomain);
+                Assert.InRange(loss.Extent.From.ReceiptTick, window.From.ReceiptTick, window.To.ReceiptTick);
+
+                //◆ The real provider establishes no source-known coordinate on a delivered frame, so an ingress
+                //◆  refusal's extent is its reports' receipt bracket rather than an observed source envelope.
+                //◆  That is what makes this a POSSIBLE loss of this window's footage and not a known one, and it
+                //◆  is read from the producer rather than chosen here. A Missing kind would be a real change in
+                //◆  the provider's own coordinates and must fail this expectation rather than pass quietly.
+                Assert.Equal(GapKind.Unknown, loss.Kind);
+
+                string[] inputs = window.Frames.Select(frame => participants.FramePath(frame.RelativePath))
+                    .ToArray();
+                foreach (string input in inputs)
+                    Assert.True(File.Exists(input), "a recorded input frame is not at its own path: " + input);
+
+                //◆ The real later writer, over this same closed record: it folds the evidence, defines the job
+                //◆  its own shared union derives, runs the REAL native encode, qualifies the candidate,
+                //◆  publishes no-replace and commits Completed before any input is reclaimed.
+                ReconcileAnswer settled = Reconciled(participants, c);
+                Assert.False(settled.NativeCustodyOwed, "the later writer left native custody owed: "
+                    + settled.Reason);
+
+                QualifiedArtifact published;
+                JobProgress completed;
+                VideoJob job;
+                ReadPublished(c, participants, out completed, out published, out job);
+                Assert.Equal(JobStanding.Completed, completed.Standing);
+                Assert.NotNull(published.Content);
+                Assert.False(string.IsNullOrEmpty(published.Content.Sha256));
+
+                //◆ The actual published file, at the path and length the record holds for it: an MF-completed,
+                //◆  qualified, no-replace publication, not a seeded artifact row.
+                string file = Path.Combine(c.PublicationRoot, published.RelativePath);
+                Assert.True(File.Exists(file), "the published video is not at its own recorded path: " + file);
+                Assert.Equal(published.Content.Length, new FileInfo(file).Length);
+
+                //◆ Input frames are reclaimed only after that accepted completion, which the order above is the
+                //◆  whole point of: they stood before the reconcile and are gone after it.
+                foreach (string input in inputs)
+                    Assert.False(File.Exists(input), "an input frame outlived the accepted completion: " + input);
+
+                //◆ The public answer: a published video does not make this execution complete, because the
+                //◆  footage it was built from is short by the real loss above.
+                ReviewReadsOffer review = c.Reviews(participants.Records.Read);
+                ReviewAnswer answer = review.Review.OpenReview(new OpenReviewRequest(c.Binding, c.Cut()),
+                    CancellationToken.None);
+                Assert.True(answer.Status == ReviewStatus.Found, "the public overview answered " + answer.Status
+                    + "/" + answer.Fault + ": " + answer.Reason);
+                CoverageItem video = answer.Overview.Completeness.Items
+                    .SingleOrDefault(item => item.Source == EvidenceSourceKind.FailureVideo);
+                Assert.NotNull(video);
+                Assert.Equal(CoverageStanding.Unknown, video.Standing);
+                Assert.NotEqual(EvidenceCompleteness.Complete, answer.Overview.Completeness.Completeness);
+
+                //◆ Linked to that exact file and that exact source, through the record's own rows: the published
+                //◆  artifact names the completed job, that job covers this window, the loss overlaps this
+                //◆  window's own bounds (above), and the item the review reports short is the obligation this
+                //◆  window was accepted for. No step of that chain is inferred from the file's existence.
+                Assert.Equal(TriggerClass.BlockingFailure, video.TriggerClass);
+                Assert.Equal(completed.JobId, published.JobId);
+                Assert.Equal(completed.JobId, job.JobId);
+                Assert.Contains(window.WindowId, job.WindowIds);
+
+                //◆ Healthy progress, not a stalled or replayed run: the one session ended by no loss, the
+                //◆  stream forwarded more frames than the one it held, and the browser's own boundary reports no
+                //◆  page closure of its own.
+                Assert.Equal(0, session.EndedByLoss);
+                Assert.True(participants.Stream.Forwarded > 1,
+                    "only the held delivery was ever forwarded, so no healthy progression was observed");
+            }));
+            //◇ The owned root is deliberately retained for inspection, so its absence is NOT asserted here;
+            //◇ the course's own confirmed cleanup still reports any owner it could not retire.
+        }
+
+        //◆ This execution's own terminal proposal at an observed ending.
+        private static TerminalSnapshot Ending(string executionId, Mega.SharedPrimitives
+            .Derives_ObservationTiming.ObservationTime observed)
+        {
+            return new TerminalSnapshot("captured-footage-terminal", TerminalOutcome.Failed, 1L, 1L, observed,
+                new TerminalBasis(BasisKind.Lifecycle, "captured-footage-close"));
+        }
+
+        //◆ The one window and the one browser-frame loss this execution durably recorded, read forward through
+        //◆  the public record read with the reader released on its own terms.
+        private static void ReadCaptured(ReadSelectionRecordCourse course, ExecutionFactsOffer facts,
+            out WindowFact window, out GapFact loss)
+        {
+            ImmutableArray<RecordedEvidence> rows = Evidence(course, facts);
+            window = Assert.Single(rows.Where(row => row.Window != null).Select(row => row.Window));
+            loss = Assert.Single(rows.Where(row => row.Gap != null
+                && row.Gap.Origin == EvidenceSourceKind.BrowserFrames).Select(row => row.Gap));
+        }
+
+        //◆ The accepted job, its own completion and the artifact that completion published, read back the same
+        //◆ way, so the published file is reached only through the rows the record itself holds.
+        private static void ReadPublished(ReadSelectionRecordCourse course,
+            CapturedFootageParticipants participants, out JobProgress completed, out QualifiedArtifact published,
+            out VideoJob job)
+        {
+            ImmutableArray<RecordedEvidence> rows = Evidence(course, participants.Records);
+            completed = Assert.Single(rows.Where(row => row.JobProgress != null
+                && row.JobProgress.Standing == JobStanding.Completed).Select(row => row.JobProgress));
+            job = Assert.Single(rows.Where(row => row.Job != null).Select(row => row.Job));
+            Assert.NotNull(completed.Output);
+            published = completed.Output;
+        }
+
+        private static ImmutableArray<RecordedEvidence> Evidence(ReadSelectionRecordCourse course,
+            ExecutionFactsOffer facts)
+        {
+            SourceRead sources = facts.Read.ReadSources(course.Root, course.Binding, course.Cut(),
+                CancellationToken.None);
+            Assert.Equal(RecordReadStatus.Read, sources.Status);
+            IEvidenceFactReader reader;
+            Assert.Equal(RecordReadStatus.Read, facts.Read.OpenEvidence(course.Root, sources.Evidence,
+                out reader, out _, out _, course.Cut(), CancellationToken.None));
+            var rows = ImmutableArray.CreateBuilder<RecordedEvidence>();
+            try
+            {
+                while (true)
+                {
+                    EvidencePage page = reader.ReadNext(64, sources.Evidence.End, course.Cut(),
+                        CancellationToken.None);
+                    Assert.NotNull(page);
+                    foreach (RecordedEvidence row in page.Facts) if (row != null) rows.Add(row);
+                    if (page.Status != RecordReadStatus.Read) break;
+                }
+            }
+            finally
+            {
+                Assert.Equal(ReaderCloseStatus.Retired,
+                    reader.Close(course.Cut(), CancellationToken.None).Status);
+            }
+            return rows.ToImmutable();
+        }
+
+        //◆ Re-drives the real reconcile until it settles or this case's own bound passes, exactly as a worker
+        //◆  root does; the last answer either way is what the case states.
+        private static ReconcileAnswer Reconciled(CapturedFootageParticipants participants,
+            ReadSelectionRecordCourse course)
+        {
+            DateTime deadline = DateTime.UtcNow + Budget;
+            ReconcileAnswer answer;
+            do
+            {
+                answer = participants.Recovery.ReconcileExecution(
+                    new ReconcileRequest(course.Binding, participants.Cut(Budget)), CancellationToken.None);
+                if (answer != null && answer.Status == ReconcileStatus.Settled) return answer;
+                Thread.Sleep(100);
+            }
+            while (DateTime.UtcNow < deadline);
+            Assert.True(answer != null && answer.Status == ReconcileStatus.Settled,
+                "the real later writer never settled this execution: "
+                + (answer == null ? "no answer" : answer.Status + "/" + answer.Reason));
+            return answer;
+        }
+    }
+}
