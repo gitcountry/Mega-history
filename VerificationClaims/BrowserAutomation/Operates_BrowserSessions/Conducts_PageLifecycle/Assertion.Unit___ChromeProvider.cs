@@ -814,6 +814,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 //◆  self-induced one fails here. Read from the disclosure this owner already keeps; courses that
                 //◆  legitimately need a later pass are not held to it.
                 Assert.Equal("0/none", Field(provider.ReadRetirementDiagnosis(), "cutFaultsEver"));
+                //◆ and the Done this course reached is the answer that closed evidence admission: the same
+                //◆  disclosure says closed afterwards. It says nothing about a late entry being refused, which no
+                //◆  Fact here observes.
+                Assert.Equal("closed", Field(provider.ReadRetirementDiagnosis(), "evidenceAdmission"));
                 Assert.False(provider.ReadDisconnect().Disconnected);
                 Assert.Equal(0, ingress.LateEnqueues);
                 Assert.Equal(1, launcher.Launches);
@@ -852,6 +856,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ProviderCloseOutcome early = provider.Retire(null, null, Cut(TimeSpan.FromSeconds(3)), CancellationToken.None);
                 Assert.NotEqual(ProviderStatus.Done, early.Status);
                 Assert.True(early.CallbacksStillRunning > 0);
+                //◆ a retirement that answered unfinished with this callback still inside the owner has NOT
+                //◆  closed evidence admission: only an eligible Done closes it, so a course that sealed on entry
+                //◆  to Retire, or on a lapsed pass, fails here while every other oracle below still passes.
+                Assert.Equal("open", Field(provider.ReadRetirementDiagnosis(), "evidenceAdmission"));
                 Assert.Equal(-1, ingress.HeldCompletionIndex(held));
                 held.Release();
                 retirement = new Background<ProviderCloseOutcome>(
@@ -866,6 +874,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 retirement = null;
                 Assert.Equal(ProviderStatus.Done, joined.Status);
                 Assert.Equal(0, joined.CallbacksStillRunning);
+                //◆ and that Done is the act that closed it, with the held callback joined rather than refused.
+                Assert.Equal("closed", Field(provider.ReadRetirementDiagnosis(), "evidenceAdmission"));
                 string[] order = ingress.Order();
                 int completed = ingress.HeldCompletionIndex(held);
                 Assert.True(completed > entered && completed < order.Length, "the held frame did not complete after its enqueue");
