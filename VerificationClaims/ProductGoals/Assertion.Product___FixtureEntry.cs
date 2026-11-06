@@ -245,7 +245,7 @@ namespace Mega.Tests.ProductGoals
                     Assert.Equal(Refusal, run.Steps[1].ExceptionType);
                     Assert.Equal("Mega begin refused: no contract carries " + names[i], run.Steps[1].Message);
                     Assert.Equal("false", run.Steps[2].Value);
-                    Assert.Equal(NotStarted + "Failed", run.Steps[3].Message);
+                    Assert.Equal(NotStarted + "Expired", run.Steps[3].Message);
                 }
             }
             using (var entry = new FixtureEntryCase())
@@ -274,22 +274,24 @@ namespace Mega.Tests.ProductGoals
                 AssertRan(run, 6);
                 AssertTheOneStartLaunchedAHostThatEnded(run);
                 Assert.Equal("Mega begin refused: no contract carries decisionProvenance", run.Steps[1].Message);
-                Assert.Equal(NotStarted + "Failed", run.Steps[2].Message);
+                Assert.Equal(NotStarted + "Expired", run.Steps[2].Message);
                 Assert.Equal("Mega already started a runtime for this fixture; one start per fixture.", run.Steps[3].Message);
                 Assert.Equal("Mega already started a runtime for this fixture; one start per fixture.", run.Steps[4].Message);
                 Assert.Equal("false", run.Steps[5].Value);
             }
         }
 
-        //◆ A start that reaches a real host which cannot serve fails visibly and locally: the failure is the
-        //◆  fixture's own, one start is spent whatever the outcome, the fixture never claims an activation, and its
-        //◆  abandonment exit still returns. The host child is created inside this run's own Job and is observed
-        //◆  ended, so nothing of it outlives the case.
+        //◆ A start that reaches a real host which cannot serve expires honestly: the parent's own connect
+        //◆  attempt never observes a host that already refused its own startup and exited, one start is spent
+        //◆  whatever the outcome, the fixture never claims an activation, and its abandonment exit still returns.
+        //◆  The host child is created inside this run's own Job and is observed ended, so nothing of it outlives
+        //◆  the case.
         //◇ This deployment's derived image is the real host package beside the child's own, and this child's
-        //◇  environment is none of that host's own configuration, so the host refuses its own startup and exits at
-        //◇  once. A deployment with no host package beside it at all is the separate staged case below.
+        //◇  environment is none of that host's own configuration, so the host refuses its own startup and exits
+        //◇  at once, before the parent's own handshake notices. A deployment with no host package beside it at
+        //◇  all is the separate staged case below.
         [Fact]
-        public void FixtureEntryBegin_ThrowsTheFailedStartAndRefusesASecondBegin_WhenTheDerivedHostCannotServe()
+        public void FixtureEntryBegin_ThrowsTheExpiredStartAndRefusesASecondBegin_WhenTheDerivedHostCannotServe()
         {
             using (var entry = new FixtureEntryCase())
             {
@@ -304,7 +306,7 @@ namespace Mega.Tests.ProductGoals
                 AssertRan(run, 5);
                 Assert.True(run.Launch.TotalProcesses >= 2, run.Describe());
                 Assert.Equal(0, run.Launch.LiveMembers);
-                Assert.Equal(NotStarted + "Failed", run.Steps[1].Message);
+                Assert.Equal(NotStarted + "Expired", run.Steps[1].Message);
                 Assert.Equal("Mega already started a runtime for this fixture; one start per fixture.", run.Steps[2].Message);
                 Assert.Equal("false", run.Steps[3].Value);
                 Assert.True(run.Steps[4].Returned, run.Describe());
