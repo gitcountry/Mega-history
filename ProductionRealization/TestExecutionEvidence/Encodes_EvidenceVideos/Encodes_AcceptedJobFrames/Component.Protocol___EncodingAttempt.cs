@@ -41,6 +41,23 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆  reading cannot establish a busy share, so the first admission of a fresh process honestly defers.
         private MachineSample _previous;
 
+        //◆ How far the attempt this slot holds has ACTUALLY got, and nothing more: Nothing until a slice
+        //◆  answered with its whole timeline written, Written until a finalize answered Finalized. It records
+        //◆  observed answers only - an Unfinished, Busy, Unavailable, absent or escaped reply advances it never -
+        //◆  so it can only ever say that an operation this owner already completed need not be submitted again.
+        //◆ Its one duty: a resumed turn asks the exact next operation instead of re-submitting a completed
+        //◆  one. The native owner reserves a completed reply for its exact operation and refuses every unrelated
+        //◆  one, so re-submitting an earlier phase is not merely wasteful - it is refused Busy, and the retained
+        //◆  answer then has no caller that can ever take it while this attempt keeps its session and exclusion.
+        //◆ Invariant: it describes the attempt the slot holds, so it is cleared exactly where this unit ends
+        //◆  that attempt's custody and nowhere else. A release that escaped ends no custody and clears nothing,
+        //◆  so the same attempt resumes at the same next operation with its own hold still owed.
+        private EstablishedPhase _established;
+
+        //◆ Nothing: no slice has reported the whole timeline written. Written: one did, so finalize is the
+        //◆  next operation. Finalized: a finalize answered Finalized, so the verification decode is.
+        private enum EstablishedPhase { Nothing, Written, Finalized }
+
         internal EncodingAttempt(IEncoder encoder, IEncodingAdmission admission, IHostObservation observation,
             EncodeJobSlot slot, TimeProvider time)
         {
@@ -170,7 +187,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             if (session == null)
                 return Keep(held, session, Answer(VideoProcessingStatus.Uncertain, VideoPendingReason.None));
 
-            while (true)
+            //◆ Each phase is submitted only while this attempt has not already established it. A resumption
+            //◆  therefore asks the exact operation it left owing, which is the only one the native owner will
+            //◆  admit while it reserves that operation's own completed reply.
+            while (_established == EstablishedPhase.Nothing)
             {
                 VideoProcessingAnswer ended = Ended(cut, cancellation);
                 if (ended != null) return Keep(held, session, ended);
@@ -182,7 +202,13 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                         cut, cancellation);
                 if (slice.Status != EncodeStatus.Started && slice.Status != EncodeStatus.Finalized)
                     return Keep(held, session, Reported(slice.Status));
-                if (slice.AllFramesWritten) break;
+                //◆ The one fact that establishes this phase: a slice that actually reported the whole
+                //◆  timeline written. Anything else above kept it unestablished and left the slice owing.
+                if (slice.AllFramesWritten)
+                {
+                    _established = EstablishedPhase.Written;
+                    break;
+                }
                 ended = Ended(cut, cancellation);
                 if (ended != null) return Keep(held, session, ended);
                 MachineSampleResult between = Measured(held, cut, cancellation);
@@ -196,13 +222,17 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     return Keep(held, session, Answer(VideoProcessingStatus.Pending, next.Reason));
             }
 
-            EncodeOutcome closed = session.Finalize(cut, cancellation);
-            if (closed == null)
-                return Keep(held, session, Answer(VideoProcessingStatus.Uncertain, VideoPendingReason.None));
-            if (closed.Status == EncodeStatus.Failed)
-                return Discard(held, session, Broken("the encoder rejected this attempt's accepted frames"),
-                    cut, cancellation);
-            if (closed.Status != EncodeStatus.Finalized) return Keep(held, session, Reported(closed.Status));
+            if (_established == EstablishedPhase.Written)
+            {
+                EncodeOutcome closed = session.Finalize(cut, cancellation);
+                if (closed == null)
+                    return Keep(held, session, Answer(VideoProcessingStatus.Uncertain, VideoPendingReason.None));
+                if (closed.Status == EncodeStatus.Failed)
+                    return Discard(held, session, Broken("the encoder rejected this attempt's accepted frames"),
+                        cut, cancellation);
+                if (closed.Status != EncodeStatus.Finalized) return Keep(held, session, Reported(closed.Status));
+                _established = EstablishedPhase.Finalized;
+            }
 
             var target = new VideoDecodeTarget(held.Binding, held.Job.JobId, held.AttemptId,
                 VideoFileLocation.Scratch, held.ScratchLocator);
@@ -250,8 +280,17 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 _hold = null;
             }
             _discardVerdict = null;
-            _slot.ReleaseAfterRetirement(held);
+            Released(held);
             return answer;
+        }
+
+        //◆ The one place this unit ends an attempt's custody: the slot is freed and the phase that attempt
+        //◆  had established goes with it, so nothing a later attempt submits is ever skipped on the strength of
+        //◆  a predecessor's observed answer. Every custody end goes through here for exactly that reason.
+        private void Released(EncodeJob attempt)
+        {
+            _slot.ReleaseAfterRetirement(attempt);
+            _established = EstablishedPhase.Nothing;
         }
 
         //◆ Ends this turn keeping custody only while this attempt actually holds a native session or an
@@ -442,7 +481,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 ? default(ImmutableArray<TimelineInterval>) : EncodeTimeline.Represented(held.Windows);
             if (represented.IsDefault)
             {
-                if (held != null) _slot.ReleaseAfterRetirement(held);
+                if (held != null) Released(held);
                 return Answer(VideoProcessingStatus.Refused, VideoPendingReason.None);
             }
             var target = new VideoDecodeTarget(held.Binding, held.Job.JobId, held.AttemptId,
@@ -464,7 +503,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 _slot.Retain(held, null);
                 return Answer(VideoProcessingStatus.Pending, VideoPendingReason.NativeTail);
             }
-            _slot.ReleaseAfterRetirement(held);
+            Released(held);
             if (decoded == null) return Answer(VideoProcessingStatus.Uncertain, VideoPendingReason.None);
             if (decoded.Status == DecodeBackStatus.Busy)
                 return Answer(VideoProcessingStatus.Busy, VideoPendingReason.EncoderBusy);
@@ -572,7 +611,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 if (failed || _discardVerdict?.Scratch == CleanupOutcome.RemovalUnconfirmed)
                     return new VideoRetirement(VideoRetirementStatus.Failed, last?.Binding, last?.Job?.JobId, last?.AttemptId);
                 _discardVerdict = null;
-                if (last != null) _slot.ReleaseAfterRetirement(last);
+                if (last != null) Released(last);
                 return new VideoRetirement(VideoRetirementStatus.Retired, null, null, null);
             }
             EncodeJob owed = retirement == null ? null : retirement.Acting;

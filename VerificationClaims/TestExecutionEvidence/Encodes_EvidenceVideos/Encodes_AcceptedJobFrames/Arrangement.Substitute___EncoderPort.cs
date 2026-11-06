@@ -3,6 +3,7 @@
 //◇ Minimal sufficiency: only the decode-back and retirement protocol its consumers reach; no media claim.
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
@@ -26,6 +27,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         private ManualResetEventSlim _decodeEntered;
         private ManualResetEventSlim _decodeRelease;
         private TimeSpan _decodeHoldBound;
+        private RetainedStep _retaining;
+        private object _retainedAnswer;
+        private bool _reserved;
 
         internal int BeginCalls { get; private set; }
         internal int DecodeCalls { get; private set; }
@@ -42,6 +46,84 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         //◆ One answer per later DecodeBack call, in the order the case adds them.
         internal void WillDecode(DecodeBackOutcome answer) { _decodes.Add(answer); }
+
+        //◆ Which one operation of this owner holds a completed reply no admitted delivery has taken. Abandon
+        //◆  is absent because this unit's session refuses it outright, and Opening and Retire are absent
+        //◆  because the real owner retains no reply for them (MediaFoundationEncoder OwnerLoop).
+        private enum RetainedStep { None, Slice, Finalize, Decode }
+
+        //◆ The real native owner's retained-operation rule, modelled for exactly ONE operation of this owner
+        //◆  (MediaFoundationEncoder Run/Retained/Deliver/OwnerLoop): that operation's FIRST call answers
+        //◆  Unfinished with `completed` already ESTABLISHED and still owned here - the body finished but the
+        //◆  caller's own cut no longer admitted the delivery - only that same operation (same step, argument and
+        //◆  session) can retrieve it afterwards, and every unrelated operation of this owner is refused Busy
+        //◆  until it does. Nothing but that delivery, or an actual retirement, ends the reservation.
+        //◆ Before that first Unfinished nothing is reserved, so the ordinary scripted answers apply: the real
+        //◆  owner publishes its retained reply only when the body actually completed.
+        //◇ This is a controlled protocol model of the owner's documented rule, driven entirely by this case's
+        //◇  own calls. It establishes nothing about Media Foundation timing, about which native step a real
+        //◇  tail came from, or about how long a real body runs; those need the owner's own native cases.
+        //◇ Opening is not modelled: a resumption with a live session issues no second Begin, and Begin does
+        //◇  not share this reservation path in the real owner either.
+        internal void WillRetainCompletedSlice(EncodeSlice completed) { Reserve(RetainedStep.Slice, completed); }
+
+        internal void WillRetainCompletedFinalize(EncodeOutcome completed) { Reserve(RetainedStep.Finalize, completed); }
+
+        internal void WillRetainCompletedDecode(DecodeBackOutcome completed) { Reserve(RetainedStep.Decode, completed); }
+
+        private void Reserve(RetainedStep step, object completed)
+        {
+            if (completed == null)
+                throw new InvalidOperationException("a retained reply is an established answer, never nothing");
+            if (_retaining != RetainedStep.None)
+                throw new InvalidOperationException("this owner reserves one completed reply at a time");
+            _retaining = step;
+            _retainedAnswer = completed;
+            _reserved = false;
+        }
+
+        //◆ True while this owner still holds a completed reply that no admitted delivery has taken, so a
+        //◆  case can establish positively that the first Unfinished really did reserve this owner.
+        internal bool RetainedReplyHeld { get { return _reserved; } }
+
+        //◆ How many times a retained reply was actually retrieved by its own operation, so a case can
+        //◆  establish that a resumption tried to retrieve it rather than merely answering something.
+        internal int RetainedDeliveries { get; private set; }
+
+        //◆ What this owner's rule forces for `step`, or null when the case's ordinary script applies: this
+        //◆  operation's own first Unfinished, its own retained answer afterwards, or Busy for an unrelated
+        //◆  operation while a reply is held.
+        private object Reserved(RetainedStep step, object unfinished, object busy)
+        {
+            if (_retaining == step)
+            {
+                if (!_reserved) { _reserved = true; return unfinished; }
+                object answer = _retainedAnswer;
+                _retainedAnswer = null;
+                _retaining = RetainedStep.None;
+                _reserved = false;
+                RetainedDeliveries++;
+                return answer;
+            }
+            return _reserved ? busy : null;
+        }
+
+        //◆ For this owner's own session: the slice or ending answer this owner's reservation forces, or null
+        //◆  when the session's own script applies.
+        internal EncodeSlice ReservedSlice(int framesWritten)
+        {
+            return (EncodeSlice)Reserved(RetainedStep.Slice,
+                new EncodeSlice(EncodeStatus.Unfinished, framesWritten, false),
+                new EncodeSlice(EncodeStatus.Busy, framesWritten, false));
+        }
+
+        internal EncodeOutcome ReservedFinalize()
+        {
+            string path = BegunJob == null ? null : BegunJob.ScratchLocator;
+            return (EncodeOutcome)Reserved(RetainedStep.Finalize,
+                new EncodeOutcome(EncodeStatus.Unfinished, path, null, null, null),
+                new EncodeOutcome(EncodeStatus.Busy, path, null, null, null));
+        }
 
         //◆ One outcome and issued session per later Begin call, in the order the case adds them. An answer
         //◆  of Started that issues a session makes it this port's one live session until a conforming terminal.
@@ -168,6 +250,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 _decodeFault = null;
                 throw thrown;
             }
+            var reserved = (DecodeBackOutcome)Reserved(RetainedStep.Decode,
+                new DecodeBackOutcome(DecodeBackStatus.Unfinished, 0, null,
+                    ImmutableArray<DecodedSample>.Empty, 0),
+                new DecodeBackOutcome(DecodeBackStatus.Busy, 0, null,
+                    ImmutableArray<DecodedSample>.Empty, 0));
+            if (reserved != null) return reserved;
             if (_decodes.Count == 0) throw new InvalidOperationException("this case scripted no decode-back answer");
             DecodeBackOutcome answer = _decodes[0];
             _decodes.RemoveAt(0);
@@ -227,6 +315,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         private Exception _endingFault;
         private CancellationTokenSource _withdrawOnSlice;
         private EncoderPort _issuer;
+        //◆ This session's own cumulative written count, as the real session reports it: a refused or
+        //◆  unfinished answer carries the progress already established, never a fresh zero.
+        private int _written;
 
         internal int EncodeCalls { get; private set; }
         internal int FinalizeCalls { get; private set; }
@@ -278,11 +369,24 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 _sliceFault = null;
                 throw thrown;
             }
+            //◆ This session's own operations share its issuing owner's one reservation, exactly as the real
+            //◆  session and decode share MediaFoundationEncoder's single retained reply.
+            EncodeSlice held = _issuer == null ? null : _issuer.ReservedSlice(_written);
+            if (held != null)
+            {
+                Report(held.Status);
+                _written = held.FramesWritten;
+                return held;
+            }
             if (_slices.Count == 0)
                 throw new InvalidOperationException("the holder of a session must not encode through it here");
             EncodeSlice answer = _slices[0];
             _slices.RemoveAt(0);
-            if (answer != null) Report(answer.Status);
+            if (answer != null)
+            {
+                Report(answer.Status);
+                _written = answer.FramesWritten;
+            }
             return answer;
         }
 
@@ -294,6 +398,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 Exception thrown = _endingFault;
                 _endingFault = null;
                 throw thrown;
+            }
+            EncodeOutcome held = _issuer == null ? null : _issuer.ReservedFinalize();
+            if (held != null)
+            {
+                Report(held.Status);
+                return held;
             }
             if (_endings.Count == 0)
                 throw new InvalidOperationException("the holder of a session must not finalize through it here");
