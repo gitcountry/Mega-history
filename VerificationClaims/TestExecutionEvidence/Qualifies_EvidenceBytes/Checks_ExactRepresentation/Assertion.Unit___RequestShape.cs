@@ -12,11 +12,10 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
     {
         private const string Digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 
-        //◇ the published identities are fixed literals, so a rename or a rule edit under the same id fails.
+        //◇ the published identity is a fixed literal, so a rename or a rule edit under the same id fails.
         [Fact]
-        public void RepresentationRules_DeclareTheApprovedIdentities()
+        public void RepresentationRules_DeclaresTheApprovedIdentity()
         {
-            Assert.Equal("1", RepresentationRules.JpegV1Version);
             Assert.Equal("jpeg-decoded-facts-v1", RepresentationRules.JpegV1RuleId);
         }
 

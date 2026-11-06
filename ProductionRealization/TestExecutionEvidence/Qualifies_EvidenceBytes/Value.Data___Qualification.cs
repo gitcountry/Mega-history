@@ -13,7 +13,6 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
     public sealed class RepresentationRules
     {
         private RepresentationRules() { }
-        public const string JpegV1Version = "1";
         public const string JpegV1RuleId = "jpeg-decoded-facts-v1";
     }
 
