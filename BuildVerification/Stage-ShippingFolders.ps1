@@ -812,7 +812,7 @@ Line "| setting | meaning |"
 Line "|---|---|"
 foreach ($s in $fixtureSettings) { Line ("| ``$($s.setting)`` | $($s.meaning) |") }
 Line ""
-Line "Cross-side agreement (the two sides are configured separately): ``MEGA_RUNTIME_EXECUTABLE`` names the installed Entry image the fixture starts, and must name the image of THIS stage; Entry live and recovery no longer read it, because a worker runs the Entry's own image in its own deployment folder. ``MEGA_CHANNEL_MAX_FRAME_BYTES`` must have the SAME value in the runner process and in the Entry environment (1 to 65536)."
+Line "Cross-side agreement (the two sides are configured separately): the private host image is no longer configured on either side, so no value can name another stage's build. The fixture starts the Entry image of the package staged beside its own, and Entry live and recovery run the Entry's own image in its own package; keep this stage's folders together and side by side, because that layout is what both sides name. ``MEGA_CHANNEL_MAX_FRAME_BYTES`` must have the SAME value in the runner process and in the Entry environment (1 to 65536)."
 Line ""
 Line "## 6. Host evidence"
 Line ""

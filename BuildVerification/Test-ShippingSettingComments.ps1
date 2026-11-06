@@ -45,8 +45,9 @@ $fixture = Join-Path $repository 'ProductionRealization\TestRunnerIntegration\Ex
 $fixtureLines = [IO.File]::ReadAllLines($fixture)
 $fixtureNames = @{}
 foreach ($line in $fixtureLines) { if ($line -match 'const string (\w+) = "(MEGA_\w+)"') { $fixtureNames[$matches[2]] = $matches[1] } }
+#   Six rows: the host image is no longer a setting at all, because the fixture derives it from the package
+#   it was loaded from (Component.Mechanism___FixtureDeployment.cs).
 $expectedFixture = @(
-  (Row 'MEGA_RUNTIME_EXECUTABLE' 'the private host image, an absolute drive path (letter, '':'', ''\'', no ''"'').'),
   (Row 'MEGA_CHANNEL_MAX_FRAME_BYTES' 'the channel frame bound the host also reads, 1 to 65536.'),
   (Row 'MEGA_FIXTURE_START_TIMEOUT_MS' 'StartRuntimeRequest.Budget.'),
   (Row 'MEGA_FIXTURE_ACTIVATE_TIMEOUT_MS' 'ScriptActivateRequest.Budget.'),
@@ -54,7 +55,7 @@ $expectedFixture = @(
   (Row 'MEGA_FIXTURE_ROW_TIMEOUT_MS' 'ScriptRowRequest.Budget.'),
   (Row 'MEGA_FIXTURE_RETIRE_TIMEOUT_MS' 'ScriptRetireRequest.Budget.')
 )
-Check 'CurrentFixtureRetainsAllSevenLiteralDescriptions' $fixtureLines $fixtureNames $expectedFixture
+Check 'CurrentFixtureRetainsAllSixLiteralDescriptions' $fixtureLines $fixtureNames $expectedFixture
 
 # Entry settings: synthetic sources in the CURRENT merged shape (ReadDeployment alone; no separate ReadResources,
 # no Need enum, no four-arg reader helpers). Letters give Live, SharedWorker, Recovery, Review and FinalWait in

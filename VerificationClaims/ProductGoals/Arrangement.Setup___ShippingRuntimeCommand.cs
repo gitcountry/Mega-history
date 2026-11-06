@@ -216,7 +216,6 @@ namespace Mega.Tests.ProductGoals
                 { "TMP", temp },
                 { "MEGA_DATA_ROOT", DataRoot },
                 { "MEGA_PUBLICATION_ROOT", PublicationRoot },
-                { "MEGA_RUNTIME_EXECUTABLE", ExecutablePath },
                 { "MEGA_BROWSER_EXECUTABLE", ExecutablePath },
                 { "MEGA_BROWSER_VIEWPORT_WIDTH", "1280" },
                 { "MEGA_BROWSER_VIEWPORT_HEIGHT", "720" },

@@ -23,20 +23,20 @@ namespace Mega.Tests.ProductGoals
             Directory.CreateDirectory(Path.Combine(_root, "temp"));
         }
 
-        //◆ An absolute path in this case's root where no file exists: a start against it fails at host
-        //◆  process creation.
-        internal string AbsentHostImage { get { return Path.Combine(_root, "absent-host", "Mega.Runtime.exe"); } }
-
         //◆ This test executable, beside the test assembly.
         internal static string ExecutablePath
         {
             get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Executable); }
         }
 
-        //◆ The complete environment the child receives: the platform's SystemRoot, this case's TEMP and
-        //◆  TMP, and every fixture-entry setting with an ordinary valid value (the host image is AbsentHostImage). A
-        //◆  case removes or replaces names to establish its condition; nothing of the test host's environment reaches
-        //◆  the child.
+        //◆ The complete environment the child receives: the platform's SystemRoot, this case's TEMP and TMP,
+        //◆  and every fixture-entry setting with an ordinary valid value. A case removes or replaces names to
+        //◆  establish its condition; nothing of the test host's environment reaches the child.
+        //◆ No name supplies the host image: the fixture derives it from its own package, and this child's package
+        //◆  does have the real host package beside it. Nothing here is that host's own configuration, so a start
+        //◆  reaches a real child that refuses its own startup and exits at once; these cases stay neutral because
+        //◆  no host ever serves, not because no image exists. A genuinely absent image is StockRunnerCase's
+        //◆  WithoutHostPackage case.
         internal Dictionary<string, string> CompleteEnvironment()
         {
             string temp = Path.Combine(_root, "temp");
@@ -45,7 +45,6 @@ namespace Mega.Tests.ProductGoals
                 { "SystemRoot", Environment.GetEnvironmentVariable("SystemRoot") },
                 { "TEMP", temp },
                 { "TMP", temp },
-                { "MEGA_RUNTIME_EXECUTABLE", AbsentHostImage },
                 { "MEGA_CHANNEL_MAX_FRAME_BYTES", "65536" },
                 { "MEGA_FIXTURE_START_TIMEOUT_MS", "20000" },
                 { "MEGA_FIXTURE_ACTIVATE_TIMEOUT_MS", "10000" },

@@ -729,7 +729,7 @@ namespace Mega.ArchitectureChecks
                 if (m.MethodKind == MethodKind.Constructor && (Framework(m.ContainingType, "System.ArgumentException") || Framework(m.ContainingType, "System.ArgumentNullException") || FrameworkAny(m.ContainingType, "System.IO.InvalidDataException")) && m.Parameters.All(p => SafeType(p.Type))) return null;
                 //◆ Shared runtime construction restrictions apply to both roots. Product decisions use supplied time;
                 //◆ test watchdogs keep OS time.
-                if (UnsupportedRuntimeTarget(m) || !test && AmbientTimeTarget(m) && !RootClock(m, owner)) return "unsupported runtime construction/discovery or ambient time: " + m.ToDisplayString();
+                if (UnsupportedRuntimeTarget(m) && !OwnPackageAnchor(m, kind, owner, operation) || !test && AmbientTimeTarget(m) && !RootClock(m, owner)) return "unsupported runtime construction/discovery or ambient time: " + m.ToDisplayString();
                 if (NativeBridge(m) && kind != "Mechanism" && kind != "NativeTest") return "native bridge belongs to a Mechanism or owned test Setup or native Facility: " + m.ToDisplayString();
                 if (test) return null;
                 //◆ R2: naming an operating-system object makes it interprocess technology, which only a Mechanism owns.
@@ -813,6 +813,33 @@ namespace Mega.ArchitectureChecks
                     return m.IsStatic ? m.Name == "get_None" && Framework(m.ReturnType, "System.Threading.CancellationToken")
                         : (m.Name == "get_IsCancellationRequested" || m.Name == "get_CanBeCanceled") && Special(m.ReturnType, SpecialType.System_Boolean);
                 return !m.IsStatic && m.MethodKind == MethodKind.Ordinary && m.Name == "ThrowIfCancellationRequested" && m.ReturnsVoid;
+            }
+            //◆ The one admitted exception to that family: a deployed assembly asking which file it is running
+            //◆ from, so its own staged package can name the sibling package beside it. Exactly two resolved pinned
+            //◆ corlib members, GetExecutingAssembly() (static, nongeneric, no arguments) and get_Location, and
+            //◆ get_Location only on that same admitted call, never on a stored, received or foreign Assembly.
+            //◆ GetExecutingAssembly answers about its own call site, so the site is the control: one named
+            //◆ Mechanism type in the one assembly that answer is about. Another kind, type, assembly or reflection
+            //◆ member stays refused here, tests included, because this is decided before any kind dispatch.
+            private static bool OwnPackageAnchor(IMethodSymbol m, string kind, ISymbol owner, IOperation operation)
+            {
+                if (kind != "Mechanism" || owner == null) return false;
+                INamedTypeSymbol site = owner.ContainingType;
+                if (site == null || site.ToDisplayString() != "Mega.Automation.RunnerIntegration.FixtureDeployment") return false;
+                if (site.ContainingAssembly == null || site.ContainingAssembly.Name != "Mega.Automation.RunnerIntegration") return false;
+                if (!Framework(m.ContainingType, "System.Reflection.Assembly")) return false;
+                if (m.IsStatic) return OwnAssemblyCall(m);
+                if (m.Name != "get_Location" || m.Parameters.Length != 0) return false;
+                var read = operation as IPropertyReferenceOperation;
+                if (read == null || read.Instance == null) return false;
+                var receiver = Unwrap(read.Instance) as IInvocationOperation;
+                return receiver != null && OwnAssemblyCall(receiver.TargetMethod)
+                    && Framework(receiver.TargetMethod.ContainingType, "System.Reflection.Assembly");
+            }
+            private static bool OwnAssemblyCall(IMethodSymbol m)
+            {
+                return m != null && m.IsStatic && m.MethodKind == MethodKind.Ordinary && m.Name == "GetExecutingAssembly"
+                    && m.Parameters.Length == 0 && !m.IsGenericMethod && m.TypeArguments.Length == 0;
             }
             //◆ One supported runtime-construction family for both governed roots. External library internals remain
             //◆ adoption evidence.

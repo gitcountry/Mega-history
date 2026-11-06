@@ -48,18 +48,19 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ The runtime image is no longer a deployment input. Recovery, the mode that required it, names the
-        //◆ image it already runs, so a kick settles and its recovery exits 0 with that name absent from the
-        //◆ environment: the retired input cannot be reintroduced by an operator value this entry no longer reads.
+        //◆ image it already runs: no environment carries that name any more, and setting it to an image that does
+        //◆ not exist changes nothing, so the retired input cannot be reintroduced by an operator value.
         //◇ The launched worker's own argument vector is asserted where that cohort is owned
         //◇ (RecoverAcceptedEvidence's real kick), so the derived value is proved there rather than twice.
         [Fact]
-        public void RuntimeCommand_KicksRecoveryWithoutTheRetiredImageInput_NamingTheImageItAlreadyRuns()
+        public void RuntimeCommand_KicksRecoveryIgnoringTheRetiredImageInput_NamingTheImageItAlreadyRuns()
         {
             ShippingRuntimeCommand.WithRoots("data", command =>
             {
-                Dictionary<string, string> withoutImage = command.CompleteEnvironment();
-                withoutImage.Remove("MEGA_RUNTIME_EXECUTABLE");
-                WatchedRecovery kicked = RecoveryWatchLaunch.Run(command.Root, withoutImage, RecoveryDrainMs,
+                Dictionary<string, string> ignored = command.CompleteEnvironment();
+                Assert.False(ignored.ContainsKey("MEGA_RUNTIME_EXECUTABLE"));
+                ignored["MEGA_RUNTIME_EXECUTABLE"] = Path.Combine(command.Root, "no-such-build", "Mega.Other.exe");
+                WatchedRecovery kicked = RecoveryWatchLaunch.Run(command.Root, ignored, RecoveryDrainMs,
                     "--mega-recover", "mega-" + Guid.NewGuid().ToString("N"), "a1");
                 Assert.True(kicked.Launch.LauncherConsoleAttached, kicked.Describe());
                 Assert.True(kicked.Launch.NormalCompletion, kicked.Describe());

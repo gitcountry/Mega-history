@@ -17,7 +17,9 @@ namespace Mega.Automation.RunnerIntegration
     //◇ FitSharp offers no cancellation, so calls forward CancellationToken.None.
     public sealed class Mega : IDisposable
     {
-        internal const string RuntimeExecutableSetting = "MEGA_RUNTIME_EXECUTABLE";
+        //◆ Not a setting: the host image comes from this deployment, so a refusal about it names the deployed
+        //◆  image rather than a value an operator could set, and no environment name can replace it.
+        internal const string DeployedHostImage = "the deployed Mega host image";
         internal const string MaxFrameBytesSetting = "MEGA_CHANNEL_MAX_FRAME_BYTES";
         internal const string StartBudgetSetting = "MEGA_FIXTURE_START_TIMEOUT_MS";
         internal const string ActivateBudgetSetting = "MEGA_FIXTURE_ACTIVATE_TIMEOUT_MS";
@@ -59,16 +61,17 @@ namespace Mega.Automation.RunnerIntegration
         //◆  a single Acquire.
         private static readonly Lazy<RootOrRefusal> Root = new Lazy<RootOrRefusal>(Acquire);
 
-        //◆ selects the runner process's one clock, TimeProvider.System, for every participant.
+        //◆ selects the runner process's one clock, TimeProvider.System, for every participant, and the one
+        //◆  deployment adapter that answers where this fixture package is.
         private static RootOrRefusal Acquire()
         {
-            return ReadEnvironment(TimeProvider.System);
+            return ReadEnvironment(TimeProvider.System, RunnerComposition.CreateDeployment());
         }
 
-        //◆ Entry startup input: reads exactly these settings from the process environment, once, in this
-        //◆  order, and refuses the first missing or malformed one with its specific HostConfigurationRefusal; reads
-        //◆  nothing else (no file, registry, PATH or current directory) and starts nothing:
-        //◆    MEGA_RUNTIME_EXECUTABLE: the private host image, an absolute drive path (letter, ':', '\', no '"').
+        //◆ Entry startup input: the private host image is this deployment's own (IFixtureDeployment), which no
+        //◆  environment name supplies; then it reads exactly these settings from the process environment, once, in
+        //◆  this order, and refuses the first missing or malformed one with its specific HostConfigurationRefusal;
+        //◆  reads nothing else (no file, registry, PATH or current directory) and starts nothing:
         //◆    MEGA_CHANNEL_MAX_FRAME_BYTES: the channel frame bound the host also reads, 1 to 65536.
         //◆    MEGA_FIXTURE_START_TIMEOUT_MS: StartRuntimeRequest.Budget.
         //◆    MEGA_FIXTURE_ACTIVATE_TIMEOUT_MS: ScriptActivateRequest.Budget.
@@ -80,11 +83,14 @@ namespace Mega.Automation.RunnerIntegration
         //◆  positive, overflow checked; budgets are whole milliseconds. No default: an absent or empty value is
         //◆  Missing, other text Malformed, zero or a value past its bound OutOfRange. A refusal names the setting,
         //◆  never its value.
-        private static RootOrRefusal ReadEnvironment(TimeProvider clock)
+        //◆ A deployment that reports no image refuses here exactly as a missing setting did, and one whose
+        //◆  image is not an absolute drive path the host can be started from refuses as Malformed; neither is
+        //◆  replaced by a default, a last-good value or any other location.
+        private static RootOrRefusal ReadEnvironment(TimeProvider clock, IFixtureDeployment deployment)
         {
-            string image = Environment.GetEnvironmentVariable(RuntimeExecutableSetting);
-            if (string.IsNullOrEmpty(image)) return Refuse(RuntimeExecutableSetting, HostConfigurationProblem.Missing, "no value is set");
-            if (!AbsoluteDrivePath(image)) return Refuse(RuntimeExecutableSetting, HostConfigurationProblem.Malformed, "not an absolute drive path");
+            string image = deployment.HostImage();
+            if (string.IsNullOrEmpty(image)) return Refuse(DeployedHostImage, HostConfigurationProblem.Missing, "this deployment reports no package location");
+            if (!AbsoluteDrivePath(image)) return Refuse(DeployedHostImage, HostConfigurationProblem.Malformed, "not an absolute drive path");
             HostConfigurationRefusal refusal;
             long frameBytes = Count(MaxFrameBytesSetting, MaxFrameBytesBound, out refusal);
             if (refusal != null) return new RootOrRefusal(null, null, refusal);

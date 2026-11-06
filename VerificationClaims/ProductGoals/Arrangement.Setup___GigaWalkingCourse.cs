@@ -234,7 +234,6 @@ namespace Mega.Tests.ProductGoals
                 environment[(string)inherited.Key] = (string)inherited.Value;
             environment["TEMP"] = temp;
             environment["TMP"] = temp;
-            environment["MEGA_RUNTIME_EXECUTABLE"] = ShippingRuntimeCommand.ExecutablePath;
             environment["MEGA_CHANNEL_MAX_FRAME_BYTES"] = "65536";
             environment["MEGA_FIXTURE_START_TIMEOUT_MS"] = "60000";
             environment["MEGA_FIXTURE_ACTIVATE_TIMEOUT_MS"] = "60000";

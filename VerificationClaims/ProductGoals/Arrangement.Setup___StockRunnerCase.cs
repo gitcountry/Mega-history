@@ -80,10 +80,54 @@ namespace Mega.Tests.ProductGoals
             return root;
         }
         private const string EntryOutput = "Exposes_FitSharpFixture.Entry";
+        //◆ The host package's own folder name, the name the stage and this build's output both give it, and the
+        //◆  name the fixture derives beside its own package. Independent of production's own two constants.
+        private const string HostPackage = "Runs_RuntimeCommands.Entry";
         private const int SlimRunBoundMs = 420000;
         private const int ReviewBoundMs = 60000;
         private readonly string _root;
         private int _runs;
+
+        //◆ One deployment root per host package, holding that 105 MB package staged once with every case's own
+        //◆  1.3 MB fixture package beside it: the fixture derives its host image from its own package's parent, so
+        //◆  the sibling must really be there, and a copy per case would buy nothing. Only immutable deployed code
+        //◆  is shared; every mutable root (data, publication, settings, site, TEMP) stays this case's own.
+        //◇ Keyed by source package so a staged-bytes profile never silently runs the build output's host.
+        private static readonly Dictionary<string, string> StagedHostPackages =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        private static string DeploymentRootFor(string hostImage)
+        {
+            string source = Path.GetDirectoryName(Path.GetFullPath(hostImage));
+            lock (StagedHostPackages)
+            {
+                string staged;
+                if (!StagedHostPackages.TryGetValue(source, out staged))
+                {
+                    staged = Path.Combine(Path.GetTempPath(), "mega-sh-" + Guid.NewGuid().ToString("N"));
+                    CopyPackage(source, Path.Combine(staged, HostPackage));
+                    StagedHostPackages.Add(source, staged);
+                }
+                return staged;
+            }
+        }
+
+        private static void CopyPackage(string source, string destination)
+        {
+            Directory.CreateDirectory(destination);
+            foreach (string file in Directory.GetFiles(source))
+                File.Copy(file, Path.Combine(destination, Path.GetFileName(file)));
+            foreach (string folder in Directory.GetDirectories(source))
+                CopyPackage(folder, Path.Combine(destination, Path.GetFileName(folder)));
+        }
+
+        //◆ A case whose fixture package has no host package beside it, for the genuinely absent image: its own
+        //◆  1.3 MB fixture closure in its own root, never the staged 105 MB host.
+        internal static StockRunnerCase WithoutHostPackage()
+        {
+            return new StockRunnerCase(PinnedStockRunner.Folder,
+                Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", EntryOutput)), null);
+        }
 
         //◆ Copy and reverify pinned runner plus every top-level Entry closure file; subfolders refuse before launch.
         //◆ Isolate runner/data/.frames/settings/page/TEMP and retain own publication root as diagnostic evidence.
@@ -94,16 +138,26 @@ namespace Mega.Tests.ProductGoals
         {
         }
 
-        //◆ Explicit deployment profile: all three paths come from one verified immutable stage. No
-        //◆  omitted-path fallback is provided; the ordinary constructor supplies exactly its existing build inputs.
+        //◆ Explicit deployment profile: all three paths come from one verified immutable stage. The named host
+        //◆  image's own package is staged once beside this case's fixture package, so the fixture derives exactly
+        //◆  that image and a staged-bytes profile never runs the build output's host. A null image is the
+        //◆  no-host-package case (WithoutHostPackage), whose fixture package has no sibling at all.
         //◆  The same pin, complete-copy and subfolder checks apply before any child can start.
         internal StockRunnerCase(string runnerSourceFolder, string fixtureEntryFolder, string runtimeImage)
         {
             Require(PinnedBrowserImage.Image, PinnedBrowserImage.Sha256);
-            if (string.IsNullOrEmpty(runtimeImage)) throw new ArgumentException("the explicit runtime image is required", nameof(runtimeImage));
-            RuntimeImage = runtimeImage;
             _root = Path.Combine(Path.GetTempPath(), "mega-sr-" + Guid.NewGuid().ToString("N"));
-            Deployment = Path.Combine(_root, "runner");
+            if (runtimeImage == null)
+            {
+                Deployment = Path.Combine(_root, "runner");
+                RuntimeImage = Path.Combine(_root, HostPackage, Path.GetFileName(ShippingRuntimeCommand.ExecutablePath));
+            }
+            else
+            {
+                string deploymentRoot = DeploymentRootFor(runtimeImage);
+                Deployment = Path.Combine(deploymentRoot, "runner-" + Guid.NewGuid().ToString("N"));
+                RuntimeImage = Path.Combine(deploymentRoot, HostPackage, Path.GetFileName(runtimeImage));
+            }
             DataRoot = Path.Combine(_root, "data");
             PublicationRoot = Path.Combine(Path.GetTempPath().TrimEnd('\\'), Guid.NewGuid().ToString("N").Substring(0, 8));
             Directory.CreateDirectory(Deployment);
@@ -184,7 +238,6 @@ namespace Mega.Tests.ProductGoals
                 environment[(string)inherited.Key] = (string)inherited.Value;
             environment["TEMP"] = temp;
             environment["TMP"] = temp;
-            environment["MEGA_RUNTIME_EXECUTABLE"] = RuntimeImage;
             environment["MEGA_CHANNEL_MAX_FRAME_BYTES"] = "65536";
             environment["MEGA_FIXTURE_START_TIMEOUT_MS"] = "60000";
             environment["MEGA_FIXTURE_ACTIVATE_TIMEOUT_MS"] = "60000";

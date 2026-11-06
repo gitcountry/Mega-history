@@ -47,6 +47,14 @@ namespace Mega.Automation.RunnerIntegration
             return new RunnerComposition(options.Fixture, owned.Control, owned.Read, FitSharpToRuntimeBox.CreateRunnerScope(), new CryptographicLaunchSecrets());
         }
 
+        //◆ The entry's one deployment adapter, returned as an offer this composition's factory supplies, so
+        //◆  Entry startup asks where its own package is without naming the platform itself. Construction only: it
+        //◆  reads nothing until asked, holds nothing and keeps no resolved location.
+        internal static IFixtureDeployment CreateDeployment()
+        {
+            return new FixtureDeployment();
+        }
+
         //◆ One fixture execution per FitSharp fixture object, all sharing the given runner's scope. Static,
         //◆  so the entry holds the returned IScriptExecution as an offer its own composition's factory returns
         //◆  (CHECKS, Supplied capabilities, Entry R4); an instance method's result is not such an offer.

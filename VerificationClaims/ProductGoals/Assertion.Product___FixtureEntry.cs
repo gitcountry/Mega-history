@@ -12,9 +12,10 @@ namespace Mega.Tests.ProductGoals
 {
     //◆ Composition: the public Mega type in a fresh process per run (FixtureEntryChild) over the shipped
     //◆  runner composition, fixture execution, private-host launch and owned processes. In those cases no runtime host
-    //◆  serves: the image is absent, or this executable, which exits at once on a launch vector. The two
+    //◆  serves: the image the fixture derives from its own package is the real host, which refuses its own startup
+    //◆  and exits at once because none of its configuration is in that child's environment. The two
     //◆  ThroughTheLiveHost cases instead run the stock FitSharp 2022.11.13 runner over stdio Slim (StockRunnerCase)
-    //◆  with the shipping runtime EXE as the private host; only they prove a crossing.
+    //◆  with the staged runtime package as the private host; only they prove a crossing.
     public sealed class FixtureEntryProductTest
     {
         private const string Refusal = "System.ArgumentException";
@@ -25,24 +26,28 @@ namespace Mega.Tests.ProductGoals
         //◆  output both give it beside the fixture's package.
         private const string RuntimePackage = "Runs_RuntimeCommands.Entry";
 
+        //◆ One refused startup configuration is cached for the runner process: a later set-env returns, and
+        //◆  every later constructor throws that same first refusal, never a second reading of the environment.
+        //◇ Driven through the channel frame bound because the host image is no longer a setting at all; the
+        //◇  retired input's own Missing and Malformed rows are gone with it, not re-pointed at another name.
         [Fact]
-        public void FixtureEntry_ThrowsTheCachedRefusalOnEveryConstructor_WhenTheRuntimeExecutableIsMissing()
+        public void FixtureEntry_ThrowsTheCachedRefusalOnEveryConstructor_WhenTheChannelFrameBoundIsMissing()
         {
             using (var entry = new FixtureEntryCase())
             {
                 Dictionary<string, string> environment = entry.CompleteEnvironment();
-                environment.Remove("MEGA_RUNTIME_EXECUTABLE");
+                environment.Remove("MEGA_CHANNEL_MAX_FRAME_BYTES");
                 FixtureRun run = entry.Run(environment,
                     FixtureEntryCase.Step("new"),
-                    FixtureEntryCase.Step("set-env", "MEGA_RUNTIME_EXECUTABLE", entry.AbsentHostImage),
+                    FixtureEntryCase.Step("set-env", "MEGA_CHANNEL_MAX_FRAME_BYTES", "65536"),
                     FixtureEntryCase.Step("new"),
                     FixtureEntryCase.Step("new"));
                 AssertRan(run, 4);
                 Assert.True(run.Launch.SingleProcess, run.Describe());
-                AssertRefused(run.Steps[0], "MEGA_RUNTIME_EXECUTABLE", "Missing");
+                AssertRefused(run.Steps[0], "MEGA_CHANNEL_MAX_FRAME_BYTES", "Missing");
                 Assert.True(run.Steps[1].Returned, run.Describe());
-                AssertRefused(run.Steps[2], "MEGA_RUNTIME_EXECUTABLE", "Missing");
-                AssertRefused(run.Steps[3], "MEGA_RUNTIME_EXECUTABLE", "Missing");
+                AssertRefused(run.Steps[2], "MEGA_CHANNEL_MAX_FRAME_BYTES", "Missing");
+                AssertRefused(run.Steps[3], "MEGA_CHANNEL_MAX_FRAME_BYTES", "Missing");
                 Assert.Equal(run.Steps[0].Message, run.Steps[3].Message);
             }
         }
@@ -69,9 +74,6 @@ namespace Mega.Tests.ProductGoals
         {
             var cases = new[]
             {
-                new[] { "MEGA_RUNTIME_EXECUTABLE", "Mega.Runtime.exe", "Malformed" },
-                new[] { "MEGA_RUNTIME_EXECUTABLE", "\\\\server\\share\\Mega.Runtime.exe", "Malformed" },
-                new[] { "MEGA_RUNTIME_EXECUTABLE", "C:\\quoted\"Mega.Runtime.exe", "Malformed" },
                 new[] { "MEGA_CHANNEL_MAX_FRAME_BYTES", "+512", "Malformed" },
                 new[] { "MEGA_CHANNEL_MAX_FRAME_BYTES", "0", "OutOfRange" },
                 new[] { "MEGA_CHANNEL_MAX_FRAME_BYTES", "65537", "OutOfRange" },
@@ -139,21 +141,19 @@ namespace Mega.Tests.ProductGoals
         //◆  fixture and that folder, so that folder is a sound basis for locating anything beside it. The runtime
         //◆  Entry package staged as its sibling then carries a live private host: the image named relative to the
         //◆  fixture's own package folder is the exact image the host runs and exits 0 from.
-        //◇ The image is named through the existing input only to reach the derivation's own question: whether
-        //◇  the fixture's loaded package folder can locate that image at all. Stage-ShippingFolders owns the real
-        //◇  stage layout and its manifest; this case stages the same sibling shape, so it proves the carriage of a
-        //◇  deployment-relative image, not the manifest.
+        //◆ No name supplies that image: the fixture itself derives it from the package it was loaded from, and
+        //◆  the path this case computes independently is the one the host actually runs. Stage-ShippingFolders owns
+        //◆  the real stage layout and its manifest; this case stages the same sibling shape, so it proves the
+        //◆  carriage of a deployment-relative image, not the manifest.
         [Fact]
         public void FixtureEntry_MapsTheFixtureFromItsOwnPackageFolder_AndRunsTheSiblingDerivedHostImage()
         {
             var runner = new StockRunnerCase();
             string derived = SiblingPackageImage(runner.Deployment);
-            StageSiblingRuntimePackage(derived);
+            Assert.Equal(derived, runner.RuntimeImage);
 
-            Dictionary<string, string> environment = runner.CompleteEnvironment();
-            environment["MEGA_RUNTIME_EXECUTABLE"] = derived;
             string[] labels = { "derive-attempt", "", "derive-invocation", "derive-run", "derive-test", "", "", "" };
-            SlimRun run = runner.Run(environment,
+            SlimRun run = runner.Run(runner.CompleteEnvironment(),
                 StockRunnerCase.Step("make"),
                 StockRunnerCase.Step("call", new[] { "BeginExecution" }.Concat(labels).ToArray()),
                 StockRunnerCase.Step("await-host-exit", derived, "200"),
@@ -241,11 +241,11 @@ namespace Mega.Tests.ProductGoals
                         FixtureEntryCase.Step("acknowledged"),
                         FixtureEntryCase.Step("begin", "request-1", "", "invocation-1", "runner-1", "script-1", null, "", null));
                     AssertRan(run, 4);
-                    Assert.True(run.Launch.SingleProcess, run.Describe());
+                    AssertTheOneStartLaunchedAHostThatEnded(run);
                     Assert.Equal(Refusal, run.Steps[1].ExceptionType);
                     Assert.Equal("Mega begin refused: no contract carries " + names[i], run.Steps[1].Message);
                     Assert.Equal("false", run.Steps[2].Value);
-                    Assert.Equal(NotStarted + "Failed", run.Steps[3].Message);
+                    Assert.StartsWith(NotStarted, run.Steps[3].Message);
                 }
             }
             using (var entry = new FixtureEntryCase())
@@ -272,43 +272,42 @@ namespace Mega.Tests.ProductGoals
                     FixtureEntryCase.Step("begin", "request-1", "", "invocation-1", "runner-1", "script-1", "", "", ""),
                     FixtureEntryCase.Step("acknowledged"));
                 AssertRan(run, 6);
-                Assert.True(run.Launch.SingleProcess, run.Describe());
+                AssertTheOneStartLaunchedAHostThatEnded(run);
                 Assert.Equal("Mega begin refused: no contract carries decisionProvenance", run.Steps[1].Message);
-                Assert.Equal(NotStarted + "Failed", run.Steps[2].Message);
+                Assert.StartsWith(NotStarted, run.Steps[2].Message);
                 Assert.Equal("Mega already started a runtime for this fixture; one start per fixture.", run.Steps[3].Message);
                 Assert.Equal("Mega already started a runtime for this fixture; one start per fixture.", run.Steps[4].Message);
                 Assert.Equal("false", run.Steps[5].Value);
             }
         }
 
+        //◆ A start that reaches a real host which cannot serve fails visibly and locally: the failure is the
+        //◆  fixture's own, one start is spent whatever the outcome, the fixture never claims an activation, and its
+        //◆  abandonment exit still returns. The host child is created inside this run's own Job and is observed
+        //◆  ended, so nothing of it outlives the case.
+        //◇ This deployment's derived image is the real host package beside the child's own, and this child's
+        //◇  environment is none of that host's own configuration, so the host refuses its own startup and exits at
+        //◇  once. A deployment with no host package beside it at all is the separate staged case below.
         [Fact]
-        public void FixtureEntryBegin_ThrowsTheFailedStartAndRefusesASecondBegin_WhenTheHostImageDoesNotExist()
+        public void FixtureEntryBegin_ThrowsTheFailedStartAndRefusesASecondBegin_WhenTheDerivedHostCannotServe()
         {
             using (var entry = new FixtureEntryCase())
             {
                 Dictionary<string, string> environment = entry.CompleteEnvironment();
                 environment["MEGA_FIXTURE_START_TIMEOUT_MS"] = "10000";
-                environment["MEGA_RUNTIME_EXECUTABLE"] = FixtureEntryCase.ExecutablePath;
-                FixtureRun present = entry.Run(environment,
-                    FixtureEntryCase.Step("new"),
-                    FixtureEntryCase.Step("begin", "request-1", "", "invocation-1", "runner-1", "script-1", "", "", ""));
-                AssertRan(present, 2);
-                Assert.True(present.Launch.TotalProcesses >= 2, present.Describe());
-                Assert.StartsWith(NotStarted, present.Steps[1].Message);
-
-                environment["MEGA_RUNTIME_EXECUTABLE"] = entry.AbsentHostImage;
-                FixtureRun absent = entry.Run(environment,
+                FixtureRun run = entry.Run(environment,
                     FixtureEntryCase.Step("new"),
                     FixtureEntryCase.Step("begin", "request-1", "", "invocation-1", "runner-1", "script-1", "", "", ""),
                     FixtureEntryCase.Step("begin", "request-1", "", "invocation-1", "runner-1", "script-1", "", "", ""),
                     FixtureEntryCase.Step("acknowledged"),
                     FixtureEntryCase.Step("dispose"));
-                AssertRan(absent, 5);
-                Assert.True(absent.Launch.SingleProcess, absent.Describe());
-                Assert.Equal(NotStarted + "Failed", absent.Steps[1].Message);
-                Assert.Equal("Mega already started a runtime for this fixture; one start per fixture.", absent.Steps[2].Message);
-                Assert.Equal("false", absent.Steps[3].Value);
-                Assert.True(absent.Steps[4].Returned, absent.Describe());
+                AssertRan(run, 5);
+                Assert.True(run.Launch.TotalProcesses >= 2, run.Describe());
+                Assert.Equal(0, run.Launch.LiveMembers);
+                Assert.StartsWith(NotStarted, run.Steps[1].Message);
+                Assert.Equal("Mega already started a runtime for this fixture; one start per fixture.", run.Steps[2].Message);
+                Assert.Equal("false", run.Steps[3].Value);
+                Assert.True(run.Steps[4].Returned, run.Describe());
             }
         }
 
@@ -468,6 +467,36 @@ namespace Mega.Tests.ProductGoals
             AssertSlimRan(refused, 4);
             Assert.Contains("malformed DurationOverride", refused.Answers[1]);
             Assert.Contains("no Activated answer", refused.Answers[2]);
+        }
+
+        //◆ A deployment with no host package beside its own fixture package: the derived image cannot exist, so
+        //◆  the start fails visibly, one start is still spent, the fixture's abandonment exit returns, and no host
+        //◆  process is created at all. Isolated in this case's own 1.3 MB fixture deployment; nothing of the
+        //◆  105 MB host package is staged for it.
+        [Fact]
+        public void FixtureEntryBegin_FailsVisiblyAndLaunchesNoHost_WhenNoHostPackageIsDeployedBesideTheFixture()
+        {
+            StockRunnerCase runner = StockRunnerCase.WithoutHostPackage();
+            string derived = SiblingPackageImage(runner.Deployment);
+            Assert.Equal(derived, runner.RuntimeImage);
+            Assert.False(System.IO.File.Exists(derived), derived);
+
+            string[] labels = { "absent-attempt", "", "absent-invocation", "absent-run", "absent-test", "", "", "" };
+            SlimRun run = runner.Run(runner.CompleteEnvironment(),
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", new[] { "BeginExecution" }.Concat(labels).ToArray()),
+                StockRunnerCase.Step("call", new[] { "BeginExecution" }.Concat(labels).ToArray()),
+                StockRunnerCase.Step("observe"),
+                StockRunnerCase.Step("call", "Dispose"));
+            AssertSlimRan(run, 4);
+            Assert.StartsWith(NotStarted, Thrown(run.Answers[1]));
+            Assert.Equal("Mega already started a runtime for this fixture; one start per fixture.",
+                Thrown(run.Answers[2]));
+            Assert.True(run.Answers[3] != null && !run.Answers[3].StartsWith(SlimException, StringComparison.Ordinal),
+                run.Describe());
+            SlimObservation observed = Assert.Single(run.Observations);
+            Assert.DoesNotContain(observed.Members,
+                m => string.Equals(m.Image, derived, StringComparison.OrdinalIgnoreCase));
         }
 
         //◆ Exact authored cells survive the real host, including empty cells and significant whitespace.
@@ -634,33 +663,6 @@ namespace Mega.Tests.ProductGoals
                 ShippingRuntimeCommand.Executable));
         }
 
-        //◆ Copies this build's whole runtime Entry output, subfolders included, to the sibling package the
-        //◆  derived image names, then requires that exact image: a partial or absent package fails here, before any
-        //◆  child runs, rather than looking like a fixture derivation fault.
-        private static void StageSiblingRuntimePackage(string derivedImage)
-        {
-            string source = System.IO.Path.GetFullPath(System.IO.Path.Combine(
-                AppDomain.CurrentDomain.BaseDirectory, "..", RuntimePackage));
-            string destination = System.IO.Path.GetDirectoryName(derivedImage);
-            //◆ Native path admission is a property of the supported deployment, not a test detail: a root too
-            //◆  long for the package's deepest file refuses here, naming both lengths, instead of failing mid-copy.
-            int longest = 0;
-            foreach (string file in System.IO.Directory.GetFiles(source, "*", System.IO.SearchOption.AllDirectories))
-                longest = Math.Max(longest, file.Length - source.Length);
-            Assert.True(destination.Length + longest <= 259, "staging " + source + " under " + destination
-                + " needs " + (destination.Length + longest) + " characters");
-            CopyPackage(source, destination);
-            Assert.True(System.IO.File.Exists(derivedImage), derivedImage);
-        }
-
-        private static void CopyPackage(string source, string destination)
-        {
-            System.IO.Directory.CreateDirectory(destination);
-            foreach (string file in System.IO.Directory.GetFiles(source))
-                System.IO.File.Copy(file, System.IO.Path.Combine(destination, System.IO.Path.GetFileName(file)));
-            foreach (string folder in System.IO.Directory.GetDirectories(source))
-                CopyPackage(folder, System.IO.Path.Combine(destination, System.IO.Path.GetFileName(folder)));
-        }
 
         //◆ Every file the runner mapped whose name is a file of the deployed closure was mapped from the
         //◆  deployment folder and from one path only, the fixture assembly among them, so no second or conflicting copy
@@ -676,6 +678,14 @@ namespace Mega.Tests.ProductGoals
             foreach (string mapped in loaded)
                 Assert.True(mapped.EndsWith(folder + System.IO.Path.GetFileName(mapped), StringComparison.OrdinalIgnoreCase), mapped);
             Assert.Equal(loaded.Count, loaded.Select(m => System.IO.Path.GetFileName(m).ToUpperInvariant()).Distinct().Count());
+        }
+
+        //◆ The run's one valid begin reached a real host child: at least that child joined this run's own Job,
+        //◆  and no member of it was left live. The refused calls launch nothing, which their own messages establish.
+        private static void AssertTheOneStartLaunchedAHostThatEnded(FixtureRun run)
+        {
+            Assert.True(run.Launch.TotalProcesses >= 2, run.Describe());
+            Assert.Equal(0, run.Launch.LiveMembers);
         }
 
         //◆ The child ran every step to completion: its owned Job completed normally, it exited Completed,
