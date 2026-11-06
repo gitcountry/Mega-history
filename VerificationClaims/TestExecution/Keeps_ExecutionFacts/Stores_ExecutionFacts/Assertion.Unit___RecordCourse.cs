@@ -2996,6 +2996,93 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
+        //◆ A VALID retained stream is a different answer from an unestablished one. A live course records onto the
+        //◆ stream it opens, so it requires the format this cut writes and refuses a retained v3 Commands head --
+        //◆ but that stream is intact, so the refusal touches none of its bytes, releases the exclusion the attempt
+        //◆ took, and a recovery open of the SAME stream then succeeds and reads the activation those v3 rows hold.
+        //◆ A version this cut establishes at all is what separates the two: a v2 head is refused for recovery too.
+        //◇ The stream is built as an older build wrote one: its head states v3 and its rows are the Commands
+        //◇ payloads themselves, which no format changes -- only the Evidence gap family differs between v3 and v4 --
+        //◇ so this is authentic retained content and not a v4 head relabelled over v4 rows. The chain is rebuilt
+        //◇ from genesis for the same reason, because every later frame's digest depends on the head's own payload.
+        [Fact]
+        public void Open_RefusesAValidRetainedCommandsFormatForLive_PreservesItsBytes_AndLetsRecoveryReadIt()
+        {
+            using (var arrangement = new RecordCourseArrangement("format-retained-live"))
+            {
+                ActivationSnapshot activation = arrangement.Activation("meaning-V3");
+                byte[] retained = RetainedCommandsStream(arrangement, activation, (byte)'3');
+                //◇ The stream is placed where an older build left it, so this case opens onto retained content
+                //◇ rather than onto a stream this cut created and then overwrote.
+                Directory.CreateDirectory(Path.GetDirectoryName(arrangement.CommandsPath));
+                File.WriteAllBytes(arrangement.CommandsPath, retained);
+
+                //◆ Live refuses it for its stated format, naming that fact rather than damage, and appends nothing.
+                IRecordControl live;
+                arrangement.Course(out live, out _, out _);
+                RecordOpenAnswer refused = live.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordOpenStatus.Refused, refused.Status);
+                Assert.True(refused.UnsupportedFormat);
+                Assert.Null(refused.Commands);
+                Assert.Null(refused.Activation);
+                Assert.Equal(retained, File.ReadAllBytes(arrangement.CommandsPath));
+
+                //◆ The exclusion that refused attempt took is released, so recovery acquires the same stream and
+                //◆ reads the activation the retained rows actually hold. A refusal that kept the handle would
+                //◆ answer Busy or Unavailable here, and one that could not read v3 rows would answer no activation.
+                IRecordControl recovery;
+                arrangement.Course(out recovery, out _, out _);
+                RecordOpenAnswer opened = recovery.Open(arrangement.Binding, RecordOpenPurpose.Recovery,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.True(opened.Status == RecordOpenStatus.Opened, "recovery did not open the retained stream: "
+                    + opened.Status + "/" + opened.Fault);
+                Assert.False(opened.UnsupportedFormat);
+                Assert.NotNull(opened.Commands);
+                Assert.NotNull(opened.Activation);
+                Assert.Equal(activation.InvocationId, opened.Activation.InvocationId);
+                Assert.Equal(activation.MeaningDigest, opened.Activation.MeaningDigest);
+                Assert.Equal(activation.Policy.Digest, opened.Activation.Policy.Digest);
+                Assert.Equal(retained, File.ReadAllBytes(arrangement.CommandsPath));
+                Assert.True(recovery.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+
+                //◆ The discrimination: being a version this cut establishes AT ALL is why recovery could read the
+                //◆ stream above. The same stream under a version it does not establish is refused for recovery
+                //◆ too, so neither purpose is reading an unknown shape and the v3 read is not a blanket pass.
+                byte[] unknown = RetainedCommandsStream(arrangement, activation, (byte)'2');
+                Assert.Equal(retained.Length, unknown.Length);
+                File.WriteAllBytes(arrangement.CommandsPath, unknown);
+                IRecordControl unreadable;
+                arrangement.Course(out unreadable, out _, out _);
+                RecordOpenAnswer refusedRecovery = unreadable.Open(arrangement.Binding,
+                    RecordOpenPurpose.Recovery, arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordOpenStatus.Refused, refusedRecovery.Status);
+                Assert.True(refusedRecovery.UnsupportedFormat);
+                Assert.Null(refusedRecovery.Activation);
+                Assert.Equal(unknown, File.ReadAllBytes(arrangement.CommandsPath));
+            }
+        }
+
+        //◆ One Commands stream exactly as a build stating that version wrote it: the head payload with its version
+        //◆ character set, then this execution's own activation row, each framed and chained from genesis.
+        private static byte[] RetainedCommandsStream(RecordCourseArrangement arrangement,
+            ActivationSnapshot activation, byte version)
+        {
+            ImmutableArray<byte> head = RecordFactPayloads.BuildStreamHead(arrangement.Binding,
+                RecordStream.Commands);
+            var stated = new byte[head.Length];
+            for (int i = 0; i < head.Length; i++) stated[i] = head[i];
+            stated[9 + (RecordFactPayloads.FormatId.Length - 1) * 2] = version;
+            BuiltFrame first = RecordFraming.Build(RecordFraming.GenesisChainDigest, 0L,
+                ImmutableArray.Create(stated));
+            BuiltFrame second = RecordFraming.Build(first.ChainDigest, 1L,
+                RecordFactPayloads.BuildActivation(activation));
+            var bytes = new byte[first.Bytes.Length + second.Bytes.Length];
+            first.Bytes.CopyTo(bytes, 0);
+            second.Bytes.CopyTo(bytes, first.Bytes.Length);
+            return bytes;
+        }
+
         //◆ The frame format states its own version in the authenticated stream head. This cut reads the two it
         //◆ establishes and refuses every other outright, rather than reading one with a newer field defaulted from
         //◆ bytes that never carried it, and the refused source is left exactly as it is while a fresh execution

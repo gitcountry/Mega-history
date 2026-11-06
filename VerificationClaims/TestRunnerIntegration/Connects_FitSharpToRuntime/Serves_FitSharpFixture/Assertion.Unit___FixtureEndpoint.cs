@@ -874,12 +874,15 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         //◆ over-bound refusal, a disconnected exchange, and a reply that does not decode.
         //◆ The runtime's own typed deadline answer is excluded: that is the runtime's deadline duty, which already
         //◆ carries its own cause and terminal, and marking it here would claim a second failure for one deadline.
-        //◆ Distinguishing: all six cases activate and send the SAME valid supported row, so the witness cannot
+        //◆ Distinguishing: all six cases activate and offer the SAME valid supported row, so the witness cannot
         //◆ follow the authoring, the vocabulary or the stop. Five establish no completion and must report; the
         //◆ sixth establishes the deadline and must not. A body that marked only a decoded failed answer reports
         //◆ none of the five; a body that marked every stop reports the sixth too.
+        //◇ Named for the answer rather than for a dispatch, because two of its cases are refused BEFORE the row
+        //◇ is sent at all. It carried "ADispatchedRowsCompletionWasNotEstablished" through the q05-pfix02-fixture01
+        //◇ receipt; that identity is this one, renamed for accuracy and not removed.
         [Fact]
-        public void EndExecution_ReportsASupportedCompletionFailure_WhenADispatchedRowsCompletionWasNotEstablished()
+        public void EndExecution_ReportsASupportedCompletionFailure_WhenAnAnswerDidNotArriveOrDidNotDecode()
         {
             //◆ The line cannot be encoded within the frame bound, so nothing was sent and nothing answered.
             var unencodable = new Case();
@@ -932,6 +935,49 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(ScriptRowStatus.Expired,
                 expired.Subject.Execute(Supported(), CancellationToken.None).Status);
             Assert.False(EndReports(expired), "the runtime's own deadline answer was reported as a second failure");
+        }
+
+        //◆ A well-formed answer can leave a supported row's completion unestablished too, and the row is then in
+        //◆ no runtime fact and in no caller report. The runtime answers LineStatus.Unestablished for its own
+        //◆ reasons, including before the row is ever admitted -- its own clock reading failing before the line is
+        //◆ run is one such answer -- so nothing downstream can carry that failure instead of this witness.
+        //◆ A decoded Expired or Cancelled answer is NOT this: those belong to the runtime's own deadline and
+        //◆ withdrawal duties, which carry their own cause, and reporting them here would claim a second failure
+        //◆ for one deadline.
+        //◆ Distinguishing: all three cases activate and send the SAME valid supported row and every answer
+        //◆ decodes, so the witness can follow neither the authoring nor an undecodable reply. A body that still
+        //◆ reads only a failed completion reports none of them; a body that reports any non-passing decoded
+        //◆ status reports all three.
+        [Fact]
+        public void EndExecution_ReportsASupportedCompletionFailure_WhenADecodedAnswerLeavesTheCompletionUnestablished()
+        {
+            var unestablished = new Case();
+            unestablished.Activated();
+            unestablished.Answer(new LineAnswer(LineStatus.Unestablished, "the fact owner gave no answer",
+                ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+            ScriptRowAnswer row = unestablished.Subject.Execute(Supported(), CancellationToken.None);
+            Assert.Equal(ScriptRowStatus.Unestablished, row.Status);
+            //◇ It stops the script whatever continuation the answer claimed, and is never sent a second time.
+            Assert.False(row.ContinueScript);
+            Assert.Equal(1, unestablished.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
+            Assert.True(EndReports(unestablished),
+                "a decoded unestablished completion reported no completion failure");
+
+            var expired = new Case();
+            expired.Activated();
+            expired.Answer(new LineAnswer(LineStatus.Expired, "the execution deadline ended this line",
+                ContinuationKind.Stop, null, TerminalPersistence.NotApplicable));
+            Assert.Equal(ScriptRowStatus.Expired,
+                expired.Subject.Execute(Supported(), CancellationToken.None).Status);
+            Assert.False(EndReports(expired), "a decoded deadline answer was reported as a second failure");
+
+            var cancelled = new Case();
+            cancelled.Activated();
+            cancelled.Answer(new LineAnswer(LineStatus.Cancelled, "the caller withdrew this line",
+                ContinuationKind.Stop, null, TerminalPersistence.NotApplicable));
+            Assert.Equal(ScriptRowStatus.Cancelled,
+                cancelled.Subject.Execute(Supported(), CancellationToken.None).Status);
+            Assert.False(EndReports(cancelled), "a decoded withdrawal answer was reported as a second failure");
         }
 
         //◆ One row of valid supported vocabulary, identical in every case above, so no case can differ by its
