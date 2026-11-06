@@ -78,9 +78,11 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆ before. Standard output is not written at all, so every machine-readable answer stays exactly what it
         //◆ was; the category names which boundary refused and the reason is that boundary's own already-composed
         //◆ message, bounded above. What it never carries: the argument vector, the live bootstrap vector, a
-        //◆ credential, a configured or canonical path, or an exception stack - the producers compose their text
-        //◆ from this program's own constants, and the one producer that echoed an argument no longer does
-        //◆ (RuntimeArguments' unknown-reserved-mode refusal).
+        //◆ credential, a configured or canonical path, or an exception stack - each reason is either composed
+        //◆ from this program's own constants, or echoes a token an upstream validator already constrained to one
+        //◆ of this program's own literals; seven producers that echoed an unconstrained argument were fixed to
+        //◆ the first form (RuntimeArguments' unknown-mode, --format, review-option, final-wait-option, VIEW,
+        //◆ --role and --availability refusals).
         //◇ A write that fails cannot replace the refusal already decided: a closed, redirected or broken standard
         //◇ error is swallowed here so the exit code this method returns is still the one the caller sees. This
         //◇ presents a decision; it is not a log, a status channel or an options surface.

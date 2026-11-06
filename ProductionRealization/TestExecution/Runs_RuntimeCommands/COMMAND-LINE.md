@@ -54,11 +54,13 @@ this program does not accept) or `deployment refused` (a location it will not
 admit), then that boundary's own reason. Standard output is not written at all,
 so every machine-readable answer and every exit code stay exactly as specified
 here. The line carries no argument vector, live bootstrap value, credential,
-configured or canonical path, and no exception stack: each reason is composed
-from this program's own constants and bounded in length. A standard error that
-is closed, redirected or broken cannot change the refusal already decided. This
-is a presentation of that decision, not a log, status channel or options
-surface, and there is no flag that turns it on, off or into another format.
+configured or canonical path, and no exception stack: each reason is either
+composed from this program's own constants, or echoes a token an upstream
+validator already constrained to one of this program's own literals, and is
+bounded in length. A standard error that is closed, redirected or broken
+cannot change the refusal already decided. This is a presentation of that
+decision, not a log, status channel or options surface, and there is no flag
+that turns it on, off or into another format.
 Main selects TimeProvider.System once and supplies it to all owned roots.
 A producing mode acquires its clock namespace once through the existing native
 clock-context source before root construction, then passes that Guid unchanged.
