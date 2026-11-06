@@ -53,10 +53,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆  receives its own head frame, an existing one is replayed so every accepted fact, the accepted activation
         //◆  and the latched terminal are restored before any new append. A torn or damaged stream refuses the open and
         //◆  leaves the bytes untouched; repair is owed and never happens here.
-        //◆ Open never touches Evidence: it opens no second handle, writes no second head and answers a null Evidence
-        //◆  prefix. That absence is lazy, not a claim that Evidence is empty and healthy; the first actual Evidence
-        //◆  operation establishes it under the Evidence slot. An unreachable or damaged Evidence stream therefore
-        //◆  cannot refuse an open, and ordinary Commands never waits for Evidence I/O.
+        //◆ Open never touches Evidence: it opens no second handle and writes no second head; the first actual
+        //◆  Evidence operation establishes it under the Evidence slot. An unreachable or damaged Evidence stream
+        //◆  therefore cannot refuse an open, and ordinary Commands never waits for Evidence I/O.
         public RecordOpenAnswer Open(ExecutionBinding binding, RecordOpenPurpose purpose, MonotonicCut cut,
             CancellationToken cancellation)
         {
@@ -1029,12 +1028,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆  stage, then answer with the pair re-validated from that copy. Both streams are copied under this
         //◆  course's own slots, so a close while the copy acts is refused rather than reporting retirement, and
         //◆  another execution's course is untouched.
-        //◆ The answer's prefixes carry the original Binding, SourceId, End, LastSequence and ChainDigest, because
-        //◆  each copied stream's own head frame still states the origin it was written for; only the read root
-        //◆  differs. Nothing is reserialized, no whole stream is held in memory, and the authenticated walk is one
-        //◆  forward pass per file rather than a scan from genesis per frame.
-        //◇ This proves the raw pair alone. It decides no artifact membership, copies no retained payload, and
-        //◇ certifies no configured publication.
+        //◆ Each copied stream's own head frame still states the origin it was written for, so only the read root
+        //◆  differs from the supplied prefixes. Nothing is reserialized, no whole stream is held in memory, and the
+        //◆  authenticated walk is one forward pass per file rather than a scan from genesis per frame.
+        //◇ It decides no artifact membership and copies no retained payload.
         public SourceRead CopyStablePrefixes(RecordPrefix commands, RecordPrefix evidence, StorageRoot stage,
             MonotonicCut cut, CancellationToken cancellation)
         {
