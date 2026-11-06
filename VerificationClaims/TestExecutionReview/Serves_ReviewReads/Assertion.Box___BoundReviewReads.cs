@@ -780,63 +780,92 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             return new RecordedEvidence(0, EvidenceFactKind.Gap, null, null, null, null, gap, null, null, null, null, null);
         }
 
-        //◆ RELOCATES the original Product law (baf9c6d2:Assertion.Product___ReviewTimeline.cs:641-705,
-        //◆ OfflineReview_RowsRefusesExcessFoldMetadataAndResumesWithinConfiguredLimit, MEGA_REVIEW_MAX_FOLD_ENTRIES=3
-        //◆ on a real review command) at Box scope, where the fold is still a configured value: a capacity-cursor
-        //◆ progress law, not a row-inventory one. A page admits an item only while the retained fold has an
-        //◆ entry; a refusing page establishes NOTHING (its own fields stay unset, never a short partial) and
-        //◆ names a continuation that strictly advances and never repeats; the course still reaches a healthy
-        //◆ page afterward, with nothing to continue from, and only once at least one refusal was observed.
-        //◇ OpenReview is NOT a ReadReview precondition - each enters admission independently - and the fold-3
-        //◇  overview sweep of this same source would itself be Unavailable/Capacity by the identical law, so
-        //◇  this case never asserts Open at all.
+        //◆ RESTORES the original Product law (baf9c6d2:Assertion.Product___ReviewTimeline.cs:641-705,
+        //◆ OfflineReview_RowsRefusesExcessFoldMetadataAndResumesWithinConfiguredLimit) including the duty a
+        //◆ Commands-row relocation could not discriminate: the fold is charged BEFORE the availability filter
+        //◆ decides visibility (ProjectArtifact admits the fold at ReviewRetrieval.cs:681, then Keep applies the
+        //◆ filter at :682-693), so hidden metadata still costs bounded work. Eight real artifact facts exist;
+        //◆ ProjectArtifact always records ArtifactAvailability.Unknown (also asserted above at line 211), and
+        //◆ Unknown() excludes an Unknown item from any non-empty Availability filter before Matches ever runs
+        //◆ (Component.Computation___ReviewSelection.cs:52,71) - so a Retained selection shows none of them, by
+        //◆ the filter alone, never by a small fold happening to starve the page first.
+        //◇ Three legs over the EXACT SAME bound source and the SAME eight registered rows: a wide fold with
+        //◇  no filter proves the eight rows really exist; the SAME wide fold WITH the Retained filter proves
+        //◇  the filter alone hides them in one page; only then does fold 3 with that filter prove the hidden
+        //◇  metadata is still charged - refusing pages establish nothing and the cursor strictly advances, and
+        //◇  the course still reaches the same healthy, empty-not-default finish, only after a refusal.
+        //◇ OpenReview is NOT a ReadReview precondition - each enters admission independently - and a fold-3
+        //◇  overview sweep of this source would itself be Unavailable/Capacity by the identical law, so this
+        //◇  case never asserts Open at all.
         [Fact]
-        public void ReadReview_AdvancesANonRepeatingCapacityCursorThenReachesAHealthyFinish_WhenTheFoldIsSmallerThanTheSource()
+        public void ReadReview_ChargesHiddenFilteredArtifactMetadataThenAdvancesANonRepeatingCapacityCursor_WhenTheFoldIsSmallerThanTheSource()
         {
-            new LocateWaitRoot("review-small-fold").Run(root =>
+            new LocateWaitRoot("review-hidden-artifact-fold").Run(root =>
             {
-                ExecutionBinding binding = new ExecutionBinding(root.Physical, "exec-small-fold", "act-01");
+                ExecutionBinding binding = new ExecutionBinding(root.Physical, "exec-hidden-fold", "act-01");
                 BoxRecordSource record = new BoxRecordSource();
                 RecordPrefix commands = new RecordPrefix(binding, RecordStream.Commands, "commands-01", 4096, 2, "chain-c-01");
                 RecordPrefix evidence = new RecordPrefix(binding, RecordStream.Evidence, "evidence-01", 4096, 2, "chain-e-01");
                 record.SetSource(binding.ExecutionId, root.Physical, commands, evidence);
-                record.SetCommandRows(commands, ActivationRow(binding),
-                    SucceededResult(binding.ExecutionId, 1, "adm-1"),
-                    SucceededResult(binding.ExecutionId, 2, "adm-2"),
-                    SucceededResult(binding.ExecutionId, 3, "adm-3"),
-                    SucceededResult(binding.ExecutionId, 4, "adm-4"),
-                    SucceededResult(binding.ExecutionId, 5, "adm-5"));
-                record.SetEvidenceRows(evidence, GapRow());
+                //◆ Activation costs no fold entry at all (Project only Admits a timeline/trigger kind, and
+                //◆  Activation is neither), so the whole fold budget below is spent on the eight artifacts.
+                record.SetCommandRows(commands, ActivationRow(binding));
+                record.SetEvidenceRows(evidence,
+                    ArtifactRow(0), ArtifactRow(1), ArtifactRow(2), ArtifactRow(3),
+                    ArtifactRow(4), ArtifactRow(5), ArtifactRow(6), ArtifactRow(7));
 
-                //◆ Fold of three against seven fold-counted facts (the Activation row, five results and one
-                //◆  Gap), with page item and byte allowances deliberately wide enough to be irrelevant: only the
-                //◆  fold decides where a page ends here.
-                ReviewReadLimits smallFold = new ReviewReadLimits(2, 3, 50, 8 * 65536, 16, 65536);
-                ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, smallFold, TimeProvider.System);
+                ReviewFilter retainedOnly = new ReviewFilter(0, 0, default(ImmutableArray<ArtifactRole>), false,
+                    null, null, ImmutableArray.Create(ArtifactAvailability.Retained),
+                    default(ImmutableArray<string>), default(ImmutableArray<string>), default(ImmutableArray<string>));
+
+                ReviewReadLimits wideFold = new ReviewReadLimits(2, 64, 50, 8 * 65536, 16, 65536);
+                ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, wideFold, TimeProvider.System);
                 root.RegisterRetirements(offer.Retirements);
+
+                //◆ Leg 1: the eight rows genuinely exist. No filter, one wide page.
+                ReviewSlice allVisible = offer.Review.ReadReview(new ReadReviewRequest(binding, Unconstrained(),
+                    50, 8 * 65536, null, Cut()), CancellationToken.None);
+                Assert.Equal(ReviewStatus.Found, allVisible.Status);
+                Assert.Equal(ReviewFault.None, allVisible.Fault);
+                Assert.Equal(8, allVisible.Index.Length);
+
+                //◆ Leg 2: the SAME eight rows, filtered, in one wide page: the filter alone hides every one of
+                //◆  them, not a small fold forcing a short page.
+                ReviewSlice filteredWide = offer.Review.ReadReview(new ReadReviewRequest(binding, retainedOnly,
+                    50, 8 * 65536, null, Cut()), CancellationToken.None);
+                Assert.Equal(ReviewStatus.Found, filteredWide.Status);
+                Assert.Equal(ReviewFault.None, filteredWide.Fault);
+                Assert.False(filteredWide.Index.IsDefault);
+                Assert.Empty(filteredWide.Index);
+
+                //◆ Leg 3: the fold-charged, filtered course over the EXACT same bound source and rows, on its
+                //◆  own Box so legs 1-2's completed reads leave no state behind.
+                ReviewReadLimits smallFold = new ReviewReadLimits(2, 3, 50, 8 * 65536, 16, 65536);
+                ReviewReadsOffer smallOffer = ReviewReadsBox.Create(root.Physical, record, smallFold, TimeProvider.System);
+                root.RegisterRetirements(smallOffer.Retirements);
 
                 var seen = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
                 string after = null;
                 bool refusedAtLeastOnce = false;
                 for (int page = 0; page < 8; page++)
                 {
-                    ReviewSlice slice = offer.Review.ReadReview(new ReadReviewRequest(binding,
-                        Unconstrained(), 50, 8 * 65536, after, Cut()), CancellationToken.None);
+                    ReviewSlice slice = smallOffer.Review.ReadReview(new ReadReviewRequest(binding, retainedOnly,
+                        50, 8 * 65536, after, Cut()), CancellationToken.None);
                     if (slice.Status == ReviewStatus.Found)
                     {
                         Assert.True(refusedAtLeastOnce, "reached Found without any prior capacity refusal");
                         Assert.Equal(ReviewFault.None, slice.Fault);
                         Assert.Null(slice.After);
-                        //◆ Established-but-empty, never unestablished: this page's own Timeline is a real,
-                        //◆  observed, nothing-left-to-fold answer, not the absence a refusing page leaves.
-                        Assert.False(slice.Timeline.IsDefault);
-                        Assert.Empty(slice.Timeline);
+                        //◆ Established-but-empty, never unestablished: a real, observed, nothing-visible
+                        //◆  answer, not the absence a refusing page leaves.
+                        Assert.False(slice.Index.IsDefault);
+                        Assert.Empty(slice.Index);
                         return;
                     }
                     Assert.Equal(ReviewStatus.Unavailable, slice.Status);
                     Assert.Equal(ReviewFault.Capacity, slice.Fault);
-                    //◆ Nothing established: a refusing page returns no usable partial rows at all.
-                    Assert.True(slice.Timeline.IsDefault, "a refusing page must establish nothing");
+                    //◆ Nothing established: a refusing page returns no usable partial rows at all, hidden or not.
+                    Assert.True(slice.Index.IsDefault, "a refusing page must establish nothing");
                     Assert.False(string.IsNullOrEmpty(slice.After));
                     Assert.True(seen.Add(slice.After), "the capacity cursor did not advance");
                     after = slice.After;
@@ -844,6 +873,17 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 }
                 Assert.True(false, "the finite folded selection did not finish");
             });
+        }
+
+        //◆ One hidden artifact fact: Retained-availability-excluded (ProjectArtifact always records Unknown),
+        //◆  real enough to cost a fold entry and to appear in an unfiltered read.
+        private static RecordedEvidence ArtifactRow(long sequence)
+        {
+            string id = "art-hidden-" + sequence;
+            QualifiedArtifact artifact = new QualifiedArtifact(id, null, null, "image/jpeg", "jpeg-baseline-v1",
+                "stills/" + id + ".jpg", new ContentBinding(512, "sha-" + id), "source-" + id, Observed(sequence));
+            return new RecordedEvidence(sequence, EvidenceFactKind.QualifiedArtifact, null, null, null, null,
+                null, null, null, artifact, null, null);
         }
 
         //◆ A green overview must not hide supported command failures or irrecoverable/missing required evidence.
