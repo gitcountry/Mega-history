@@ -27,10 +27,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
         //◆    Oversize, exactly at the bound admitted; both Ingress/Ordinary at that represented point.
         //◆  6 Every other eligible JPEG/Held becomes the one unadmitted candidate => Buffered: retained, not yet
         //◆    Accepted, with no Sequence, no mark and no sink offer until a selection admits it. It supersedes a
-        //◆    candidate still waiting, which is then discarded: a Full Ingress/Ordinary loss at the superseded
-        //◆    sample's represented point when that sample was already due for selection or samples another session
-        //◆    (its own owed place in the evidence is gone), and otherwise mere oversampling between two cadence
-        //◆    points, which is no loss and no gap.
+        //◆    candidate still waiting, which is then discarded. That discard is a Full Ingress/Ordinary loss at the
+        //◆    superseded sample's own represented point in two cases: it samples another session (its own owed place
+        //◆    is gone whatever the schedule), or a cadence point had come due with none taken, which is charged ONCE
+        //◆    per such point - however many further repaints replace each other inside it - because one point has one
+        //◆    owed place and one sample can hold it. Every other supersede is oversampling: no loss and no gap. The
+        //◆    count therefore follows the points this queue really saw superseded, never the repaint rate, and a
+        //◆    source that stopped repainting is charged nothing. The closing latch shortens the final interval so
+        //◆    its waiting candidate is selectable at once; that is not a point coming due unserved and is not
+        //◆    charged, while a cross-session supersede inside it still is.
         //◆  7 Eligible typed provider Degradation => Accepted, merge Provider/Ordinary even while a candidate waits,
         //◆    preserving actual count/extent/receipt facts; no JPEG slot, Sequence or sink offer. Unknown source stays
         //◆    unestablished.

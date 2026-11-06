@@ -236,6 +236,38 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
                 FrameSamples.Describe(Assert.Single(_queue.Losses())));
         }
 
+        //◇ The closing latch shortens the last interval so its waiting candidate is selectable at once and the
+        //◇ final repaint is not stranded. That is not a point coming due unserved, so ordinary replacements inside
+        //◇ it are oversampling, while another session's sample there is still its own lost place. The clock never
+        //◇ moves in this case, so only the latch could make a candidate look due.
+        [Fact]
+        public void Supersede_ChargesNoCadencePointInsideTheShortenedClosingInterval_AndStillChargesAnotherSession()
+        {
+            Bind();
+            Assert.Equal(IngressAnswer.Accepted, Deliver(FrameSamples.Frame(100)));
+            Assert.Equal(1, Taken().Sequence);
+            Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(200)));
+            Assert.False(Claimable(), "the cadence point has not been reached");
+
+            Assert.True(_queue.BeginClosing(FrameSamples.Binding(), FrameSamples.Point(1000)));
+            FrameEvent repaint = FrameSamples.Frame(220);
+            Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(210)));
+            Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(repaint));
+            Assert.Empty(_queue.Losses());
+            Assert.Equal(2, _queue.Discarded);
+
+            Assert.Equal(IngressAnswer.Accepted, Select());
+            QueuedFrame last = Taken();
+            Assert.True(last.Sequence == 2 && ReferenceEquals(last.Frame, repaint), "the final repaint is still selected");
+            Assert.Empty(_queue.Losses());
+
+            Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(230)));
+            Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.FrameOfOtherSession(240)));
+            Assert.Equal(3, _queue.Discarded);
+            Assert.Equal("Ingress|Ordinary|1|1|True|1|0|1|True|230/230|230/230|230/230|230/230|0",
+                FrameSamples.Describe(Assert.Single(_queue.Losses())));
+        }
+
         [Fact]
         public void TryClaimDue_ReportsTheTimeLeftUntilTheNextSelectionPoint_AndClaimsNothingBeforeIt()
         {
