@@ -381,10 +381,10 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ Four owned variants a correct wholeness check must still reject: real damage (IoFailure) surfacing
+        //◆ Five owned variants a correct wholeness check must still reject: real damage (IoFailure) surfacing
         //◆ only on the page after a clean Capacity page; Capacity claiming After null as a terminal page;
-        //◆ a produced After value reused rather than advanced (undetected by adjacent-only chaining); and a
-        //◆ source-pin change on the claimed terminal page.
+        //◆ a produced After value reused rather than advanced (undetected by adjacent-only chaining); a
+        //◆ source-pin change on the claimed terminal page; and a Found status whose own fault is not None.
         [Fact]
         public void SeriesLaw_RejectsDamagedCapacityWithoutAfterRepeatedCursorAndSourceChange()
         {
@@ -430,6 +430,17 @@ namespace Mega.Tests.ProductGoals
                     //◇ check alone, independent of the page's own status/fault.
                     SeriesPageEnvelope("exec-series-sc", "act-series-sc", "B", "cursor-sc-1", "Found", "None", null,
                         null, new JsonArray(RealShapedResourceSample("tick-sc-1")))
+                });
+
+                AssertSeriesNotWhole(work, "found-corrupt", "exec-series-fc", "act-series-fc", new[]
+                {
+                    SeriesPageEnvelope("exec-series-fc", "act-series-fc", "A", null, "Partial", "Capacity",
+                        CapacityPageReason, "cursor-fc-1", new JsonArray()),
+                    //◇ Found alone is not enough: a nonNone fault on the claimed terminal page, with an
+                    //◇ otherwise consistent pin and chain, must still reject it.
+                    SeriesPageEnvelope("exec-series-fc", "act-series-fc", "A", "cursor-fc-1", "Found", "Corrupt",
+                        "the retained record disagreed with its own recorded identity on this page",
+                        null, new JsonArray(RealShapedResourceSample("tick-fc-1")))
                 });
             });
         }
