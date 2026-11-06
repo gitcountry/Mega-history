@@ -686,6 +686,16 @@ namespace Mega.ArchitectureChecks
                 if (!m.IsStatic && m.Name == "get_Chars") return m.Parameters.Length == 1 && Special(m.Parameters[0].Type, SpecialType.System_Int32) && Special(m.ReturnType, SpecialType.System_Char);
                 return m.IsStatic && m.Name == "IsNullOrEmpty" && m.Parameters.Length == 1 && Special(m.Parameters[0].Type, SpecialType.System_String);
             }
+            //◆ Pure kinds may decode supplied base64 with this exact trusted corlib member only.
+            private static bool AdmittedBase64(IMethodSymbol m)
+            {
+                var result = m.ReturnType as IArrayTypeSymbol;
+                return m.IsStatic && !m.IsGenericMethod && m.Name == "FromBase64String"
+                    && Framework(m.ContainingType, "System.Convert")
+                    && m.Parameters.Length == 1 && m.Parameters[0].RefKind == RefKind.None
+                    && Special(m.Parameters[0].Type, SpecialType.System_String)
+                    && result != null && result.Rank == 1 && Special(result.ElementType, SpecialType.System_Byte);
+            }
             //◆ An inert static field: a constant, exact corlib String.Empty (the known literal-equivalent readonly
             //◆ field, not a general string field), or a static readonly TimeSpan or ImmutableArray of pure elements
             //◆ whose declaring type's initializer is already governed: corlib, the pinned immutable-collections
@@ -727,7 +737,7 @@ namespace Mega.ArchitectureChecks
                 if (Pure(kind))
                 {
                     if (Pure(tk)) return null;
-                    if (AdmittedMemory(m, operation) || AdmittedOrdinal(m, operation) || AdmittedInvariantText(m, operation) || AdmittedDuration(m) || AdmittedImmutable(m)) return null;
+                    if (AdmittedMemory(m, operation) || AdmittedOrdinal(m, operation) || AdmittedInvariantText(m, operation) || AdmittedDuration(m) || AdmittedImmutable(m) || AdmittedBase64(m)) return null;
                     if (AdmittedInert(m) || AdmittedClosedText(m)) return null;
                     if (Special(m.ContainingType, SpecialType.System_Object) && m.MethodKind == MethodKind.Constructor) return null;
                     //◆ A pure body reads the observation it was given: an auto-implemented getter runs no user code.
