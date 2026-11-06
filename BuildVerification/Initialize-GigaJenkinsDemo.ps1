@@ -117,8 +117,8 @@ function Resolve-GigaRoot(){
  return (Resolve-Path -LiteralPath $GigaRoot).Path
 }
 function Resolve-PlaywrightPackageRoot(){
- $pw=Join-Path $env:USERPROFILE '.nuget\packages\microsoft.playwright\1.61.0\.playwright'
- if(-not(Test-Path -LiteralPath $pw -PathType Container)){throw 'Microsoft.Playwright 1.61.0 package absent from the NuGet cache; restore with -PrepareDependencies first'}
+ $pw=Join-Path $env:USERPROFILE '.nuget\packages\microsoft.playwright\1.63.0\.playwright'
+ if(-not(Test-Path -LiteralPath $pw -PathType Container)){throw 'Microsoft.Playwright 1.63.0 package absent from the NuGet cache; restore with -PrepareDependencies first'}
  return $pw
 }
 function Resolve-Browsers([string]$browsersPath){
@@ -129,7 +129,7 @@ function Resolve-Browsers([string]$browsersPath){
  if(-not $PrepareDependencies){throw 'pinned chromium-1228 not cached; -PrepareDependencies not set'}
  $pw=Resolve-PlaywrightPackageRoot
  $node=Join-Path $pw 'node\win32_x64\node.exe'; $cli=Join-Path $pw 'package\cli.js'
- if(-not(Test-Path -LiteralPath $node) -or -not(Test-Path -LiteralPath $cli)){throw 'Microsoft.Playwright 1.61.0 bundled node/cli absent from the NuGet cache'}
+ if(-not(Test-Path -LiteralPath $node) -or -not(Test-Path -LiteralPath $cli)){throw 'Microsoft.Playwright 1.63.0 bundled node/cli absent from the NuGet cache'}
  & $node $cli install chromium --no-shell; if($LASTEXITCODE -ne 0){throw 'playwright chromium install failed'}
  if(-not(Test-Path -LiteralPath $chrome -PathType Leaf) -or (Sha $chrome) -ne $pin){throw 'installed chromium does not match the pinned image hash; no waiver'}
 }
@@ -159,7 +159,7 @@ $browsersPath=Join-Path $ToolsRoot 'browsers'; Resolve-Browsers $browsersPath
 # The bundled node.exe is used above to run chromium's installer but is never put on PATH by that call;
 # the existing Controller's own Get-Command node.exe needs it there too, so prepend it here (this process only).
 $nodeExe=Join-Path (Resolve-PlaywrightPackageRoot) 'node\win32_x64\node.exe'
-if(-not(Test-Path -LiteralPath $nodeExe -PathType Leaf)){throw 'Microsoft.Playwright 1.61.0 bundled node.exe absent from the NuGet cache'}
+if(-not(Test-Path -LiteralPath $nodeExe -PathType Leaf)){throw 'Microsoft.Playwright 1.63.0 bundled node.exe absent from the NuGet cache'}
 $env:PATH=(Split-Path $nodeExe)+';'+$env:PATH
 if(-not(Get-Command git.exe -CommandType Application -ErrorAction SilentlyContinue)){throw 'git.exe must already resolve on PATH for the controller'}
 Write-Output ('TOOLS dotnet='+$dotnetExe+' java='+$javaExe+' war='+$war+' giga='+$gigaRoot+' browsers='+$browsersPath+' node='+$nodeExe)

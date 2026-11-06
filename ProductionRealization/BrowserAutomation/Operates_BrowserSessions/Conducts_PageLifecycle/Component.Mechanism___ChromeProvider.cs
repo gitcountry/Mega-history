@@ -54,7 +54,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //◆  task of this file's own, never on a caller's thread. Every SDK callback enters and leaves a counted section;
     //◆  Retire answers Done only when the ledger is empty, no callback runs, the cut attempt did not throw and every
     //◆  subscription ended. CloseAsync returning, or Dispose returning, is never taken as that join.
-    //◇ Playwright 1.61.0's StdIOTransport.Close shuts the driver's stdin and then waits for its exit with no
+    //◇ This pinned SDK's StdIOTransport.Close shuts the driver's stdin and then waits for its exit with no
     //◇  bound, and its IsClosed can be set before another close's wait finishes, so neither return is a join.
     //◆ Owed (not proved): that no SDK event reaches a handler after the connection ended. A late callback
     //◆  only records into retired state: the cast handler is detached and its closed flag stops any enqueue. Proving
@@ -1921,7 +1921,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  this thread, before this call returns, so the owner that stops a peer next cannot get ahead of them;
         //◆  everything that waits for them, and the blocking disposal itself, runs on the one held task below,
         //◆  never on the caller's thread. Retire stays bounded by its cut and counts that task as acting.
-        //◇ Playwright 1.61.0's transport close waits for the driver's exit without bound, so no wait on it may
+        //◇ This pinned SDK's transport close waits for the driver's exit without bound, so no wait on it may
         //◇  run on a caller's thread.
         //◆ One cut attempt runs at a time (CutAttempts); a later call starts another for an object the last
         //◆  one did not cover, or again after an attempt that threw. A browser stop (B1's kill) that closes the
@@ -2324,7 +2324,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         }
 
         //◆ a fixed category for a provider code, never free text from the SDK or the page.
-        //◇ Verified of Playwright 1.61.0: PlaywrightException is public, TargetClosedException is internal, no
+        //◇ Verified of this pinned SDK: PlaywrightException is public, TargetClosedException is internal, no
         //◇  Microsoft.Playwright.TimeoutException exists, and an elapsed operation budget arrives as the framework
         //◇  System.TimeoutException. These are the resolved types this file categorizes by; it never reads the
         //◇  SDK's message text, and no category here decides an outcome.

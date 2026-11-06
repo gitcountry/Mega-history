@@ -249,8 +249,8 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
 
                 //◆ the admission witness is the browser's own console event for this exact text, so the
                 //◆  request is established as EXECUTED by Chrome rather than merely created here. The request is
-                //◆  the public page evaluate; 1.61 offers no options or timeout overload for it, so nothing
-                //◆  shortens it and a never-resolving promise keeps it outstanding by construction.
+                //◆  the public page evaluate; the declared SDK offers no options or timeout overload for it, so
+                //◆  nothing shortens it and a never-resolving promise keeps it outstanding by construction.
                 //◇ The signal outlives this block and is released only once no further callback can reach it,
                 //◇ which is after the driver is gone; releasing it earlier would set a disposed event in the SDK's
                 //◇ own delivery.

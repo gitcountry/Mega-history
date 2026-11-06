@@ -7,12 +7,12 @@ using Xunit.Abstractions;
 
 namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
 {
-    //◆ The claim is about Microsoft.Playwright 1.61.0 as cached here, driving the pinned Chrome 1228: when one
-    //◆  public page request is still outstanding, does its Task settle? No Mega production runs on the tested
-    //◆  path - no provider, no owned-process box, no product witness asset - so nothing here is evidence about
-    //◆  any Mega component, and in particular this is NOT a proof of the identity of the one unattributed
-    //◆  pending-task failure in the Browser suite: it can show that a class of non-settlement exists and is
-    //◆  reachable, never that that survivor was of this class.
+    //◆ The claim is about this project's declared Microsoft.Playwright SDK as cached here, driving the pinned
+    //◆  Chrome 1228: when one public page request is still outstanding, does its Task settle? No Mega production
+    //◆  runs on the tested path - no provider, no owned-process box, no product witness asset - so nothing here
+    //◆  is evidence about any Mega component, and in particular this is NOT a proof of the identity of the one
+    //◆  unattributed pending-task failure in the Browser suite: it can show that a class of non-settlement
+    //◆  exists and is reachable, never that that survivor was of this class.
     //◆ Every arm establishes its own premises positively before it claims anything: the pinned image by hash,
     //◆  the staged driver image, the browser's own published endpoint, the request EXECUTED by Chrome (its own
     //◆  console event for this exact marker), the exact retained identities, and the losses observed through the
@@ -39,9 +39,9 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
         //◆  contract is about, and the duty asserted is the healthy one — such a request settles, one way or
         //◆  another, once its owner has disposed the connection it was submitted on and that driver's exit is
         //◆  observed. The browser root is killed only afterwards, as this arm's own cleanup.
-        //◇ This cached 1.61 may fail this behaviourally, with every premise met. That red is the causal
-        //◇ finding and is deliberately not encoded as a pass. An unsettled task is reported as unsettled within
-        //◇ this control's own bound, which the message names; it is never read as "never settles".
+        //◇ The declared SDK's own behaviour here is this test's finding, not assumed in advance. An unsettled
+        //◇ task is reported as unsettled within this control's own bound, which the message names; it is never
+        //◇ read as "never settles".
         [Fact]
         public void PendingPageRequest_SettlesAfterItsOwnerDisposedTheDriver_WhenChromeAndThatDriverWereBothStillAlive()
         {
