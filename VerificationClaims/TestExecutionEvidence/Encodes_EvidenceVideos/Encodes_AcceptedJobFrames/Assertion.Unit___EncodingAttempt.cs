@@ -745,6 +745,192 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(1, admission.ReleaseCalls);
         }
 
+        //◆ The caller duty a RETAINED terminal reply creates. These three cases share one arrangement and
+        //◆  differ only in which operation the owner holds a completed reply for, because that is the whole
+        //◆  discriminator: this course resumes by re-issuing EncodeFor, then Finalize, then DecodeBack, and the
+        //◆  owner admits only the very operation whose reply it holds. A retained Slice therefore self-delivers,
+        //◆  while a retained Finalize or DecodeBack is unreachable from a resumption that starts earlier - the
+        //◆  earlier operation is refused Busy, so the reply is never taken and this attempt's session, exclusion
+        //◆  and slot are kept with no remaining way to reach the real terminal or verification result.
+        //◇ EncodeStatus.Unfinished has two distinct origins in the real owner: a body still acting, which
+        //◇  retains nothing and is what ProcessVideo_UnfinishedCallRetainsExactAttemptAndExclusion already
+        //◇  covers, and a body that COMPLETED while the delivering caller's own cut lapsed, which reserves this
+        //◇  owner for that one operation. Only the second is modelled here, and the reservation is asserted
+        //◇  positively so a case cannot pass while the arrangement quietly failed to reserve anything.
+        //◇ Controlled protocol proof of the owner's own documented rule, driven by this case's own calls. It
+        //◇  establishes nothing about Media Foundation timing, about which native step any real tail came from,
+        //◇  or about C11's actual Pending/NativeTail answer, whose step is not established by anyone.
+        [Fact]
+        public void ProcessVideo_AResumedCallMustRetrieveTheRetainedFinalizeReply_NotReissueTheSliceBeforeIt()
+        {
+            var port = new EncoderPort();
+            var admission = new AdmissionPort();
+            var host = new HostObservationPort();
+            var session = new EncoderSessionPort();
+            var slot = new EncodeJobSlot();
+            var subject = new EncodingAttempt(port, admission, host, slot, new ManualClock());
+            MonotonicCut cut = Live();
+
+            //◆ One healthy opening and one slice that writes the whole timeline, then a Finalize whose body
+            //◆  completed Finalized while this caller's delivery lapsed: the owner answers Unfinished and keeps
+            //◆  that exact reply.
+            host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
+            admission.WillDecide(Start());
+            admission.WillAcquire(Hold());
+            port.WillBegin(Outcome(EncodeStatus.Started), session);
+            session.WillSlice(Written(EncodeStatus.Started, 1, true));
+            port.WillRetainCompletedFinalize(Outcome(EncodeStatus.Finalized));
+
+            VideoProcessingAnswer tail = subject.ProcessVideo(Processing(cut), CancellationToken.None);
+            Assert.Equal(VideoProcessingStatus.Pending, tail.Status);
+            Assert.Equal(VideoPendingReason.NativeTail, tail.Pending);
+            Assert.Equal(1, session.EncodeCalls);
+            Assert.Equal(1, session.FinalizeCalls);
+            Assert.Equal(0, port.DecodeCalls);
+            Assert.True(port.RetainedReplyHeld, "the arrangement did not actually reserve this owner, so "
+                + "nothing below would be about a retained reply at all");
+            Assert.Equal(0, port.RetainedDeliveries);
+            Assert.NotNull(slot.ReadActive());
+            Assert.Equal(0, admission.ReleaseCalls);
+
+            //◆ The resumption's duty: reach that same Finalize again and take its retained answer, then the
+            //◆  verification the course owes. Re-issuing the slice first cannot do it - this owner refuses an
+            //◆  unrelated operation while it holds a reply - and no later call can clear the reservation either,
+            //◆  so the attempt would keep its session, its hold and the one slot with no route to a terminal.
+            var content = new ContentBinding(4096, Digest);
+            host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
+            admission.WillDecide(Continue());
+            port.WillDecode(Decoded(DecodeBackStatus.Decoded, 1, content, 4000, new DecodedSample(0, 4000)));
+            VideoProcessingAnswer resumed = subject.ProcessVideo(Processing(cut), CancellationToken.None);
+
+            Assert.True(session.FinalizeCalls == 2, "the resumption answered " + resumed.Status + "/"
+                + resumed.Pending + " after " + session.EncodeCalls + " slice and " + session.FinalizeCalls
+                + " finalize calls: it re-issued the slice this owner refuses while holding the completed "
+                + "Finalize reply, so that reply is unreachable and this attempt keeps its session, its "
+                + "exclusion and the one slot with no remaining route to a terminal answer");
+            Assert.Equal(1, port.RetainedDeliveries);
+            Assert.False(port.RetainedReplyHeld);
+            Assert.Equal(VideoProcessingStatus.Verified, resumed.Status);
+            Assert.Equal(1, port.BeginCalls);
+            Assert.Equal(1, admission.AcquireCalls);
+            Assert.Equal(1, admission.ReleaseCalls);
+            Assert.Null(slot.ReadActive());
+
+            //◇ Custody really ended, so an independent successor job is admitted and runs healthy on this
+            //◇  same owner rather than meeting a slot this attempt never gave up.
+            var next = new EncoderSessionPort();
+            WillRunHealthy(port, admission, host, next, content, Hold());
+            Assert.Equal(VideoProcessingStatus.Verified,
+                subject.ProcessVideo(Processing(cut, Execution, "job-2", "attempt-2"),
+                    CancellationToken.None).Status);
+        }
+
+        //◆ The same duty for the course's last native operation: a DecodeBack whose body completed Decoded
+        //◆  while the delivery lapsed. The resumption must re-issue that very decode; re-issuing the slice is
+        //◆  refused Busy, and the Finalize between them is never reached either.
+        [Fact]
+        public void ProcessVideo_AResumedCallMustRetrieveTheRetainedDecodeReply_NotReissueTheSliceBeforeIt()
+        {
+            var port = new EncoderPort();
+            var admission = new AdmissionPort();
+            var host = new HostObservationPort();
+            var session = new EncoderSessionPort();
+            var slot = new EncodeJobSlot();
+            var subject = new EncodingAttempt(port, admission, host, slot, new ManualClock());
+            MonotonicCut cut = Live();
+            var content = new ContentBinding(4096, Digest);
+
+            host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
+            admission.WillDecide(Start());
+            admission.WillAcquire(Hold());
+            port.WillBegin(Outcome(EncodeStatus.Started), session);
+            session.WillSlice(Written(EncodeStatus.Started, 1, true));
+            session.WillFinalize(Outcome(EncodeStatus.Finalized));
+            port.WillRetainCompletedDecode(
+                Decoded(DecodeBackStatus.Decoded, 1, content, 4000, new DecodedSample(0, 4000)));
+
+            VideoProcessingAnswer tail = subject.ProcessVideo(Processing(cut), CancellationToken.None);
+            Assert.Equal(VideoProcessingStatus.Pending, tail.Status);
+            Assert.Equal(VideoPendingReason.NativeTail, tail.Pending);
+            Assert.Equal(1, session.EncodeCalls);
+            Assert.Equal(1, session.FinalizeCalls);
+            Assert.Equal(1, port.DecodeCalls);
+            Assert.True(port.RetainedReplyHeld, "the arrangement did not actually reserve this owner, so "
+                + "nothing below would be about a retained reply at all");
+            Assert.Equal(0, port.RetainedDeliveries);
+            Assert.NotNull(slot.ReadActive());
+            Assert.Equal(0, admission.ReleaseCalls);
+
+            host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
+            admission.WillDecide(Continue());
+            VideoProcessingAnswer resumed = subject.ProcessVideo(Processing(cut), CancellationToken.None);
+
+            Assert.True(port.DecodeCalls == 2, "the resumption answered " + resumed.Status + "/"
+                + resumed.Pending + " after " + session.EncodeCalls + " slice, " + session.FinalizeCalls
+                + " finalize and " + port.DecodeCalls + " decode calls: it re-issued the slice this owner "
+                + "refuses while holding the completed decode reply, so the verification this attempt already "
+                + "paid for is unreachable and its custody is kept with no route to a terminal answer");
+            Assert.Equal(1, port.RetainedDeliveries);
+            Assert.False(port.RetainedReplyHeld);
+            Assert.Equal(VideoProcessingStatus.Verified, resumed.Status);
+            Assert.Equal(1, port.BeginCalls);
+            Assert.Equal(1, admission.ReleaseCalls);
+            Assert.Null(slot.ReadActive());
+        }
+
+        //◆ The control that makes the two cases above discriminating rather than vacuous, and the reason the
+        //◆  defect has gone unseen: when the retained reply belongs to the SLICE, the resumption's own first
+        //◆  operation IS that operation, so the reply self-delivers and the whole course completes. The
+        //◆  arrangement, the owner's rule and the resumed call are otherwise identical.
+        [Fact]
+        public void ProcessVideo_AResumedCallSelfDeliversARetainedSliceReply_BecauseItReissuesThatStepFirst()
+        {
+            var port = new EncoderPort();
+            var admission = new AdmissionPort();
+            var host = new HostObservationPort();
+            var session = new EncoderSessionPort();
+            var slot = new EncodeJobSlot();
+            var subject = new EncodingAttempt(port, admission, host, slot, new ManualClock());
+            MonotonicCut cut = Live();
+            var content = new ContentBinding(4096, Digest);
+
+            host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
+            admission.WillDecide(Start());
+            admission.WillAcquire(Hold());
+            port.WillBegin(Outcome(EncodeStatus.Started), session);
+            port.WillRetainCompletedSlice(Written(EncodeStatus.Started, 1, true));
+
+            VideoProcessingAnswer tail = subject.ProcessVideo(Processing(cut), CancellationToken.None);
+            Assert.Equal(VideoProcessingStatus.Pending, tail.Status);
+            Assert.Equal(VideoPendingReason.NativeTail, tail.Pending);
+            Assert.Equal(1, session.EncodeCalls);
+            Assert.Equal(0, session.FinalizeCalls);
+            Assert.True(port.RetainedReplyHeld);
+            Assert.Equal(0, port.RetainedDeliveries);
+
+            host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
+            admission.WillDecide(Continue());
+            session.WillFinalize(Outcome(EncodeStatus.Finalized));
+            port.WillDecode(Decoded(DecodeBackStatus.Decoded, 1, content, 4000, new DecodedSample(0, 4000)));
+            VideoProcessingAnswer resumed = subject.ProcessVideo(Processing(cut), CancellationToken.None);
+
+            Assert.Equal(VideoProcessingStatus.Verified, resumed.Status);
+            Assert.Equal(2, session.EncodeCalls);
+            Assert.Equal(1, port.RetainedDeliveries);
+            Assert.False(port.RetainedReplyHeld);
+            Assert.Equal(1, session.FinalizeCalls);
+            Assert.Equal(1, port.DecodeCalls);
+            Assert.Equal(1, port.BeginCalls);
+            Assert.Equal(1, admission.ReleaseCalls);
+            Assert.Null(slot.ReadActive());
+
+            //◇ Nothing of this attempt is owed afterwards, so this unit's own retirement is clean: the
+            //◇  retained reply was taken by its own operation and no second release is replayed.
+            port.WillRetire(new EncoderRetirement(EncoderRetirementStatus.Retired, null));
+            Assert.Equal(VideoRetirementStatus.Retired, subject.Retire(cut, CancellationToken.None).Status);
+            Assert.Equal(1, admission.ReleaseCalls);
+        }
+
         //◆ Cancellation ends observation, not native ownership; later owned cleanup must still join.
         [Fact]
         public void ProcessVideo_CancellationDoesNotReplayOrAbandonAnActingNativeCall()
