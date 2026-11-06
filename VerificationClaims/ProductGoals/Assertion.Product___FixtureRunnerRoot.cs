@@ -22,10 +22,13 @@ namespace Mega.Tests.ProductGoals
     //◆  tuning file is resolved again for every execution and is NOT frozen by that first construction. A
     //◆  product that cached the tuning file in the runner, or that re-derived its host image per execution,
     //◆  fails here in opposite directions.
-    //◆ NOT proved here: that the once-per-runner refusal path can be reached at all. The entry refuses its
-    //◆  startup only when its own deployment answers no location or a non-drive path, and neither is
-    //◆  producible by a supported stage or by anything confined to owned child processes; that law stays
-    //◆  unexercised rather than driven through an unsupported deployment.
+    //◆ NOT proved here: that the cached-construction refusal path can be reached. Locate refuses on exactly
+    //◆  two legs, both derived from the deployment's own answer: Missing (no location) or Malformed (not an
+    //◆  absolute drive path). Missing needs the fixture package at a drive root, outside the documented stage
+    //◆  layout and not producible by anything confined to owned child processes. Malformed is NOT equally
+    //◆  unreachable: the documented layout deployed on an ordinary UNC share composes a non-drive path and
+    //◆  would reach it. That is a real supported failure this freeze does not exercise — recorded as an
+    //◆  unproved limit, not waived as unreachable — and no network share is created here to drive it.
     public sealed class FixtureRunnerRootProductTest
     {
         private const string Run = "rr-run-1";
@@ -35,9 +38,10 @@ namespace Mega.Tests.ProductGoals
         private const string Group = "First frozen";
         private const string PassedRow = "Passed: ";
         private const string CadenceKey = "frame-cadence-ms=";
-        //◆ The shipped default this stage is published with, and one other legal value: the tuning file's own
-        //◆  bound is "at least 1", so both resolve and only the cadence differs between them.
-        private const int FirstCadenceMs = 250;
+        //◆ The one cadence this case rewrites to; the tuning file's own bound is "at least 1", so it resolves
+        //◆  like any other legal value. The first cadence is never hard-coded: it is read from the stage's
+        //◆  actual published file before anything runs, so this case proves agreement with whatever that
+        //◆  stage ships rather than making the shipped default a test prerequisite.
         private const int SecondCadenceMs = 500;
         private const int LabelBoundMs = 60000;
         private const int MarkerBoundMs = 60000;
@@ -63,7 +67,10 @@ namespace Mega.Tests.ProductGoals
             live["MEGA_FIXTURE_ROW_TIMEOUT_MS"] = "1 0";
             live["MEGA_RUNTIME_EXECUTABLE"] = "C:\\no-such-stage\\no-such-host.exe";
             Dictionary<string, string> read = runnerCase.CompleteEnvironment();
-            Assert.Equal(FirstCadenceMs, PublishedCadence(runnerCase));
+            //◆ Captured once from the stage's own active file, never assumed: whatever this stage actually
+            //◆  ships is the first expectation, and the rewrite target must still be a different legal value.
+            int firstCadenceMs = PublishedCadence(runnerCase);
+            Assert.NotEqual(firstCadenceMs, SecondCadenceMs);
             //◆ The expectation for what the first execution must freeze, taken from the bytes this stage holds
             //◆  before anything runs; the product's own answer never supplies it.
             string firstExpected = Sha256File(runnerCase.SettingsFile);
@@ -124,7 +131,7 @@ namespace Mega.Tests.ProductGoals
                 //◆ One private host per execution (REQ-034), not one reused for both.
                 Assert.NotEqual(hosts[0].Pid, hosts[1].Pid);
 
-                AssertEachExecutionFrozeItsOwnTuning(runnerCase, read, firstExpected,
+                AssertEachExecutionFrozeItsOwnTuning(runnerCase, read, firstCadenceMs, firstExpected,
                     Sha256File(runnerCase.SettingsFile));
             }
             catch (Exception primary) { failure = primary; }
@@ -153,7 +160,7 @@ namespace Mega.Tests.ProductGoals
         //◆  this case's own SHA-256 of those bytes, not anything the product answered — so the first execution
         //◆  still carries the content it froze and the later edit did not rewrite it.
         private static void AssertEachExecutionFrozeItsOwnTuning(StockRunnerCase runnerCase,
-            Dictionary<string, string> read, string firstExpected, string secondExpected)
+            Dictionary<string, string> read, int firstCadenceMs, string firstExpected, string secondExpected)
         {
             Assert.NotEqual(firstExpected, secondExpected);
             CommandRun located = runnerCase.Command(read, "--mega-review", "locate", "--run", Run,
@@ -171,45 +178,26 @@ namespace Mega.Tests.ProductGoals
                 JsonElement[] items = envelope.GetProperty("answer").GetProperty("items")
                     .EnumerateArray().ToArray();
                 Assert.Equal(2, items.Length);
-                AssertFrozen(items, FirstTest, FirstCadenceMs, firstExpected, located);
-                AssertFrozen(items, SecondTest, SecondCadenceMs, secondExpected, located);
+                AssertFrozen(items, FirstTest, firstCadenceMs, firstExpected);
+                AssertFrozen(items, SecondTest, SecondCadenceMs, secondExpected);
             }
         }
 
         //◆ The one located execution of this test reference: its resolution is Resolved, its terms hold the
         //◆  cadence that stage declared for it, and its content digest is exactly this case's own digest of
-        //◆  those bytes.
-        private static void AssertFrozen(JsonElement[] items, string test, int cadenceMs, string expectedDigest,
-            CommandRun located)
+        //◆  those bytes. The cadence is the published string itself (GetString refuses a Number outright, so
+        //◆  no separate representation check is needed), compared against the one invariant string the ticks
+        //◆  value must equal; no parser or range is needed for an expectation already known exactly.
+        private static void AssertFrozen(JsonElement[] items, string test, int cadenceMs, string expectedDigest)
         {
             JsonElement activation = Assert.Single(items.Where(item =>
                 item.GetProperty("activation").GetProperty("externalReferences").GetProperty("test")
                     .GetString() == test)).GetProperty("activation");
             JsonElement policy = activation.GetProperty("policy");
             Assert.Equal("Resolved", policy.GetProperty("kind").GetString());
-            Assert.Equal(TimeSpan.FromMilliseconds(cadenceMs).Ticks,
-                Ticks(policy.GetProperty("terms").GetProperty("capture"), "frameCadenceTicks", located));
+            Assert.Equal(TimeSpan.FromMilliseconds(cadenceMs).Ticks.ToString(CultureInfo.InvariantCulture),
+                policy.GetProperty("terms").GetProperty("capture").GetProperty("frameCadenceTicks").GetString());
             Assert.Equal(expectedDigest, policy.GetProperty("digest").GetString());
-        }
-
-        //◆ One tick count in the representation this wire mandates: an Int64 as an invariant decimal JSON
-        //◆  string, never a JSON number (the schema's own scalar rules; the renderer quotes every Int64 while
-        //◆  it leaves Int32 bare). Read as exactly that one shape — a number here is drift and must redden,
-        //◆  which is why nothing falls back to a second reading — and parsed with no sign, separator or other
-        //◆  number form admitted.
-        //◆ Its range is the contract's own: a tick count at least the one millisecond the tuning grammar
-        //◆  requires, and well under a day, so a value rendered in milliseconds or in another unit fails here
-        //◆  rather than being compared as if it were ticks.
-        private static long Ticks(JsonElement owner, string name, CommandRun located)
-        {
-            JsonElement value = owner.GetProperty(name);
-            Assert.Equal(JsonValueKind.String, value.ValueKind);
-            string text = value.GetString();
-            long ticks;
-            Assert.True(long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out ticks),
-                name + " is not an invariant decimal Int64 string: " + text + "; " + located.Describe());
-            Assert.InRange(ticks, TimeSpan.TicksPerMillisecond, TimeSpan.TicksPerDay);
-            return ticks;
         }
 
         //◆ The lowercase SHA-256 hex of a file's exact bytes, which is the same convention the frozen content

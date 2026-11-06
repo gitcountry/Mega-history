@@ -81,9 +81,11 @@ namespace Mega.Automation.RunnerIntegration
         //◆  input this entry locates (Locate), and kept for the AppDomain's life. An unusable deployment is
         //◆  cached as its specific HostConfigurationRefusal and every fixture constructor throws it visibly; never a
         //◆  type-initialization failure.
-        //◆ Owed: a provider observation that the stock runner's AppDomain is process-wide, which this one root per
-        //◆  runner process relies on; the discriminating case runs two tests in one stock runner process and observes
-        //◆  a single Acquire.
+        //◆ Relies on the stock runner's AppDomain being process-wide, so this one root is shared by every
+        //◆  fixture of that runner process. Externally observable as one frozen deployment for the runner's
+        //◆  whole life: a discriminating case running two executions in one stock runner process observes both
+        //◆  deriving the same host image, never a second derivation; it does not observe Acquire itself, which
+        //◆  is private and leaves no external trace but that answer.
         private static readonly Lazy<RootOrRefusal> Root = new Lazy<RootOrRefusal>(Acquire);
 
         //◆ selects the runner process's one clock, TimeProvider.System, for every participant, and the one
