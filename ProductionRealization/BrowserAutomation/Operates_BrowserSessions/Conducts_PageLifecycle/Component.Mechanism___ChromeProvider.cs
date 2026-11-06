@@ -1496,29 +1496,25 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             lock (_gate) _driverResume = outcome;
         }
 
-        //◆ The relayed route's own match and latch, read where that fact arrives instead of only after the
-        //◆  quiet wait: when this provider registered a driver whose exit is not yet observed and the relayed
-        //◆  answer is that exact scope's own Retired with nothing still owned, the exit is latched here and the
-        //◆  release is labelled exactly as DriverEnded labels it, because that label is this provider's
-        //◆  disclosure of which route established the exit.
-        //◆ The match is pure — the same static comparison, no native query, no new state and nothing
-        //◆  scheduled — but latching and labelling are effects, which is why this is named for all of it.
+        //◆ The relayed route's whole decision, in one place and used at both points it is needed: when this
+        //◆  provider registered a driver whose exit is not yet observed and the relayed answer is that exact
+        //◆  scope's own Retired with nothing still owned, the exit is latched and the release labelled, because
+        //◆  that label is this provider's disclosure of which route established the exit.
+        //◆ Guard, match, latch and label are one hold of the gate, so no reader can see the exit latched
+        //◆  without its label. Everything under it is pure: the same static comparison, a flag and a string. No
+        //◆  native query, no new state and nothing scheduled, so this is never held across native work.
         //◆ Nothing is forged: a provider that created no driver, one whose driver is not known yet, and one
-        //◆  whose exit is already observed all leave here having done nothing, so every course that relays
-        //◆  nothing still reaches DriverEnded's own pin route after its joins, and a late-identified driver is
-        //◆  never given a relay it did not earn.
+        //◆  whose exit is already observed all leave here having done nothing, so a course that relays nothing
+        //◆  still reaches the pin route in DriverEnded after its joins.
         private void LatchAndRecordRelayedDriverExit(OwnedScope retiredScope, RetireOwnedResult retired)
         {
-            ProcessRef driver;
             lock (_gate)
             {
-                if (!_driverCreated || _driverExitObserved) return;
-                driver = _driverProcess;
+                if (!_driverCreated || _driverExitObserved || _driverProcess == null) return;
+                if (!ScopeRetiredTheDriver(_driverProcess, retiredScope, retired)) return;
+                _driverExitObserved = true;
+                _driverRelease = "scope-retired:" + Named(_driverProcess.Scope);
             }
-            if (driver == null) return;
-            if (!ScopeRetiredTheDriver(driver, retiredScope, retired)) return;
-            lock (_gate) _driverExitObserved = true;
-            RecordDriverRelease("scope-retired:" + Named(driver.Scope));
         }
 
         //◆ Done only when this provider started no driver, or the exact registered driver's exit was
@@ -1529,20 +1525,20 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  observation reported by two owners, and only one of them still holds a handle by then: once the scope's
         //◆  own retirement has released that pin, this provider's release can only answer NoPin, which establishes
         //◆  nothing. When no fact is relayed the pin route is unchanged and is the only route.
+        //◆ That relayed decision lives in one operation, which this retirement also asked before its quiet
+        //◆  wait; asking it here again is what accepts a driver identified only during those joins.
         private ProviderStatus DriverEnded(OwnedScope retiredScope, RetireOwnedResult retired, MonotonicCut cut, CancellationToken cancellation)
         {
+            //◆ the same one relayed decision as before the quiet wait, asked again here because a driver this
+            //◆  provider only identified during those joins is known by now and its relayed exit is still that
+            //◆  scope's own fact. Asking twice costs one pure comparison and keeps one decision, not two.
+            LatchAndRecordRelayedDriverExit(retiredScope, retired);
             ProcessRef driver;
             bool created;
             bool observed;
             lock (_gate) { driver = _driverProcess; created = _driverCreated; observed = _driverExitObserved; }
             if (!created || observed) return ProviderStatus.Done;
             if (driver == null) return DriverExitedByOwnPin(cut, cancellation);
-            if (ScopeRetiredTheDriver(driver, retiredScope, retired))
-            {
-                lock (_gate) _driverExitObserved = true;
-                RecordDriverRelease("scope-retired:" + Named(driver.Scope));
-                return ProviderStatus.Done;
-            }
             ExitPinRelease released;
             try { released = _processes.ReleaseExited(driver, cut, cancellation); }
             catch (Exception failure)

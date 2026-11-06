@@ -195,8 +195,16 @@ namespace Mega.Tests.CooperationGuarantees
                 //◆  are counted here so a scenario can be compared against itself.
                 ReviewSlice rows = c.Reviews(c.Records().Read).Review.ReadReview(c.Rows(), CancellationToken.None);
                 Assert.Equal(ReviewStatus.Found, rows.Status);
+                //◆ established before either is read: a default array is an unestablished answer, and reading
+                //◆  it as no gaps or no triggers would turn unknown into zero.
+                Assert.False(rows.Gaps.IsDefault, "the public slice established no gap array");
+                Assert.False(rows.Triggers.IsDefault, "the public slice established no trigger array");
                 foreach (TriggerFact trigger in rows.Triggers)
                     if (trigger.Class == TriggerClass.EvidenceDegradation) triggers++;
+                //◆ only the conflict arm records a browser-frames gap of its own, and the report-bearing arm's
+                //◆  is this report's, so the two arms of the comparison below differ by exactly that one gap.
+                if (!conflict && unconfirmed == null)
+                    Assert.DoesNotContain(rows.Gaps, item => item.Source == "BrowserFrames");
                 if (conflict)
                 {
                     GapFact disclosed = Assert.Single(rows.Gaps, item => item.Identity == "capture-gap-disclosure:" + gapId);
@@ -219,6 +227,12 @@ namespace Mega.Tests.CooperationGuarantees
                     Assert.Equal("the Provider stage reported Provider, StartUnconfirmed", frames.Reason);
                     Assert.Equal(GapKind.Unknown, frames.Kind);
                     Assert.Equal("BrowserFrames", frames.Source);
+                    //◆ the attribution this case needs, and it holds whatever this scenario's own trigger
+                    //◆  total happens to be: EVERY browser-frames gap present is this report's and is Unknown,
+                    //◆  which is exactly the kind that elects no evidence-degradation trigger - only Missing,
+                    //◆  Unavailable and Truncated do. So no trigger here can be attributable to it.
+                    Assert.All(rows.Gaps, item => Assert.True(item.Source != "BrowserFrames" || item.Kind == GapKind.Unknown,
+                        "a browser-frames gap of kind " + item.Kind + " would elect an evidence-degradation trigger: " + item.Reason));
                 }
                 overallAnswer = answer.Overview.Completeness.Completeness;
                 foreach (CoverageItem item in answer.Overview.Completeness.Items)
@@ -274,10 +288,15 @@ namespace Mega.Tests.CooperationGuarantees
             Assert.Equal(0, reported.Present);
             Assert.Equal(CoverageStanding.Pending, reported.Standing);
 
-            //◆ and no evidence-degradation trigger is attributable to it: an Unknown gap derives none by
-            //◆  construction (only Missing, Unavailable or Truncated do), so the count is the baseline's own.
-            //◆  That trigger is a different fact from the aggregate completeness below, which this scenario's
-            //◆  other mandatory evidence decides either way.
+            //◆ and no evidence-degradation trigger is attributable to it: the arms differ by exactly that one
+            //◆  gap, every browser-frames gap in the report-bearing arm is Unknown, and Unknown elects no such
+            //◆  trigger - so the counts must match. That trigger is a different fact from the aggregate
+            //◆  completeness below, which this scenario's other mandatory evidence decides either way.
+            //◇ No absolute total is pinned here, deliberately: this scenario's local host stand-in answers
+            //◇  every machine reading Unavailable, and the real series arms a real timer, so one wake before the
+            //◇  stop composes an Unavailable series gap - which DOES elect a trigger. This case's own header
+            //◇  states that wake is unclaimed either way, so a pinned zero would red on that race instead of on
+            //◇  this report. The attribution above is what the requirement needs and it holds in both outcomes.
             Assert.Equal(baselineTriggers, reportedTriggers);
             Assert.Equal(baselineOverall, reportedOverall);
         }
