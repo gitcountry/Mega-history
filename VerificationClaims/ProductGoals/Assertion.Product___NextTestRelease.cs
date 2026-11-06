@@ -199,8 +199,8 @@ namespace Mega.Tests.ProductGoals
             {
                 //◇ The real page course this allowance took, printed whether the claims below hold or not, so
                 //◇  the receipt itself shows how many pages the view needed and how many rows they carried.
-                _output.WriteLine("Rows view of {0}: {1} real page(s), {2} row(s).", executionId, rows.Pages,
-                    rows.Timeline.Count);
+                _output.WriteLine("Rows view of {0}: {1} real page(s) [{2}], {3} established row(s).",
+                    executionId, rows.Pages, rows.Course, rows.Timeline.Count);
 
                 //◆ The one latched channel loss of this execution: a boundary observation at the runner
                 //◆  boundary, disconnected, naming the EXACT runner this child started by pid and birth. The
@@ -428,8 +428,8 @@ namespace Mega.Tests.ProductGoals
             string evidencePrefix;
             using (RowsView rows = Rows(runnerCase, read, execution, activation))
             {
-                _output.WriteLine("Rows view of {0}: {1} real page(s), {2} row(s).", execution, rows.Pages,
-                    rows.Timeline.Count);
+                _output.WriteLine("Rows view of {0}: {1} real page(s) [{2}], {3} established row(s).",
+                    execution, rows.Pages, rows.Course, rows.Timeline.Count);
                 evidencePrefix = rows.Evidence;
                 JsonElement disconnect = OnlyLifecycle(rows.Timeline, "BoundaryObservation", "Runner", "Disconnected");
                 JsonElement participant = disconnect.GetProperty("participant");
@@ -548,18 +548,16 @@ namespace Mega.Tests.ProductGoals
         //◆  bounds nothing the product reads.
         private const int RowsPageCeiling = 8;
 
-        //◆ The whole rows view of exactly this execution's own binding, read as the REAL pages this allowance
-        //◆  yields, through the supported --after continuation. Each page is its own command run of the
-        //◆  shipping EXE and keeps its own status, fault and cursor: nothing is merged into one fabricated
-        //◆  "Found" answer, and every row any page established is carried forward in order.
-        //◆ The per-page laws asserted here are the pagination contract itself, not a relaxed status check: a
-        //◆  non-final page is Partial with NO fault - a page bounded by its own byte allowance, never damage,
-        //◆  I/O loss or a capacity no-fit, each of which carries its own fault and would fail here - and it
-        //◆  must carry a continuation that strictly advances. The final page is Found with none.
-        //◆ Every page must name the identical bound source, which is also what each continuation itself binds,
-        //◆  so these pages are one view of one source rather than a re-read of a changed one.
-        //◇ No page count is asserted: this holds whether the allowance needs one page or several, so it does
-        //◇  not fix today's page arithmetic into the oracle.
+        //◆ The whole rows view of this execution's own binding, read as the real pages this allowance yields
+        //◆  through the supported --after continuation, with every established row carried forward in order.
+        //◆ Status and continuation are DIFFERENT facts (ReviewRetrieval.Build): status says whether the groups
+        //◆  this page hands back are established, and the continuation says whether anything remains. So a
+        //◆  Found page may carry one, and this reads each page's own pair rather than merging them.
+        //◆ Per page: no fault at all, so no I/O, capacity, expiry, withdrawal or damage passes as a page; a
+        //◆  Found page has every group established; a Partial page has at least one group unestablished, which
+        //◆  is the unread group its own reason names and never a classification gap over established ones; the
+        //◆  one bound source is identical throughout; and a continuation is nonempty and unrepeated under this
+        //◆  case's own finite page bound. The last page is Found with no continuation.
         private static RowsView Rows(StockRunnerCase runnerCase, Dictionary<string, string> read,
             string execution, string activation)
         {
@@ -585,17 +583,30 @@ namespace Mega.Tests.ProductGoals
                         view.Evidence = source.GetProperty("evidence").GetRawText();
                     }
                     else Assert.Equal(view.Source, source.GetRawText());
-                    foreach (JsonElement entry in answer.GetProperty("timeline").EnumerateArray())
-                        view.Timeline.Add(entry);
-                    JsonElement continuation = answer.GetProperty("after");
+
+                    Assert.Equal("None", answer.GetProperty("fault").GetString());
                     string status = answer.GetProperty("status").GetString();
+                    int unestablished = Unestablished(answer);
+                    if (status == "Found") Assert.Equal(0, unestablished);
+                    else
+                    {
+                        Assert.Equal("Partial", status);
+                        Assert.True(unestablished > 0, answer.GetRawText());
+                    }
+                    //◆ Only rows this page actually established are taken; an unestablished group is null, and
+                    //◆  no other shape is accepted in its place.
+                    JsonElement timeline = answer.GetProperty("timeline");
+                    if (timeline.ValueKind == JsonValueKind.Array)
+                        foreach (JsonElement entry in timeline.EnumerateArray()) view.Timeline.Add(entry);
+                    else Assert.Equal(JsonValueKind.Null, timeline.ValueKind);
+                    view.Note(status, answer);
+
+                    JsonElement continuation = answer.GetProperty("after");
                     if (continuation.ValueKind == JsonValueKind.Null)
                     {
                         Assert.Equal("Found", status);
                         return view;
                     }
-                    Assert.Equal("Partial", status);
-                    Assert.Equal("None", answer.GetProperty("fault").GetString());
                     string next = continuation.GetString();
                     Assert.False(string.IsNullOrEmpty(next), answer.GetRawText());
                     Assert.DoesNotContain(next, cursors);
@@ -612,20 +623,45 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
+        //◆ The groups a rows page answers with. An established group is an array; one this page did not
+        //◆  establish is null, which is the shape its own pages actually carry.
+        private static readonly string[] RowGroups = { "timeline", "index", "jobs", "triggers", "gaps" };
+
+        private static int Unestablished(JsonElement answer)
+        {
+            int count = 0;
+            foreach (string group in RowGroups)
+                if (answer.GetProperty(group).ValueKind == JsonValueKind.Null) count++;
+            return count;
+        }
+
         //◆ The pages of one rows view, held together: a row is only readable while the page document it came
         //◆  from is, so the rows this view hands back reference the pages it owns and disposes.
         private sealed class RowsView : IDisposable
         {
             private readonly List<JsonDocument> _pages = new List<JsonDocument>();
+            private readonly List<string> _course = new List<string>();
             internal List<JsonElement> Timeline { get; } = new List<JsonElement>();
             //◆ The one bound source every page of this view named, and that source's own Evidence prefix.
             internal string Source { get; set; }
             internal string Evidence { get; set; }
             internal int Pages { get { return _pages.Count; } }
+            //◆ What each real page actually answered, for the run's own record: its status, whether it carried
+            //◆  a continuation, how many rows it established and anything it excluded as unknown.
+            internal string Course { get { return string.Join(", ", _course.ToArray()); } }
             internal JsonElement Add(JsonDocument page)
             {
                 _pages.Add(page);
                 return page.RootElement.GetProperty("answer");
+            }
+            internal void Note(string status, JsonElement answer)
+            {
+                JsonElement timeline = answer.GetProperty("timeline");
+                _course.Add(status
+                    + (answer.GetProperty("after").ValueKind == JsonValueKind.Null ? " end" : " more")
+                    + " " + (timeline.ValueKind == JsonValueKind.Array
+                        ? timeline.GetArrayLength().ToString(CultureInfo.InvariantCulture) : "no")
+                    + " rows, unknown " + answer.GetProperty("unknownExcluded").GetString());
             }
             public void Dispose()
             {
