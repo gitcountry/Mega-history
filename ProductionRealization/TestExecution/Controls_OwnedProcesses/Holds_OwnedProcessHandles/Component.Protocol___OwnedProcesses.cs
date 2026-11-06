@@ -18,9 +18,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     //◆  - Create, Pin, CreateContained and each membership round run on this box's one acquisition slot,
     //◆    never the caller's thread; only a delivered result is admitted or published, here, after its own
     //◆    cut check;
-    //◆  - an answer using a delivered native result is classified after its last native call returns (an unpublished process's
-    //◆    cleanup, a never-owned pin's Release): elapsed first, then cancellation; later memory-only ledger
-    //◆    steps never resample that classification;
+    //◆  - an answer using a delivered native result is classified after its last native call returns
+    //◆    (an unpublished process's cleanup, a never-owned pin's Release): elapsed first, then cancellation;
+    //◆    later memory-only ledger steps never resample that classification;
     //◆  - a created process with no start identity is never admitted or published: it takes the same
     //◆    bounded exact-handle cleanup, else stays retained in its reserved entry, owed by its scope,
     //◆    claimable by handle, never by pid;
