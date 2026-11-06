@@ -698,8 +698,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Empty(cleanup.Swept);
         }
 
-        //◆ An owner that supplied no completeness assessor still takes and opens its course and folds its own
-        //◆  facts, and says exactly which arm it could not reach instead of finalizing on an unassessed prefix.
+        //◆ An owner this execution's own prefix never established evidence for still takes and opens its
+        //◆  course, folds its own facts, and says exactly which arm it could not reach — here, its real
+        //◆  completeness assessor's own unestablished answer — instead of finalizing on an unassessed prefix.
         //◆ Pending keeps NativeCustodyOwed true, so the course it opened is disclosed rather than abandoned,
         //◆  and Retire still closes exactly what that pass opened.
         [Fact]
@@ -713,7 +714,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(ReconcileStatus.Pending, owed.Status);
             Assert.True(owed.NativeCustodyOwed);
             Assert.Contains(ReconcilePending.NativeCustodyOwed, owed.Pending);
-            Assert.Contains("completeness assessor", owed.Reason);
+            Assert.Contains("evidence completeness is not established", owed.Reason);
             ScriptedCourse course = Assert.Single(offers.Created);
             Assert.Equal(1, course.Opens);
             Assert.Equal(RecordOpenPurpose.Recovery, course.OpenedPurpose);
@@ -964,7 +965,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(0, union.Merges);
             Assert.Equal(0, offers.Created[0].DefinedJobs.Count);
             Assert.Equal(1, Assert.Single(read.Opened).Closes);
-            Assert.Equal(ReconcileStatus.Settled, recovery.Retire(Healthy(), CancellationToken.None).Status);
+            //◆ Root's oracle: an Incomplete fold cannot certify cleanup membership, so retirement withholds.
+            ReconcileAnswer retirement = recovery.Retire(Healthy(), CancellationToken.None);
+            Assert.Equal(ReconcileStatus.Unavailable, retirement.Status);
+            Assert.False(retirement.NativeCustodyOwed);
+            Assert.Equal(new[] { ReconcilePending.CleanupOwed }, retirement.Pending);
         }
 
         //◆ A cursor whose own close is not observed Retired keeps its course retained however the streams
@@ -1055,8 +1060,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Reached(recovery, Request(binding));
             ScriptedCourse course = Assert.Single(offers.Created);
             int opensBefore = course.Opens;
-            int sourceReadsBefore = read.SourceReads;
             Assert.Equal(ReconcileStatus.Pending, recovery.Retire(Healthy(), CancellationToken.None).Status);
+            //◆ Baselined after retirement's own one cleanup read, not before it.
+            int sourceReadsBefore = read.SourceReads;
             Assert.Equal(new[] { "exec-01" }, Executions(recovery.ReadRetainedBindings()));
             //◆ Even with evidence now established, nothing native is started after shutdown.
             read.ScriptRows(Rows(WindowRow(1, "window-a"),
@@ -1124,7 +1130,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.True(damaged.NativeCustodyOwed);
             Assert.Equal(0, offers.Created[0].DefinedJobs.Count);
             //◆ A pair bound to another execution is refused rather than folded.
-            read.ScriptSources(new SourceRead(RecordReadStatus.Read, RecordFault.None,
+            read.ScriptSources(new SourceRead(RecordReadStatus.Read, RecordFault.Missing,
                 ScriptedCourse.PrefixFor(Binding("exec-99", "activation-01"), RecordStream.Commands), null,
                 null, null));
             Assert.Equal(ReconcileStatus.Refused,
@@ -1164,6 +1170,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             //◆ The owed cursor is preserved exactly, and only its own observed Retired close releases it.
             Assert.Equal(new[] { "exec-01" }, Executions(recovery.ReadRetainedBindings()));
             owed.NextClose = ScriptedEvidenceCursor.Retired();
+            //◆ Retirement opens its own fresh cursor for cleanup; its default close is this reader's own Retired.
+            read.ScriptClose(ScriptedEvidenceCursor.Retired());
             Assert.Equal(ReconcileStatus.Settled, recovery.Retire(Healthy(), CancellationToken.None).Status);
             Assert.Empty(recovery.ReadRetainedBindings());
         }
@@ -1454,6 +1462,47 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(RepresentationRules.Mp4V1RuleId, recorded.QualificationRule);
             Assert.NotNull(recorded.SourceDigest);
             Assert.NotEqual("profile-digest", recorded.SourceDigest);
+        }
+
+        //◆ Of this prefix's own four distinct, independently valued gap shapes, only the BrowserFrames-origin
+        //◆  Missing-kind extent reaches the encoder's own loss input; BrowserFrames+Unknown,
+        //◆  FailureVideo+Missing and an unestablished (null) origin at Missing are each excluded by their own
+        //◆  value, not merely by being absent.
+        //◇ Through Recovery's real job path to its real IVideoProcessing port, over the controlled read and
+        //◇  encoder substitutes this unit already owns — not a native encode or a durable record pair.
+        [Fact]
+        public void ReconcileExecution_SelectsOnlyTheBrowserFramesMissingExtentAsTheEncodersLossInput()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var video = new ScriptedVideo();
+            var files = new ScriptedWorkFiles();
+            video.ScriptEncode(ScriptedVideo.Verified("C:\\data\\exec-01\\.video-scratch\\job-1-a.mp4",
+                new ContentBinding(2048, "sha-256-of-the-encoded-output")));
+            Settling(read,
+                GapRow(4, Gap("gap-browserframes-missing", EvidenceSourceKind.BrowserFrames, GapKind.Missing,
+                    Extent("gap-clock-browserframes-missing", 100, "the extent this encode must receive"))),
+                GapRow(5, Gap("gap-browserframes-unknown", EvidenceSourceKind.BrowserFrames, GapKind.Unknown,
+                    Extent("gap-clock-browserframes-unknown", 200, "excluded: not a Missing-kind extent"))),
+                GapRow(6, Gap("gap-failurevideo-missing", EvidenceSourceKind.FailureVideo, GapKind.Missing,
+                    Extent("gap-clock-failurevideo-missing", 300, "excluded: not a BrowserFrames-origin extent"))),
+                GapRow(7, Gap("gap-nullorigin-missing", null, GapKind.Missing,
+                    Extent("gap-clock-nullorigin-missing", 400, "excluded: an unestablished origin"))));
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
+                new ScriptedOutcomePolicy(), Assessed(), video, files);
+            Reached(recovery, Request(Binding("exec-01", "activation-01")));
+            //◆ Healthy progress reached beside the narrowed selection: the job still encoded and published.
+            ProcessVideoRequest asked = Assert.Single(video.Encodes);
+            Assert.Equal("job-1", asked.Job.JobId);
+            Assert.Equal(new[] { "artifact:videos/job-1-" + asked.AttemptId + ".mp4",
+                "progress:job-1/Completed" }, offers.Created[0].Appends);
+            //◆ Exactly one extent reached the request, and it is the BrowserFrames/Missing one by its own
+            //◆  independently named domain, tick and reason — not by reference: an equal immutable copy of
+            //◆  the same values must pass this exactly as the original object would.
+            MissingExtent selected = Assert.Single(asked.Losses);
+            Assert.Equal("gap-clock-browserframes-missing", selected.From.ClockDomain);
+            Assert.Equal(100L, selected.From.ReceiptTick);
+            Assert.Equal("the extent this encode must receive", selected.Reason);
         }
 
         //◆ An attempt whose own native tail is still pending keeps its key and its scratch: a later pass hands
@@ -2887,12 +2936,24 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         //◆ The outcome policy is a required collaborator, so every case supplies one. A case whose claim is the
         //◆  fold's own selection passes its own, reads what it was asked, and asserts nothing about the decision.
+        //◆ Every required collaborator is its own real substitute at its own honest absence, never a
+        //◆  construction null: no self process identity and no clock reading, exactly as Worker/Stamp already
+        //◆  answer when nothing is established, and a frame cleanup that is asked for no sweep because a
+        //◆  prefix with no Evidence of its own owes none. The publication destination stays the one capability
+        //◆  this recovery was genuinely not given.
         private static IRecovery Recovery(RecordCourseOffers offers, RecoveryCustody custody,
             ScriptedRecordRead read, ScriptedWindowUnion union, ScriptedOutcomePolicy outcomes)
         {
             Wired(offers, read);
-            return new ExecutionRecovery(Root, offers, read, outcomes, union, null, null, null, null, null, null,
-                null, null, null, custody, null, TimeProvider.System);
+            var processRead = new ScriptedProcessRead();
+            processRead.ScriptNoSelf();
+            var observation = new ScriptedHostObservation();
+            observation.ScriptNoReading();
+            return new ExecutionRecovery(Root, offers, read, outcomes, union, new ScriptedFrameCleanup(),
+                new ScriptedVideo(),
+                new ScriptedVideoRetirement(), new ScriptedQualifier(), new ScriptedQualificationRetirement(),
+                new ScriptedCompleteness(), processRead, observation, new ScriptedWorkFiles(), custody, null,
+                TimeProvider.System);
         }
 
         //◆ The whole settling arrangement: the assessor, the media surface and the file surface an owner would
@@ -2914,9 +2975,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             ScriptedQualifier qualifier, ScriptedProcessRead processes, ScriptedHostObservation host)
         {
             Wired(offers, read);
-            return new ExecutionRecovery(Root, offers, read, outcomes, union, null, video,
-                new ScriptedVideoRetirement(), qualifier, null, completeness, processes, host, files,
-                custody, Destination, TimeProvider.System);
+            return new ExecutionRecovery(Root, offers, read, outcomes, union, new ScriptedFrameCleanup(), video,
+                new ScriptedVideoRetirement(), qualifier, new ScriptedQualificationRetirement(), completeness,
+                processes, host, files, custody, Destination, TimeProvider.System);
         }
 
         //◆ The retirement arrangement: the frame cleanup retirement reaches, and both dependent owners' own
@@ -2983,6 +3044,30 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 ImmutableArray<string>.Empty, ImmutableArray<string>.Empty);
             return new RecordedEvidence(sequence, EvidenceFactKind.CaptureClosed, closed, null, null, null, null,
                 null, null, null, null, null);
+        }
+
+        private static RecordedEvidence GapRow(long sequence, GapFact gap)
+        {
+            return new RecordedEvidence(sequence, EvidenceFactKind.Gap, null, null, null, null, gap, null,
+                null, null, null, null);
+        }
+
+        //◆ One real gap row of its own named shape, independent of any encoder selection: no field this case
+        //◆  does not name is read by the claim under test.
+        private static GapFact Gap(string identity, EvidenceSourceKind? origin, GapKind kind, MissingExtent extent)
+        {
+            return new GapFact(identity, "degradation-text", origin, kind, "reason-text", null, null, extent,
+                null, null);
+        }
+
+        //◆ One established point-in-time loss, From and To the SAME single observed instant in the given
+        //◆  domain, matching a real producer's own point shape rather than an invented or unestablished one.
+        private static MissingExtent Extent(string clockDomain, long receiptTick, string reason)
+        {
+            DateTimeOffset utc = new DateTimeOffset(2026, 11, 1, 13, 0, 0, TimeSpan.Zero).AddTicks(receiptTick);
+            var point = new ObservationTime(clockDomain, true, receiptTick, receiptTick, Disposition.Observed,
+                utc, utc, TimeShape.Point, TimeSpan.FromTicks(1));
+            return new MissingExtent(point, point, reason);
         }
 
         private static RecordedEvidence JobRow(long sequence, string jobId)

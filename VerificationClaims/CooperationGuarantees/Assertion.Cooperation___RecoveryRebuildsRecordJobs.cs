@@ -27,9 +27,13 @@ namespace Mega.Tests.CooperationGuarantees
     //◆ record persists here are the ones that policy actually derives. These cases state only what any correct
     //◆ union must give for their own windows — overlapping windows of one domain form one job covering both —
     //◆ and assert nothing about how it merges, splits or separates domains beyond that.
-    //◆ The first three cases supply no completeness assessor and no media surface, so each pass folds and
-    //◆ rebuilds truthfully and then answers Pending naming the arm it could not reach. None of them is a settled
-    //◆ Reconcile, and none of them claims one.
+    //◆ The first three cases START no media work and configure no publication destination, so each pass folds
+    //◆ and rebuilds truthfully and then answers Pending naming the arm it could not finish. None of them is a
+    //◆ settled Reconcile, and none of them claims one.
+    //◇ Their encoder and qualifier are present but answer their own UNESTABLISHED standing, because the
+    //◇ composed recovery now requires every collaborator the shipping composition supplies. That is the same
+    //◇ disclosure these cases always made, reached through a real unestablished answer instead of an absent
+    //◇ surface; nothing is encoded, certified or published by them.
     //◆ The last case does supply them, and is the one full-spine claim here: real record, real shared assessor,
     //◆ real WorkFiles publication, real union — with the ENCODER controlled. It writes known bytes to the
     //◆ scratch the real WorkFiles itself named, instead of encoding frames. So the no-replace publication, the
@@ -178,7 +182,7 @@ namespace Mega.Tests.CooperationGuarantees
                     course.Cut(), CancellationToken.None));
                 Departed(course, facts);
 
-                IRecovery recovery = Spine(course, facts, null);
+                IRecovery recovery = Spine(course, facts, new UnstartedEncoder());
                 ReconcileAnswer first = Reconciled(recovery, course, ReconcileStatus.Pending);
                 Assert.Contains(ReconcilePending.FinalizationOwed, first.Pending);
                 RecordedCommand[] observed = PersistedCommands(course, facts);
@@ -308,10 +312,22 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.NotNull(ended.Terminal);
                 Assert.Equal(Cause, ended.Terminal.Basis.FactId);
 
-                //◆ Healthy retry: the accepted terminal is the idempotence fence, so a later pass re-elects
-                //◆ nothing, re-authors nothing and the prefix does not grow.
+                //◆ Healthy retry: the fence owns only the outcome, so pass 2's own new rows are inert
+                //◆  Participant observations; a third pass then converges and appends nothing further.
                 Owed(recovery, course);
-                Assert.Equal(rows.Length, PersistedCommands(course, facts).Length);
+                RecordedCommand[] retried = PersistedCommands(course, facts);
+                RecordedCommand latched = Assert.Single(Array.FindAll(retried, row => row.Terminal != null));
+                Assert.Equal(ended.Lifecycle.Identity, latched.Lifecycle.Identity);
+                Assert.Equal(Cause, latched.Terminal.Basis.FactId);
+                Assert.Equal(LifecycleFactKind.Deadline, Assert.Single(Array.FindAll(retried,
+                    row => row.Lifecycle != null && string.Equals(row.Lifecycle.Identity, Cause))).Lifecycle.Kind);
+                for (int at = rows.Length; at < retried.Length; at++)
+                {
+                    Assert.Equal(LifecycleFactKind.Participant, retried[at].Lifecycle.Kind);
+                    Assert.Null(retried[at].Terminal);
+                }
+                Owed(recovery, course);
+                Assert.Equal(retried.Length, PersistedCommands(course, facts).Length);
 
                 Assert.Equal(ReconcileStatus.Settled,
                     recovery.Retire(course.Cut(), CancellationToken.None).Status);
@@ -878,9 +894,9 @@ namespace Mega.Tests.CooperationGuarantees
                 relativePath.Replace('/', Path.DirectorySeparatorChar));
         }
 
-        //◆ The whole spine's own composition: the real record courses and reader, the real shared outcome
-        //◆ policy, the real pure union, the real shared completeness assessor and the real WorkFiles the
-        //◆ production factory builds, with this host's own identity and clock. Only the encoder is controlled.
+        //◆ The whole spine's own composition: the real record courses/reader, outcome policy, union, shared
+        //◆ completeness assessor and the real WorkFiles the production factory builds. Controlled seams: the
+        //◆ encoder, both native retirements, qualification, and this host's process/clock identity.
         private static IRecovery Spine(ReadSelectionRecordCourse course, ExecutionFactsOffer facts,
             IVideoProcessing encoder)
         {
@@ -889,32 +905,47 @@ namespace Mega.Tests.CooperationGuarantees
             //◆  short and separate.
             var options = new WorkerOptions(course.Root, course.RootPath, TimeSpan.FromSeconds(30), 16,
                 TimeSpan.FromSeconds(1), course.PublicationRoot, course.Clock);
+            //◆ Every collaborator the shipping composition supplies is now required at construction, so this
+            //◆  spine states each one as what it actually is HERE: the real frame cleanup over this case's own
+            //◆  root, which sweeps only frames no accepted window or retained still promises; the two global
+            //◆  native retirements, which own nothing in this claim and so truthfully answer Retired; and a
+            //◆  qualification surface whose own standing stays unestablished, so no still of this claim is
+            //◆  ever certified by it.
             WorkerObligationsOffer worker = ExecutionObligationsBox.CreateWorker(options, facts.Courses,
-                facts.Read, facts.Outcome, CaptureBox.CreateWindowUnion(), null, encoder, null, null, null,
+                facts.Read, facts.Outcome, CaptureBox.CreateWindowUnion(),
+                CaptureBox.CreateCleanup(new CaptureOptions(course.Root, course.Clock)), encoder,
+                new ControlledVideoRetirement(), new UnstartedQualification(),
+                new ControlledQualificationRetirement(),
                 ReviewReadsBox.CreateCompleteness(), new ControlledProcessRead(),
                 new ControlledHostClock(course.Activation().Host));
             Assert.NotNull(worker.Recovery);
             return worker.Recovery;
         }
 
-        //◆ and reader, with the real shared pure window union. The owners later phases reach are not supplied,
-        //◆ because no body here calls them.
+        //◆ and reader, with the real shared pure window union. The media this composition never starts is still
+        //◆ not its subject: construction now requires every collaborator the shipping composition supplies, so
+        //◆ each is stated as what it actually is here — the real cleanup over this case's own root, the two
+        //◆ global retirements that own nothing and truthfully answer Retired, the real shared assessor, this
+        //◆ host's own identity and clock, and an encoder and qualifier whose own standings stay UNESTABLISHED,
+        //◆ so this pass still folds and rebuilds truthfully and then answers Pending naming the arm it could
+        //◆ not finish. Nothing here is encoded, certified, published or swept into a success.
         private static IRecovery Worker(ReadSelectionRecordCourse course, ExecutionFactsOffer facts)
         {
             var options = new WorkerOptions(course.Root, course.RootPath, TimeSpan.FromSeconds(30), 16,
                 TimeSpan.FromSeconds(1), null, course.Clock);
             WorkerObligationsOffer worker = ExecutionObligationsBox.CreateWorker(options, facts.Courses,
-                facts.Read, facts.Outcome, CaptureBox.CreateWindowUnion(), null, null, null, null, null, null,
-                null, null);
+                facts.Read, facts.Outcome, CaptureBox.CreateWindowUnion(),
+                CaptureBox.CreateCleanup(new CaptureOptions(course.Root, course.Clock)), new UnstartedEncoder(),
+                new ControlledVideoRetirement(), new UnstartedQualification(),
+                new ControlledQualificationRetirement(), ReviewReadsBox.CreateCompleteness(),
+                new ControlledProcessRead(), new ControlledHostClock(course.Activation().Host));
             Assert.NotNull(worker.Recovery);
             return worker.Recovery;
         }
 
-        //◆ Reaches recovery over the real record and states the one arm this composition cannot reach: it was
-        //◆ given no completeness assessor or file surface, so it folds and rebuilds truthfully and then says
-        //◆ its finalization is owed. The claim here is the rows the pass left in the real record.
-        //◆ The pass never reports Settled from this composition, so no caller could read these cases as a
-        //◆ finalized or published execution.
+        //◆ Reaches recovery over the real record and asserts the ONE outcome this pass must answer: Pending,
+        //◆  because unresolved work and retained native custody remain, not because any port was omitted.
+        //◆  The claim here is the rows the pass left in the real record; it never reports Settled.
         private static void Owed(IRecovery recovery, ReadSelectionRecordCourse course)
         {
             ReconcileAnswer owed = Reconciled(recovery, course, ReconcileStatus.Pending);
