@@ -516,11 +516,11 @@ function Review-Projection($Reads,$Occurrence,$Commands) {
  foreach($page in $series){
   $answer=$page['answer'];$request=$page['request'];$pageAfter=Text $answer['after'] -Nullable
   if($pageNumber -gt 0 -and $null -eq $next){$wholeSeries=$false}
-  #◇ Capacity's own fault precedence is clean only for this one page (Series() never lets a custody/stop/
-  #◇ damage fault hide behind it); wholeness still needs the chain itself to reach a true terminal page, so
-  #◇ Capacity only qualifies mid-chain, with a usable after, never as the closing page.
-  $pageOk=(Is-Token $answer['status'] 'Found' -and Is-Token $answer['fault'] 'None') -or
-   (Is-Token $answer['status'] 'Partial' -and Is-Token $answer['fault'] 'Capacity' -and $null -ne $pageAfter)
+  #◇ Capacity qualifies only mid-chain, with a usable after; it is never a valid terminal page. A clean
+  #◇ fault on one page proves nothing about a later page -- only the complete chain reaching a true
+  #◇ Found/None terminal establishes wholeness.
+  $pageOk=((Is-Token $answer['status'] 'Found') -and (Is-Token $answer['fault'] 'None')) -or
+   ((Is-Token $answer['status'] 'Partial') -and (Is-Token $answer['fault'] 'Capacity') -and ($null -ne $pageAfter))
   if(-not $pageOk -or $null -eq $answer['samples'] -or $null -eq $answer['source'] -or
     -not (Same-Text $request['after'] $next)){$wholeSeries=$false}
   #◇ Adjacent request/after chaining alone cannot see a cursor reused rather than advanced; a seen-after set

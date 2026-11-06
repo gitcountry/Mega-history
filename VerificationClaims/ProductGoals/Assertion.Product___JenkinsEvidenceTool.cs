@@ -451,7 +451,9 @@ namespace Mega.Tests.ProductGoals
                 ReadJsonDocument(Path.Combine(outDir, "run", "run-series-" + tag, "facts.json")))
             {
                 JsonElement review = document.RootElement.GetProperty("occurrences")[0].GetProperty("review");
-                Assert.NotEqual("WholePinnedReturnedSeries", review.GetProperty("seriesStanding").GetString());
+                string seriesStanding = review.GetProperty("seriesStanding").GetString();
+                Assert.True(seriesStanding != "WholePinnedReturnedSeries",
+                    tag + ": expected not-whole, got " + seriesStanding);
             }
         }
 
