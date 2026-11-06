@@ -5,10 +5,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="*.cs" />
-    <Content Include="..\..\BuildVerification\LaunchProfiles\managed-review-small-v1.json">
-      <Link>managed-review-small-v1.json</Link>
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </Content>
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\ProductionRealization\TestExecution\Keeps_ExecutionFacts\Keeps_ExecutionFacts.Composition.csproj" />
