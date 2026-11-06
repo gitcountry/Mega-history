@@ -200,13 +200,25 @@ if($Course -eq 'LocalHttp'){
  function EvidenceLine([string]$Label,$Relative){
   if($Relative){'<li><a href="'+(HtmlText $Relative)+'">'+(HtmlText $Label)+'</a></li>'}else{'<li>'+(HtmlText $Label)+': not available</li>'}
  }
+ #◇ Sha here is this exact archived file's own digest, computed once at archiving time -- it never claims
+ #◇ MP4 container/decode correctness was verified; see Invoke-JenkinsEvidence.ps1's matching Render note.
+ function VideoEvidenceLine([string]$Label,$Relative,[string]$AbsolutePath){
+  if(-not $Relative){return '<li>'+(HtmlText $Label)+': not available</li>'}
+  $note=''
+  if($AbsolutePath -and (Test-Path -LiteralPath $AbsolutePath -PathType Leaf)){
+   $length=(Get-Item -LiteralPath $AbsolutePath).Length
+   $note=' SHA256 '+(HtmlText (Sha $AbsolutePath))+'; '+$length+' bytes, recorded at archiving time. Download and open with a standard local player -- this page never attempts in-browser playback, since Jenkins'' own default content-security-policy can block it. This digest/length identify exactly which archived bytes are linked; they do not mean MP4 container or decode correctness was verified.'
+  }
+  '<li><a href="'+(HtmlText $Relative)+'">'+(HtmlText $Label)+'</a>'+$note+'</li>'
+ }
  $html=New-Object Text.StringBuilder
  [void]$html.Append('<!doctype html><meta charset="utf-8"><title>Giga run '+(HtmlText $RunId)+'</title><h1>Giga run '+(HtmlText $RunId)+'</h1>')
  [void]$html.Append('<p>Test '+(HtmlText $case)+'<br>Build '+(HtmlText $env:JOB_NAME)+' #'+(HtmlText $env:BUILD_NUMBER)+' / run '+(HtmlText $RunId)+'<br>')
  [void]$html.Append('Declared stimulus: '+(HtmlText $Stimulus)+'<br>Observed outcome: exit code '+$actualExit+', VSTest verdict '+(HtmlText $receipt.verdict)+'</p>')
  if($failureMessage){[void]$html.Append('<h2>Actual failure message</h2><pre>'+(HtmlText $failureMessage)+'</pre>')}
  [void]$html.Append('<h2>Evidence</h2><ul>')
- [void]$html.Append((EvidenceLine 'Failure video' $links.video))
+ $videoAbsolute=$null;if($links.video){$videoAbsolute=Join-Path $caseRoot.FullName 'soft-failure-video.mp4'}
+ [void]$html.Append((VideoEvidenceLine 'Failure video' $links.video $videoAbsolute))
  [void]$html.Append((EvidenceLine 'Still image' $links.still))
  [void]$html.Append((EvidenceLine 'Public execution rows/timeline' $links.rows))
  [void]$html.Append((EvidenceLine 'Overview' $links.overview))

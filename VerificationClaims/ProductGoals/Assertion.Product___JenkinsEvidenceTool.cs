@@ -4,6 +4,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -187,10 +188,11 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ A bound build context renders the index's own recorded jenkinsResult standing with a direct,
-        //◆ HTML-escaped link to the build and its completed-build API, never the old permanent "pending"
-        //◆ claim; the canonical facts' jenkinsResult field itself is untouched by rendering.
+        //◆ HTML-escaped link to the build and its completed-build API, never a claim that this static page
+        //◆ itself later learns or states the final result; the canonical facts' jenkinsResult field itself
+        //◆ is untouched by rendering, and no sibling verdict file/link is introduced.
         [Fact]
-        public void JenkinsFinalResult_RendersActualStandingWithEscapedDirectLinks_NotAPermanentPendingClaim()
+        public void JenkinsFinalResult_LinksTheAuthoritativeBuildRecord_AndNeverClaimsItsOwnFinalResult()
         {
             RunInOwnedWork(work =>
             {
@@ -216,17 +218,127 @@ namespace Mega.Tests.ProductGoals
                 }
 
                 string indexHtml = File.ReadAllText(Path.Combine(runRoot, "index.html"));
+                //◇ Never the old permanent-pending wording, and never a claim that a final result is known now.
                 Assert.DoesNotContain("pending its completed build API", indexHtml);
+                Assert.DoesNotContain("unknown until the completed build API confirms it", indexHtml);
                 Assert.Contains(
-                    "Jenkins final result: unknown until the completed build API confirms it.", indexHtml);
+                    "cannot state and never later states a final Jenkins result", indexHtml);
                 Assert.Contains(
-                    "<a href=\"" + System.Net.WebUtility.HtmlEncode(buildUrl) + "\">Build</a>", indexHtml);
+                    "Jenkins' own build record is the authoritative, always-current source", indexHtml);
                 Assert.Contains(
-                    "<a href=\"" + System.Net.WebUtility.HtmlEncode(apiUrl) + "\">Completed build API</a>",
+                    "<a href=\"" + System.Net.WebUtility.HtmlEncode(buildUrl) + "\">the build</a>", indexHtml);
+                Assert.Contains(
+                    "<a href=\"" + System.Net.WebUtility.HtmlEncode(apiUrl) + "\">completed-build API</a>",
                     indexHtml);
                 Assert.Contains("job&amp;real", indexHtml);
                 Assert.DoesNotContain("job&real/", indexHtml);
+                //◇ No new sibling verdict file/link: this run's own output tree carries nothing else new.
+                Assert.False(File.Exists(Path.Combine(runRoot, "jenkins-result.json")));
             });
+        }
+
+        //◆ An Available MP4 evidence item shows the already-recorded, byte-checked reference digest/length
+        //◆ (never a hash freshly computed by rendering) plus CSP-safe download/open guidance, and the text
+        //◆ never claims independent moov/decode media qualification merely from extension, role, Available
+        //◆ status or a hash -- that remains the live producer's own separate, unobserved-from-here fact.
+        [Fact]
+        public void Mp4Evidence_ShowsRecordedDigestAndLength_WithCspSafeGuidance_NeverClaimingDecodeQualification()
+        {
+            RunInOwnedWork(work =>
+            {
+                const string executionId = "exec-mp4";
+                const string activationId = "act-mp4";
+                string videoPath = Path.Combine(work, "video-evidence.mp4");
+                byte[] ownedBytes = Encoding.ASCII.GetBytes("not a real decodable container, just owned test bytes");
+                File.WriteAllBytes(videoPath, ownedBytes);
+                string sha256 = Sha256Of(videoPath);
+                string length = new FileInfo(videoPath).Length.ToString(CultureInfo.InvariantCulture);
+                string requestedPath = Path.GetFullPath(videoPath);
+
+                JsonObject evidenceItemForIndex = EvidenceItem(sha256, length, executionId);
+                JsonObject evidenceItemForRequest = EvidenceItem(sha256, length, executionId);
+
+                JsonObject rowsWithIndex = new JsonObject
+                {
+                    ["schema"] = "mega.offline-review",
+                    ["schemaVersion"] = 2,
+                    ["view"] = "rows",
+                    ["request"] = new JsonObject
+                    {
+                        ["binding"] = new JsonObject { ["executionId"] = executionId, ["activationId"] = activationId }
+                    },
+                    ["entryExit"] = 0,
+                    ["answer"] = new JsonObject
+                    {
+                        ["timeline"] = new JsonArray(),
+                        ["gaps"] = null,
+                        ["index"] = new JsonArray(new JsonObject { ["item"] = evidenceItemForIndex })
+                    }
+                };
+                JsonObject bytesExport = new JsonObject
+                {
+                    ["schema"] = "mega.offline-review",
+                    ["schemaVersion"] = 2,
+                    ["view"] = "evidence",
+                    ["request"] = new JsonObject
+                    {
+                        ["binding"] = new JsonObject { ["executionId"] = executionId, ["activationId"] = activationId },
+                        ["item"] = evidenceItemForRequest,
+                        ["offset"] = "0"
+                    },
+                    ["entryExit"] = 0,
+                    ["answer"] = new JsonObject
+                    {
+                        ["status"] = "Bytes",
+                        ["sha256"] = sha256,
+                        ["bytes"] = new JsonObject { ["length"] = length, ["file"] = requestedPath }
+                    },
+                    ["output"] = new JsonObject
+                    {
+                        ["write"] = "Written",
+                        ["referenceMatched"] = true,
+                        ["wholeItemDigestMatched"] = true,
+                        ["requestedPath"] = requestedPath
+                    }
+                };
+
+                JsonObject readRowsIndex = WriteExportAndRead(work, "rows-index.json", rowsWithIndex);
+                JsonObject readBytes = WriteExportAndRead(work, "evidence-export.json", bytesExport);
+
+                JsonObject occurrence = Occurrence("occ-mp4", "Mp4 Evidence Case", "profile-mp4", "Passed", "1",
+                    executionId, activationId, new JsonArray(readRowsIndex, readBytes));
+                occurrence["evidence"] = new JsonArray(new JsonObject
+                {
+                    ["role"] = "video",
+                    ["status"] = "Available",
+                    ["readIndex"] = 1,
+                    ["path"] = "video-evidence.mp4",
+                    ["reason"] = null
+                });
+
+                string manifestPath = Path.Combine(work, "manifest.json");
+                WriteJson(manifestPath, Manifest(FullContext("run-mp4-1", "1", "job-mp4"), occurrence));
+                string outDir = Path.Combine(work, "out");
+                Directory.CreateDirectory(outDir);
+                RunReportExpectSuccess(manifestPath, outDir, work);
+
+                string dossierPath = Path.Combine(outDir, "run", "run-mp4-1", "occurrences", "occ-mp4", "index.html");
+                string dossierHtml = File.ReadAllText(dossierPath);
+                Assert.Contains("SHA256 " + sha256, dossierHtml);
+                Assert.Contains("(" + length + " bytes recorded)", dossierHtml);
+                Assert.Contains("download and open with a standard local player", dossierHtml);
+                Assert.Contains("Jenkins' own default content-security-policy can block it", dossierHtml);
+                Assert.Contains(
+                    "do not mean this page independently verified MP4 container or decode correctness",
+                    dossierHtml);
+                //◇ Never a bare, unqualified decode/verification claim for this role/extension/status/hash alone.
+                Assert.DoesNotContain("has been verified for playback", dossierHtml);
+            });
+        }
+
+        private static JsonObject EvidenceItem(string sha256, string length, string executionId)
+        {
+            return new JsonObject { ["sha256"] = sha256, ["length"] = length, ["executionId"] = executionId };
         }
 
         //◆ Matching is by comparisonKey alone: two "Alpha" occurrences with different case profiles stay in
