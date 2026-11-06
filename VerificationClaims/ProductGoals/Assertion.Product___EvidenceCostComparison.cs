@@ -102,8 +102,9 @@ namespace Mega.Tests.ProductGoals
                 bool framesOn = label.StartsWith("on", StringComparison.Ordinal);
                 ArmResult arm = RunCadenceArm(label, framesOn);
                 if (summaryPath == null) summaryPath = arm.Case.NewFile("frame-evidence-cadence-summary.json");
-                measured.Add(MeasureSelection(label, 1, framesOn, arm.Case.DataRoot, arm.Execution,
-                    ReadCommon(arm), arm.ElapsedMs, arm.SettingsDigest));
+                using (CommonRead common = ReadCommon(arm))
+                    measured.Add(MeasureSelection(label, 1, framesOn, arm.Case.DataRoot, arm.Execution,
+                        common, arm.ElapsedMs, arm.SettingsDigest));
             }
             WriteCadenceSummary(summaryPath, measured,
                 "one runner per arm, each arm a fresh case run to completion before the next; this course"
@@ -158,8 +159,9 @@ namespace Mega.Tests.ProductGoals
                     var arm = new ArmResult(label + "-r" + index.ToString(CultureInfo.InvariantCulture),
                         runnerCase, read, execution, Activation(runnerCase, read, execution),
                         budget.ElapsedMilliseconds, digests[index]);
-                    measured.Add(MeasureSelection(arm.Label, ConcurrentRunners, framesOn,
-                        campaign.SharedDataRoot, execution, ReadCommon(arm), arm.ElapsedMs, digests[index]));
+                    using (CommonRead common = ReadCommon(arm))
+                        measured.Add(MeasureSelection(arm.Label, ConcurrentRunners, framesOn,
+                            campaign.SharedDataRoot, execution, common, arm.ElapsedMs, digests[index]));
                 }
             }
             WriteCadenceSummary(summaryPath, measured,
@@ -989,38 +991,176 @@ namespace Mega.Tests.ProductGoals
             Assert.True(overview.Launch.NormalCompletion && overview.Launch.SingleProcess, overview.Describe());
             Assert.Equal(0, overview.Launch.ExitCode);
             JsonDocument overviewDocument = JsonDocument.Parse(overview.Output);
-            JsonElement overviewAnswer = overviewDocument.RootElement.GetProperty("answer");
-            Assert.Equal("Found", overviewAnswer.GetProperty("status").GetString());
-            JsonElement readiness = overviewAnswer.GetProperty("readiness");
-            Assert.Equal("Published", readiness.GetProperty("kind").GetString());
-            Assert.Equal(0, readiness.GetProperty("pending").GetArrayLength());
-            Assert.Equal(0, readiness.GetProperty("pendingJobs").GetArrayLength());
-            Assert.Equal("None", readiness.GetProperty("unavailable").GetString());
-            JsonElement body = overviewAnswer.GetProperty("overview");
-            JsonElement terminal = body.GetProperty("terminal");
-            Assert.Equal("Failed", terminal.GetProperty("outcome").GetString());
-            Assert.Equal("Lifecycle", terminal.GetProperty("basis").GetProperty("kind").GetString());
-            JsonElement local = body.GetProperty("localPublication");
-            Assert.NotEqual(JsonValueKind.Null, local.ValueKind);
-            Assert.Equal("Verified", local.GetProperty("standing").GetString());
-            JsonElement host = body.GetProperty("activation").GetProperty("host");
+            bool ownsOverview = true;
+            try
+            {
+                JsonElement overviewAnswer = overviewDocument.RootElement.GetProperty("answer");
+                Assert.Equal("Found", overviewAnswer.GetProperty("status").GetString());
+                JsonElement readiness = overviewAnswer.GetProperty("readiness");
+                Assert.Equal("Published", readiness.GetProperty("kind").GetString());
+                Assert.Equal(0, readiness.GetProperty("pending").GetArrayLength());
+                Assert.Equal(0, readiness.GetProperty("pendingJobs").GetArrayLength());
+                Assert.Equal("None", readiness.GetProperty("unavailable").GetString());
+                JsonElement body = overviewAnswer.GetProperty("overview");
+                JsonElement terminal = body.GetProperty("terminal");
+                Assert.Equal("Failed", terminal.GetProperty("outcome").GetString());
+                Assert.Equal("Lifecycle", terminal.GetProperty("basis").GetProperty("kind").GetString());
+                JsonElement local = body.GetProperty("localPublication");
+                Assert.NotEqual(JsonValueKind.Null, local.ValueKind);
+                Assert.Equal("Verified", local.GetProperty("standing").GetString());
+                JsonElement host = body.GetProperty("activation").GetProperty("host");
 
-            CommandRun rows = arm.Case.Command(arm.Read, "--mega-review", "rows", "--execution", arm.Execution,
-                "--activation", arm.Activation, "--format", "json", "--max-items", "200",
-                "--max-bytes", "1048576");
-            Assert.True(rows.Launch.NormalCompletion && rows.Launch.SingleProcess, rows.Describe());
-            Assert.Equal(0, rows.Launch.ExitCode);
-            JsonDocument rowsDocument = JsonDocument.Parse(rows.Output);
-            JsonElement rowsAnswer = rowsDocument.RootElement.GetProperty("answer");
-            CompletePage(rowsAnswer);
+                JsonDocument rowGroupsDocument;
+                JsonElement rowGroups = ReadRowGroups(arm.Case, arm.Read, arm.Execution, arm.Activation,
+                    out rowGroupsDocument);
+                bool ownsRowGroups = true;
+                try
+                {
+                    int pageCount;
+                    SampleSummary samples = ReadAllSamples(arm.Case, arm.Read, arm.Execution, arm.Activation,
+                        host, out pageCount);
+                    //◆ This short pair's own series still fits its original single-page completeness claim;
+                    //◆  the generic multi-page walk a long course needs must not narrow this oracle.
+                    Assert.Equal(1, pageCount);
+                    CommonRead result = new CommonRead(overviewDocument, overviewAnswer, rowGroupsDocument,
+                        rowGroups, samples);
+                    ownsRowGroups = false;
+                    ownsOverview = false;
+                    return result;
+                }
+                finally
+                {
+                    if (ownsRowGroups) rowGroupsDocument.Dispose();
+                }
+            }
+            finally
+            {
+                if (ownsOverview) overviewDocument.Dispose();
+            }
+        }
 
-            int pageCount;
-            SampleSummary samples = ReadAllSamples(arm.Case, arm.Read, arm.Execution, arm.Activation, host,
-                out pageCount);
-            //◆ This short pair's own series still fits its original single-page completeness claim; the
-            //◆  generic multi-page walk a long course needs must not narrow this discriminating oracle.
-            Assert.Equal(1, pageCount);
-            return new CommonRead(overviewDocument, overviewAnswer, rowsDocument, rowsAnswer, samples);
+        //◆ Follows --after across however many pages a dense course produces. Per ReviewRetrieval.Build: a
+        //◆  page may be Partial/None with at least one of five groups (timeline/index/jobs/triggers/gaps)
+        //◆  unestablished; the terminal page must be Found/None with all five established. All five are
+        //◆  validated and duplicate-checked; only index/jobs are retained, as RowGroups -- not a real page's
+        //◆  answer, so never named RowsAnswer. The bound source must stay identical across pages.
+        //◇ MaxRowsPages is this test's own runaway guard, never a production page-count promise.
+        private static JsonElement ReadRowGroups(StockRunnerCase runnerCase, Dictionary<string, string> read,
+            string execution, string activation, out JsonDocument document)
+        {
+            const int MaxRowsPages = 50;
+            var pages = new List<JsonDocument>();
+            try
+            {
+                var index = new List<JsonElement>();
+                var jobs = new List<JsonElement>();
+                var seen = new HashSet<string>();
+                string sourceText = null;
+                string after = null;
+                var cursors = new List<string>();
+                int page = 0;
+                while (true)
+                {
+                    page++;
+                    Assert.True(page <= MaxRowsPages, "the rows view did not complete within " + MaxRowsPages
+                        + " pages");
+                    var arguments = new List<string> { "--mega-review", "rows", "--execution", execution,
+                        "--activation", activation, "--format", "json", "--max-items", "200",
+                        "--max-bytes", "1048576" };
+                    if (after != null) { arguments.Add("--after"); arguments.Add(after); }
+                    CommandRun run = runnerCase.Command(read, arguments.ToArray());
+                    Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
+                    Assert.Equal(0, run.Launch.ExitCode);
+                    JsonDocument pageDocument = JsonDocument.Parse(run.Output);
+                    pages.Add(pageDocument);
+                    JsonElement answer = pageDocument.RootElement.GetProperty("answer");
+
+                    Assert.Equal("None", answer.GetProperty("fault").GetString());
+                    string status = answer.GetProperty("status").GetString();
+                    string pageSourceText = answer.GetProperty("source").GetRawText();
+                    if (sourceText == null) sourceText = pageSourceText;
+                    else Assert.Equal(sourceText, pageSourceText);
+
+                    int unestablished = MergeGroup(answer, "timeline", null, seen, TimelinePositionKey)
+                        + MergeGroup(answer, "index", index, seen, IndexKey)
+                        + MergeGroup(answer, "jobs", jobs, seen, JobIdKey)
+                        + MergeGroup(answer, "triggers", null, seen, IdentityKey)
+                        + MergeGroup(answer, "gaps", null, seen, IdentityKey);
+                    if (status == "Found") Assert.Equal(0, unestablished);
+                    else { Assert.Equal("Partial", status); Assert.True(unestablished > 0, answer.GetRawText()); }
+
+                    JsonElement continuation = answer.GetProperty("after");
+                    if (continuation.ValueKind == JsonValueKind.Null)
+                    {
+                        Assert.Equal("Found", status);
+                        break;
+                    }
+                    string next = continuation.GetString();
+                    Assert.False(string.IsNullOrEmpty(next), answer.GetRawText());
+                    Assert.DoesNotContain(next, cursors);
+                    cursors.Add(next);
+                    after = next;
+                }
+
+                using (var stream = new MemoryStream())
+                {
+                    using (var writer = new Utf8JsonWriter(stream))
+                    {
+                        writer.WriteStartObject();
+                        WriteGroup(writer, "index", index);
+                        WriteGroup(writer, "jobs", jobs);
+                        writer.WriteEndObject();
+                    }
+                    document = JsonDocument.Parse(stream.ToArray());
+                }
+                return document.RootElement;
+            }
+            finally
+            {
+                foreach (JsonDocument pageDocument in pages) pageDocument.Dispose();
+            }
+        }
+
+        private static void WriteGroup(Utf8JsonWriter writer, string name, List<JsonElement> entries)
+        {
+            writer.WritePropertyName(name);
+            writer.WriteStartArray();
+            foreach (JsonElement entry in entries) entry.WriteTo(writer);
+            writer.WriteEndArray();
+        }
+
+        //◆ One row group: null is unestablished (returns 1); an array is duplicate-checked and merged into
+        //◆  into when not null; any other shape is a decode defect.
+        private static int MergeGroup(JsonElement answer, string name, List<JsonElement> into,
+            HashSet<string> seen, Func<JsonElement, string> keyOf)
+        {
+            JsonElement group = answer.GetProperty(name);
+            if (group.ValueKind == JsonValueKind.Null) return 1;
+            Assert.Equal(JsonValueKind.Array, group.ValueKind);
+            foreach (JsonElement entry in group.EnumerateArray())
+            {
+                string key = name + ":" + keyOf(entry);
+                Assert.True(seen.Add(key), "a duplicate " + name + " entry crossed pages: " + key);
+                if (into != null) into.Add(entry);
+            }
+            return 0;
+        }
+
+        private static string IdentityKey(JsonElement entry) { return entry.GetProperty("identity").GetString(); }
+        //◆ Role-qualified: index's three producers (VideoInput/AdmittedStill/VideoOutput) share no declared
+        //◆  cross-role identity uniqueness.
+        private static string IndexKey(JsonElement entry)
+        {
+            return entry.GetProperty("role").GetString() + ":" + entry.GetProperty("identity").GetString();
+        }
+        private static string JobIdKey(JsonElement entry)
+        {
+            return entry.GetProperty("job").GetProperty("jobId").GetString();
+        }
+        //◆ Position is published as a string (ReviewOutput's JI64), never a JSON number; read as one.
+        private static string TimelinePositionKey(JsonElement entry)
+        {
+            return entry.GetProperty("stream").GetString() + "#" + entry.GetProperty("position").GetString();
         }
 
         //◆ Walks the published series across however many admitted pages a real course produces, following
@@ -1121,101 +1261,105 @@ namespace Mega.Tests.ProductGoals
 
         private static void AssertVideoArm(ArmResult video)
         {
-            CommonRead read = ReadCommon(video);
-            JsonElement body = read.OverviewAnswer.GetProperty("overview");
-            JsonElement completeness = read.OverviewAnswer.GetProperty("readiness").GetProperty("completeness");
-            Assert.Equal("Complete", CompletenessItem(completeness, "ResourceSeries")
-                .GetProperty("standing").GetString());
-            JsonElement videoItem = CompletenessItem(completeness, "FailureVideo");
-            Assert.Equal("ContinuedFailure", videoItem.GetProperty("triggerClass").GetString());
-            //◆ The required footage was actually produced, never a weakened accept-zero-video expectation.
-            Assert.Equal("Complete", videoItem.GetProperty("standing").GetString());
-
-            JsonElement jobs = read.RowsAnswer.GetProperty("jobs");
-            Assert.Equal(1, jobs.GetArrayLength());
-            JsonElement entry = jobs[0];
-            string jobId = entry.GetProperty("job").GetProperty("jobId").GetString();
-            Assert.False(string.IsNullOrEmpty(jobId));
-            JsonElement progress = entry.GetProperty("progress");
-            Assert.NotEqual(JsonValueKind.Null, progress.ValueKind);
-            Assert.Equal("Completed", progress.GetProperty("standing").GetString());
-            JsonElement output = progress.GetProperty("output");
-            Assert.NotEqual(JsonValueKind.Null, output.ValueKind);
-            Assert.Equal(jobId, output.GetProperty("jobId").GetString());
-
-            //◆ Exactly one indexed video output, availability Unknown because a rows read never stats or
-            //◆  fetches a payload, and a worker-written artifact carries no command.
-            List<JsonElement> outputs = Roles(read.RowsAnswer, "VideoOutput");
-            Assert.Equal(1, outputs.Count);
-            JsonElement indexed = outputs[0];
-            Assert.Equal("Unknown", indexed.GetProperty("availability").GetString());
-            JsonElement artifact = indexed.GetProperty("artifact");
-            Assert.NotEqual(JsonValueKind.Null, artifact.ValueKind);
-            Assert.Equal(JsonValueKind.Null, artifact.GetProperty("command").ValueKind);
-            Assert.Equal(jobId, artifact.GetProperty("jobId").GetString());
-            Assert.Equal(VideoRules.Mp4V1RuleId, artifact.GetProperty("qualificationRule").GetString());
-            Assert.Equal(output.GetProperty("artifactId").GetString(), artifact.GetProperty("artifactId").GetString());
-            //◆ No stills were requested for this case's own obligations, so none may be presented.
-            Assert.Equal(0, Roles(read.RowsAnswer, "AdmittedStill").Count);
-
-            //◆ The source frame(s) this job actually names, by the record's own window membership rather
-            //◆  than by this case guessing a file: every VideoInput row's own windowIds must belong to this
-            //◆  accepted job, never an unrelated or unbound window.
-            JsonElement jobWindows = entry.GetProperty("job").GetProperty("windowIds");
-            Assert.NotEqual(JsonValueKind.Null, jobWindows.ValueKind);
-            var ownedWindows = new List<string>();
-            foreach (JsonElement windowId in jobWindows.EnumerateArray()) ownedWindows.Add(windowId.GetString());
-            List<JsonElement> inputs = Roles(read.RowsAnswer, "VideoInput");
-            Assert.True(inputs.Count > 0, "the accepted job named no source frame among the indexed inputs");
-            foreach (JsonElement input in inputs)
+            using (CommonRead read = ReadCommon(video))
             {
-                JsonElement windowIds = input.GetProperty("windowIds");
-                Assert.NotEqual(JsonValueKind.Null, windowIds.ValueKind);
-                Assert.Equal(1, windowIds.GetArrayLength());
-                Assert.Contains(windowIds[0].GetString(), ownedWindows);
+                JsonElement body = read.OverviewAnswer.GetProperty("overview");
+                JsonElement completeness = read.OverviewAnswer.GetProperty("readiness").GetProperty("completeness");
+                Assert.Equal("Complete", CompletenessItem(completeness, "ResourceSeries")
+                    .GetProperty("standing").GetString());
+                JsonElement videoItem = CompletenessItem(completeness, "FailureVideo");
+                Assert.Equal("ContinuedFailure", videoItem.GetProperty("triggerClass").GetString());
+                //◆ The required footage was actually produced, never a weakened accept-zero-video expectation.
+                Assert.Equal("Complete", videoItem.GetProperty("standing").GetString());
+
+                JsonElement jobs = read.RowGroups.GetProperty("jobs");
+                Assert.Equal(1, jobs.GetArrayLength());
+                JsonElement entry = jobs[0];
+                string jobId = entry.GetProperty("job").GetProperty("jobId").GetString();
+                Assert.False(string.IsNullOrEmpty(jobId));
+                JsonElement progress = entry.GetProperty("progress");
+                Assert.NotEqual(JsonValueKind.Null, progress.ValueKind);
+                Assert.Equal("Completed", progress.GetProperty("standing").GetString());
+                JsonElement output = progress.GetProperty("output");
+                Assert.NotEqual(JsonValueKind.Null, output.ValueKind);
+                Assert.Equal(jobId, output.GetProperty("jobId").GetString());
+
+                //◆ Exactly one indexed video output, availability Unknown because a rows read never stats or
+                //◆  fetches a payload, and a worker-written artifact carries no command.
+                List<JsonElement> outputs = Roles(read.RowGroups, "VideoOutput");
+                Assert.Equal(1, outputs.Count);
+                JsonElement indexed = outputs[0];
+                Assert.Equal("Unknown", indexed.GetProperty("availability").GetString());
+                JsonElement artifact = indexed.GetProperty("artifact");
+                Assert.NotEqual(JsonValueKind.Null, artifact.ValueKind);
+                Assert.Equal(JsonValueKind.Null, artifact.GetProperty("command").ValueKind);
+                Assert.Equal(jobId, artifact.GetProperty("jobId").GetString());
+                Assert.Equal(VideoRules.Mp4V1RuleId, artifact.GetProperty("qualificationRule").GetString());
+                Assert.Equal(output.GetProperty("artifactId").GetString(), artifact.GetProperty("artifactId").GetString());
+                //◆ No stills were requested for this case's own obligations, so none may be presented.
+                Assert.Equal(0, Roles(read.RowGroups, "AdmittedStill").Count);
+
+                //◆ The source frame(s) this job actually names, by the record's own window membership rather
+                //◆  than by this case guessing a file: every VideoInput row's own windowIds must belong to this
+                //◆  accepted job, never an unrelated or unbound window.
+                JsonElement jobWindows = entry.GetProperty("job").GetProperty("windowIds");
+                Assert.NotEqual(JsonValueKind.Null, jobWindows.ValueKind);
+                var ownedWindows = new List<string>();
+                foreach (JsonElement windowId in jobWindows.EnumerateArray()) ownedWindows.Add(windowId.GetString());
+                List<JsonElement> inputs = Roles(read.RowGroups, "VideoInput");
+                Assert.True(inputs.Count > 0, "the accepted job named no source frame among the indexed inputs");
+                foreach (JsonElement input in inputs)
+                {
+                    JsonElement windowIds = input.GetProperty("windowIds");
+                    Assert.NotEqual(JsonValueKind.Null, windowIds.ValueKind);
+                    Assert.Equal(1, windowIds.GetArrayLength());
+                    Assert.Contains(windowIds[0].GetString(), ownedWindows);
+                }
+
+                string relativePath = artifact.GetProperty("relativePath").GetString();
+                string length = artifact.GetProperty("content").GetProperty("length").GetString();
+                string sha256 = artifact.GetProperty("content").GetProperty("sha256").GetString();
+                string produced = Produced(video.Case.DataRoot, video.Execution, relativePath);
+                byte[] bytes = File.ReadAllBytes(produced);
+                Assert.Equal(bytes.Length.ToString(CultureInfo.InvariantCulture), length);
+                Assert.False(string.IsNullOrEmpty(sha256), produced);
+                //◆ A supported MediaFoundation output, by its own container signature rather than its name.
+                Assert.True(bytes.Length > 12, "the encoded output is too small to carry a container: " + produced);
+                Assert.Equal("ftyp", Encoding.ASCII.GetString(bytes, 4, 4));
+
+                //◆ Reclamation follows the verified completion and nothing else: this execution's own promised
+                //◆  frames, once present, are gone once that output stands.
+                string frames = Path.Combine(video.Case.DataRoot, video.Execution.ToLowerInvariant(), "frames");
+                Assert.Empty(Directory.Exists(frames) ? Directory.GetFiles(frames, "frame-*.jpg") : new string[0]);
+
+                video.Samples = read.Samples;
+                video.ArtifactBytes = bytes.Length;
+                video.JobCount = 1;
             }
-
-            string relativePath = artifact.GetProperty("relativePath").GetString();
-            string length = artifact.GetProperty("content").GetProperty("length").GetString();
-            string sha256 = artifact.GetProperty("content").GetProperty("sha256").GetString();
-            string produced = Produced(video.Case.DataRoot, video.Execution, relativePath);
-            byte[] bytes = File.ReadAllBytes(produced);
-            Assert.Equal(bytes.Length.ToString(CultureInfo.InvariantCulture), length);
-            Assert.False(string.IsNullOrEmpty(sha256), produced);
-            //◆ A supported MediaFoundation output, by its own container signature rather than its name.
-            Assert.True(bytes.Length > 12, "the encoded output is too small to carry a container: " + produced);
-            Assert.Equal("ftyp", Encoding.ASCII.GetString(bytes, 4, 4));
-
-            //◆ Reclamation follows the verified completion and nothing else: this execution's own promised
-            //◆  frames, once present, are gone once that output stands.
-            string frames = Path.Combine(video.Case.DataRoot, video.Execution.ToLowerInvariant(), "frames");
-            Assert.Empty(Directory.Exists(frames) ? Directory.GetFiles(frames, "frame-*.jpg") : new string[0]);
-
-            video.Samples = read.Samples;
-            video.ArtifactBytes = bytes.Length;
-            video.JobCount = 1;
         }
 
         private static void AssertNoVideoArm(ArmResult none)
         {
-            CommonRead read = ReadCommon(none);
-            JsonElement completeness = read.OverviewAnswer.GetProperty("readiness").GetProperty("completeness");
-            Assert.Equal("Complete", CompletenessItem(completeness, "ResourceSeries")
-                .GetProperty("standing").GetString());
+            using (CommonRead read = ReadCommon(none))
+            {
+                JsonElement completeness = read.OverviewAnswer.GetProperty("readiness").GetProperty("completeness");
+                Assert.Equal("Complete", CompletenessItem(completeness, "ResourceSeries")
+                    .GetProperty("standing").GetString());
 
-            Assert.Equal(0, read.RowsAnswer.GetProperty("jobs").GetArrayLength());
-            Assert.Equal(0, Roles(read.RowsAnswer, "VideoOutput").Count);
-            Assert.Equal(0, Roles(read.RowsAnswer, "VideoInput").Count);
-            Assert.Equal(0, Roles(read.RowsAnswer, "AdmittedStill").Count);
+                Assert.Equal(0, read.RowGroups.GetProperty("jobs").GetArrayLength());
+                Assert.Equal(0, Roles(read.RowGroups, "VideoOutput").Count);
+                Assert.Equal(0, Roles(read.RowGroups, "VideoInput").Count);
+                Assert.Equal(0, Roles(read.RowGroups, "AdmittedStill").Count);
 
-            //◆ No obligation of any kind means no frame buffer ever begins, so this execution's own frame
-            //◆  folder never exists at all.
-            string frames = Path.Combine(none.Case.DataRoot, none.Execution.ToLowerInvariant(), "frames");
-            Assert.False(Directory.Exists(frames), "a no-video arm produced a frames folder: " + frames);
+                //◆ No obligation of any kind means no frame buffer ever begins, so this execution's own frame
+                //◆  folder never exists at all.
+                string frames = Path.Combine(none.Case.DataRoot, none.Execution.ToLowerInvariant(), "frames");
+                Assert.False(Directory.Exists(frames), "a no-video arm produced a frames folder: " + frames);
 
-            none.Samples = read.Samples;
-            none.ArtifactBytes = 0;
-            none.JobCount = 0;
+                none.Samples = read.Samples;
+                none.ArtifactBytes = 0;
+                none.JobCount = 0;
+            }
         }
 
         //◆ The one named completeness item of this source; absent is a real failure, not a skip.
@@ -1604,7 +1748,7 @@ namespace Mega.Tests.ProductGoals
             string settingsDigest)
         {
             long cadenceTicks = ResolvedCadenceTicks(common, settingsDigest);
-            List<JsonElement> inputs = Roles(common.RowsAnswer, "VideoInput");
+            List<JsonElement> inputs = Roles(common.RowGroups, "VideoInput");
             JsonElement completeness = common.OverviewAnswer.GetProperty("readiness")
                 .GetProperty("completeness");
             string frameFolder = Path.Combine(dataRoot, execution.ToLowerInvariant(), "frames");
@@ -1617,7 +1761,7 @@ namespace Mega.Tests.ProductGoals
                     ? Directory.GetFiles(frameFolder, "frame-*.jpg") : new string[0]);
                 //◆ An arm with no frame obligation closes no encoding job at all, which is the same positive
                 //◆  witness the accepted no-video arm of this file uses; absence of rows alone is not it.
-                Assert.Equal(0, common.RowsAnswer.GetProperty("jobs").GetArrayLength());
+                Assert.Equal(0, common.RowGroups.GetProperty("jobs").GetArrayLength());
                 return new FrameSelection(label, runners, false, elapsedMs, settingsDigest, execution,
                     common.Samples, 0, 0, 0, 0, 0, null);
             }
@@ -1627,7 +1771,7 @@ namespace Mega.Tests.ProductGoals
             //◆ One continued failure films one window, so this arm closes exactly one encoding job - stated in
             //◆  the same idiom as the accepted arms of this file, which assert 1 for one failure and 2 for two.
             //◆  Asserting it is what makes the owning-job lookup below a complete oracle rather than a lucky one.
-            Assert.Equal(1, common.RowsAnswer.GetProperty("jobs").GetArrayLength());
+            Assert.Equal(1, common.RowGroups.GetProperty("jobs").GetArrayLength());
             JsonElement video = CompletenessItem(completeness, "FailureVideo");
             Assert.Equal("ContinuedFailure", video.GetProperty("triggerClass").GetString());
             //◆ The still tail must not be published as missing footage. A rule that charged a quiet page, or
@@ -1676,7 +1820,7 @@ namespace Mega.Tests.ProductGoals
             //◆  a span it never covered. Every frame's window must be named by some job, so a frame whose
             //◆  window no job owns fails here instead of silently skipping its own range check.
             var extents = new Dictionary<string, long[]>();
-            foreach (JsonElement entry in common.RowsAnswer.GetProperty("jobs").EnumerateArray())
+            foreach (JsonElement entry in common.RowGroups.GetProperty("jobs").EnumerateArray())
             {
                 JsonElement job = entry.GetProperty("job");
                 Assert.Equal(domain, job.GetProperty("clockDomain").GetString());
@@ -1875,28 +2019,31 @@ namespace Mega.Tests.ProductGoals
             internal int JobCount { get; set; }
         }
 
-        //◆ The documents and answers one shared common read produced, kept alive for the caller's own
-        //◆  further per-arm reads: a JsonElement points into its own document's pooled buffer, so
-        //◆  OverviewDocument/RowsDocument must outlive the OverviewAnswer/RowsAnswer the caller still reads.
-        //◆  xunit tears the process down and nothing in this short-lived case reads either one afterward,
-        //◆  so neither is explicitly disposed; every series page document has no such later reader and is
-        //◆  disposed inside ReadAllSamples, which ReadCommon calls directly, rather than being retained here.
-        private sealed class CommonRead
+        //◆ The two documents one shared read owns: a JsonElement points into its own document's buffer, so
+        //◆  OverviewDocument/RowGroupsDocument must outlive OverviewAnswer/RowGroups. RowGroups carries only
+        //◆  the materialized index/jobs groups, not a real page's answer. Series pages are disposed inside
+        //◆  ReadAllSamples itself and are never retained here. The caller disposes both, via using.
+        private sealed class CommonRead : IDisposable
         {
             internal CommonRead(JsonDocument overviewDocument, JsonElement overviewAnswer,
-                JsonDocument rowsDocument, JsonElement rowsAnswer, SampleSummary samples)
+                JsonDocument rowGroupsDocument, JsonElement rowGroups, SampleSummary samples)
             {
                 OverviewDocument = overviewDocument;
                 OverviewAnswer = overviewAnswer;
-                RowsDocument = rowsDocument;
-                RowsAnswer = rowsAnswer;
+                RowGroupsDocument = rowGroupsDocument;
+                RowGroups = rowGroups;
                 Samples = samples;
             }
             internal JsonDocument OverviewDocument { get; }
             internal JsonElement OverviewAnswer { get; }
-            internal JsonDocument RowsDocument { get; }
-            internal JsonElement RowsAnswer { get; }
+            internal JsonDocument RowGroupsDocument { get; }
+            internal JsonElement RowGroups { get; }
             internal SampleSummary Samples { get; }
+            public void Dispose()
+            {
+                OverviewDocument.Dispose();
+                RowGroupsDocument.Dispose();
+            }
         }
 
         private sealed class SampleSummary
