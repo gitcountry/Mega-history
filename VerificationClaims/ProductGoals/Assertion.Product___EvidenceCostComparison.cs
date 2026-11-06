@@ -991,47 +991,59 @@ namespace Mega.Tests.ProductGoals
             Assert.True(overview.Launch.NormalCompletion && overview.Launch.SingleProcess, overview.Describe());
             Assert.Equal(0, overview.Launch.ExitCode);
             JsonDocument overviewDocument = JsonDocument.Parse(overview.Output);
-            JsonElement overviewAnswer = overviewDocument.RootElement.GetProperty("answer");
-            Assert.Equal("Found", overviewAnswer.GetProperty("status").GetString());
-            JsonElement readiness = overviewAnswer.GetProperty("readiness");
-            Assert.Equal("Published", readiness.GetProperty("kind").GetString());
-            Assert.Equal(0, readiness.GetProperty("pending").GetArrayLength());
-            Assert.Equal(0, readiness.GetProperty("pendingJobs").GetArrayLength());
-            Assert.Equal("None", readiness.GetProperty("unavailable").GetString());
-            JsonElement body = overviewAnswer.GetProperty("overview");
-            JsonElement terminal = body.GetProperty("terminal");
-            Assert.Equal("Failed", terminal.GetProperty("outcome").GetString());
-            Assert.Equal("Lifecycle", terminal.GetProperty("basis").GetProperty("kind").GetString());
-            JsonElement local = body.GetProperty("localPublication");
-            Assert.NotEqual(JsonValueKind.Null, local.ValueKind);
-            Assert.Equal("Verified", local.GetProperty("standing").GetString());
-            JsonElement host = body.GetProperty("activation").GetProperty("host");
+            bool ownsOverview = true;
+            try
+            {
+                JsonElement overviewAnswer = overviewDocument.RootElement.GetProperty("answer");
+                Assert.Equal("Found", overviewAnswer.GetProperty("status").GetString());
+                JsonElement readiness = overviewAnswer.GetProperty("readiness");
+                Assert.Equal("Published", readiness.GetProperty("kind").GetString());
+                Assert.Equal(0, readiness.GetProperty("pending").GetArrayLength());
+                Assert.Equal(0, readiness.GetProperty("pendingJobs").GetArrayLength());
+                Assert.Equal("None", readiness.GetProperty("unavailable").GetString());
+                JsonElement body = overviewAnswer.GetProperty("overview");
+                JsonElement terminal = body.GetProperty("terminal");
+                Assert.Equal("Failed", terminal.GetProperty("outcome").GetString());
+                Assert.Equal("Lifecycle", terminal.GetProperty("basis").GetProperty("kind").GetString());
+                JsonElement local = body.GetProperty("localPublication");
+                Assert.NotEqual(JsonValueKind.Null, local.ValueKind);
+                Assert.Equal("Verified", local.GetProperty("standing").GetString());
+                JsonElement host = body.GetProperty("activation").GetProperty("host");
 
-            JsonDocument rowGroupsDocument;
-            JsonElement rowGroups = ReadRowGroups(arm.Case, arm.Read, arm.Execution, arm.Activation,
-                out rowGroupsDocument);
-
-            int pageCount;
-            SampleSummary samples = ReadAllSamples(arm.Case, arm.Read, arm.Execution, arm.Activation, host,
-                out pageCount);
-            //◆ This short pair's own series still fits its original single-page completeness claim; the
-            //◆  generic multi-page walk a long course needs must not narrow this discriminating oracle.
-            Assert.Equal(1, pageCount);
-            return new CommonRead(overviewDocument, overviewAnswer, rowGroupsDocument, rowGroups, samples);
+                JsonDocument rowGroupsDocument;
+                JsonElement rowGroups = ReadRowGroups(arm.Case, arm.Read, arm.Execution, arm.Activation,
+                    out rowGroupsDocument);
+                bool ownsRowGroups = true;
+                try
+                {
+                    int pageCount;
+                    SampleSummary samples = ReadAllSamples(arm.Case, arm.Read, arm.Execution, arm.Activation,
+                        host, out pageCount);
+                    //◆ This short pair's own series still fits its original single-page completeness claim;
+                    //◆  the generic multi-page walk a long course needs must not narrow this oracle.
+                    Assert.Equal(1, pageCount);
+                    CommonRead result = new CommonRead(overviewDocument, overviewAnswer, rowGroupsDocument,
+                        rowGroups, samples);
+                    ownsRowGroups = false;
+                    ownsOverview = false;
+                    return result;
+                }
+                finally
+                {
+                    if (ownsRowGroups) rowGroupsDocument.Dispose();
+                }
+            }
+            finally
+            {
+                if (ownsOverview) overviewDocument.Dispose();
+            }
         }
 
-        //◆ Walks the published Rows view across however many admitted pages a real course produces, following
-        //◆  --after until it answers Found with fault None, so a dense corpus's full row set is read with no
-        //◆  hidden truncation; a short arm's Rows view still completes in its own single page. Per the contract
-        //◆  (ReviewRetrieval's own Build): status Partial with fault None, carrying a continuation, is a lawful
-        //◆  intermediate page here -- at least one of the five row groups (timeline/index/jobs/triggers/gaps)
-        //◆  is genuinely unestablished on that page (its own named reason: the Commands or Evidence source was
-        //◆  not fully read within this page's bound), never a fault. The terminal page (after == null) must be
-        //◆  Found with fault None and zero unestablished groups. All five groups are validated and checked for
-        //◆  a duplicate entry crossing pages -- that is this course's actual pagination proof -- but only
-        //◆  index and jobs, the two groups any reader of this answer actually consumes, are kept; the result
-        //◆  is named RowGroups, never RowsAnswer, because it is not a real page and carries no status/fault/
-        //◆  source/reason of its own. The one bound source must stay identical throughout.
+        //◆ Follows --after across however many pages a dense course produces. Per ReviewRetrieval.Build: a
+        //◆  page may be Partial/None with at least one of five groups (timeline/index/jobs/triggers/gaps)
+        //◆  unestablished; the terminal page must be Found/None with all five established. All five are
+        //◆  validated and duplicate-checked; only index/jobs are retained, as RowGroups -- not a real page's
+        //◆  answer, so never named RowsAnswer. The bound source must stay identical across pages.
         //◇ MaxRowsPages is this test's own runaway guard, never a production page-count promise.
         private static JsonElement ReadRowGroups(StockRunnerCase runnerCase, Dictionary<string, string> read,
             string execution, string activation, out JsonDocument document)
@@ -1069,9 +1081,6 @@ namespace Mega.Tests.ProductGoals
                     if (sourceText == null) sourceText = pageSourceText;
                     else Assert.Equal(sourceText, pageSourceText);
 
-                    //◆ All five groups are validated here, including the three this course never reads back,
-                    //◆  because an unvalidated group could hide the same Found/Partial/duplicate defect this
-                    //◆  course exists to catch; only index and jobs are also retained for the merged result.
                     int unestablished = MergeGroup(answer, "timeline", null, seen, TimelinePositionKey)
                         + MergeGroup(answer, "index", index, seen, IndexKey)
                         + MergeGroup(answer, "jobs", jobs, seen, JobIdKey)
@@ -1120,11 +1129,8 @@ namespace Mega.Tests.ProductGoals
             writer.WriteEndArray();
         }
 
-        //◆ One row group, validated on every page whether or not it is retained: null is this page's own
-        //◆  unestablished count (returns 1), an array is merged -- into the running list when into is not
-        //◆  null, discarded right after its own duplicate check otherwise -- and any other shape is a decode
-        //◆  defect, never silently accepted. The caller's own Found/Partial check sums the same five calls
-        //◆  the production reason text itself enumerates, retained or not.
+        //◆ One row group: null is unestablished (returns 1); an array is duplicate-checked and merged into
+        //◆  into when not null; any other shape is a decode defect.
         private static int MergeGroup(JsonElement answer, string name, List<JsonElement> into,
             HashSet<string> seen, Func<JsonElement, string> keyOf)
         {
@@ -1141,9 +1147,8 @@ namespace Mega.Tests.ProductGoals
         }
 
         private static string IdentityKey(JsonElement entry) { return entry.GetProperty("identity").GetString(); }
-        //◆ Index entries come from three distinct producers (VideoInput/AdmittedStill/VideoOutput), each its
-        //◆  own identity namespace with no declared uniqueness across roles; the role qualifies the identity
-        //◆  so this never asserts a cross-role guarantee the source does not make.
+        //◆ Role-qualified: index's three producers (VideoInput/AdmittedStill/VideoOutput) share no declared
+        //◆  cross-role identity uniqueness.
         private static string IndexKey(JsonElement entry)
         {
             return entry.GetProperty("role").GetString() + ":" + entry.GetProperty("identity").GetString();
@@ -1152,8 +1157,7 @@ namespace Mega.Tests.ProductGoals
         {
             return entry.GetProperty("job").GetProperty("jobId").GetString();
         }
-        //◆ Position is a wide integer, published as its declared string (ReviewOutput's own JI64), never a
-        //◆  JSON number; read as the string it actually is, with no numeric parse this key does not need.
+        //◆ Position is published as a string (ReviewOutput's JI64), never a JSON number; read as one.
         private static string TimelinePositionKey(JsonElement entry)
         {
             return entry.GetProperty("stream").GetString() + "#" + entry.GetProperty("position").GetString();
@@ -2015,14 +2019,10 @@ namespace Mega.Tests.ProductGoals
             internal int JobCount { get; set; }
         }
 
-        //◆ The two documents one shared common read actually owns, kept alive for the caller's own further
-        //◆  per-arm reads: a JsonElement points into its own document's pooled buffer, so OverviewDocument/
-        //◆  RowGroupsDocument must outlive the OverviewAnswer/RowGroups the caller still reads. RowGroups is
-        //◆  not a real page's answer -- it carries only the materialized index and jobs groups ReadRowGroups
-        //◆  actually validated and kept, named apart from OverviewAnswer so neither is mistaken for the other.
-        //◆  Every series page document has no later reader and is disposed inside ReadAllSamples, which
-        //◆  ReadCommon calls directly, rather than being retained here. The caller owns both documents kept
-        //◆  here, through a using/finally scope exactly as narrow as the read this instance serves.
+        //◆ The two documents one shared read owns: a JsonElement points into its own document's buffer, so
+        //◆  OverviewDocument/RowGroupsDocument must outlive OverviewAnswer/RowGroups. RowGroups carries only
+        //◆  the materialized index/jobs groups, not a real page's answer. Series pages are disposed inside
+        //◆  ReadAllSamples itself and are never retained here. The caller disposes both, via using.
         private sealed class CommonRead : IDisposable
         {
             internal CommonRead(JsonDocument overviewDocument, JsonElement overviewAnswer,
