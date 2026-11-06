@@ -10,10 +10,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
     public static class UnitFactory
     {
         //◆ one bounded screencast stream over one queue State shared with its delivery Lifetime, offered to
-        //◆  the page lifecycle as ingress and subscription and to the box as frame stream control.
+        //◆  the page lifecycle as ingress and subscription and to the box as frame stream control. The queue and the
+        //◆  stream read the same supplied clock, so admission, selection cadence and start cuts share one domain.
         public static void Create(TimeProvider time, out IFrameIngress ingress, out IFrameSubscription subscription, out IFrameStreamControl control)
         {
-            FrameIngressQueue queue = new FrameIngressQueue();
+            FrameIngressQueue queue = new FrameIngressQueue(time);
             ScreencastFrameStream frames = new ScreencastFrameStream(queue, new FrameDeliveryLoop(queue), time);
             ingress = frames;
             subscription = frames;

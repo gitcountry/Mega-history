@@ -11,15 +11,19 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
 {
     //◆ Protocol: callbacks reserve through BeginSubscription before SDK registration; late setup stays
     //◆  reserved until joined EndSubscription. Enqueue brackets the ingress call, checks exact bound execution, merges
-    //◆  loss reports without a JPEG slot and notifies delivery only for accepted frames; no sink call/blocking work on
-    //◆  the callback. Start binds once and starts one delivery; another binding or any start after closing is refused.
+    //◆  loss reports without a JPEG slot and wakes delivery only when a candidate was buffered, so the activity
+    //◆  decides that candidate's selection point; no decode, sink call or blocking work on the callback. Start binds
+    //◆  once and starts one delivery; another binding or any start after closing is refused.
     //◆  RetireFrames latches CaptureCutoff, closes subscription admission and marks retirement requested, retaining
-    //◆  every already admitted frame for delivery, then returns at once: it never waits for a reservation, callback or
-    //◆  delivery. Owed(Callbacks) while any provider subscription/setup or ingress callback remains. At actual provider
-    //◆  quiescence, reached by the last EndSubscription itself (or found by a RetireFrames call), the stream closes the
-    //◆  queue fully and requests the delivery stop (IFrameDelivery.Stop, nonblocking), so progress needs no further
-    //◆  call; Owed(Delivery) until that activity has drained and ended; Retired then includes the immutable final loss
-    //◆  summaries. Repeated retirement keeps that cutoff, summaries and exact binding's final admitted JPEG mark.
+    //◆  every already admitted frame for delivery and waking the activity for the last pending selection, then returns
+    //◆  at once: it never waits for a reservation, callback, selection or delivery. Owed(Callbacks) while any provider
+    //◆  subscription/setup or ingress callback remains;
+    //◆  Owed(Delivery) once provider work is done but the queue is not sealed because a sample is still waiting or
+    //◆  claimed, and after the seal until the activity has drained and ended. At actual provider quiescence with
+    //◆  nothing pending, reached by the last EndSubscription itself (or found by a RetireFrames call), the stream
+    //◆  closes the queue fully and requests the delivery stop (IFrameDelivery.Stop, nonblocking), so progress needs no
+    //◆  further call; Retired then includes the immutable final loss summaries.
+    //◆  Repeated retirement keeps that cutoff, summaries and exact binding's final admitted JPEG mark.
     //◆  ReadAdmitted retains that immutable mark after retirement and on every retry: only never-bound/foreign binding
     //◆  answers 0. An earlier mark alone proves neither coverage nor provider quiescence. A sink receives each queued
     //◆  Sequence even when its own store refuses.
@@ -74,8 +78,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
             if (request.CaptureCutoff == null) throw new ArgumentException("RetireFrames needs its capture cutoff", nameof(request));
             if (!Valid(request.Binding)) throw new ArgumentException("RetireFrames needs a well-formed execution binding", nameof(request));
             if (!_queue.BeginClosing(request.Binding, request.CaptureCutoff)) throw new ArgumentException("RetireFrames names another execution binding than the bound one", nameof(request));
+            _delivery.Notify();
             _queue.Close();
-            if (!_queue.IsClosed) return new FrameRetireAnswer(FrameRetireStatus.Owed, _delivery.ReadDelivered(), _queue.Discarded, FrameOwedStage.Callbacks, default(ImmutableArray<FrameLoss>));
+            if (!_queue.IsClosed)
+                return new FrameRetireAnswer(FrameRetireStatus.Owed, _delivery.ReadDelivered(), _queue.Discarded,
+                    ProviderActing() ? FrameOwedStage.Callbacks : FrameOwedStage.Delivery, default(ImmutableArray<FrameLoss>));
             FrameDeliveryStop stop = _delivery.Stop();
             if (!stop.Joined) return new FrameRetireAnswer(FrameRetireStatus.Owed, stop.Delivered, _queue.Discarded, FrameOwedStage.Delivery, default(ImmutableArray<FrameLoss>));
             return new FrameRetireAnswer(FrameRetireStatus.Retired, stop.Delivered, _queue.Discarded, FrameOwedStage.None, _queue.Losses());
@@ -104,7 +111,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
             try
             {
                 IngressAnswer answer = _queue.TryEnqueue(frame);
-                if (answer == IngressAnswer.Accepted && frame.Kind != FrameEventKind.Degradation) _delivery.Notify();
+                if (answer == IngressAnswer.Buffered) _delivery.Notify();
                 return answer;
             }
             finally
@@ -123,6 +130,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
         private void Settle()
         {
             if (_queue.Close()) _delivery.Stop();
+        }
+
+        //◆ provider work this stream is still owed: a held subscription/setup reservation or an ingress
+        //◆  callback. A waiting candidate or an acting claim is not provider work; it is the delivery activity's own
+        //◆  pending selection, so it is owed at the delivery stage.
+        private bool ProviderActing()
+        {
+            return _queue.SubscriptionsActing != 0 || _queue.CallbacksActing != 0;
         }
 
         private static FrameControlAnswer Refused(BrowserRefusal refusal)

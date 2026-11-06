@@ -2176,44 +2176,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return text.Substring(0, DiagnosticCharacters);
         }
 
-        //◆ a JPEG's pixel size from its first start-of-frame marker; 0 x 0 when none is found.
-        private static void JpegSize(byte[] jpeg, out int width, out int height)
-        {
-            width = 0;
-            height = 0;
-            if (jpeg == null || jpeg.Length < 4 || jpeg[0] != 0xFF || jpeg[1] != 0xD8) return;
-            int at = 2;
-            while (at + 4 <= jpeg.Length)
-            {
-                if (jpeg[at] != 0xFF)
-                {
-                    at++;
-                    continue;
-                }
-                byte marker = jpeg[at + 1];
-                if (marker == 0xFF)
-                {
-                    at++;
-                    continue;
-                }
-                if (marker == 0xD8 || marker == 0x01 || marker >= 0xD0 && marker <= 0xD7)
-                {
-                    at += 2;
-                    continue;
-                }
-                int length = (jpeg[at + 2] << 8) | jpeg[at + 3];
-                bool frame = marker >= 0xC0 && marker <= 0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC;
-                if (frame && at + 8 < jpeg.Length)
-                {
-                    height = (jpeg[at + 5] << 8) | jpeg[at + 6];
-                    width = (jpeg[at + 7] << 8) | jpeg[at + 8];
-                    return;
-                }
-                if (length < 2) return;
-                at += 2 + length;
-            }
-        }
-
         private enum Ended { Completed, Expired, Cancelled }
 
         //◆ Holds the SDK context and page objects for one session. Its callbacks only record (console and
@@ -2794,7 +2756,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
 
             //◆ a screencast frame message is never dropped without a trace. A message this callback cannot
-            //◆  turn into an event (an unreadable message or payload, a clock reading that throws, an ack that cannot
+            //◆  turn into an event (an unreadable message, a clock reading that throws, an ack that cannot
             //◆  be submitted) is reported through ingress as a provider Degradation of one known lost frame with
             //◆  unknown source and receipt (stage "frame-unprocessed"). If the ingress call itself throws, the frame's
             //◆  fate there is unknown (it may have been admitted), so the report carries no count (stage
@@ -2803,6 +2765,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆  trailing, not a loss. Residuals: a report that ingress itself throws on cannot be delivered by any
             //◆  course this callback has; and a message too malformed to carry its sessionId cannot be acknowledged, so
             //◆  Chrome sends no further frames for it. The callback never throws into the SDK's receive loop.
+            //◆ The per-message cost that remains here is the SDK's own message handling, this one property
+            //◆  read, the base64 text copy and the acknowledgement; a sample whose text cannot be decoded is not a
+            //◆  provider report but ingress's own refused sample, because only selection decodes.
             //◇ Playwright subscribes per CDP event name, so the event's own name replaces the message
             //◇  filter, and the acknowledgement has no fire-and-forget overload: its task is held in the ledger.
             private void OnCastFrame(object sender, JsonElement? message)
@@ -2833,8 +2798,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     }
                     ClockReading reading = _owner._observation.ReadClock();
                     JsonElement encoded;
-                    byte[] jpeg = data.TryGetProperty("data", out encoded) && encoded.ValueKind == JsonValueKind.String ? Convert.FromBase64String(encoded.GetString()) : null;
-                    FrameEvent produced = reading == null ? Unstamped(session) : Frame(session, jpeg, data, reading);
+                    string image = data.TryGetProperty("data", out encoded) && encoded.ValueKind == JsonValueKind.String ? encoded.GetString() : null;
+                    FrameEvent produced = reading == null ? Unstamped(session) : Frame(session, image, data, reading);
                     handedToIngress = true;
                     _owner._ingress.Enqueue(produced);
                 }
@@ -2851,11 +2816,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
             //◆ a frame's represented point is its local receipt reading; the browser's own timestamp is
             //◆  the image's production UTC only, never a tick in this clock domain.
-            private static FrameEvent Frame(SessionRef session, byte[] jpeg, JsonElement data, ClockReading reading)
+            //◆ The event carries the message's own base64 text, copied out of the message here: nothing of
+            //◆  the provider message outlives this callback, and this callback neither decodes that text nor reads the
+            //◆  image's pixel size, which the delivery activity does for the frame its cadence selects.
+            private static FrameEvent Frame(SessionRef session, string image, JsonElement data, ClockReading reading)
             {
-                int width;
-                int height;
-                JpegSize(jpeg, out width, out height);
                 ObservationTime receipt = reading.Observed;
                 Disposition utc = Disposition.Unavailable;
                 DateTimeOffset produced = default(DateTimeOffset);
@@ -2868,8 +2833,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     utc = Disposition.Observed;
                 }
                 var source = new ObservationTime(receipt.ClockDomain, false, 0, receipt.ReceiptTick, utc, produced, produced, TimeShape.Point, receipt.Precision);
-                ImmutableArray<byte> image = jpeg == null ? default(ImmutableArray<byte>) : ImmutableArray.Create(jpeg);
-                return new FrameEvent(FrameEventKind.Frame, session.ExecutionId, session, image, width, height, source, null, null);
+                return new FrameEvent(FrameEventKind.Frame, session.ExecutionId, session, image, source, null, null);
             }
 
             //◆ best effort, never throwing: reports a frame message that could not be completed as a
@@ -2883,7 +2847,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     FrameLoss loss = handedToIngress
                         ? new FrameLoss(FrameLossStage.Provider, FrameLossGroup.Ordinary, FrameLossReason.Provider, 0, false, 1, 1, 0, false, null, null, null, null, 0)
                         : new FrameLoss(FrameLossStage.Provider, FrameLossGroup.Ordinary, FrameLossReason.Provider, 1, true, 1, 0, 0, false, null, null, null, null, 0);
-                    _owner._ingress.Enqueue(new FrameEvent(FrameEventKind.Degradation, session.ExecutionId, session, default(ImmutableArray<byte>), 0, 0, null, handedToIngress ? "enqueue-failed" : "frame-unprocessed", loss));
+                    _owner._ingress.Enqueue(new FrameEvent(FrameEventKind.Degradation, session.ExecutionId, session, null, null, handedToIngress ? "enqueue-failed" : "frame-unprocessed", loss));
                 }
                 catch (Exception)
                 {
@@ -2895,7 +2859,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             private static FrameEvent Unstamped(SessionRef session)
             {
                 var loss = new FrameLoss(FrameLossStage.Provider, FrameLossGroup.Ordinary, FrameLossReason.Provider, 1, true, 1, 0, 0, false, null, null, null, null, 0);
-                return new FrameEvent(FrameEventKind.Degradation, session.ExecutionId, session, default(ImmutableArray<byte>), 0, 0, null, "receipt-unread", loss);
+                return new FrameEvent(FrameEventKind.Degradation, session.ExecutionId, session, null, null, "receipt-unread", loss);
             }
 
             //◆ actual SDK response metadata only; no body, headers or asynchronous callback work.
