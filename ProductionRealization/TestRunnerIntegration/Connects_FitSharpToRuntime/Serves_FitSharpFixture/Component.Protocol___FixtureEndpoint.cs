@@ -29,6 +29,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private bool _activateAttempted;
         private ExecutionBinding _activated;
         private bool _rowsStopped;
+        //◆ What EndRequest.SupportedCompletionFailed states, as this endpoint observed it across the whole script.
+        //◆ Set only, so a later passing row does not undo a failure already observed, and read once at End.
+        private bool _supportedCompletionFailed;
         private bool _released;
         private bool _retireFrameReached;
         private long _frames;
@@ -221,21 +224,33 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (refusal != null) return Stop(LineStatus.Refused, refusal);
             AuthoredLine line = FitSharpVocabulary.Translate(request);
             string id = NextId();
+            //◆ From here the row is this execution's own supported operation, so an answer that establishes no
+            //◆  completion for it is a supported-completion failure, as EndRequest.SupportedCompletionFailed
+            //◆  states. An answer that states the runtime's OWN deadline or withdrawal is not, whether it arrives
+            //◆  as the typed deadline notice or as a decoded line answer: those carry their own cause.
             ImmutableArray<byte> payload = _codec.EncodeExecute(new ExecuteRequest(_activated, id, line));
-            if (payload.IsDefault) return Stop(LineStatus.Refused, "the line cannot be encoded within the frame bound");
+            if (payload.IsDefault) return StopAsCompletionFailure(LineStatus.Refused, "the line cannot be encoded within the frame bound");
             ChannelReply reply = _channel.Send(new ChannelFrame(ChannelFrameKind.Execute, id, payload), cut, cancellation);
-            if (reply.Status == ChannelReplyStatus.Undelivered) return Stop(LineStatus.Unestablished, "Undelivered: the line's outcome is unknown and it is not sent again");
-            if (reply.Status == ChannelReplyStatus.OverBound) return Stop(LineStatus.Refused, "refused before dispatch (OverBound)");
-            if (reply.Status != ChannelReplyStatus.Answered) return Stop(LineStatus.Unestablished, ReplyMessage(reply.Status));
+            if (reply.Status == ChannelReplyStatus.Undelivered) return StopAsCompletionFailure(LineStatus.Unestablished, "Undelivered: the line's outcome is unknown and it is not sent again");
+            if (reply.Status == ChannelReplyStatus.OverBound) return StopAsCompletionFailure(LineStatus.Refused, "refused before dispatch (OverBound)");
+            if (reply.Status != ChannelReplyStatus.Answered) return StopAsCompletionFailure(LineStatus.Unestablished, ReplyMessage(reply.Status));
             if (_codec.ReplyKindOf(reply.Payload) == ReplyPayloadKind.Timeout)
             {
                 return _codec.DecodeTimeout(reply.Payload) == null
-                    ? Stop(LineStatus.Unestablished, "malformed timeout answer")
+                    ? StopAsCompletionFailure(LineStatus.Unestablished, "malformed timeout answer")
                     : Stop(LineStatus.Expired, "the execution deadline answered this line");
             }
             LineAnswer answer = _codec.DecodeLineAnswer(reply.Payload);
-            if (answer == null) return Stop(LineStatus.Unestablished, "malformed line answer");
+            if (answer == null) return StopAsCompletionFailure(LineStatus.Unestablished, "malformed line answer");
             ScriptRowAnswer row = FitSharpVocabulary.Answer(answer);
+            //◆ A decoded answer reports too, for a completed failure and for a completion the runtime states it
+            //◆  did not establish. The runtime answers the second for its own reasons, including before this row
+            //◆  was ever admitted, so the row is then in no fact of its own and nothing downstream carries it.
+            //◇ A completed failure is kept here because an accepted result's own append may not be durable, so the
+            //◇ runtime's accepted summary cannot be relied on to carry it either.
+            if (row.Status == ScriptRowStatus.FailedContinue || row.Status == ScriptRowStatus.FailedStop
+                || row.Status == ScriptRowStatus.Unestablished)
+                _supportedCompletionFailed = true;
             if (!row.ContinueScript) _rowsStopped = true;
             return row;
         }
@@ -294,7 +309,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             ImmutableArray<ReleaseBlocker> blockers = ImmutableArray<ReleaseBlocker>.Empty;
             ScriptEndAnswer before = Before(cut, cancellation, null, blockers, "End");
             if (before != null) return before;
-            ImmutableArray<byte> endPayload = _codec.EncodeEnd(new EndRequest(binding, null, cut));
+            ImmutableArray<byte> endPayload = _codec.EncodeEnd(new EndRequest(binding, null, cut,
+                _supportedCompletionFailed));
             ChannelReply ended = _channel.Send(new ChannelFrame(ChannelFrameKind.End, NextId(), endPayload), cut, cancellation);
             if (ended.Status != ChannelReplyStatus.Answered) return Exit(EndStatusOf(ended.Status), null, blockers, ReplyMessage(ended.Status));
             if (_codec.ReplyKindOf(ended.Payload) == ReplyPayloadKind.Timeout)
@@ -364,6 +380,15 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         {
             _rowsStopped = true;
             return FitSharpVocabulary.Answer(new LineAnswer(status, message, ContinuationKind.Stop, null, TerminalPersistence.NotApplicable));
+        }
+
+        //◆ Stop this row AND report its supported completion as failed. The row's own status is whatever it
+        //◆  actually is, Refused as well as Unestablished: a transport that refused the line still left this
+        //◆  execution's own supported operation without an established completion.
+        private ScriptRowAnswer StopAsCompletionFailure(LineStatus status, string message)
+        {
+            _supportedCompletionFailed = true;
+            return Stop(status, message);
         }
 
         private MonotonicCut Stamp(TimeSpan budget)

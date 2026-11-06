@@ -461,7 +461,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
             ObservationTime last = to != null ? to : from;
             ObservationTime end = EndOf(last, cutoff);
             string reason = Reason(missing, unreadable, uncertain, unavailable);
-            return new GapFact(GapIdentity(), "ResourceSeries", kind, reason, null, null,
+            return new GapFact(GapIdentity(), "ResourceSeries", EvidenceSourceKind.ResourceSeries, kind, reason,
+                null, null,
                 new MissingExtent(from, end, end == cutoff && cutoff != null
                     ? "the series closed at the requested source cutoff"
                     : "the extent ends at the last reading this series actually established"),

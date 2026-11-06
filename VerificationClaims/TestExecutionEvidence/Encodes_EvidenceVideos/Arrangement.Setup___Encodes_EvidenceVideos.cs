@@ -75,7 +75,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
             var job = new VideoJob(JobId, Profile, Domain, 0, WindowTo, ImmutableArray.Create(WindowId));
             var specification = new VideoSpecification(320, 200, 4, 200000, maxVideoBytes);
             string scratchLocator = Path.Combine(scratchRoot, AttemptId + ".mp4");
+            //◆ Empty, not unestablished: this arrangement's own frames carry no observed source loss.
             var request = new ProcessVideoRequest(binding, job, ImmutableArray.Create(Window(first, second)),
+                ImmutableArray<MissingExtent>.Empty,
                 specification, Capture(sampleCadence), new AdmissionTerms(90, 95, Scope, TimeSpan.FromSeconds(60)),
                 AttemptId, scratchLocator, FreshCut(time, TimeSpan.FromSeconds(120)));
             var options = new EvidenceVideosOptions(new StorageRoot(sourceRoot), scratchRoot, exclusion, time);
@@ -94,7 +96,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
             var binding = new ExecutionBinding(job.Request.Binding.Root, executionId, Activation);
             var foreignJob = new VideoJob(jobId, Profile, Domain, 0, WindowTo, ImmutableArray.Create(WindowId));
             string scratchLocator = Path.Combine(job.ScratchRoot, attemptId + ".mp4");
-            return new ProcessVideoRequest(binding, foreignJob, job.Request.Windows, job.Request.Specification,
+            return new ProcessVideoRequest(binding, foreignJob, job.Request.Windows, job.Request.Losses,
+                job.Request.Specification,
                 job.Request.Capture, job.Request.Admission, attemptId, scratchLocator,
                 FreshCut(time, TimeSpan.FromSeconds(60)));
         }

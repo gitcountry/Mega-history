@@ -312,6 +312,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (activation == null || !SameBinding(activation.Binding, request.Binding))
                 return new EndAnswer(EndStatus.Refused, null, true, NoBlockers(), _lastFault);
 
+            //◆ The caller's reported supported-completion failure enters this execution's own command standing
+            //◆ before anything freezes, so the ending reads one aggregate of the failures the runtime accepted and
+            //◆ the one its caller observed. It is recorded for this activation's own binding only, and before the
+            //◆ cut is judged, because the report was made whether or not this pass goes on to run.
+            //◇ No terminal is decided here: the existing pure rule already elects Failed for a normal end whose
+            //◇ summary carries a supported failure, so this adds no outcome and invents no browser effect.
+            if (request.SupportedCompletionFailed) _state.ObserveReportedSupportedFailure();
+
             //◆ End receipt precedes other work: admission closes and every source stop is requested before any
             //◆ fallible record I/O, so a lapsed cut, a withdrawn caller or a failing record port cannot postpone
             //◆ it. Only the original elapsed-first deadline decides normal End versus timeout.
@@ -830,7 +838,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             ClockReading observedAt = ReadClockQuietly();
             GapFact gap = new GapFact(
                 LifecycleFactIdentity.OfSessionDiagnosticsUnknown(activation.Binding.ExecutionId, cursor),
-                DiagnosticsObserverSource, GapKind.Unknown, reason, null, null,
+                DiagnosticsObserverSource, EvidenceSourceKind.BrowserDiagnostics, GapKind.Unknown, reason,
+                null, null,
                 new MissingExtent(null, null, "no extent was established for an unread observer"),
                 DiagnosticsObligationOf(activation),
                 //◆ The instant this owner actually observed the failure, or absent when no clock could be
@@ -1904,6 +1913,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (opened == null) return RefusalExplanation.None;
             if (opened.Status == RecordOpenStatus.Busy) return RefusalExplanation.Conflict;
             if (opened.Status != RecordOpenStatus.Refused) return RefusalExplanation.None;
+            //◆ The record's own frame format, read before the explanations that judge its bytes or its identity: a
+            //◆  stream this build cannot write live is incompatible, not damaged and not a foreign binding. Said
+            //◆  first because the record reports that refusal with the nearest fault it already has.
+            if (opened.UnsupportedFormat) return RefusalExplanation.IncompatibleFormat;
             if (opened.Fault == RecordFault.ForeignBinding) return RefusalExplanation.Foreign;
             if (opened.Fault == RecordFault.Closed) return RefusalExplanation.Closed;
             if (opened.Fault == RecordFault.Corrupt) return RefusalExplanation.Corrupt;

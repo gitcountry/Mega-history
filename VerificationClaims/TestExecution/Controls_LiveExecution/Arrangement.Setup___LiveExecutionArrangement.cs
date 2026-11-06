@@ -143,7 +143,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         { return new ExecuteRequest(Binding, requestId, line); }
 
         internal EndRequest EndRun(string requestId)
-        { return new EndRequest(Binding, requestId, Cut()); }
+        { return new EndRequest(Binding, requestId, Cut(), false); }
 
         internal DateTimeOffset Moment(int hour)
         { return new DateTimeOffset(2026, 10, 31, hour, 15, 0, 0, TimeSpan.FromHours(1)); }

@@ -1829,7 +1829,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 }
             }
             VideoProcessingAnswer encoded = _video.ProcessVideo(new ProcessVideoRequest(binding, job,
-                WindowsOf(evidence, job), activation.Policy.Terms.Video, activation.Policy.Terms.Capture,
+                WindowsOf(evidence, job), LossesOf(evidence), activation.Policy.Terms.Video,
+                activation.Policy.Terms.Capture,
                 activation.Policy.Terms.Admission, attemptId, scratch, cut), cancellation);
             if (encoded == null)
             {
@@ -2053,6 +2054,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 return null;
             }
             var gap = new GapFact(StillGap + still.StillId, "VerificationStills",
+                EvidenceSourceKind.VerificationStills,
                 result.Refusal == QualificationRefusal.Truncated ? GapKind.Truncated : GapKind.Unknown,
                 Named(result), still.Command, null, null, still.Obligation, stamp);
             ReconcileAnswer rejected = Append(work.RecordGap(gap, cut, cancellation),
@@ -2268,8 +2270,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 WindowFact window = evidence.Windows[i];
                 windows[i] = new WindowCoverage(window.WindowId, window.Command, window.Obligation,
                     window.Frames.IsDefault ? (long?)null : window.Frames.Length,
-                    window.Missing.IsDefault ? (long?)null : window.Missing.Length,
-                    window.From != null && window.To != null, JobsNaming(jobs, window.WindowId),
+                    window.From, window.To, JobsNaming(jobs, window.WindowId),
                     window.LifecycleFactIdentity);
             }
             //◆ The unassigned diagnostics are the real SessionDiagnostics rows this execution's own Evidence
@@ -2335,6 +2336,27 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 held++;
             }
             return Exact(owned, held);
+        }
+
+        //◆ This prefix's own BrowserFrames-origin, Missing-kind gap extents, which is exactly what
+        //◆  ProcessVideoRequest.Losses means and no more: no window filter is applied here, and an unestablished
+        //◆  origin or a non-Missing kind is left in the gap rows for assessment rather than passed as loss.
+        //◇ The window interval judgment belongs to the frame disclosure, under its existing domain and tick rule;
+        //◇ selecting twice would put that one rule in two owners.
+        private static ImmutableArray<MissingExtent> LossesOf(FoldedEvidence evidence)
+        {
+            int all = evidence.Gaps.IsDefault ? 0 : evidence.Gaps.Length;
+            var observed = new MissingExtent[all];
+            int held = 0;
+            for (int i = 0; i < all; i++)
+            {
+                GapFact gap = evidence.Gaps[i];
+                if (gap == null || gap.Extent == null || gap.Kind != GapKind.Missing
+                    || gap.Origin != EvidenceSourceKind.BrowserFrames) continue;
+                observed[held] = gap.Extent;
+                held++;
+            }
+            return Exact(observed, held);
         }
 
         //◆ The latest accepted progress of that exact job, or null where this prefix holds none.

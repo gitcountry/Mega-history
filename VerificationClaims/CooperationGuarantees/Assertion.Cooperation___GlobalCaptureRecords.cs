@@ -103,8 +103,8 @@ namespace Mega.Tests.CooperationGuarantees
                 FrameLoss loss = null;
                 if (conflict)
                 {
-                    var conflictingGap = new GapFact(gapId, "BrowserFrames", GapKind.Withdrawn,
-                        "different content", null, null, null, null, c.Observed(2000L));
+                    var conflictingGap = new GapFact(gapId, "BrowserFrames", EvidenceSourceKind.BrowserFrames,
+                        GapKind.Withdrawn, "different content", null, null, null, null, c.Observed(2000L));
                     Committed("conflicting gap", facts.Capture.RecordGap(conflictingGap, c.Cut(), CancellationToken.None));
                     loss = new FrameLoss(FrameLossStage.Provider, FrameLossGroup.Ordinary, FrameLossReason.Provider,
                         1L, true, 1, 0, 1L, true, c.Observed(3000L), c.Observed(4000L), null, null, 0);

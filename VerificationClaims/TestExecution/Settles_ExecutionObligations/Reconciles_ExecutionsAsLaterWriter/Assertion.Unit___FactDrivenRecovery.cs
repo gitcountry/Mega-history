@@ -1404,6 +1404,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.NotNull(asked.Specification);
             Assert.NotNull(asked.Capture);
             Assert.NotNull(asked.Admission);
+            //◆ This prefix establishes no frame-source loss, so the request states an observed none rather than
+            //◆ leaving the loss input unestablished, which the encode would refuse.
+            Assert.False(asked.Losses.IsDefault);
+            Assert.Empty(asked.Losses);
             //◆ The scratch is the one the file surface named for this exact attempt, not a path invented here.
             Assert.Equal(asked.AttemptId, Assert.Single(files.Scratches));
             Assert.Contains(asked.AttemptId, asked.ScratchLocator);

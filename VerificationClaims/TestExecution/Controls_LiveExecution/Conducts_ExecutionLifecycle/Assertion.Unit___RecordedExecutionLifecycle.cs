@@ -59,7 +59,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 };
 
                 EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
-                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
                 Assert.Equal(EndStatus.TerminalReported, ended.Status);
                 Assert.True(answer.HasValue, "The loss callback did not enter the held append.");
                 Assert.Equal(ObservationAnswer.Owed, answer.Value);
@@ -119,7 +119,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     Assert.Single(arranged.Cleanup.BoundaryCauses).Observation);
 
                 arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
-                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
                 arranged.Subject.AdvanceLifecycle();
                 int attempts = 0;
                 foreach (LifecycleSubmission submitted in arranged.Record.Lifecycles)
@@ -160,7 +160,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
                 arranged.Subject.ObserveBoundary(request, CancellationToken.None);
                 arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
-                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
                 arranged.Subject.AdvanceLifecycle();
 
                 RunRetireAnswer retired = arranged.Subject.Retire(new RunRetireRequest(
@@ -198,7 +198,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
                 arranged.Subject.ObserveBoundary(request, CancellationToken.None);
                 arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
-                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
                 arranged.Subject.AdvanceLifecycle();
 
                 RunRetireAnswer retired = arranged.Subject.Retire(new RunRetireRequest(
@@ -233,7 +233,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 };
 
                 EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
-                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
                 Assert.Equal(EndStatus.TerminalReported, ended.Status);
                 Assert.True(late.HasValue);
                 Assert.Equal(ObservationAnswer.Ignored, late.Value);
@@ -265,7 +265,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 };
 
                 EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
-                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
                 Assert.Equal(ObservationAnswer.Owed, answer);
                 Assert.Null(arranged.Standing.ReadPendingCommit());
                 Assert.True(ended.ReleaseOwed);
@@ -435,7 +435,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 withdrawn.Cancel();
                 MonotonicCut lapsed = new MonotonicCut(arranged.Time.GetTimestamp(), TimeSpan.Zero);
                 EndAnswer expired = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
-                    lapsed), withdrawn.Token);
+                    lapsed, false), withdrawn.Token);
 
                 //◇ Elapsed time is read before cancellation, so a lapsed and withdrawn caller is Expired.
                 Assert.Equal(EndStatus.Expired, expired.Status);
@@ -457,7 +457,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 arranged.Record.Script(FactWriteStatus.Unavailable, FactWriteStatus.Unavailable,
                     FactWriteStatus.Unavailable);
                 EndAnswer owed = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
-                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
 
                 Assert.Equal(2, arranged.Cleanup.InterveneCalls);
                 Assert.Equal(2, arranged.Cleanup.CaptureStopRequests.Count);
@@ -480,7 +480,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 //◆ A stop request that itself fails cannot postpone the remaining stops of the same closure.
                 arranged.Cleanup.CaptureStopThrows = true;
                 arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
-                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
                 Assert.Equal(3, arranged.Cleanup.InterveneCalls);
                 Assert.Equal(3, arranged.Cleanup.CaptureStopRequests.Count);
 
@@ -489,7 +489,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 arranged.Cleanup.CaptureStopThrows = false;
                 arranged.Cleanup.BrowserRetirement = BrowserRetireStatus.Owed;
                 EndAnswer twin = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
-                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
                 Assert.Contains(ReleaseBlocker.WritersOwed, twin.Blockers);
                 Assert.Contains(ReleaseBlocker.BrowserOwed, twin.Blockers);
                 Assert.NotNull(arranged.Standing.ReadPendingCommit());
@@ -571,7 +571,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 arranged.Cleanup.BrowserRetirement = BrowserRetireStatus.Owed;
 
                 EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
-                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
 
                 Assert.Equal(EndStatus.TerminalReported, ended.Status);
                 Assert.NotNull(ended.Terminal);
@@ -883,7 +883,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 undelivered.Time.Advance(TimeSpan.FromSeconds(3));
 
                 EndAnswer ended = undelivered.Subject.End(new EndRequest(undelivered.Activation.Binding, "end-1",
-                    undelivered.CallerCut(CallerBound)), CancellationToken.None);
+                    undelivered.CallerCut(CallerBound), false), CancellationToken.None);
 
                 Assert.Equal(EndStatus.TerminalReported, ended.Status);
                 LifecycleSubmission submitted = Assert.Single(undelivered.Record.Lifecycles);
@@ -908,7 +908,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 beforeDeadline.Time.Advance(TimeSpan.FromSeconds(3));
 
                 beforeDeadline.Subject.End(new EndRequest(beforeDeadline.Activation.Binding, "end-1",
-                    beforeDeadline.CallerCut(CallerBound)), CancellationToken.None);
+                    beforeDeadline.CallerCut(CallerBound), false), CancellationToken.None);
 
                 Assert.Equal(LifecycleFactKind.NormalEnd,
                     Assert.Single(beforeDeadline.Record.Lifecycles).Fact.Kind);
@@ -982,7 +982,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 arranged.Time.Advance(TimeSpan.FromSeconds(11));
 
                 EndAnswer faulted = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
-                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
 
                 //◆ The fault entry point was actually reached, and its category, phase and step are the original
                 //◆ ones rather than a generic unexpected label.
@@ -1242,7 +1242,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     LifecycleValues.Summary(0, false, 0),
                     LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 600, BasisKind.Lifecycle, "end"));
                 arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
-                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
 
                 LineAnswer afterClosure = arranged.Subject.Execute(new ExecuteRequest(arranged.Activation.Binding,
                     "request-2", LifecycleValues.Line("line-2", "target-2")), CancellationToken.None);
@@ -1320,7 +1320,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     LifecycleValues.Summary(1, true, 0),
                     LifecycleValues.Proposal(TerminalOutcome.Failed, 3, 400, BasisKind.Lifecycle, "end"));
                 arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
-                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
 
                 ProposalCall noRememberedEnd = arranged.EndingProposal();
                 Assert.NotNull(noRememberedEnd);
@@ -1349,7 +1349,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     LifecycleValues.Summary(0, false, 0),
                     LifecycleValues.Proposal(TerminalOutcome.Succeeded, 1, 400, BasisKind.Lifecycle, "end"));
                 matching.Subject.End(new EndRequest(matching.Activation.Binding, "end-1",
-                    matching.CallerCut(CallerBound)), CancellationToken.None);
+                    matching.CallerCut(CallerBound), false), CancellationToken.None);
 
                 ProposalCall ending = matching.EndingProposal();
                 Assert.NotNull(ending);
@@ -1388,7 +1388,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 arranged.Record.ReaderCloses.Enqueue(ReaderCloseStatus.Owed);
 
                 EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
-                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
 
                 //◆ The terminal was still elected, and the reader that read it back is retained.
                 Assert.Equal(EndStatus.TerminalReported, ended.Status);
@@ -1420,6 +1420,75 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Null(arranged.Standing.ReadOutstandingReader());
                 Assert.Equal(LifecyclePhase.Released, arranged.Standing.ReadPhase());
                 Assert.Equal(1, arranged.Record.CloseCalls);
+            }
+        }
+
+        //◆ The caller's reported supported-completion failure joins this execution's own accepted command standing
+        //◆ before the ending freezes, so the facts the terminal is elected from carry the failures the runtime
+        //◆ accepted AND the one its caller observed. It raises the supported-failure fact alone: the counted soft
+        //◆ failures and unresolved commands are untouched, so no continuation allowance is spent by the report.
+        //◆ Distinguishing: the two ends differ in that one bit alone, and the lifecycle is given no decision rule
+        //◆ here, so a report that never reached the policy port, or one that arrived as a counted soft failure,
+        //◆ would show in the retained facts. What the rule then elects is the policy owner's own claim.
+        [Fact]
+        public void End_CarriesTheReportedSupportedFailureIntoTheFactsTheTerminalIsElectedFrom()
+        {
+            foreach (bool reported in new[] { false, true })
+                using (LifecycleUnderTest arranged = new LifecycleUnderTest())
+                {
+                    Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
+                    arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                        LifecycleValues.Summary(0, false, 0),
+                        LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 800, BasisKind.Lifecycle, "end"));
+                    arranged.Outcomes.Proposals.Clear();
+
+                    arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
+                        arranged.CallerCut(CallerBound), reported), CancellationToken.None);
+
+                    Assert.NotEmpty(arranged.Outcomes.Proposals);
+                    foreach (ProposalCall call in arranged.Outcomes.Proposals)
+                    {
+                        Assert.Equal(reported, call.Facts.Commands.SupportedFailure);
+                        Assert.Equal(0, call.Facts.Commands.SoftFailureCount);
+                        Assert.Equal(0, call.Facts.Commands.UnresolvedWithoutProviderLossCount);
+                    }
+                    Assert.Equal(reported, arranged.Standing.ReadCommandSummary().SupportedFailure);
+                }
+        }
+
+        //◆ A record this build cannot write live is explained as an incompatible format, not as damaged bytes and
+        //◆ not as an invalid request: that is the one explanation an operator can act on, because the record is
+        //◆ intact and recovery is what completes it. Nothing is armed, admitted or appended by the refusal.
+        //◆ Distinguishing: the same refusal status and fault without the format fact must stay Corrupt, so an
+        //◆ explanation that followed the fault alone, or overrode every refusal, would show here.
+        [Fact]
+        public void Activate_ExplainsAnIncompatibleRecordFormatRatherThanDamagedBytes()
+        {
+            using (LifecycleUnderTest arranged = new LifecycleUnderTest())
+            {
+                arranged.Record.OpenAnswer = new RecordOpenAnswer(RecordOpenStatus.Refused, RecordFault.Corrupt,
+                    null, null, null, unsupportedFormat: true);
+                RunActivationAnswer refused = arranged.Subject.Activate(new RunActivationRequest(
+                    "invocation-1", LifecycleValues.References(), false, TimeSpan.Zero, false, 0,
+                    LifecycleValues.Process(1111), null, arranged.CallerCut(CallerBound)), arranged.Host,
+                    CancellationToken.None);
+                Assert.Equal(RunActivationStatus.Refused, refused.Status);
+                Assert.Equal(RefusalExplanation.IncompatibleFormat, refused.Refusal);
+                Assert.Equal(0, arranged.Time.TimerCount);
+                Assert.Equal(0, arranged.Cleanup.CaptureStartCalls);
+                Assert.Empty(arranged.Record.Activations);
+                Assert.Null(arranged.Standing.ReadActivation());
+            }
+
+            using (LifecycleUnderTest damaged = new LifecycleUnderTest())
+            {
+                damaged.Record.OpenAnswer = new RecordOpenAnswer(RecordOpenStatus.Refused, RecordFault.Corrupt,
+                    null, null, null);
+                RunActivationAnswer corrupt = damaged.Subject.Activate(new RunActivationRequest(
+                    "invocation-1", LifecycleValues.References(), false, TimeSpan.Zero, false, 0,
+                    LifecycleValues.Process(1111), null, damaged.CallerCut(CallerBound)), damaged.Host,
+                    CancellationToken.None);
+                Assert.Equal(RefusalExplanation.Corrupt, corrupt.Refusal);
             }
         }
 
@@ -1708,7 +1777,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     LifecycleValues.Proposal(TerminalOutcome.Succeeded, 3, 500, BasisKind.Lifecycle, "end"));
 
                 normal.Subject.End(new EndRequest(normal.Activation.Binding, "end-1",
-                    normal.CallerCut(CallerBound)), CancellationToken.None);
+                    normal.CallerCut(CallerBound), false), CancellationToken.None);
 
                 //◆ No command-bearing cause, so the exact final admitted command stays the selected probe.
                 ProposalCall ending = normal.EndingProposal();
@@ -1785,7 +1854,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 arranged.Cleanup.BrowserRetirement = BrowserRetireStatus.Owed;
 
                 EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
-                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
 
                 //◆ The caller ran its own pass and reports only what it observed; no writer was owed.
                 Assert.Equal(EndStatus.TerminalReported, ended.Status);
@@ -1811,7 +1880,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 try
                 {
                     EndAnswer concurrent = arranged.Subject.End(new EndRequest(arranged.Activation.Binding,
-                        "end-2", arranged.CallerCut(CallerBound)), CancellationToken.None);
+                        "end-2", arranged.CallerCut(CallerBound), false), CancellationToken.None);
                     Assert.Equal(EndStatus.Owed, concurrent.Status);
                     Assert.Empty(concurrent.Blockers);
                     ReleaseAnswer concurrentRelease = arranged.Subject.AwaitRelease(new AwaitReleaseRequest(
@@ -1873,7 +1942,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(before + 1, arranged.Standing.ReadFaultGeneration());
 
                 EndAnswer snapshot = arranged.Subject.End(new EndRequest(arranged.Activation.Binding,
-                    "end-1", arranged.CallerCut(TimeSpan.Zero)), CancellationToken.None);
+                    "end-1", arranged.CallerCut(TimeSpan.Zero), false), CancellationToken.None);
                 Assert.Equal(EndStatus.Expired, snapshot.Status);
                 Assert.NotNull(snapshot.LastFault);
                 Assert.Equal(LifecycleFaultCategory.InvalidOperation, snapshot.LastFault.Category);
@@ -1917,7 +1986,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 arranged.Cleanup.BrowserRetireThrows = true;
 
                 EndAnswer faulted = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
-                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
 
                 Assert.Equal(1, arranged.Cleanup.BrowserRetireCalls);
                 Assert.Contains(ReleaseBlocker.LifecycleFault, faulted.Blockers);
@@ -1997,7 +2066,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 arranged.Lines.StandingOwed = OwedLineFacts.Owed;
 
                 EndAnswer owed = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
-                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
                 Assert.Contains(ReleaseBlocker.LineFactsOwed, owed.Blockers);
                 Assert.Null(arranged.Standing.ReadAcceptedTerminal());
                 Assert.DoesNotContain(arranged.Record.Lifecycles,
@@ -2036,7 +2105,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 MonotonicCut original = arranged.ExecutionCut();
                 arranged.Time.Advance(original.Bound + TimeSpan.FromSeconds(1));
                 arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "deadline-end",
-                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
 
                 ReleaseAnswer owed = arranged.Subject.AwaitRelease(new AwaitReleaseRequest(
                     arranged.Activation.Binding, null, arranged.CallerCut(CallerBound)), CancellationToken.None);
@@ -2113,7 +2182,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
                 //◆ The ending pass is equally protected, and reports the writer it actually observed as owed.
                 EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
-                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
                 Assert.Contains(ReleaseBlocker.WritersOwed, ended.Blockers);
                 Assert.Same(retained, arranged.Standing.ReadPendingCommit());
                 Assert.Same(frozen, arranged.Standing.ReadPendingCommit().Decision);
@@ -2255,7 +2324,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 nonReadWithReader.Record.ReaderCloses.Enqueue(ReaderCloseStatus.Owed);
 
                 EndAnswer ended = nonReadWithReader.Subject.End(new EndRequest(
-                    nonReadWithReader.Activation.Binding, "end-1", nonReadWithReader.CallerCut(CallerBound)),
+                    nonReadWithReader.Activation.Binding, "end-1", nonReadWithReader.CallerCut(CallerBound), false),
                     CancellationToken.None);
 
                 //◆ The reader was retained and its close driven even though the acquisition did not answer Read,
@@ -2368,7 +2437,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
                 //◆ At the ending it is the record close that is owed, and it is not dressed up as a line fact.
                 EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
-                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
                 Assert.Contains(ReleaseBlocker.RecordCloseOwed, ended.Blockers);
                 Assert.DoesNotContain(ReleaseBlocker.LineFactsOwed, ended.Blockers);
                 Assert.DoesNotContain(ReleaseBlocker.LineFactRefused, ended.Blockers);
@@ -2493,7 +2562,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 700, BasisKind.Lifecycle, "end"));
 
                 EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
-                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
 
                 Assert.Equal(EndStatus.TerminalReported, ended.Status);
                 Assert.Equal(LifecycleFactKind.NormalEnd, arranged.Standing.ReadEndingCause().Kind);
@@ -2610,7 +2679,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     LifecycleValues.Summary(0, false, 0),
                     LifecycleValues.Proposal(TerminalOutcome.Failed, 0, 600, BasisKind.Lifecycle, "end"));
                 EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "request-1",
-                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
                 Assert.Null(arranged.Standing.ReadPendingDiagnostics());
                 Assert.DoesNotContain(ReleaseBlocker.RecordCloseOwed, ended.Blockers);
                 Assert.Single(arranged.Record.Closures);
@@ -2718,7 +2787,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 arranged.Evidence.Script(FactWriteStatus.Uncertain);
 
                 EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "request-1",
-                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
 
                 //◆ The pass did drain after retirement was observed, and the unknown reply retained the batch.
                 Assert.NotEmpty(arranged.Evidence.Submissions);
@@ -2903,7 +2972,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     LifecycleValues.Summary(0, false, 0),
                     LifecycleValues.Proposal(TerminalOutcome.Failed, 0, 1300, BasisKind.Lifecycle, "end"));
                 EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "request-1",
-                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
 
                 GapFact gap = Assert.Single(arranged.Evidence.AcceptedGaps);
                 Assert.Equal(GapKind.Unknown, gap.Kind);
@@ -2956,7 +3025,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     FactWriteStatus.Uncertain);
 
                 EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "request-1",
-                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
 
                 //◆ Owed, and the close says so; nothing was sealed over an unacknowledged unknown.
                 Assert.Empty(arranged.Evidence.AcceptedGaps);
@@ -3022,7 +3091,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     LifecycleValues.Summary(0, false, 0),
                     LifecycleValues.Proposal(TerminalOutcome.Failed, 0, 1150, BasisKind.Lifecycle, "end"));
                 EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "request-1",
-                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
                 Assert.Equal(EndStatus.TerminalReported, ended.Status);
                 Assert.Equal(9L, arranged.Standing.ReadDiagnosticsCursor());
 

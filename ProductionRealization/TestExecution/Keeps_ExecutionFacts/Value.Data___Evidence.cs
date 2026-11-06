@@ -242,6 +242,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         public GapFact(
             string identity,
             string source,
+            EvidenceSourceKind? origin,
             GapKind kind,
             string reason,
             CommandReference command,
@@ -252,6 +253,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         {
             Identity = identity;
             Source = source;
+            Origin = origin;
             Kind = kind;
             Reason = reason;
             Command = command;
@@ -262,6 +264,16 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         }
         public string Identity { get; }
         public string Source { get; }
+        //◆ Which evidence source this degradation was actually observed at, as the producer's own closed value,
+        //◆  so a consumer never has to classify on Source, Identity or Reason text. BrowserFrames is an observed
+        //◆  origin and never an obligation, so it stays distinct from Obligation's declared source.
+        //◆ The argument is required, because an existing producer may not omit what it knows; the type is nullable
+        //◆  because the uncertainty is real. Null means the origin is UNESTABLISHED: a v3 row cannot supply one,
+        //◆  and a genuinely unassigned disclosure may state it explicitly. Null never means v3, never means
+        //◆  unrecorded, and is never a substitute for an origin the producer actually observed.
+        //◇ A consumer must treat an unestablished origin conservatively rather than as a particular source: the
+        //◇ known cost is a false unknown for some old unassigned rows, which is preferred to a false certainty.
+        public EvidenceSourceKind? Origin { get; }
         public GapKind Kind { get; }
         public string Reason { get; }
         public CommandReference Command { get; }

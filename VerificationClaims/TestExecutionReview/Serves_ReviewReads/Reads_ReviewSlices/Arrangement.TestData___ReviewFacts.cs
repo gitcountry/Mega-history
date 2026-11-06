@@ -199,7 +199,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         private static RecordedEvidence GapOf(long sequence, string identity, GapKind kind, string windowId)
         {
             EvidenceObligation obligation = new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Optional, TriggerClass.BlockingFailure);
-            GapFact gap = new GapFact(identity, "capture", kind, "frames were not observed", null, windowId,
+            GapFact gap = new GapFact(identity, "capture", EvidenceSourceKind.FailureVideo, kind,
+                "frames were not observed", null, windowId,
                 new MissingExtent(Observed(sequence), Observed(sequence + 2), "no frames"), obligation, Observed(sequence));
             return new RecordedEvidence(sequence, EvidenceFactKind.Gap, null, null, null, null, gap, null, null, null, null, null);
         }
@@ -243,7 +244,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         {
             EvidenceObligation obligation = new EvidenceObligation(EvidenceSourceKind.ResourceSeries,
                 EvidenceRequirement.Required, null);
-            GapFact gap = new GapFact(identity, "resource", GapKind.Missing, "no interval was sampled", null, null,
+            GapFact gap = new GapFact(identity, "resource", EvidenceSourceKind.ResourceSeries, GapKind.Missing,
+                "no interval was sampled", null, null,
                 new MissingExtent(Observed(sequence), Observed(sequence + 2), "no samples"), obligation, Observed(sequence));
             return new RecordedEvidence(sequence, EvidenceFactKind.Gap, null, null, null, null, gap, null, null,
                 null, null, null);

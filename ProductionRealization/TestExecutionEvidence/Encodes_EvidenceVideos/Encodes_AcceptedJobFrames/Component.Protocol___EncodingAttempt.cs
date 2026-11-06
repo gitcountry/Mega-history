@@ -65,15 +65,19 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 cancellation.IsCancellationRequested);
             if (end == CutEnd.Expired) return Answer(VideoProcessingStatus.Expired, VideoPendingReason.None);
             if (end == CutEnd.Withdrawn) return Answer(VideoProcessingStatus.Cancelled, VideoPendingReason.None);
+            //◆ Unestablished loss is refused with this request's other unusable shapes: an encode may not proceed
+            //◆  on an input that cannot say whether any source loss was observed. An empty array passes, because
+            //◆  observing none is an established answer.
             if (!Identified(request.Binding, request.Job, request.AttemptId)
                 || request.Specification == null || request.Capture == null
                 || request.Capture.SampleCadence <= TimeSpan.Zero
                 || !Absolute(request.ScratchLocator)
+                || request.Losses.IsDefault
                 || EncodeTimeline.Represented(request.Windows).IsDefault)
                 return Answer(VideoProcessingStatus.Refused, VideoPendingReason.None);
 
-            var asked = new EncodeJob(request.Binding, request.Job, request.Windows, request.Specification,
-                request.Capture, request.AttemptId, request.ScratchLocator);
+            var asked = new EncodeJob(request.Binding, request.Job, request.Windows, request.Losses,
+                request.Specification, request.Capture, request.AttemptId, request.ScratchLocator);
             IEncodeSession session;
             SlotStanding standing = _slot.TryEnter(asked, out session);
             if (standing == SlotStanding.Retiring)
@@ -398,7 +402,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             ImmutableArray<TimelineInterval> represented = EncodeTimeline.Represented(request.Windows);
             if (represented.IsDefault) return Answer(VideoProcessingStatus.Refused, VideoPendingReason.None);
 
-            var asked = new EncodeJob(request.Binding, request.Job, request.Windows, request.Specification,
+            //◆ Verification reads bytes that already exist and is handed no loss input, so this job's loss array
+            //◆  is left unestablished rather than stated as an observed none it was never told.
+            var asked = new EncodeJob(request.Binding, request.Job, request.Windows,
+                default(ImmutableArray<MissingExtent>), request.Specification,
                 request.Capture, request.AttemptId, null);
             IEncodeSession session;
             SlotStanding standing = _slot.TryEnter(asked, out session);

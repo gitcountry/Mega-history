@@ -28,6 +28,15 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 TimeShape.Point, TimeSpan.Zero);
         }
 
+        //◆ The ordinary shape of a derived window bound: an established reading of the same domain whose value the
+        //◆ producer computed rather than read from the source, which is what SourceKnown false states.
+        private static ObservationTime Derived(long tick)
+        {
+            DateTimeOffset epoch = new DateTimeOffset(1970, 1, 1, 0, 0, 0, TimeSpan.Zero);
+            return new ObservationTime("Test", false, tick, tick, Disposition.Observed, epoch, epoch,
+                TimeShape.Point, TimeSpan.Zero);
+        }
+
         private static CommandReference Ref(string admissionId, long sequence = 1)
         {
             return new CommandReference("exec-1", admissionId, sequence);
@@ -85,7 +94,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
         //◆ An original observed evidence-loss Gap, with or without an established command association.
         private static GapFact DegradationGap(string identity, GapKind kind, string admissionId = null)
         {
-            return new GapFact(identity, "producer-opaque-text", kind, "reason",
+            return new GapFact(identity, "producer-opaque-text", EvidenceSourceKind.FailureVideo, kind, "reason",
                 admissionId == null ? null : Ref(admissionId), null, null,
                 new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
                     TriggerClass.EvidenceDegradation), At(1));
@@ -150,8 +159,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             EvidenceRequirement requirement, TriggerClass? triggerClass = null)
         {
             //◆ The raw Source string is deliberately unrelated to the obligation's typed source: the fold must
-            //◆ key off the typed obligation, never parse this opaque text.
-            return new GapFact(identity, "producer-opaque-text", kind, "reason", null, null, null,
+            //◆ key off typed values, never parse this opaque text. The typed origin is the source this producer
+            //◆ actually observed the degradation at, which here is the same source the obligation declares.
+            return new GapFact(identity, "producer-opaque-text", source, kind, "reason", null, null, null,
                 new EvidenceObligation(source, requirement, triggerClass), At(1));
         }
 
@@ -225,7 +235,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 null, null, null, ImmutableArray<string>.Empty);
             WindowCoverage healthyWindow = new WindowCoverage("w2", Ref("c2"),
                 Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure),
-                5, 0, true, ImmutableArray.Create("job-1"));
+                5, At(1), At(3), ImmutableArray.Create("job-1"));
             JobProgress completedJob = new JobProgress("job-1", "attempt-1", JobStanding.Completed, null, null, null,
                 new QualifiedArtifact("art-1", "job-1", Ref("c2"), "video", "rule", "out.mp4", null, "digest", At(2)),
                 At(2));
@@ -254,6 +264,40 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(1, diagnosticsItem.Expected);
             Assert.Equal(0, diagnosticsItem.Present);
             Assert.Equal(CoverageStanding.Missing, diagnosticsItem.Standing);
+        }
+
+        //◆ A window's carried bounds decide whether its extent was established, and SourceKnown does not: a bound
+        //◆ a producer derived rather than read from its source is still an established bound, so an ordinary
+        //◆ derived window keeps its completed coverage. Only an absent bound is unestablished.
+        //◆ Distinguishing: the two cases differ in the bounds alone -- same obligation, same selected count, same
+        //◆ completed job -- so a standing that followed SourceKnown, or ignored absence, would show here.
+        [Fact]
+        public void Assess_TreatsADerivedWindowExtentAsEstablished_AndOnlyAnAbsentBoundAsUnknown()
+        {
+            EvidenceObligation obligation = Obligation(EvidenceSourceKind.FailureVideo,
+                EvidenceRequirement.Required, TriggerClass.BlockingFailure);
+            JobProgress completedJob = new JobProgress("job-1", "attempt-1", JobStanding.Completed, null, null, null,
+                new QualifiedArtifact("art-1", "job-1", Ref("c1"), "video", "rule", "out.mp4", null, "digest", At(2)),
+                At(2));
+
+            WindowCoverage derivedBounds = new WindowCoverage("w1", Ref("c1"), obligation, 5,
+                Derived(1), Derived(3), ImmutableArray.Create("job-1"));
+            CompletenessAssessment derivedCase = _subject.Assess(Facts(Policy(obligation),
+                windows: ImmutableArray.Create(derivedBounds), jobProgress: ImmutableArray.Create(completedJob),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            CoverageItem derivedVideo = Find(derivedCase, EvidenceSourceKind.FailureVideo);
+            Assert.Equal(1, derivedVideo.Present);
+            Assert.Equal(0, derivedVideo.Unknown);
+            Assert.Equal(CoverageStanding.Complete, derivedVideo.Standing);
+
+            WindowCoverage openEnd = new WindowCoverage("w1", Ref("c1"), obligation, 5,
+                Derived(1), null, ImmutableArray.Create("job-1"));
+            CompletenessAssessment openCase = _subject.Assess(Facts(Policy(obligation),
+                windows: ImmutableArray.Create(openEnd), jobProgress: ImmutableArray.Create(completedJob),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            CoverageItem openVideo = Find(openCase, EvidenceSourceKind.FailureVideo);
+            Assert.Equal(1, openVideo.Unknown);
+            Assert.Equal(CoverageStanding.Unknown, openVideo.Standing);
         }
 
         //◆ Expectation comes from the actual qualifying failure, never only from what already has a recorded
@@ -293,7 +337,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             CommandCoverage failureB = FailureCommand("cb", EffectiveClassification.Blocking, ObjectiveResultKind.Failed);
             WindowCoverage windowA = new WindowCoverage("w-a", Ref("ca"),
                 Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure),
-                5, 0, true, ImmutableArray.Create("job-a"));
+                5, At(1), At(3), ImmutableArray.Create("job-a"));
             JobProgress jobA = new JobProgress("job-a", "a1", JobStanding.Completed, null, null, null,
                 new QualifiedArtifact("art-a", "job-a", Ref("ca"), "video", "rule", "a.mp4", null, "da", At(2)), At(2));
 
@@ -415,7 +459,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             //◆ double-counted), but that claim proves nothing about causation.
             WindowCoverage orphan = new WindowCoverage("w-a", Ref("ca"),
                 Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout),
-                5, 0, true, ImmutableArray.Create("job-a"));
+                5, At(1), At(3), ImmutableArray.Create("job-a"));
             JobProgress completedJob = new JobProgress("job-a", "a1", JobStanding.Completed, null, null, null,
                 new QualifiedArtifact("art-a", "job-a", Ref("ca"), "video", "rule", "a.mp4", null, "da", At(2)), At(2));
 
@@ -437,7 +481,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             CommandCoverage namedFailure = FailureCommand("ca", EffectiveClassification.Blocking, ObjectiveResultKind.Failed);
             WindowCoverage namedWindow = new WindowCoverage("w-named", Ref("ca"),
                 Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure),
-                5, 0, true, ImmutableArray.Create("job-named"));
+                5, At(1), At(3), ImmutableArray.Create("job-named"));
             JobProgress namedJob = new JobProgress("job-named", "a2", JobStanding.Completed, null, null, null,
                 new QualifiedArtifact("art-n", "job-named", Ref("ca"), "video", "rule", "n.mp4", null, "dn", At(2)), At(2));
             CompletenessAssessment namedMatch = _subject.Assess(Facts(
@@ -466,7 +510,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             //◆ case that previously had no honest route to Complete.
             WindowCoverage referenced = new WindowCoverage("w-dl", null,
                 Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout),
-                5, 0, true, ImmutableArray.Create("job-dl"), "lc-deadline");
+                5, At(1), At(3), ImmutableArray.Create("job-dl"), "lc-deadline");
             CompletenessAssessment matchedCase = _subject.Assess(Facts(
                 Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout)),
                 lifecycle: ImmutableArray.Create(Deadline()), windows: ImmutableArray.Create(referenced),
@@ -485,7 +529,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             //◆ window still counts on its own; it may not cover this deadline, whose footage is Missing.
             WindowCoverage otherEvent = new WindowCoverage("w-other", null,
                 Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout),
-                5, 0, true, ImmutableArray.Create("job-dl"), "lc-another-boundary");
+                5, At(1), At(3), ImmutableArray.Create("job-dl"), "lc-another-boundary");
             CompletenessAssessment wrongReferenceCase = _subject.Assess(Facts(
                 Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout)),
                 lifecycle: ImmutableArray.Create(Deadline()), windows: ImmutableArray.Create(otherEvent),
@@ -503,7 +547,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             //◆ borrowed Complete and never a fabricated Missing.
             WindowCoverage unreferenced = new WindowCoverage("w-old", null,
                 Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout),
-                5, 0, true, ImmutableArray.Create("job-dl"));
+                5, At(1), At(3), ImmutableArray.Create("job-dl"));
             CompletenessAssessment oldShapeCase = _subject.Assess(Facts(
                 Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout)),
                 lifecycle: ImmutableArray.Create(Deadline()), windows: ImmutableArray.Create(unreferenced),
@@ -543,7 +587,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             WindowCoverage lossWindow = new WindowCoverage("w-loss", null,
                 Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
                     TriggerClass.InterruptionOrBoundaryLoss),
-                5, 0, true, ImmutableArray.Create("job-dl"), "lc-boundary");
+                5, At(1), At(3), ImmutableArray.Create("job-dl"), "lc-boundary");
             CompletenessAssessment lossCase = _subject.Assess(Facts(
                 Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
                     TriggerClass.InterruptionOrBoundaryLoss)),
@@ -570,7 +614,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             //◆ command string as a lifecycle identity would wrongly complete this cause.
             WindowCoverage commandNamed = new WindowCoverage("w-cmd", Ref(Shared),
                 Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout),
-                5, 0, true, ImmutableArray.Create("job-x"), "lc-elsewhere");
+                5, At(1), At(3), ImmutableArray.Create("job-x"), "lc-elsewhere");
             CompletenessAssessment lifecycleSide = _subject.Assess(Facts(
                 Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout)),
                 lifecycle: ImmutableArray.Create(Deadline(identity: Shared)),
@@ -586,7 +630,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             //◆ a window that records that text only as a lifecycle identity and names no command at all.
             WindowCoverage lifecycleNamed = new WindowCoverage("w-lc", null,
                 Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure),
-                5, 0, true, ImmutableArray.Create("job-x"), Shared);
+                5, At(1), At(3), ImmutableArray.Create("job-x"), Shared);
             CompletenessAssessment commandSide = _subject.Assess(Facts(
                 Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure)),
                 commands: ImmutableArray.Create(
@@ -603,7 +647,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             //◆ against a cause whose own identity is also unestablished, and not a fault.
             WindowCoverage malformed = new WindowCoverage("w-empty", null,
                 Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout),
-                5, 0, true, ImmutableArray.Create("job-x"), string.Empty);
+                5, At(1), At(3), ImmutableArray.Create("job-x"), string.Empty);
             CompletenessAssessment malformedCase = _subject.Assess(Facts(
                 Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout)),
                 lifecycle: ImmutableArray.Create(Deadline()), windows: ImmutableArray.Create(malformed),
@@ -618,7 +662,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             //◆ so the guard above refuses a bad reference without wedging into permanent Unknown.
             WindowCoverage healthy = new WindowCoverage("w-ok", null,
                 Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout),
-                5, 0, true, ImmutableArray.Create("job-x"), "lc-deadline");
+                5, At(1), At(3), ImmutableArray.Create("job-x"), "lc-deadline");
             CompletenessAssessment healthyCase = _subject.Assess(Facts(
                 Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout)),
                 lifecycle: ImmutableArray.Create(Deadline()), windows: ImmutableArray.Create(healthy),
@@ -647,7 +691,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             WindowCoverage foreignCause = new WindowCoverage("w-bk", Ref("K"),
                 Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
                     TriggerClass.InterruptionOrBoundaryLoss),
-                5, 0, true, ImmutableArray.Create("job-k"), "lc-B");
+                5, At(1), At(3), ImmutableArray.Create("job-k"), "lc-B");
             CompletenessAssessment borrowedCase = _subject.Assess(Facts(
                 Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
                     TriggerClass.InterruptionOrBoundaryLoss)),
@@ -668,7 +712,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             WindowCoverage legacyWindow = new WindowCoverage("w-legacy", Ref("K"),
                 Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
                     TriggerClass.InterruptionOrBoundaryLoss),
-                5, 0, true, ImmutableArray.Create("job-k"));
+                5, At(1), At(3), ImmutableArray.Create("job-k"));
             CompletenessAssessment legacyCase = _subject.Assess(Facts(
                 Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
                     TriggerClass.InterruptionOrBoundaryLoss)),
@@ -687,7 +731,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             WindowCoverage ownCause = new WindowCoverage("w-a", Ref("K"),
                 Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
                     TriggerClass.InterruptionOrBoundaryLoss),
-                5, 0, true, ImmutableArray.Create("job-k"), "lc-A");
+                5, At(1), At(3), ImmutableArray.Create("job-k"), "lc-A");
             CompletenessAssessment exactCase = _subject.Assess(Facts(
                 Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
                     TriggerClass.InterruptionOrBoundaryLoss)),
@@ -701,8 +745,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(EvidenceCompleteness.Complete, exactCase.Completeness);
         }
 
-        //◆ EvidenceDegradation is supported from an original observed Gap; a window's own derived per-window
-        //◆ shortage (MissingFrames) is never recursively treated as a second source gap or a second cause.
+        //◆ EvidenceDegradation is supported from an original observed Gap; a recorded window is never recursively
+        //◆ treated as a second source gap or a second cause.
         [Fact]
         public void Assess_DerivesEvidenceDegradationFromAnOriginalGapNeverFromAWindowsOwnDerivedShortage()
         {
@@ -721,12 +765,11 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 resourceSamples: 1, captureClosed: true, sourcesComplete: true));
             Assert.Null(Find(unknownGapCase, EvidenceSourceKind.FailureVideo));
 
-            //◆ One already-recorded window of this class, with its own nonzero MissingFrames and no Gap at
-            //◆ all: expected stays exactly one (the window itself), never a phantom second cause invented
-            //◆ from its own shortage.
+            //◆ One already-recorded window of this class and no Gap at all: expected stays exactly one (the
+            //◆ window itself), never a phantom second cause derived from the window.
             WindowCoverage shortWindow = new WindowCoverage("w1", Ref("c1"),
                 Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.EvidenceDegradation),
-                5, 3, true, ImmutableArray<string>.Empty);
+                5, At(1), At(3), ImmutableArray<string>.Empty);
             CompletenessAssessment shortageCase = _subject.Assess(Facts(
                 Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.EvidenceDegradation)),
                 windows: ImmutableArray.Create(shortWindow), resourceSamples: 1, captureClosed: true,
@@ -740,10 +783,10 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
         {
             WindowCoverage satisfied = new WindowCoverage("w1", Ref("c1"),
                 Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure),
-                5, 0, true, ImmutableArray.Create("job-ok"));
+                5, At(1), At(3), ImmutableArray.Create("job-ok"));
             WindowCoverage unsatisfied = new WindowCoverage("w2", Ref("c2"),
                 Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure),
-                5, 0, true, ImmutableArray.Create("job-lost"));
+                5, At(1), At(3), ImmutableArray.Create("job-lost"));
             JobProgress okJob = new JobProgress("job-ok", "a1", JobStanding.Completed, null, null, null,
                 new QualifiedArtifact("art-1", "job-ok", Ref("c1"), "video", "rule", "ok.mp4", null, "d1", At(2)), At(2));
             JobProgress lostJob = new JobProgress("job-lost", "a2", JobStanding.Irrecoverable, null, null,
