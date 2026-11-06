@@ -16,6 +16,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
     public sealed class FrameDeliveryLoopUnitTest : IDisposable
     {
         private static readonly TimeSpan WaitBound = TimeSpan.FromSeconds(10);
+        //◆ the bound the gate oracle rests on: a queue operation attempted from another thread while a sink
+        //◆  call is acting has this long to complete, and this value is deliberately not raised to pass a case.
+        private static readonly TimeSpan ProbeBound = TimeSpan.FromSeconds(5);
         private readonly UndeliveredTimerClock _clock = new UndeliveredTimerClock();
         private readonly FrameIngressQueue _queue;
         private readonly FrameDeliveryLoop _loop;
@@ -205,20 +208,50 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.True(_queue.IsClosed || SealWithinBound(), "the queue sealed after the drain");
         }
 
+        //◆ The oracle is the probe's own finite bound: another thread must complete a queue operation while
+        //◆  this sink call is acting, so a delivery that held the queue gate across the offer would leave the probe
+        //◆  unfinished at ProbeBound and fail the case. AwaitOffers answers at the offer's ENTRY, before the
+        //◆  callback runs, so the case waits for the callback's own completion signal before it reads the probe's
+        //◆  result; without that it would race its own observation instead of the product.
+        //◆ The probe task is joined within the bound whether it finished or not, so no spawned queue work
+        //◆  outlives the case. A probe still unfinished at that point is itself the failure this case reports.
         [Fact]
         public void Start_CallsTheSinkOutsideTheQueueGate()
         {
             bool probed = false;
             IngressAnswer probe = IngressAnswer.NotStarted;
-            _sink.DuringNextOffer = () =>
+            Task<IngressAnswer> probing = null;
+            bool observed = false;
+            using (var finished = new ManualResetEventSlim(false))
             {
-                Task<IngressAnswer> other = Task.Run(() => _queue.TryEnqueue(FrameSamples.Frame(120)));
-                probed = other.Wait(TimeSpan.FromSeconds(5));
-                if (probed) probe = other.Result;
-            };
-            Assert.Equal(FrameDeliveryStart.Started, _loop.Start(_sink, FrameSamples.Bounds()));
-            Buffer(FrameSamples.Frame(100));
-            Assert.True(_sink.AwaitOffers(1), "the first frame was not offered");
+                _sink.DuringNextOffer = () =>
+                {
+                    try
+                    {
+                        probing = Task.Run(() => _queue.TryEnqueue(FrameSamples.Frame(120)));
+                        probed = probing.Wait(ProbeBound);
+                        if (probed) probe = probing.Result;
+                    }
+                    finally
+                    {
+                        finished.Set();
+                    }
+                };
+                try
+                {
+                    Assert.Equal(FrameDeliveryStart.Started, _loop.Start(_sink, FrameSamples.Bounds()));
+                    Buffer(FrameSamples.Frame(100));
+                    Assert.True(_sink.AwaitOffers(1), "the first frame was not offered");
+                    observed = finished.Wait(WaitBound);
+                }
+                finally
+                {
+                    _sink.DuringNextOffer = null;
+                }
+                Task<IngressAnswer> spawned = probing;
+                if (spawned != null) spawned.Wait(WaitBound);
+            }
+            Assert.True(observed, "the probe inside the sink call never reported its own completion");
             Assert.True(probed, "a queue operation could not complete during a sink call");
             Assert.Equal(IngressAnswer.Buffered, probe);
             _clock.Advance(FrameSamples.Cadence);
