@@ -533,12 +533,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
 
         //◆ The same envelope-versus-ceiling asymmetry at the published bound, in the reply direction: a
         //◆  LineAnswer payload is 19 + 2 x message units and a reply envelope for the 2-unit id "r2" adds 13, so
-        //◆  32,752 units fill the bound exactly and are queued answered. One more UNIT of that text (32,753, not
-        //◆  one more byte: a string's own payload only ever grows two bytes per UTF-16 code unit) leaves the
-        //◆  payload inside the codec's byte ceiling while the whole frame is 2 bytes past the bound, where it is
-        //◆  never queued answered; the sibling client-side case instead goes one BYTE over, since that payload is
-        //◆  raw bytes rather than text. The line still ran once: this refusal belongs to the reply, not to the
-        //◆  original request's own cross-process dispatch.
+        //◆  32,752 units fill the bound exactly and are queued answered; one more UNIT costs two more bytes, and
+        //◆  though that payload still fits the codec's byte ceiling, the whole frame cannot be queued answered.
         [Fact]
         public void AReplyFillingThePublishedBound_IsQueuedAnswered_AndOneBeyondItIsUndeliveredThoughItsPayloadFitsTheCeiling()
         {
