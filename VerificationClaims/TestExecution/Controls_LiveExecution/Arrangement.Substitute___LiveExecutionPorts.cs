@@ -382,7 +382,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
             Interlocked.Increment(ref _calls);
             if (request.Attempt == null)
                 return new SessionAnswer(SessionStatus.Refused, null, ImmutableArray<ProcessRef>.Empty,
-                    CaptureAttachment.NotConfigured, null, null, false, false, null, BrowserRefusal.Invalid, null,
+                    null, null, false, false, null, BrowserRefusal.Invalid, null,
                     null, 0L);
 
             //◇ AuthoredCommandRules: EstablishSession always consumes the canonical empty session and the
@@ -394,13 +394,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
 
             if (issued.Status != IssueStatus.FreshIssued)
                 return new SessionAnswer(SessionStatus.NotStarted, null, ImmutableArray<ProcessRef>.Empty,
-                    CaptureAttachment.NotConfigured, null, null, false, false, null, BrowserRefusal.None,
+                    null, null, false, false, null, BrowserRefusal.None,
                     issued.Status, null, 0L);
 
             Interlocked.Increment(ref _establishDispatchCount);
             var session = new SessionRef(_binding.ExecutionId, "session-1", 0);
             return new SessionAnswer(SessionStatus.Established, session, ImmutableArray<ProcessRef>.Empty,
-                CaptureAttachment.NotConfigured, "substitute-provider", null, true, true, null,
+                "substitute-provider", null, true, true, null,
                 BrowserRefusal.None, issued.Status, issued.Issuance, 0L);
         }
 

@@ -226,6 +226,48 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             get { lock (_gate) return _process != IntPtr.Zero && WaitForSingleObject(_process, 0) == 0; }
         }
 
+        //◆ The one stimulus no existing member of this arrangement can stage: the exact registered driver,
+        //◆  stopped the way a scope owner stops an adopted member, while this arrangement still holds its pin.
+        //◆  The retained pin is opened Synchronize|QueryLimitedInformation and therefore cannot terminate, so
+        //◆  this opens its own terminate-capable handle for the RETAINED identity and refuses unless that
+        //◆  handle's own creation time equals the registered one to the tick — the same equality Register admits
+        //◆  by, so a recycled identifier is never targeted and a pid alone never targets anything.
+        //◆ The exit is then observed through the RETAINED pin, which is the handle whose identity this
+        //◆  arrangement established, bounded by its own existing driver-exit wait; the answer is that observation
+        //◆  and nothing weaker. The pin stays held, so the ordinary Retire still releases it only after its own
+        //◆  observed exit, and only the temporary handle is closed here.
+        //◆ Proof limit: this is this arrangement's own mechanical stop of one process it holds. It is NOT the
+        //◆  shipping Controls_OwnedProcesses cleanup and claims nothing about it: no registry, claim, cleanup
+        //◆  budget, Job or scope closure is involved, and no process is discovered.
+        internal bool KillDriver()
+        {
+            int pid;
+            DateTimeOffset registered;
+            IntPtr pin;
+            lock (_gate)
+            {
+                if (_driverPin == IntPtr.Zero || _driver == null) throw new InvalidOperationException("no driver pin is held");
+                pin = _driverPin;
+                pid = _driver.Pid;
+                registered = _driver.StartTime;
+            }
+            IntPtr terminable = OpenProcess(ProcessTerminate | Synchronize | QueryLimitedInformation, false, pid);
+            if (terminable == IntPtr.Zero) return false;
+            try
+            {
+                long creation, exit, kernel, user;
+                if (!GetProcessTimes(terminable, out creation, out exit, out kernel, out user)) return false;
+                var observed = new DateTimeOffset(DateTime.FromFileTimeUtc(creation), TimeSpan.Zero);
+                if (observed.UtcTicks != registered.UtcTicks) return false;
+                if (!TerminateProcess(terminable, 9)) return false;
+            }
+            finally
+            {
+                CloseHandle(terminable);
+            }
+            return WaitForSingleObject(pin, DriverExitWaitMilliseconds) == 0;
+        }
+
         //◆ the Job's own accounting of processes still active (every Chrome descendant included).
         internal int ActiveProcesses()
         {
@@ -425,6 +467,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◆  time to confirm the identity. No terminate and no memory or token right is requested.
         private const int Synchronize = 0x00100000;
         private const int QueryLimitedInformation = 0x1000;
+        //◆ requested only on the temporary handle KillDriver opens for an already-registered identity; the
+        //◆  retained pin's own access is unchanged and still carries no terminate right.
+        private const int ProcessTerminate = 0x0001;
         //◆ 1601-01-01T00:00:00Z, the FILETIME epoch, in UtcTicks: the production port's own floor for an
         //◆  expected start time, below which no identity was ever established.
         private const long FileTimeEpochTicks = 504911232000000000;

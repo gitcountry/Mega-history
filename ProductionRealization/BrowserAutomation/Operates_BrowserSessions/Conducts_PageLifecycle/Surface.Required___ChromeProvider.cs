@@ -114,6 +114,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //◆  and IChromeProvider.Retire request their stop first, whatever the cut or token; those bound only the wait.
     internal interface IProviderPage
     {
+        //◆ One pinned locator grammar resolves every acting target and every read target, over the authored
+        //◆  text unchanged. An acting target is counted before anything is dispatched: zero is waited for inside
+        //◆  this call's own cut and answers Expired there (never absence); two or more is Failed with nothing
+        //◆  dispatched; exactly one allows one strict act, dispatched once and never replayed. A count pins no
+        //◆  DOM, so a fault after dispatch stays unknown and is never read as "no effect".
         ProviderOperationOutcome Execute(CommandIntent intent, string authoredTarget, string value, MonotonicCut cut, CancellationToken cancellation);
         //◆ Observe only the received typed selection. Expected values and comparison remain with B.
         //◆  Visibility is one Observed cell "visibility" with actual "true"/"false"; absent and unknown are distinct.
@@ -124,6 +129,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  Unsubscribe/Close/Retire drive all of this even when Subscribe failed or never returned a usable page.
         //◆  Frames enter the ingress the composition gave the provider; each carries `session` (and its execution id),
         //◆  assigned before Open.
+        //◆ An ask that names a session and is not confirmed Done ATTEMPTS exactly one provider Degradation,
+        //◆  of unknown count with no established loss extent or receipt: the session's capture is unestablished,
+        //◆  which no frame or count can state, and no caller payload carries it. Reservation taken or not: a cut
+        //◆  that lapsed first, a refused ingress reservation and a cast that never started all leave capture
+        //◆  unestablished. Only two asks attempt nothing, because nothing of this session's capture failed in
+        //◆  them: one refused because another ask already holds or is taking the reservation, and one refused by
+        //◆  a retired provider, whose own retirement answer is then the terminal evidence.
+        //◆ The attempt is best effort under the ingress's own admission order, and its answer is not read: an
+        //◆  accepted report conveys only that unknown count and extent, never that it was durably recorded. A
+        //◆  sealed queue refuses it and keeps its already final summaries; a never-bound or not-yet-activated
+        //◆  queue answers NotStarted, having no configured capture to disclose. Each is left as that uncertainty
+        //◆  rather than retried, re-reported or written anywhere else.
         ScreencastOutcome Subscribe(FrameBounds bounds, SessionRef session, MonotonicCut cut, CancellationToken cancellation);
         //◆ seals and returns only the preceding provider-window facts (never idle console text), then
         //◆  starts one operation span and its cumulative independent quotas. Non-blocking, no provider mutation.
