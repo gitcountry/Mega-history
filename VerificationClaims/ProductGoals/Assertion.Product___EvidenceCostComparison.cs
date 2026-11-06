@@ -1470,7 +1470,7 @@ namespace Mega.Tests.ProductGoals
             SlimRun run = runnerCase.Run(live, CadenceSteps(label, runnerCase.Page));
             budget.Stop();
             AssertCadenceRun(run);
-            Dictionary<string, string> read = ReviewEnvironment(runnerCase);
+            Dictionary<string, string> read = runnerCase.CompleteEnvironment();
             string execution = run.Answers[2];
             return new ArmResult(label, runnerCase, read, execution, Activation(runnerCase, read, execution),
                 budget.ElapsedMilliseconds, digest);
@@ -1551,13 +1551,11 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◇ A campaign runner's data-root override lives in its own arrangement and is private there, so this
-        //◇  read restates that one environment key to add the review allowances a shared-root read needs;
-        //◇  nothing else about the runner's environment differs.
+        //◇ Read the campaign's shared data root with the same supported deployment environment.
         private static Dictionary<string, string> SharedReviewEnvironment(StockRunnerCase runnerCase,
             string sharedDataRoot)
         {
-            Dictionary<string, string> environment = ReviewEnvironment(runnerCase);
+            Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
             environment["MEGA_DATA_ROOT"] = sharedDataRoot;
             return environment;
         }
