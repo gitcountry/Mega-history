@@ -130,25 +130,82 @@ function Resolve-Browsers([string]$browsersPath){
  $pw=Resolve-PlaywrightPackageRoot
  $node=Join-Path $pw 'node\win32_x64\node.exe'; $cli=Join-Path $pw 'package\cli.js'
  if(-not(Test-Path -LiteralPath $node) -or -not(Test-Path -LiteralPath $cli)){throw 'Microsoft.Playwright 1.61.0 bundled node/cli absent from the NuGet cache'}
- & $node $cli install chromium --no-shell; if($LASTEXITCODE -ne 0){throw 'playwright chromium install failed'}
+ # --use-system-ca is a real flag of this pinned bundled node (confirmed read-only via its own --help and
+ # process.allowedNodeEnvironmentFlags before this was adopted), so it is passed as a literal argument to this
+ # one downloader child process only: no NODE_OPTIONS, no process-env mutation to restore, no global flag, cert/
+ # TLS bypass, truststore or account change. It makes the OS trust store available to this one install alongside
+ # node's bundled CA set; whether that is what lets it succeed on an actual corporate network remains unproven
+ # here and is not claimed.
+ & $node --use-system-ca $cli install chromium --no-shell; if($LASTEXITCODE -ne 0){throw 'playwright chromium install failed'}
  if(-not(Test-Path -LiteralPath $chrome -PathType Leaf) -or (Sha $chrome) -ne $pin){throw 'installed chromium does not match the pinned image hash; no waiver'}
+}
+# Every PackageReference a real production or test project under ProductionRealization/VerificationClaims
+# actually declares, plus the shared test-only set every test project receives through Mega.Skeleton.targets'
+# own conditional ItemGroup: a real PackageReference source, read here rather than retyped into a second
+# catalogue. An Update-style reference, a VersionOverride or a non-literal (floating/wildcard) Version is an
+# unresolved pin shape and is refused rather than guessed; two owners declaring the same id at genuinely
+# different explicit versions are both kept (Resolve-DeclaredPackages' caller restores each id/version pair
+# that is not already covered by the single combined scratch project).
+function Resolve-DeclaredPackages([string]$repoRoot){
+ $pairs=New-Object System.Collections.Generic.List[object]
+ $refused=New-Object System.Collections.Generic.List[string]
+ function Collect([string]$file){
+  [xml]$doc=Get-Content -LiteralPath $file -Raw
+  foreach($node in $doc.GetElementsByTagName('PackageReference')){
+   $id=$node.GetAttribute('Include'); $version=$node.GetAttribute('Version')
+   if(-not $id -or $node.GetAttribute('Update') -or $node.GetAttribute('VersionOverride') -or -not $version -or $version -match '[\*\[\(]'){
+    $refused.Add("${file}: $(if($id){$id}else{'(no Include)'})"); continue
+   }
+   $pairs.Add([pscustomobject]@{Id=$id;Version=$version})
+  }
+ }
+ foreach($dir in 'ProductionRealization','VerificationClaims'){foreach($f in Get-ChildItem (Join-Path $repoRoot $dir) -Recurse -Filter '*.csproj'){Collect $f.FullName}}
+ Collect (Join-Path $repoRoot 'Mega.Skeleton.targets')
+ if($refused.Count){throw ('unresolved PackageReference pin shape(s), refusing to guess: ' + ($refused -join '; '))}
+ return @($pairs | Sort-Object Id, Version -Unique)
 }
 function Prepare-Restore([string]$dotnetExe){
  if(-not $PrepareDependencies){return}
- $csproj=Join-Path $ToolsRoot 'restore-prep\RestorePrep.csproj'
- [IO.Directory]::CreateDirectory((Split-Path $csproj -Parent))|Out-Null
+ $prepDir=Join-Path $ToolsRoot 'restore-prep'
+ [IO.Directory]::CreateDirectory($prepDir)|Out-Null
+ # Invocation-local fallback clear for this preparation step too: the same real NuGet.Config element
+ # build.ps1's own guarded offline restore uses, so a laptop's inherited VS/machine fallback folder cannot
+ # leak a package in from there either. No global, user-wide or machine-wide file is touched.
+ $restoreConfig=Join-Path $prepDir 'NuGet.Config'
  @'
-<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net472</TargetFramework><AutomaticallyUseReferenceAssemblyPackages>false</AutomaticallyUseReferenceAssemblyPackages></PropertyGroup>
-<ItemGroup><PackageReference Include="fitsharp" Version="2022.11.13" /><PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" /></ItemGroup></Project>
-'@ | Set-Content -LiteralPath $csproj -Encoding utf8
- & $dotnetExe restore $csproj /p:RestoreSources=https://api.nuget.org/v3/index.json
- if($LASTEXITCODE -ne 0){throw 'restore of the two existing tool packages failed at the command above; not waived'}
- # Pulls in Microsoft.Playwright (and the other 18 transitive packages) so Resolve-Browsers below has a
- # bundled node/cli to install chromium with, even on a fresh laptop that has never restored this repo.
- $main=Join-Path $root 'VerificationClaims\ProductGoals\ProductGoals.Tests.csproj'
- $restoreOut=(Join-Path $ToolsRoot 'restore-main')+[IO.Path]::DirectorySeparatorChar
- & $dotnetExe restore $main /p:RestoreSources=https://api.nuget.org/v3/index.json ("/p:MegaOut="+$restoreOut)
- if($LASTEXITCODE -ne 0){throw 'main ProductGoals restore failed at the command above; not waived'}
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <fallbackPackageFolders>
+    <clear />
+  </fallbackPackageFolders>
+</configuration>
+'@ | Set-Content -LiteralPath $restoreConfig -Encoding utf8
+ $restoreConfigArg="/p:RestoreConfigFile=$restoreConfig"
+ $declared=Resolve-DeclaredPackages $root
+ $byId=$declared | Group-Object Id
+ # The combined scratch project: the two tool packages (fitsharp, xunit.runner.visualstudio) this repository
+ # never declares itself, plus every id that has exactly one distinct explicit version among real owners.
+ $combined=New-Object System.Collections.Generic.List[string]
+ $combined.Add('    <PackageReference Include="fitsharp" Version="2022.11.13" />')
+ $combined.Add('    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />')
+ $extra=New-Object System.Collections.Generic.List[object]
+ foreach($g in $byId){ if(@($g.Group.Version | Sort-Object -Unique).Count -eq 1){$combined.Add("    <PackageReference Include=`"$($g.Name)`" Version=`"$($g.Group[0].Version)`" />")} else {foreach($p in $g.Group){$extra.Add($p)}} }
+ function Invoke-ScratchRestore([string]$name,[string[]]$references){
+  $csproj=Join-Path $prepDir ($name+'.csproj')
+  $body="<Project Sdk=`"Microsoft.NET.Sdk`"><PropertyGroup><TargetFramework>net472</TargetFramework><AutomaticallyUseReferenceAssemblyPackages>false</AutomaticallyUseReferenceAssemblyPackages></PropertyGroup>`r`n  <ItemGroup>`r`n$($references -join [Environment]::NewLine)`r`n  </ItemGroup>`r`n</Project>`r`n"
+  [IO.File]::WriteAllText($csproj,$body)
+  # This scratch project never imports Mega.Skeleton.targets, so MegaRestorePolicy does not evaluate it: an
+  # explicit online source here is this preparation step's own ordinary restore, never a governed Mega
+  # restore with an online-source override, and the guarded offline restore/build below stays unchanged.
+  & $dotnetExe restore $csproj /p:RestoreSources=https://api.nuget.org/v3/index.json $restoreConfigArg
+  if($LASTEXITCODE -ne 0){throw "scratch restore of $name failed at the command above; not waived"}
+ }
+ Invoke-ScratchRestore 'RestorePrep' $combined
+ # One id/version pair at a time: a same id genuinely pinned to two different explicit versions by different
+ # owners cannot both sit in one project's ItemGroup, so each pair this repository actually needs gets its
+ # own minimal scratch project instead of a silent dedupe to the higher one.
+ $index=0
+ foreach($p in $extra){$index++; Invoke-ScratchRestore ('RestorePrepExtra'+$index) @("    <PackageReference Include=`"$($p.Id)`" Version=`"$($p.Version)`" />")}
 }
 Stage 'resolve tools'
 [IO.Directory]::CreateDirectory($ToolsRoot)|Out-Null

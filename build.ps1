@@ -34,6 +34,22 @@ $previous = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
 try { $resolved = ((& $Dotnet --version 2>&1 | ForEach-Object { "$_" }) -join ' ').Trim() } finally { $ErrorActionPreference = $previous; Pop-Location }
 if ($resolved -ne $Sdk) { Write-Output "FAIL pinned SDK $Sdk not resolved from $root (got: $resolved)"; exit 1 }
 New-Item -ItemType Directory $out | Out-Null
+# A per-build, invocation-local restore config: an explicit clear is the real NuGet.Config element (never a
+# fallback folder literally named "clear") that wipes any fallback package folder a laptop's own installed
+# Visual Studio or other machine-wide NuGet.Config declares, so that inheritance can never reintroduce one
+# under this fresh output. RestoreConfigFile is the supported MSBuild/NuGet property that applies it; nothing
+# global, user-wide or machine-wide is touched, and the single approved package source stays exactly the
+# RestoreSources/RestorePackagesPath properties the shared targets already set below.
+$restoreConfig = Join-Path $out 'NuGet.Config'
+@'
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <fallbackPackageFolders>
+    <clear />
+  </fallbackPackageFolders>
+</configuration>
+'@ | Set-Content -LiteralPath $restoreConfig -Encoding utf8
+$restoreConfigArg = "/p:RestoreConfigFile=$restoreConfig"
 $megaOut = "/p:MegaOut=$out\"
 $started = (Get-Date).ToUniversalTime()
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'; $env:DOTNET_NOLOGO = '1'; $env:MSBUILDDISABLENODEREUSE = '1'; $env:DOTNET_CLI_UI_LANGUAGE = 'en'
@@ -42,13 +58,13 @@ function Invoke-MegaMSBuild([string[]]$MSBuildArgs) {
   try { & $Dotnet msbuild @MSBuildArgs | Out-Null; return $LASTEXITCODE } finally { Pop-Location }
 }
 
-$code = Invoke-MegaMSBuild @((Join-Path $root 'ArchitectureChecks\ArchitectureChecks.csproj'), '-restore', '-nologo', '-v:m', '-nodeReuse:false', '-warnaserror', $megaOut, "-flp:logfile=$(Join-Path $out 'guard.log');verbosity=minimal")
+$code = Invoke-MegaMSBuild @((Join-Path $root 'ArchitectureChecks\ArchitectureChecks.csproj'), '-restore', '-nologo', '-v:m', '-nodeReuse:false', '-warnaserror', $megaOut, $restoreConfigArg, "-flp:logfile=$(Join-Path $out 'guard.log');verbosity=minimal")
 if ($code -ne 0) { Write-Output "FAIL boundary guard build (exit $code); see out\guard.log"; exit 1 }
 # The comment grammar over the sources no skeleton compilation carries: the guard's own (compiled once more under the guard just built,
 # output thrown away) and every test-data specimen (read, never compiled). Runs in every build, selected projects included.
 $selfCheckOut = Join-Path $out 'guard-selfcheck'
 $selfCheckLog = Join-Path $out 'guard-selfcheck.log'
-$code = Invoke-MegaMSBuild @((Join-Path $root 'ArchitectureChecks\ArchitectureChecks.csproj'), '-restore', '-nologo', '-v:m', '-nodeReuse:false', '-warnaserror', "/p:MegaOut=$selfCheckOut\", "/p:MegaGuardSelfCheck=$([IO.Path]::GetFullPath((Join-Path $out 'ArchitectureChecks\Mega.ArchitectureChecks.dll')))", "-flp:logfile=$selfCheckLog;verbosity=minimal")
+$code = Invoke-MegaMSBuild @((Join-Path $root 'ArchitectureChecks\ArchitectureChecks.csproj'), '-restore', '-nologo', '-v:m', '-nodeReuse:false', '-warnaserror', "/p:MegaOut=$selfCheckOut\", "/p:MegaGuardSelfCheck=$([IO.Path]::GetFullPath((Join-Path $out 'ArchitectureChecks\Mega.ArchitectureChecks.dll')))", $restoreConfigArg, "-flp:logfile=$selfCheckLog;verbosity=minimal")
 if ($code -ne 0) {
   Write-Output "FAIL guard self-check (exit $code); see out\guard-selfcheck.log"
   Get-Content $selfCheckLog | Where-Object { $_ -match ': (error|warning) ' } | Sort-Object -Unique | ForEach-Object { Write-Output "     $_" }
@@ -68,7 +84,7 @@ if ($escaped.Count) { $escaped | ForEach-Object { Write-Output "FAIL C# source o
 # targets set it). No network source exists, so nothing is downloaded. A selected project's restore covers its ProjectReference closure.
 $restoreTargets = if ($selectedProjects.Count) { $selectedProjects } else { @(Join-Path $root 'Mega.Skeleton.proj') }
 foreach ($rt in $restoreTargets) {
-  $code = Invoke-MegaMSBuild @($rt, '-t:Restore', '-nologo', '-v:m', '-nodeReuse:false', $megaOut, "-flp:logfile=$(Join-Path $out ('restore-' + [IO.Path]::GetFileNameWithoutExtension($rt) + '.log'));verbosity=minimal")
+  $code = Invoke-MegaMSBuild @($rt, '-t:Restore', '-nologo', '-v:m', '-nodeReuse:false', $megaOut, $restoreConfigArg, "-flp:logfile=$(Join-Path $out ('restore-' + [IO.Path]::GetFileNameWithoutExtension($rt) + '.log'));verbosity=minimal")
   if ($code -ne 0) { Write-Output "FAIL restore of $rt (exit $code)"; exit 1 }
 }
 $buildTargets = if ($selectedProjects.Count) { $selectedProjects } else { @(Join-Path $root 'Mega.Skeleton.proj') }
