@@ -161,17 +161,26 @@ try {
   $fakeAfter = (Get-FileHash -LiteralPath $fakeChrome -Algorithm SHA256).Hash
   Record 'WrongCachedChromeExeIsLeftUnchanged' ($fakeAfter -ceq $fakeBefore) $fakeBefore $fakeAfter
 
-  # Partial target (an already-present chromium-1228 with no chrome.exe): publish/rename refuses, and the
-  # failed run still cleans up only its own fresh stage.
+  # Partial target (an already-present chromium-1228 with no chrome.exe): refuses before any Fetch/extract,
+  # proven network-free here by pointing ToolsRoot at an empty directory holding no cached archive at all.
   $browsersPathD = Join-Path $Workspace 'browsers-d'
   New-Item -ItemType Directory -Path (Join-Path $browsersPathD 'chromium-1228') -Force | Out-Null
+  $emptyToolsRoot = Join-Path $Workspace 'browser-tools-empty'
+  New-Item -ItemType Directory -Path $emptyToolsRoot | Out-Null
+  $savedToolsRootForD = $ToolsRoot
+  $ToolsRoot = $emptyToolsRoot
   $PrepareDependencies = $true
-  CheckThrows 'PartialExistingTargetRefusesPublishWithoutOverwrite' { Resolve-Browsers $browsersPathD } 'chromium-1228 target already exists; refusing to overwrite'
+  CheckThrows 'ExistingTargetRefusesBeforeAnyFetchOrExtract' { Resolve-Browsers $browsersPathD } 'chromium-1228 target already exists; refusing to overwrite'
+  $ToolsRoot = $savedToolsRootForD
   $partialRemains = Test-Path -LiteralPath (Join-Path $browsersPathD 'chromium-1228') -PathType Container
   $partialStillEmpty = (@(Get-ChildItem -LiteralPath (Join-Path $browsersPathD 'chromium-1228') -ErrorAction SilentlyContinue)).Count -eq 0
   $leftoverStagesD = @(Get-ChildItem -LiteralPath $browsersPathD -Directory -Filter '.stage-1228-*' -ErrorAction SilentlyContinue)
+  $noArchiveFetched = (@(Get-ChildItem -LiteralPath $emptyToolsRoot -ErrorAction SilentlyContinue)).Count -eq 0
   Record 'PartialExistingTargetIsLeftExactlyAsItWas' ($partialRemains -and $partialStillEmpty) $true "$partialRemains,$partialStillEmpty"
-  Record 'FailedPublishStillCleansUpOnlyItsOwnStage' ($leftoverStagesD.Count -eq 0) 0 $leftoverStagesD.Count
+  # Named for what is actually true here: an invalid existing target refuses before any stage/archive exists
+  # at all, so there is nothing to clean up -- this is not a finally-cleanup-after-failure proof.
+  Record 'InvalidTargetCreatesNoStage' ($leftoverStagesD.Count -eq 0) 0 $leftoverStagesD.Count
+  Record 'InvalidTargetNeverFetchesTheArchive' $noArchiveFetched $true $noArchiveFetched
 
   # Malformed cached archive: Fetch's own hash-mismatch refusal, left untouched, network-free, never reaching
   # extraction (the browsers root is never even created).
@@ -189,6 +198,32 @@ try {
   Record 'MalformedCachedArchiveIsLeftUnchanged' ($malformedAfter -ceq $malformedBefore) $malformedBefore $malformedAfter
   Record 'MalformedCachedArchiveNeverCreatedTheBrowsersRoot' (-not (Test-Path -LiteralPath $browsersPathE)) $false (Test-Path -LiteralPath $browsersPathE)
   $ToolsRoot = $savedToolsRoot
+
+  # One small real failed-EXTRACTION cleanup control: a test-local-only Expand-Archive substitute writes a
+  # partial file into the real, freshly-created stage DestinationPath and then throws, so the real
+  # Resolve-Browsers (approved real archive already cached, existing Fetch hash check still real, no network)
+  # actually reaches its own extraction step and must clean up only its own stage on failure, leaving the
+  # publish target absent and a pre-existing sibling untouched. The shadow function is removed again
+  # immediately after (own finally), so every other case here still extracts through the real Expand-Archive.
+  $browsersPathF = Join-Path $Workspace 'browsers-f'
+  New-Item -ItemType Directory -Path $browsersPathF -Force | Out-Null
+  $sentinel = Join-Path $browsersPathF 'sentinel.txt'
+  [IO.File]::WriteAllText($sentinel, 'pre-existing sibling, must survive a failed extraction untouched')
+  $ToolsRoot = $browserToolsRoot
+  $PrepareDependencies = $true
+  function Expand-Archive {
+    param($LiteralPath, $DestinationPath, [switch]$Force)
+    [IO.File]::WriteAllText((Join-Path $DestinationPath 'partial-extract.marker'), 'partial, synthetic extraction failure')
+    throw 'synthetic test-local extraction failure'
+  }
+  $extractionThrown = ''
+  try { Resolve-Browsers $browsersPathF } catch { $extractionThrown = $_.Exception.Message } finally { Remove-Item Function:\Expand-Archive -ErrorAction SilentlyContinue }
+  $leftoverStagesF = @(Get-ChildItem -LiteralPath $browsersPathF -Directory -Filter '.stage-1228-*' -ErrorAction SilentlyContinue)
+  $publishedTargetAbsent = -not (Test-Path -LiteralPath (Join-Path $browsersPathF 'chromium-1228'))
+  $sentinelIntact = (Test-Path -LiteralPath $sentinel -PathType Leaf) -and ([IO.File]::ReadAllText($sentinel) -ceq 'pre-existing sibling, must survive a failed extraction untouched')
+  Record 'FailedExtractionThrowsThroughResolveBrowsers' ($extractionThrown -clike '*synthetic test-local extraction failure*') 'synthetic test-local extraction failure' $extractionThrown
+  Record 'FailedExtractionCleansUpOnlyItsOwnStageAndLeavesNoTarget' ($leftoverStagesF.Count -eq 0 -and $publishedTargetAbsent) $true "stages=$($leftoverStagesF.Count) targetAbsent=$publishedTargetAbsent"
+  Record 'FailedExtractionLeavesThePreExistingSiblingIntact' $sentinelIntact $true $sentinelIntact
 }
 finally {
   $env:USERPROFILE = $savedUserProfile

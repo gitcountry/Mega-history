@@ -134,6 +134,10 @@ function Resolve-Browsers([string]$browsersPath){
  $chrome=Join-Path $browsersPath 'chromium-1228\chrome-win64\chrome.exe'
  if(Test-Path -LiteralPath $chrome -PathType Leaf){ if((Sha $chrome) -ne $pin){throw 'cached chromium does not match the pinned image hash; no waiver'}; return }
  if(-not $PrepareDependencies){throw 'pinned chromium-1228 not cached; -PrepareDependencies not set'}
+ $targetDir=Join-Path $browsersPath 'chromium-1228'
+ # An existing but invalid/partial chromium-1228 (anything short of the exact valid chrome.exe matched above)
+ # is refused here, before any Fetch/extract, so a prior interrupted publish is never quietly reused or raced.
+ if(Test-Path -LiteralPath $targetDir){throw 'chromium-1228 target already exists; refusing to overwrite'}
  # The browser artifact is pinned independently of the runtime SDK: a generic SDK-bundled installer would fetch
  # whatever Chromium revision that SDK's own Playwright package declares, not this fixed Chrome for Testing
  # build. Fetch verifies this exact archive's hash before anything below is extracted.
@@ -141,27 +145,29 @@ function Resolve-Browsers([string]$browsersPath){
  Fetch 'https://cdn.playwright.dev/builds/cft/149.0.7827.55/win64/chrome-win64.zip' $zip 'ebc0c2b75e2ea98151a7f18ff47037bfcbab44a8660e79b9ffa6520f9b7607ab' 'SHA256'
  [IO.Directory]::CreateDirectory($browsersPath)|Out-Null
  $ownedRoot=(Resolve-Path -LiteralPath $browsersPath).Path.TrimEnd('\')
- # A fresh private stage under the owned browsers root: extraction and hash verification happen here, never
- # directly at the published location, so a failed/partial extract can never be mistaken for a valid cache.
- $stage=Join-Path $browsersPath ('.stage-1228-'+[Guid]::NewGuid().ToString('N').Substring(0,8))
+ # A fresh, exclusively-owned private stage under the owned browsers root: a full GUID name, and an existing
+ # path at that name is refused rather than reused, so ownership of what gets deleted/moved below stays
+ # truthful without any lock/registry/retry mechanism.
+ $stage=Join-Path $browsersPath ('.stage-1228-'+[Guid]::NewGuid().ToString('N'))
+ if(Test-Path -LiteralPath $stage){throw 'owned stage path already exists; refusing to reuse'}
  [IO.Directory]::CreateDirectory($stage)|Out-Null
  try{
   Expand-Archive -LiteralPath $zip -DestinationPath $stage -Force
   $stagedChrome=Join-Path $stage 'chrome-win64\chrome.exe'
   if(-not(Test-Path -LiteralPath $stagedChrome -PathType Leaf) -or (Sha $stagedChrome) -ne $pin){throw 'extracted chromium does not match the pinned image hash; no waiver'}
-  $targetDir=Join-Path $browsersPath 'chromium-1228'
-  if(Test-Path -LiteralPath $targetDir){throw 'chromium-1228 target already exists; refusing to overwrite'}
-  $publishPath=[IO.Path]::GetFullPath((Join-Path $targetDir 'chrome-win64'))
-  if($publishPath -ne $ownedRoot -and -not $publishPath.StartsWith($ownedRoot+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'resolved chromium publish target escapes the owned browsers root; refusing'}
-  [IO.Directory]::CreateDirectory($targetDir)|Out-Null
-  [IO.Directory]::Move((Join-Path $stage 'chrome-win64'),$publishPath)
+  # Publish is one same-volume rename of the WHOLE validated stage directly onto the absent target -- never a
+  # pre-created target directory with only the child moved into it, which would leave a partial/empty
+  # published chromium-1228 behind on any mid-move failure.
+  $targetFull=[IO.Path]::GetFullPath($targetDir)
+  if(-not $targetFull.StartsWith($ownedRoot+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'resolved chromium publish target escapes the owned browsers root; refusing'}
+  [IO.Directory]::Move([IO.Path]::GetFullPath($stage),$targetFull)
  } finally {
-  # Cleanup is scoped to this one owned stage only, and only after its resolved absolute path is confirmed to
-  # still sit inside the intended owned browsers root -- never a composed deletion string, never the publish
-  # target, never an existing/other browser location.
+  # Cleanup is scoped to this one owned stage only, and only when its resolved absolute path is confirmed to
+  # be a strict CHILD of the owned browsers root (never equal to that root itself) -- never a composed
+  # deletion string, never the publish target, never an existing/other browser location.
   if(Test-Path -LiteralPath $stage){
    $stageFull=[IO.Path]::GetFullPath($stage)
-   if($stageFull -eq $ownedRoot -or $stageFull.StartsWith($ownedRoot+'\',[StringComparison]::OrdinalIgnoreCase)){Remove-Item -LiteralPath $stageFull -Recurse -Force}
+   if($stageFull.StartsWith($ownedRoot+'\',[StringComparison]::OrdinalIgnoreCase)){Remove-Item -LiteralPath $stageFull -Recurse -Force}
   }
  }
  if(-not(Test-Path -LiteralPath $chrome -PathType Leaf) -or (Sha $chrome) -ne $pin){throw 'published chromium does not match the pinned image hash; no waiver'}
@@ -240,8 +246,8 @@ $dotnetHome=Resolve-DotnetRoot; $env:DOTNET_ROOT=$dotnetHome; $dotnetExe=Join-Pa
 $javaExe=Resolve-Java; $war=Resolve-JenkinsWar; $gigaRoot=Resolve-GigaRoot
 Prepare-Restore $dotnetExe
 $browsersPath=Join-Path $ToolsRoot 'browsers'; Resolve-Browsers $browsersPath
-# The bundled node.exe is used above to run chromium's installer but is never put on PATH by that call;
-# the existing Controller's own Get-Command node.exe needs it there too, so prepend it here (this process only).
+# The existing Controller's own Get-Command node.exe needs the declared Microsoft.Playwright package's
+# bundled node on PATH; prepend it here (this process only).
 $nodeExe=Join-Path (Resolve-PlaywrightPackageRoot) 'node\win32_x64\node.exe'
 if(-not(Test-Path -LiteralPath $nodeExe -PathType Leaf)){throw 'the declared Microsoft.Playwright package''s bundled node.exe is absent from the NuGet cache'}
 $env:PATH=(Split-Path $nodeExe)+';'+$env:PATH
