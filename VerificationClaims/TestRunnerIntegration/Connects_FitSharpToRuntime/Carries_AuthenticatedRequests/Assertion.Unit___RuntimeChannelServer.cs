@@ -531,6 +531,38 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(1, beyond.Connection.Notified);
         }
 
+        //◆ The same envelope-versus-ceiling asymmetry at the published bound, in the reply direction: a
+        //◆  LineAnswer payload is 19 + 2 x message units and a reply envelope for the 2-unit id "r2" adds 13, so
+        //◆  32,752 units fill the bound exactly and are queued answered, while 32,753 units leave the payload
+        //◆  inside the codec's byte ceiling and the whole frame 2 bytes past the bound, where it is never queued
+        //◆  answered. The line still ran once: this refusal is the reply's, not the dispatch's.
+        [Fact]
+        public void AReplyFillingThePublishedBound_IsQueuedAnswered_AndOneBeyondItIsUndeliveredThoughItsPayloadFitsTheCeiling()
+        {
+            const int bound = 65536;
+            const int envelopeOfATwoUnitId = 9 + 2 * 2;
+            Assert.Equal(bound, ChannelFraming.MaximumFrameBytes);
+            var fits = new LineAnswer(LineStatus.Unestablished, new string('m', 32752), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
+            var over = new LineAnswer(LineStatus.Unestablished, new string('m', 32753), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
+            Assert.Equal(bound - envelopeOfATwoUnitId, new PayloadCodec(bound).EncodeLineAnswer(fits).Length);
+            Assert.Equal(bound - envelopeOfATwoUnitId + 2, new PayloadCodec(bound).EncodeLineAnswer(over).Length);
+            var edge = new Harness(bound);
+            edge.Serve();
+            edge.Run.LineAnswer = fits;
+            QueuedReply answered = edge.Receive(Frame(ChannelFrameKind.Execute, "r2", PayloadVectors.ExecuteTimeout), 5);
+            Assert.Equal(ChannelReplyStatus.Answered, answered.Reply.Status);
+            Assert.Equal(bound, ChannelEnvelope.EncodeReply(answered.Reply).Length);
+            var beyond = new Harness(bound);
+            beyond.Serve();
+            beyond.Run.LineAnswer = over;
+            QueuedReply undelivered = beyond.Receive(Frame(ChannelFrameKind.Execute, "r2", PayloadVectors.ExecuteTimeout), 5);
+            Assert.Single(beyond.Run.Lines);
+            Assert.Equal(ChannelReplyStatus.Undelivered, undelivered.Reply.Status);
+            Assert.True(undelivered.Reply.Payload.IsDefault);
+            Assert.True(ChannelEnvelope.EncodeReply(undelivered.Reply).Length <= bound);
+            Assert.Equal(1, beyond.Connection.Notified);
+        }
+
         [Fact]
         public void AMalformedActivate_ClosesTheHost_SoEveryLaterActivateGetsTheSameRefusal_AndIsNeverDispatched()
         {
