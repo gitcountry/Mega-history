@@ -338,6 +338,223 @@ namespace Mega.Tests.ProductGoals
             return new JsonObject { ["sha256"] = sha256, ["length"] = length, ["executionId"] = executionId };
         }
 
+        //◇ The real Series() reason text (ReviewRetrieval.cs) for its two paged, non-stalled fault branches.
+        private const string CapacityPageReason =
+            "the page byte bound ended the fold early, and the continuation names the next unscanned address";
+        private const string IoFailurePageReason =
+            "a source reader close was not observed; its native custody is retained until retirement";
+
+        //◆ J05-TESTFIRST, series qualification only (no production edit yet): the real producer's own law
+        //◆ (ReviewRetrieval.cs Series) makes a mid-page Partial/Capacity answer with a nonempty After the
+        //◆ legitimate paging signal, never loss; only a Found/None page with After null closes the chain.
+        //◆ Root's narrowing: Capacity's own clean-fault precedence can still mask a later page's real
+        //◆ damage, so wholeness is the WHOLE chain reaching that terminal page, never one page's fault alone.
+        [Fact]
+        public void SeriesLaw_MidPageCapacityWithNonemptyAfterThenFoundNoneTerminal_QualifiesTheWholeChain()
+        {
+            RunInOwnedWork(work =>
+            {
+                const string executionId = "exec-series-pos";
+                const string activationId = "act-series-pos";
+                const string cursor = "series-cursor-page1";
+
+                JsonObject page1 = SeriesPageEnvelope(executionId, activationId, "A", null, "Partial", "Capacity",
+                    CapacityPageReason, cursor, new JsonArray());
+                JsonObject page2 = SeriesPageEnvelope(executionId, activationId, "A", cursor, "Found", "None", null,
+                    null, new JsonArray(RealShapedResourceSample("tick-1")));
+
+                JsonObject occurrence = Occurrence("occ-series-pos", "Series Capacity Then Found Case",
+                    "profile-series-pos", "Passed", "1", executionId, activationId,
+                    new JsonArray(WriteExportAndRead(work, "series-page1.json", page1),
+                        WriteExportAndRead(work, "series-page2.json", page2)));
+
+                string manifestPath = Path.Combine(work, "manifest.json");
+                WriteJson(manifestPath, Manifest(FullContext("run-series-pos", "1", "job-series-pos"), occurrence));
+                string outDir = Path.Combine(work, "out");
+                Directory.CreateDirectory(outDir);
+                RunReportExpectSuccess(manifestPath, outDir, work);
+
+                using (JsonDocument document =
+                    ReadJsonDocument(Path.Combine(outDir, "run", "run-series-pos", "facts.json")))
+                {
+                    JsonElement review = document.RootElement.GetProperty("occurrences")[0].GetProperty("review");
+                    //◇ Expected value is derived from the producer's own law above, independent of what the
+                    //◇ current unmodified script actually computes; the unmodified script still requires every
+                    //◇ page Found and reports ReturnedPagesOnlyOrUnavailable here until Root's minimum fix lands.
+                    Assert.Equal("WholePinnedReturnedSeries", review.GetProperty("seriesStanding").GetString());
+                }
+            });
+        }
+
+        //◆ Four owned-bundle variants, one focused Fact: a Capacity page's clean fault can still mask later
+        //◆ real damage (IoFailure surfacing on the claimed terminal page); Capacity itself, even with After
+        //◆ null, is never a valid terminal page; a produced After value reused later is a non-progressing/
+        //◆ cyclic cursor undetected by adjacent-only chaining; an existing source-pin change must still be
+        //◆ rejected once the Capacity/Found-only rule is no longer the sole reason it was rejected before.
+        //◇ Each variant already reports not-whole against today's unmodified script (for its own, cruder,
+        //◇ blanket-Partial reason); this Fact exists to stay green after Root's narrowed fix lands too, so a
+        //◇ future widening cannot silently start blessing damage, a stuck cursor, or a foreign source.
+        [Fact]
+        public void SeriesLaw_RejectsDamagedCapacityWithoutAfterRepeatedCursorAndSourceChange_EvenUnderTheNarrowedRule()
+        {
+            RunInOwnedWork(work =>
+            {
+                AssertSeriesNotWhole(work, "damaged-io", "exec-series-io", "act-series-io", new[]
+                {
+                    SeriesPageEnvelope("exec-series-io", "act-series-io", "A", null, "Partial", "Capacity",
+                        CapacityPageReason, "cursor-io-1", new JsonArray()),
+                    //◇ Damage surfaces only on this claimed-terminal page: Capacity's own fault precedence on
+                    //◇ page 1 could not have shown it, exactly Root's masking concern.
+                    SeriesPageEnvelope("exec-series-io", "act-series-io", "A", "cursor-io-1", "Partial", "IoFailure",
+                        IoFailurePageReason, null, new JsonArray())
+                });
+
+                AssertSeriesNotWhole(work, "capacity-null-after", "exec-series-cn", "act-series-cn", new[]
+                {
+                    SeriesPageEnvelope("exec-series-cn", "act-series-cn", "A", null, "Found", "None", null,
+                        "cursor-cn-1", new JsonArray(RealShapedResourceSample("tick-cn-1"))),
+                    //◇ Capacity claiming After null: never a valid terminal page, regardless of its own After.
+                    SeriesPageEnvelope("exec-series-cn", "act-series-cn", "A", "cursor-cn-1", "Partial", "Capacity",
+                        CapacityPageReason, null, new JsonArray())
+                });
+
+                AssertSeriesNotWhole(work, "repeated-cursor", "exec-series-rc", "act-series-rc", new[]
+                {
+                    SeriesPageEnvelope("exec-series-rc", "act-series-rc", "A", null, "Partial", "Capacity",
+                        CapacityPageReason, "cursor-rc-A", new JsonArray()),
+                    //◇ Page 2 reuses the exact cursor it was just given instead of advancing: adjacent
+                    //◇ request/After chaining matches perfectly at every step, so only a seen-After set (not
+                    //◇ compared one page back) distinguishes this from real progress.
+                    SeriesPageEnvelope("exec-series-rc", "act-series-rc", "A", "cursor-rc-A", "Partial", "Capacity",
+                        CapacityPageReason, "cursor-rc-A", new JsonArray()),
+                    SeriesPageEnvelope("exec-series-rc", "act-series-rc", "A", "cursor-rc-A", "Found", "None", null,
+                        null, new JsonArray(RealShapedResourceSample("tick-rc-1")))
+                });
+
+                AssertSeriesNotWhole(work, "source-change", "exec-series-sc", "act-series-sc", new[]
+                {
+                    SeriesPageEnvelope("exec-series-sc", "act-series-sc", "A", null, "Partial", "Capacity",
+                        CapacityPageReason, "cursor-sc-1", new JsonArray()),
+                    //◇ A different pin on the claimed terminal page: the existing source-pin guard, untouched
+                    //◇ by the narrowed Capacity rule, must still catch this on its own.
+                    SeriesPageEnvelope("exec-series-sc", "act-series-sc", "B", "cursor-sc-1", "Found", "None", null,
+                        null, new JsonArray(RealShapedResourceSample("tick-sc-1")))
+                });
+            });
+        }
+
+        private static void AssertSeriesNotWhole(string work, string tag, string executionId, string activationId,
+            JsonObject[] pages)
+        {
+            JsonArray reads = new JsonArray();
+            for (int i = 0; i < pages.Length; i++)
+                reads.Add(WriteExportAndRead(work, "series-" + tag + "-" + i + ".json", pages[i]));
+            JsonObject occurrence = Occurrence("occ-series-" + tag, "Series " + tag + " Case", "profile-series-" + tag,
+                "Passed", "1", executionId, activationId, reads);
+            string manifestPath = Path.Combine(work, "manifest-" + tag + ".json");
+            WriteJson(manifestPath, Manifest(FullContext("run-series-" + tag, "1", "job-series-" + tag), occurrence));
+            string outDir = Path.Combine(work, "out-" + tag);
+            Directory.CreateDirectory(outDir);
+            RunReportExpectSuccess(manifestPath, outDir, work);
+            using (JsonDocument document =
+                ReadJsonDocument(Path.Combine(outDir, "run", "run-series-" + tag, "facts.json")))
+            {
+                JsonElement review = document.RootElement.GetProperty("occurrences")[0].GetProperty("review");
+                Assert.NotEqual("WholePinnedReturnedSeries", review.GetProperty("seriesStanding").GetString());
+            }
+        }
+
+        private static JsonObject SeriesPageEnvelope(string executionId, string activationId, string pinTag,
+            string requestAfter, string status, string fault, string reason, string answerAfter, JsonArray samples)
+        {
+            return new JsonObject
+            {
+                ["schema"] = "mega.offline-review",
+                ["schemaVersion"] = 2,
+                ["view"] = "series",
+                ["request"] = new JsonObject
+                {
+                    ["binding"] = new JsonObject { ["executionId"] = executionId, ["activationId"] = activationId },
+                    ["source"] = SeriesSourcePin(pinTag, executionId, activationId),
+                    ["maximumItems"] = 500,
+                    ["maximumBytes"] = "1048576",
+                    ["after"] = requestAfter
+                },
+                ["entryExit"] = 0,
+                ["answer"] = new JsonObject
+                {
+                    ["status"] = status,
+                    ["fault"] = fault,
+                    ["reason"] = reason,
+                    ["source"] = SeriesSourcePin(pinTag, executionId, activationId),
+                    ["samples"] = samples,
+                    ["gaps"] = new JsonArray(),
+                    ["after"] = answerAfter
+                }
+            };
+        }
+
+        //◇ Real ReviewSource/RecordPrefix shape (ReviewOutput.cs JReviewSource/JRecordPrefix): end/lastSequence
+        //◇ as Int64 text, operationalCommands legitimately null. pinTag differentiates the one source-change
+        //◇ negative variant; every other call reuses the one tag so pages compare pinned-identical.
+        private static JsonObject SeriesSourcePin(string pinTag, string executionId, string activationId)
+        {
+            JsonObject RecordPrefix(string stream, string end, string lastSequence) => new JsonObject
+            {
+                ["binding"] = new JsonObject
+                {
+                    ["root"] = new JsonObject { ["identity"] = "root-" + pinTag },
+                    ["executionId"] = executionId,
+                    ["activationId"] = activationId
+                },
+                ["stream"] = stream,
+                ["sourceId"] = "source-" + pinTag,
+                ["end"] = end,
+                ["lastSequence"] = lastSequence,
+                ["chainDigest"] = new string(pinTag[0], 64)
+            };
+            return new JsonObject
+            {
+                ["commands"] = RecordPrefix("Commands", "9748", "9"),
+                ["evidence"] = RecordPrefix("Evidence", "9881", "21"),
+                ["final"] = true,
+                ["operationalCommands"] = null
+            };
+        }
+
+        //◇ Real ResourceSample shape (ReviewOutput.cs JResourceSample): each measured field carries its own
+        //◇ Observed disposition and unit, own is legitimately null, observed is a full real ObservationTime.
+        private static JsonObject RealShapedResourceSample(string tickId)
+        {
+            JsonObject Measured(string unit, string recordedValue) => new JsonObject
+            {
+                ["disposition"] = "Observed", ["unit"] = unit, ["recordedValue"] = recordedValue
+            };
+            return new JsonObject
+            {
+                ["tickId"] = tickId,
+                ["cpuPercent"] = Measured("percent-of-machine", "23.5"),
+                ["cpuBusyTime"] = Measured("tick100ns", "1200000"),
+                ["cpuCapacityTime"] = Measured("tick100ns", "10000000"),
+                ["memoryInUseBytes"] = Measured("byte", "4294967296"),
+                ["memoryAvailableBytes"] = Measured("byte", "8589934592"),
+                ["freeDiskBytes"] = Measured("byte", "107374182400"),
+                ["own"] = null,
+                ["observed"] = new JsonObject
+                {
+                    ["clockDomain"] = "Monotonic",
+                    ["sourceKnown"] = true,
+                    ["sourceTick"] = "1000000",
+                    ["receiptTick"] = "1000050",
+                    ["utcDisposition"] = "Observed",
+                    ["utcBefore"] = "2026-11-06T16:00:00.0000000+00:00",
+                    ["utcAfter"] = "2026-11-06T16:00:00.0100000+00:00",
+                    ["shape"] = "Point",
+                    ["precisionTicks"] = "10000"
+                }
+            };
+        }
+
         //◆ Matching is by comparisonKey alone: two "Alpha" occurrences with different case profiles stay in
         //◆ separate MissingOrUnselectedUnknown groups, while the true same-profile pair groups correctly
         //◆ despite sitting at different array positions; a prior-only occurrence also stays Unknown.
