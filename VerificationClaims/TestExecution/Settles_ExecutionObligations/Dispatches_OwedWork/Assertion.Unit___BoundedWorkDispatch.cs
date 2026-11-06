@@ -226,29 +226,37 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Null(ports.Cursors[3]);
         }
 
-        //◆ A reconcile that answers Expired mid-sweep is this pass's own cut ending, not a read failure: the
-        //◆ pass stops there, settles nothing further, and leaves its continuation exactly where it was, so a
-        //◆ later pass with a healthy cut resumes the SAME unfinished page rather than skipping past what this
-        //◆ one could not reach. This is the dispatcher's own per-pass-cut law at its Unit boundary: it reacts
-        //◆ to a collaborator's Expired answer, never measures wall-clock time itself (it owns no idle budget).
-        //◇ The control is the fresh pass: the identical page served again, the same unadvanced cursor recorded
-        //◇ twice, and this time every name settles, completing the traversal.
+        //◆ The pass-cut law itself, not a collaborator's say-so: a neutral counted-read clock stamps one real
+        //◆  cut, healthy throughout alpha, then genuinely lapses before the SAME cut is asked about beta -- the
+        //◆  honoring recovery below measures that cut against this clock itself and answers Expired only
+        //◆  because it actually has, never because a case told it to. The pass stops there, settles nothing
+        //◆  further, and leaves its continuation exactly where it was.
+        //◇ The control is a FRESH cut, stamped after the lapse, so it reads healthy throughout its own pass:
+        //◇ the identical page served again, the same unadvanced cursor recorded twice, and this time every
+        //◇ name settles, completing the traversal. Every cut the recovery substitute was asked about is
+        //◇ recorded, so this proves the SAME cut reached it across both calls of one pass, and a materially
+        //◇ different one reached it in the next.
         [Fact]
-        public void RunDispatch_StopsAtAnExpiredCutMidSweep_AndAFreshHealthyPassCompletesTheSamePage()
+        public void RunDispatch_StopsAtAGenuinelyLapsedCut_AndAFreshCutOverTheSamePageThenProgresses()
         {
             var storage = new StorageRoot(_root.Sub("root-cut"));
             var ports = new ScriptedDispatchFiles();
             var record = new ScriptedRecordRead();
-            var recovery = new ScriptedRecovery();
+            var clock = new CountedLapseClock();
+            var recovery = new CutHonoringRecovery(clock);
             record.Validates("alpha", new ExecutionBinding(storage, "alpha", "activation-alpha"));
             record.Validates("beta", new ExecutionBinding(storage, "beta", "activation-beta"));
-            recovery.Answers("alpha", ReconcileStatus.Settled, false);
-            recovery.Answers("beta", ReconcileStatus.Expired, false);
-            recovery.Answers("beta", ReconcileStatus.Settled, false);
-            var dispatch = new WorkDispatch(storage, recovery, record, ports, ports, 10, TimeProvider.System);
+            recovery.Answers("alpha", ReconcileStatus.Settled);
+            recovery.Answers("beta", ReconcileStatus.Settled);
+            var dispatch = new WorkDispatch(storage, recovery, record, ports, ports, 10, clock);
 
+            //◆ Reads so far: 1 (this stamp). WorkDispatch's own top-of-pass check is read 2; the honoring
+            //◆  recovery's own check of alpha is read 3; its check of beta is read 4 -- the chosen lapse, so
+            //◆  beta is where this real cut is actually, measurably gone, not merely reported so.
+            var cut1 = new MonotonicCut(clock.GetTimestamp(), Long);
+            clock.LapseAtRead(4);
             ports.Pages(ImmutableArray.Create("alpha", "beta"), null, true, false);
-            DispatchSummary exhausted = dispatch.RunDispatch(new RunDispatchRequest(null, Cut()),
+            DispatchSummary exhausted = dispatch.RunDispatch(new RunDispatchRequest(null, cut1),
                 CancellationToken.None);
             Assert.Equal(DispatchStanding.Expired, exhausted.Standing);
             Assert.Equal(2, exhausted.Visited);
@@ -256,9 +264,17 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.False(exhausted.TraversalComplete);
             Assert.False(exhausted.Partial);
             Assert.Null(ports.Cursors[0]);
+            Assert.Equal(2, recovery.Asked.Count);
+            //◇ The SAME originally stamped cut reached the recovery substitute for both names of this pass.
+            Assert.Equal(cut1.EntryTimestamp, recovery.Asked[0].EntryTimestamp);
+            Assert.Equal(cut1.EntryTimestamp, recovery.Asked[1].EntryTimestamp);
 
+            //◆ Stamped after the lapse above, so it carries the clock's now-advanced reading and reads healthy
+            //◆  against itself for the whole of this second pass: no further LapseAtRead is armed.
+            var cut2 = new MonotonicCut(clock.GetTimestamp(), Long);
+            Assert.NotEqual(cut1.EntryTimestamp, cut2.EntryTimestamp);
             ports.Pages(ImmutableArray.Create("alpha", "beta"), null, true, false);
-            DispatchSummary healthy = dispatch.RunDispatch(new RunDispatchRequest(null, Cut()),
+            DispatchSummary healthy = dispatch.RunDispatch(new RunDispatchRequest(null, cut2),
                 CancellationToken.None);
             //◇ The same unadvanced continuation reached the folder again: nothing this cut cost was skipped.
             Assert.Null(ports.Cursors[1]);
@@ -267,6 +283,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(2, healthy.Settled);
             Assert.True(healthy.TraversalComplete);
             Assert.False(healthy.Partial);
+            Assert.Equal(4, recovery.Asked.Count);
+            Assert.Equal(cut2.EntryTimestamp, recovery.Asked[2].EntryTimestamp);
+            Assert.Equal(cut2.EntryTimestamp, recovery.Asked[3].EntryTimestamp);
         }
 
         //◆ A reconcile that answers unavailable while still NAMING its own owed obligation is work this worker
