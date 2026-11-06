@@ -8,13 +8,15 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
     //◆  chain digest does not hold, which is committed damage and never a repairable tail.
     internal enum FrameScanOutcome { Frame, End, Incomplete, Corrupt }
 
-    //◆ The canonical compatibility rule of the two frame formats this cut establishes, each stated in its own
-    //◆  stream's authenticated head. V4 is written for every new stream. V3 is read, and appended to in V3, so an
-    //◆  existing stream's bytes and digest chain are never re-encoded; only the gap family differs between them, and
-    //◆  a V3 gap therefore retains no origin. Any other stated version establishes neither format and is refused.
+    //◆ The canonical compatibility rule of the three frame formats this cut establishes, each stated in its own
+    //◆  stream's authenticated head. V5 is written for every new stream. V4 and V3 are read, and appended to in
+    //◆  their own shape, so an existing stream's bytes and digest chain are never re-encoded. Only the gap family
+    //◆  differs between V3 and V4, so a V3 gap retains no origin; V5 adds the command meaning's own
+    //◆  single-observation rule and the read selection's own attribute name, and the wider codes those admit,
+    //◆  which neither older layout can hold. Any other stated version establishes no format and is refused.
     //◇ Per stream, not per record, and internal: the two streams of one execution may differ, the shape decides how
     //◇ the rows it precedes are decoded, and no consumer outside this unit has any use for the number.
-    internal enum RecordFormat { V3, V4 }
+    internal enum RecordFormat { V3, V4, V5 }
 
     internal sealed class FrameHeadScan
     {

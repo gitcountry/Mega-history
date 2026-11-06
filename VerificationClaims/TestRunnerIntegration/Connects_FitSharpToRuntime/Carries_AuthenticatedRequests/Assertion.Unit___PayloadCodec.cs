@@ -1,4 +1,4 @@
-//◆ Checks version 3 exact bytes, null/present shape, bounds and malformed/trailing refusal.
+//◆ Checks version 4 exact bytes, null/present shape, bounds and malformed/trailing refusal.
 //◆ Best-known arts: independent golden vectors; adversarial decoder tests.
 //◇ Minimal sufficiency: literal wire expectations, not encoder-generated decisive answers.
 using System;
@@ -29,7 +29,12 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 new BrowserReadSelection(BrowserReadKind.ControlValue, null, null, ImmutableArray<string>.Empty),
                 new BrowserReadSelection(BrowserReadKind.Visibility, null, null, ImmutableArray<string>.Empty),
                 new BrowserReadSelection(BrowserReadKind.TableRow, " Key \uD800", "", ImmutableArray.Create("Second", "First")),
-                new BrowserReadSelection(BrowserReadKind.TableRow, "", null, default(ImmutableArray<string>)) };
+                new BrowserReadSelection(BrowserReadKind.TableRow, "", null, default(ImmutableArray<string>)),
+                new BrowserReadSelection(BrowserReadKind.ChildElementCount, null, null, ImmutableArray<string>.Empty),
+                //◇ An absent, an empty and a surrogate-bearing attribute name discriminate the new field's own
+                //◇ presence framing from a kind that simply carries none.
+                new BrowserReadSelection(BrowserReadKind.Attribute, null, null, ImmutableArray<string>.Empty, ""),
+                new BrowserReadSelection(BrowserReadKind.Attribute, null, null, ImmutableArray<string>.Empty, " a𐀀-x ") };
             foreach (BrowserReadSelection read in selections)
             {
                 var line = new AuthoredLine("a", 1, "same", CommandIntent.VerifyCollection, WaitIntent.NotAWait, null, "#table", "same", ImmutableArray.Create("b", "a"), "g", "p", ImmutableArray.Create("same", "raw"), "", read);
@@ -45,14 +50,20 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                     Assert.Equal(read.RowKey, found.Line.ReadSelection.RowKey);
                     Assert.Equal(read.Columns.IsDefault, found.Line.ReadSelection.Columns.IsDefault);
                     if (!read.Columns.IsDefault) Assert.Equal(read.Columns.ToArray(), found.Line.ReadSelection.Columns.ToArray());
+                    Assert.Equal(read.AttributeName, found.Line.ReadSelection.AttributeName);
                 }
                 Assert.Equal(bytes.Length, new PayloadCodec(bytes.Length).EncodeExecute(new ExecuteRequest(null, "id", line)).Length);
                 Assert.True(new PayloadCodec(bytes.Length - 1).EncodeExecute(new ExecuteRequest(null, "id", line)).IsDefault);
             }
             byte[] vector = PayloadVectors.ExecuteTimeout;
-            int selection = vector.Length - 17;
+            //◇ The selection's own tail: presence byte, kind, key column, row key, columns and attribute name.
+            int selection = vector.Length - 21;
             Assert.Null(Codec.DecodeExecute(Changed(vector, selection, 2), "id"));
-            Assert.Null(Codec.DecodeExecute(Changed(vector, selection + 1, 5), "id"));
+            //◆ The kind bound widened to ChildElementCount exactly, so 7 is still no read kind at all.
+            Assert.Null(Codec.DecodeExecute(Changed(vector, selection + 1, 7), "id"));
+            byte[] oversizedColumns = (byte[])vector.Clone();
+            Array.Copy(BitConverter.GetBytes(int.MaxValue), 0, oversizedColumns, oversizedColumns.Length - 8, 4);
+            Assert.Null(Codec.DecodeExecute(Of(oversizedColumns), "id"));
             byte[] oversized = (byte[])vector.Clone();
             Array.Copy(BitConverter.GetBytes(int.MaxValue), 0, oversized, oversized.Length - 4, 4);
             Assert.Null(Codec.DecodeExecute(Of(oversized), "id"));
@@ -166,12 +177,37 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Null(Codec.DecodeExecute(Of(PayloadVectors.ExecuteNoTimeout), "r9").Line.OperationTimeout);
         }
 
+        //◆ The intent bound widened to SetVerificationPoint (13) exactly and nothing beyond it, so 14 is still no
+        //◆ intent at all. A sender may not write one either: the encoder refuses the same range it admits.
         [Fact]
         public void DecodeExecute_RefusesAnUndeclaredIntent_AndALineTruncatedBeforeItsTimeout()
         {
-            Assert.Null(Codec.DecodeExecute(Changed(PayloadVectors.ExecuteTimeout, PayloadVectors.ExecuteIntentOffset, 0x0C), "r"));
+            Assert.Null(Codec.DecodeExecute(Changed(PayloadVectors.ExecuteTimeout, PayloadVectors.ExecuteIntentOffset, 0x0E), "r"));
             Assert.Null(Codec.DecodeExecute(Cut(PayloadVectors.ExecuteNoTimeout, PayloadVectors.ExecuteIntentOffset + 8), "r"));
             Assert.Null(Codec.DecodeExecute(Changed(PayloadVectors.ExecuteNoTimeout, PayloadVectors.ExecuteIntentOffset + 8, 0x02), "r"));
+            var undeclared = new AuthoredLine("a", 1, "c", (CommandIntent)14, WaitIntent.NotAWait, null, "#t", "", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, BrowserReadSelection.None);
+            Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", undeclared)).IsDefault);
+        }
+
+        //◆ The two appended intents and the attribute read cross this version whole: the getter's own intent, its
+        //◆ Attribute kind and the attribute name arrive exactly as written, and the engine's own point intent is
+        //◆ carried rather than refused at the bound.
+        //◇ The hand-written vector, not an encoder round trip, is what shows the field's actual place in the
+        //◇ frame; the encoder comparison then shows the writer agrees with it.
+        [Fact]
+        public void Execute_CarriesTheAppendedIntentsAndTheAttributeReadAtTheirExactPlaces()
+        {
+            var attribute = new BrowserReadSelection(BrowserReadKind.Attribute, null, null, ImmutableArray<string>.Empty, "data-x");
+            var line = new AuthoredLine("a", 7, "c", CommandIntent.ObserveValue, WaitIntent.NotAWait, null, "#t", "data-x", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, attribute);
+            Assert.Equal(PayloadVectors.ExecuteObserveAttribute, Codec.EncodeExecute(new ExecuteRequest(null, "not-on-wire", line)).ToArray());
+            ExecuteRequest decoded = Codec.DecodeExecute(Of(PayloadVectors.ExecuteObserveAttribute), "r9");
+            Assert.Equal(CommandIntent.ObserveValue, decoded.Line.Intent);
+            Assert.Equal(BrowserReadKind.Attribute, decoded.Line.ReadSelection.Kind);
+            Assert.Equal("data-x", decoded.Line.ReadSelection.AttributeName);
+            var point = new AuthoredLine("a", 1, "c", CommandIntent.SetVerificationPoint, WaitIntent.NotAWait, null, "", "", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, BrowserReadSelection.None);
+            ImmutableArray<byte> carried = Codec.EncodeExecute(new ExecuteRequest(null, "id", point));
+            Assert.False(carried.IsDefault);
+            Assert.Equal(CommandIntent.SetVerificationPoint, Codec.DecodeExecute(carried, "id").Line.Intent);
         }
 
         [Fact]
@@ -223,7 +259,26 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(ContinuationKind.Stop, decoded.Continuation);
             Assert.Null(decoded.Terminal);
             Assert.Equal(TerminalPersistence.NotApplicable, decoded.Persistence);
+            Assert.Null(decoded.ObservedValue);
             Assert.Null(Codec.DecodeLineAnswer(Changed(PayloadVectors.LineUnestablished, 2, 0x09)));
+        }
+
+        //◆ The answer's observed value crosses as its own framed text, so an absent value and a present empty one
+        //◆ stay distinct over this wire and neither is read as the other.
+        //◇ Empty against null is the one discrimination a length-framed text can get wrong, and it is exactly the
+        //◇ difference between a read that observed "" and an attribute the element does not set.
+        [Fact]
+        public void LineAnswer_KeepsAnAbsentObservedValueDistinctFromAnEmptyOne()
+        {
+            var empty = new LineAnswer(LineStatus.Passed, null, ContinuationKind.Continue, null, TerminalPersistence.NotApplicable, "");
+            Assert.Equal(PayloadVectors.LinePassedEmptyValue, Codec.EncodeLineAnswer(empty).ToArray());
+            Assert.Equal("", Codec.DecodeLineAnswer(Of(PayloadVectors.LinePassedEmptyValue)).ObservedValue);
+            var absent = new LineAnswer(LineStatus.Passed, null, ContinuationKind.Continue, null, TerminalPersistence.NotApplicable);
+            Assert.Null(Codec.DecodeLineAnswer(Codec.EncodeLineAnswer(absent)).ObservedValue);
+            var text = new LineAnswer(LineStatus.Passed, null, ContinuationKind.Continue, null, TerminalPersistence.NotApplicable, " 𐀀 x ");
+            Assert.Equal(" 𐀀 x ", Codec.DecodeLineAnswer(Codec.EncodeLineAnswer(text)).ObservedValue);
+            Assert.Null(Codec.DecodeLineAnswer(Cut(PayloadVectors.LinePassedEmptyValue, PayloadVectors.LinePassedEmptyValue.Length - 1)));
+            Assert.Null(Codec.DecodeLineAnswer(Extended(PayloadVectors.LinePassedEmptyValue)));
         }
 
         [Fact]

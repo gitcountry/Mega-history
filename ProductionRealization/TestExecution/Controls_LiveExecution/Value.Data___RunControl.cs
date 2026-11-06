@@ -178,17 +178,24 @@ namespace Mega.TestExecution.Controls_LiveExecution
             string message,
             ContinuationKind continuation,
             TerminalSnapshot terminal,
-            TerminalPersistence persistence) { Status = status;
+            TerminalPersistence persistence,
+            string observedValue = null) { Status = status;
             Message = message;
             Continuation = continuation;
             Terminal = terminal;
             Persistence = persistence;
+            ObservedValue = observedValue;
             }
         public LineStatus Status { get; }
         public string Message { get; }
         public ContinuationKind Continuation { get; }
         public TerminalSnapshot Terminal { get; }
         public TerminalPersistence Persistence { get; }
+        //◆ The value a pure read line observed, taken from its own accepted fact: the attribute's or property's
+        //◆  exact text, the empty string when that is what was there, or null for an attribute the element does
+        //◆  not set. Null for every other line and for any status but Passed, where Status alone carries the
+        //◆  outcome: a null here is never a read result on its own.
+        public string ObservedValue { get; }
     }
 
     public sealed class BoundaryObservationRequest

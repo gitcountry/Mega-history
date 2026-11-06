@@ -14,11 +14,18 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    //◆ Each field is written in IPayloadCodec's fixed version-3 order by its own statement here, never by
+    //◆ Each field is written in IPayloadCodec's fixed version-4 order by its own statement here, never by
     //◆  reflection or constructor order.
+    //◆ Version 4 is this channel's whole grammar, and both sides speak exactly it: a frame opens with this
+    //◆  version byte and its message tag, and a peer that states another version is refused at the head rather
+    //◆  than read. Against version 3 it adds, in place: the Execute line's own AttributeName text after its read
+    //◆  selection's columns, and the line answer's own ObservedValue text after its persistence. Its two widened
+    //◆  bounds are the Execute intent (now through CommandIntent.SetVerificationPoint) and the read selection's
+    //◆  kind (now through BrowserReadKind.ChildElementCount); every other field, order and bound is version 3's
+    //◆  unchanged. No member ordinal moved, so a version-3 peer refuses an appended code at its own bound.
     internal sealed class PayloadCodec : IPayloadCodec
     {
-        private const byte Version = 3;
+        private const byte Version = 4;
         private const byte ActivateTag = 1;
         private const byte ExecuteTag = 2;
         private const byte EndTag = 3;
@@ -103,7 +110,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                         WriteText(s, w, line.AuthoredId);
                         WriteInt(s, w, line.Row);
                         WriteText(s, w, line.Command);
-                        WriteEnum(s, w, (int)line.Intent, (int)CommandIntent.WaitCondition);
+                        WriteEnum(s, w, (int)line.Intent, (int)CommandIntent.SetVerificationPoint);
                         WriteEnum(s, w, (int)line.WaitIntent, (int)WaitIntent.Verification);
                         WriteFlag(s, w, line.OperationTimeout.HasValue);
                         if (line.OperationTimeout.HasValue) WriteLong(s, w, line.OperationTimeout.Value.Ticks);
@@ -139,7 +146,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                         string authoredId = ReadText(s, r);
                         int row = r.ReadInt32();
                         string command = ReadText(s, r);
-                        var intent = (CommandIntent)ReadEnum(r, (int)CommandIntent.WaitCondition);
+                        var intent = (CommandIntent)ReadEnum(r, (int)CommandIntent.SetVerificationPoint);
                         var waitIntent = (WaitIntent)ReadEnum(r, (int)WaitIntent.Verification);
                         TimeSpan? timeout = null;
                         if (ReadFlag(r)) timeout = new TimeSpan(r.ReadInt64());
@@ -304,6 +311,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                     WriteEnum(s, w, (int)answer.Continuation, (int)ContinuationKind.Stop);
                     WriteTerminal(s, w, answer.Terminal);
                     WriteEnum(s, w, (int)answer.Persistence, (int)TerminalPersistence.Durable);
+                    WriteText(s, w, answer.ObservedValue);
                     return ImmutableArray.Create(s.ToArray());
                 }
             }
@@ -325,8 +333,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                     var continuation = (ContinuationKind)ReadEnum(r, (int)ContinuationKind.Stop);
                     TerminalSnapshot terminal = ReadTerminal(s, r);
                     var persistence = (TerminalPersistence)ReadEnum(r, (int)TerminalPersistence.Durable);
+                    string observedValue = ReadText(s, r);
                     if (s.Position != s.Length) return null;
-                    return new LineAnswer(status, message, continuation, terminal, persistence);
+                    return new LineAnswer(status, message, continuation, terminal, persistence, observedValue);
                 }
             }
             catch (EndOfStreamException) { return null; }
@@ -494,19 +503,21 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         {
             WriteFlag(s, w, value != null);
             if (value == null) return;
-            WriteEnum(s, w, (int)value.Kind, (int)BrowserReadKind.TableRow);
+            WriteEnum(s, w, (int)value.Kind, (int)BrowserReadKind.ChildElementCount);
             WriteText(s, w, value.KeyColumn);
             WriteText(s, w, value.RowKey);
             WriteTexts(s, w, value.Columns);
+            WriteText(s, w, value.AttributeName);
         }
 
         private static BrowserReadSelection ReadReadSelection(MemoryStream s, BinaryReader r)
         {
             if (!ReadFlag(r)) return null;
-            var kind = (BrowserReadKind)ReadEnum(r, (int)BrowserReadKind.TableRow);
+            var kind = (BrowserReadKind)ReadEnum(r, (int)BrowserReadKind.ChildElementCount);
             string keyColumn = ReadText(s, r);
             string rowKey = ReadText(s, r);
-            return new BrowserReadSelection(kind, keyColumn, rowKey, ReadTexts(s, r));
+            ImmutableArray<string> columns = ReadTexts(s, r);
+            return new BrowserReadSelection(kind, keyColumn, rowKey, columns, ReadText(s, r));
         }
 
         private void WriteInt(MemoryStream s, BinaryWriter w, int value)

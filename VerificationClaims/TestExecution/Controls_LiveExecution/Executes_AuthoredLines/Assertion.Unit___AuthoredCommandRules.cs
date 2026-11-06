@@ -42,14 +42,14 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             WaitIntent waitIntent = WaitIntent.NotAWait, string page = "P1",
             ImmutableArray<string>? originalFields = null, string collectionRowKey = "Row1",
             TimeSpan? effectiveTimeout = null, string timeoutSource = "Src1",
-            BrowserReadSelection readSelection = null)
+            BrowserReadSelection readSelection = null, bool singleObservation = false)
         {
             return new ProtectedCommandMeaning(authoredId, row, intent, originalCommand, originalTarget, group,
                 sessionId, protectedInputDigest, waitIntent, page,
                 originalFields ?? ImmutableArray.Create("F1", "F2"), collectionRowKey,
                 effectiveTimeout ?? TimeSpan.FromSeconds(10), timeoutSource,
                 readSelection ?? new BrowserReadSelection(BrowserReadKind.TableRow, "Key", "Row1",
-                    ImmutableArray.Create("C1", "C2")));
+                    ImmutableArray.Create("C1", "C2")), singleObservation);
         }
 
         //◆ Typed intent and current session are explicit inputs; original command spelling/fields remain exact.
@@ -62,7 +62,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 originalFields: originalFields, collectionRowKey: null);
 
             CommandPreparation prepared = AuthoredCommandRules.Prepare(line, "session-42",
-                TimeSpan.FromSeconds(10), "ambient-src");
+                TimeSpan.FromSeconds(10), "ambient-src", currentPoint: false);
 
             Assert.Equal("7", prepared.Meaning.AuthoredId);
             Assert.Equal(7, prepared.Meaning.Row);
@@ -91,7 +91,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 Line(CommandIntent.WaitCondition, wait: WaitIntent.Neutral,
                     readSelection: new BrowserReadSelection(BrowserReadKind.Visibility, null, null,
                         ImmutableArray<string>.Empty)),
-                "s", TimeSpan.FromSeconds(10), "src");
+                "s", TimeSpan.FromSeconds(10), "src", currentPoint: false);
             Assert.Equal(WaitIntent.Neutral, neutralWait.Meaning.WaitIntent);
             Assert.Equal(BrowserReadKind.Visibility, neutralWait.Meaning.ReadSelection.Kind);
             Assert.Equal(EffectiveClassification.Neutral, neutralWait.Classification);
@@ -101,7 +101,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                     expectedValues: ImmutableArray.Create("Expected1"),
                     readSelection: new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
                         ImmutableArray<string>.Empty)),
-                "s", TimeSpan.FromSeconds(10), "src");
+                "s", TimeSpan.FromSeconds(10), "src", currentPoint: false);
             Assert.Equal(WaitIntent.Verification, verificationWait.Meaning.WaitIntent);
             Assert.Equal(BrowserReadKind.TextContent, verificationWait.Meaning.ReadSelection.Kind);
             Assert.Equal(EffectiveClassification.ContinuationPermitted, verificationWait.Classification);
@@ -110,7 +110,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 Line(CommandIntent.VerifyProperty, expectedValues: ImmutableArray.Create("ExpectedA", "ExpectedB"),
                     readSelection: new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
                         ImmutableArray<string>.Empty)),
-                "s", TimeSpan.FromSeconds(10), "src");
+                "s", TimeSpan.FromSeconds(10), "src", currentPoint: false);
             Assert.Equal(WaitIntent.NotAWait, verifyText.Meaning.WaitIntent);
             Assert.Equal(BrowserReadKind.TextContent, verifyText.Meaning.ReadSelection.Kind);
             Assert.Equal(EffectiveClassification.ContinuationPermitted, verifyText.Classification);
@@ -119,7 +119,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 Line(CommandIntent.VerifyProperty,
                     readSelection: new BrowserReadSelection(BrowserReadKind.ControlValue, null, null,
                         ImmutableArray<string>.Empty)),
-                "s", TimeSpan.FromSeconds(10), "src");
+                "s", TimeSpan.FromSeconds(10), "src", currentPoint: false);
             Assert.Equal(BrowserReadKind.ControlValue, verifyValue.Meaning.ReadSelection.Kind);
             Assert.Equal(EffectiveClassification.ContinuationPermitted, verifyValue.Classification);
 
@@ -129,7 +129,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                     collectionRowKey: "42",
                     readSelection: new BrowserReadSelection(BrowserReadKind.TableRow, "Id", "42",
                         columnsInAuthoredOrder)),
-                "s", TimeSpan.FromSeconds(10), "src");
+                "s", TimeSpan.FromSeconds(10), "src", currentPoint: false);
             Assert.Equal(BrowserReadKind.TableRow, verifyCollection.Meaning.ReadSelection.Kind);
             Assert.Equal("Id", verifyCollection.Meaning.ReadSelection.KeyColumn);
             Assert.Equal("42", verifyCollection.Meaning.ReadSelection.RowKey);
@@ -141,7 +141,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             //◆ null/default.
             CommandPreparation enterText = AuthoredCommandRules.Prepare(
                 Line(CommandIntent.EnterText, target: "#field", protectedValue: "typed"),
-                "s", TimeSpan.FromSeconds(10), "src");
+                "s", TimeSpan.FromSeconds(10), "src", currentPoint: false);
             Assert.Equal(WaitIntent.NotAWait, enterText.Meaning.WaitIntent);
             Assert.Equal(BrowserReadKind.None, enterText.Meaning.ReadSelection.Kind);
             Assert.False(enterText.Meaning.ReadSelection.Columns.IsDefault);
@@ -170,7 +170,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             CommandPreparation consumed = AuthoredCommandRules.Prepare(
                 Line(CommandIntent.VerifyProperty, protectedValue: "pw-Alpha1",
                     expectedValues: ImmutableArray.Create("cellX", "cellY")),
-                "s", TimeSpan.FromSeconds(10), "src");
+                "s", TimeSpan.FromSeconds(10), "src", currentPoint: false);
             Assert.Equal(ConsumedValuesDigest, consumed.Meaning.ProtectedInputDigest);
 
             //◆ EstablishSession/EndSession consume no authored value at all -- Conducts_PageLifecycle's own
@@ -179,11 +179,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             foreach (CommandIntent sessionIntent in new[] { CommandIntent.EstablishSession, CommandIntent.EndSession })
             {
                 CommandPreparation sessionLine = AuthoredCommandRules.Prepare(
-                    Line(sessionIntent, protectedValue: ""), "s", TimeSpan.FromSeconds(10), "src");
+                    Line(sessionIntent, protectedValue: ""), "s", TimeSpan.FromSeconds(10), "src", currentPoint: false);
                 Assert.Equal(EmptySequenceDigest, sessionLine.Meaning.ProtectedInputDigest);
 
                 CommandPreparation sessionLineWithUnusedValue = AuthoredCommandRules.Prepare(
-                    Line(sessionIntent, protectedValue: "remember-me"), "s", TimeSpan.FromSeconds(10), "src");
+                    Line(sessionIntent, protectedValue: "remember-me"), "s", TimeSpan.FromSeconds(10), "src", currentPoint: false);
                 Assert.Equal(EmptySequenceDigest, sessionLineWithUnusedValue.Meaning.ProtectedInputDigest);
             }
 
@@ -193,7 +193,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             CommandPreparation timeoutLine = AuthoredCommandRules.Prepare(
                 Line(CommandIntent.SetOperationTimeout, operationTimeout: TimeSpan.FromSeconds(5),
                     protectedValue: ""),
-                "s", TimeSpan.FromSeconds(10), "src");
+                "s", TimeSpan.FromSeconds(10), "src", currentPoint: false);
             Assert.Equal(EmptyPayloadDigest, timeoutLine.Meaning.ProtectedInputDigest);
         }
 
@@ -203,25 +203,25 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         {
             CommandPreparation atMinimum = AuthoredCommandRules.Prepare(
                 Line(CommandIntent.SetOperationTimeout, operationTimeout: TimeSpan.FromMilliseconds(100)),
-                "s", TimeSpan.FromSeconds(10), "src");
+                "s", TimeSpan.FromSeconds(10), "src", currentPoint: false);
             Assert.Equal(TimeSpan.FromMilliseconds(100), atMinimum.Meaning.EffectiveTimeout);
             Assert.Equal(RefusalExplanation.None, atMinimum.Refusal);
 
             CommandPreparation atMaximum = AuthoredCommandRules.Prepare(
                 Line(CommandIntent.SetOperationTimeout, operationTimeout: TimeSpan.FromSeconds(90)),
-                "s", TimeSpan.FromSeconds(10), "src");
+                "s", TimeSpan.FromSeconds(10), "src", currentPoint: false);
             Assert.Equal(TimeSpan.FromSeconds(90), atMaximum.Meaning.EffectiveTimeout);
             Assert.Equal(RefusalExplanation.None, atMaximum.Refusal);
 
             CommandPreparation belowMinimum = AuthoredCommandRules.Prepare(
                 Line(CommandIntent.SetOperationTimeout, operationTimeout: TimeSpan.FromMilliseconds(99)),
-                "s", TimeSpan.FromSeconds(10), "src");
+                "s", TimeSpan.FromSeconds(10), "src", currentPoint: false);
             Assert.Equal(TimeSpan.FromMilliseconds(99), belowMinimum.Meaning.EffectiveTimeout);
             Assert.Equal(RefusalExplanation.Invalid, belowMinimum.Refusal);
 
             CommandPreparation aboveMaximum = AuthoredCommandRules.Prepare(
                 Line(CommandIntent.SetOperationTimeout, operationTimeout: TimeSpan.FromMilliseconds(90001)),
-                "s", TimeSpan.FromSeconds(10), "src");
+                "s", TimeSpan.FromSeconds(10), "src", currentPoint: false);
             Assert.Equal(TimeSpan.FromMilliseconds(90001), aboveMaximum.Meaning.EffectiveTimeout);
             Assert.Equal(RefusalExplanation.Invalid, aboveMaximum.Refusal);
 
@@ -229,7 +229,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             //◆ value.
             CommandPreparation reset = AuthoredCommandRules.Prepare(
                 Line(CommandIntent.ResetOperationTimeout),
-                "s", TimeSpan.FromSeconds(5), "src");
+                "s", TimeSpan.FromSeconds(5), "src", currentPoint: false);
             Assert.Equal(TimeSpan.FromSeconds(10), reset.Meaning.EffectiveTimeout);
             Assert.Equal(RefusalExplanation.None, reset.Refusal);
         }
@@ -244,12 +244,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         {
             CommandPreparation freshHost = AuthoredCommandRules.Prepare(
                 Line(CommandIntent.EstablishSession, command: "EstablishSession",
-                    target: "https://start.example"), null, TimeSpan.FromSeconds(10), "product-default");
+                    target: "https://start.example"), null, TimeSpan.FromSeconds(10), "product-default", currentPoint: false);
             Assert.Equal("", freshHost.Meaning.SessionId);
 
             CommandPreparation afterEarlierSession = AuthoredCommandRules.Prepare(
                 Line(CommandIntent.EstablishSession, command: "EstablishSession",
-                    target: "https://start.example"), "S1", TimeSpan.FromSeconds(10), "product-default");
+                    target: "https://start.example"), "S1", TimeSpan.FromSeconds(10), "product-default", currentPoint: false);
             Assert.Equal("", afterEarlierSession.Meaning.SessionId);
             //◆ Only the consumed session meaning is canonical; the authored fields stay exactly as authored.
             Assert.Equal("https://start.example", afterEarlierSession.Meaning.OriginalTarget);
@@ -257,12 +257,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
             CommandPreparation ending = AuthoredCommandRules.Prepare(
                 Line(CommandIntent.EndSession, command: "EndSession", target: ""), "S1",
-                TimeSpan.FromSeconds(10), "product-default");
+                TimeSpan.FromSeconds(10), "product-default", currentPoint: false);
             Assert.Equal("S1", ending.Meaning.SessionId);
 
             CommandPreparation acting = AuthoredCommandRules.Prepare(
                 Line(CommandIntent.EnterText, command: "EnterText", target: "#field", protectedValue: "typed"),
-                "S1", TimeSpan.FromSeconds(10), "product-default");
+                "S1", TimeSpan.FromSeconds(10), "product-default", currentPoint: false);
             Assert.Equal("S1", acting.Meaning.SessionId);
         }
 
@@ -307,6 +307,81 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.False(AuthoredCommandRules.SameRequest(accepted,
                 Meaning(readSelection: new BrowserReadSelection(BrowserReadKind.TableRow, "Key", "Row1",
                     ImmutableArray.Create("C2", "C1")))));
+            //◆ The attribute name and the single-observation rule are frozen meaning too, so a re-ask that
+            //◆ changed either is a different request and never re-drives the accepted one.
+            Assert.False(AuthoredCommandRules.SameRequest(accepted, Meaning(singleObservation: true)));
+            Assert.False(AuthoredCommandRules.SameRequest(accepted,
+                Meaning(readSelection: new BrowserReadSelection(BrowserReadKind.Attribute, null, null,
+                    ImmutableArray<string>.Empty, "data-a"))));
+            ProtectedCommandMeaning named = Meaning(readSelection: new BrowserReadSelection(
+                BrowserReadKind.Attribute, null, null, ImmutableArray<string>.Empty, "data-a"));
+            Assert.False(AuthoredCommandRules.SameRequest(named,
+                Meaning(readSelection: new BrowserReadSelection(BrowserReadKind.Attribute, null, null,
+                    ImmutableArray<string>.Empty, "data-b"))));
+            Assert.True(AuthoredCommandRules.SameRequest(named,
+                Meaning(readSelection: new BrowserReadSelection(BrowserReadKind.Attribute, null, null,
+                    ImmutableArray<string>.Empty, "data-a"))));
+        }
+
+        //◆ The verification point is an authored setting that leaves the budget alone: its line keeps the ambient
+        //◆ timeout and the source that won it, and it is refused by nothing of its own. A valid timeout set or a
+        //◆ reset carries its own number and source, as before.
+        //◆ Under that ambient point only VerifyProperty and VerifyCollection freeze the single-observation rule; a
+        //◆ wait, an act, Navigate, End and the setting rows themselves are unchanged by it. A pure read is single
+        //◆ by its own intent whether the point stands or not.
+        //◇ Each pair differs only in the ambient point, so a mode derived from a zero budget, or applied to every
+        //◇ intent, would show here.
+        [Fact]
+        public void Prepare_FreezesTheVerificationPointOnlyWhereItApplies_AndNeverAsABudget()
+        {
+            CommandPreparation point = AuthoredCommandRules.Prepare(
+                Line(CommandIntent.SetVerificationPoint, target: ""), "s", TimeSpan.FromSeconds(7), "ambient",
+                currentPoint: false);
+            Assert.Equal(RefusalExplanation.None, point.Refusal);
+            Assert.Equal(TimeSpan.FromSeconds(7), point.Meaning.EffectiveTimeout);
+            Assert.Equal("ambient", point.Meaning.TimeoutSource);
+            Assert.False(point.Meaning.SingleObservation);
+            Assert.Equal(EffectiveClassification.Blocking, point.Classification);
+
+            foreach (CommandIntent verification in new[] { CommandIntent.VerifyProperty,
+                CommandIntent.VerifyCollection })
+            {
+                Assert.False(AuthoredCommandRules.Prepare(Line(verification), "s", TimeSpan.FromSeconds(7),
+                    "ambient", currentPoint: false).Meaning.SingleObservation);
+                CommandPreparation single = AuthoredCommandRules.Prepare(Line(verification), "s",
+                    TimeSpan.FromSeconds(7), "ambient", currentPoint: true);
+                Assert.True(single.Meaning.SingleObservation);
+                //◆ The budget the row runs under is untouched by the rule.
+                Assert.Equal(TimeSpan.FromSeconds(7), single.Meaning.EffectiveTimeout);
+                Assert.Equal("ambient", single.Meaning.TimeoutSource);
+            }
+
+            foreach (CommandIntent unaffected in new[] { CommandIntent.WaitCondition, CommandIntent.EnterText,
+                CommandIntent.ActivateTarget, CommandIntent.SelectOption, CommandIntent.Navigate,
+                CommandIntent.ConfigureViewport, CommandIntent.EstablishSession, CommandIntent.EndSession,
+                CommandIntent.SetVerificationPoint, CommandIntent.ResetOperationTimeout })
+                Assert.False(AuthoredCommandRules.Prepare(Line(unaffected), "s", TimeSpan.FromSeconds(7),
+                    "ambient", currentPoint: true).Meaning.SingleObservation);
+
+            //◆ A pure read observes once by intent, whatever the ambient point, and is continuation-permitted so
+            //◆ its own failures count toward the existing soft limit.
+            foreach (bool ambient in new[] { false, true })
+            {
+                CommandPreparation getter = AuthoredCommandRules.Prepare(
+                    Line(CommandIntent.ObserveValue, readSelection: new BrowserReadSelection(
+                        BrowserReadKind.Attribute, null, null, ImmutableArray<string>.Empty, "data-testid")),
+                    "s", TimeSpan.FromSeconds(7), "ambient", currentPoint: ambient);
+                Assert.True(getter.Meaning.SingleObservation);
+                Assert.Equal(EffectiveClassification.ContinuationPermitted, getter.Classification);
+                Assert.Equal("data-testid", getter.Meaning.ReadSelection.AttributeName);
+                Assert.Equal(TimeSpan.FromSeconds(7), getter.Meaning.EffectiveTimeout);
+            }
+
+            //◆ REQ-021's bound is untouched: a zero operation timeout is still refused, so the point is never
+            //◆ reached by setting a budget to zero.
+            Assert.Equal(RefusalExplanation.Invalid, AuthoredCommandRules.Prepare(
+                Line(CommandIntent.SetOperationTimeout, operationTimeout: TimeSpan.Zero, target: ""), "s",
+                TimeSpan.FromSeconds(7), "ambient", currentPoint: true).Refusal);
         }
     }
 }

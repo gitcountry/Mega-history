@@ -68,11 +68,70 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return page.Observe(new BrowserReadSelection(BrowserReadKind.TableRow, keyColumn, key, ImmutableArray.Create(columns)), target, Cut(Budget), CancellationToken.None);
         }
 
+        private static ProviderObservation Attribute(IProviderPage page, string target, string attributeName)
+        {
+            return page.Observe(new BrowserReadSelection(BrowserReadKind.Attribute, null, null,
+                ImmutableArray<string>.Empty, attributeName), target, Cut(Budget), CancellationToken.None);
+        }
+
         private static string Actual(ProviderObservation observation)
         {
             Assert.Equal(ProviderOperationStatus.Completed, observation.Status);
             Assert.Equal(Disposition.Observed, Assert.Single(observation.Details).Observation);
             return Assert.Single(observation.Details[0].Cells).ProtectedObserved;
+        }
+
+        //◆ The attribute read observes the named DOM attribute of exactly one element and keeps three answers
+        //◆ apart: a set attribute's exact text, a set attribute whose text is empty, and an attribute this element
+        //◆ does not set -- which is one settled observation of a real element, with its own cell and no text. An
+        //◆ element that is not there carries no cell at all, and an ambiguous target is refused.
+        //◆ The child-element-count read observes that element's own immediate element children as decimal text,
+        //◆ counting no text node and no deeper descendant, and observes "0" rather than an absence when it has
+        //◆ none. The name is never concatenated into the evaluated source: a name that looks like an expression
+        //◆ reads as the attribute of that exact name.
+        //◇ The page mixes text nodes, two direct children and a deeper descendant precisely so a count taken from
+        //◇ all nodes, or from descendants, would differ from the two this read must answer.
+        [Fact]
+        public void ChromeProvider_AttributeAndChildCountReadsKeepSetEmptyAndUnsetApart_OverImmediateChildrenOnly()
+        {
+            WithReadPage("<div id=host data-testid='x y' aria-label='' data-odd=\"a]'b\">lead<span id=first>a</span>"
+                + "middle<em><b>deep</b></em>tail</div><p id=empty></p>"
+                + "<p class=twin></p><p class=twin></p>", page =>
+            {
+                Assert.Equal("x y", Actual(Attribute(page, "#host", "data-testid")));
+                Assert.Equal("data-testid", Attribute(page, "#host", "data-testid").Details[0].Cells[0].Column);
+                //◆ A set attribute whose value is empty is an observation of "", never an absence.
+                Assert.Equal("", Actual(Attribute(page, "#host", "aria-label")));
+                Assert.Equal("a]'b", Actual(Attribute(page, "#host", "data-odd")));
+                //◆ The name is an argument value, not source: a name carrying expression punctuation is read as
+                //◆ the attribute of exactly that name, which this element does not set.
+                Assert.Equal("read:attribute-absent", Attribute(page, "#host", "data-x']").ProviderCode);
+
+                ProviderObservation unset = Attribute(page, "#host", "role");
+                Assert.Equal(ProviderOperationStatus.Completed, unset.Status);
+                Assert.Equal("read:attribute-absent", unset.ProviderCode);
+                Assert.Equal(Disposition.Absent, Assert.Single(unset.Details).Observation);
+                ComparisonCell absent = Assert.Single(unset.Details[0].Cells);
+                Assert.Equal(Disposition.Absent, absent.Observation);
+                Assert.Null(absent.ProtectedObserved);
+                Assert.Equal("role", absent.Column);
+
+                //◆ No element at all is a different fact from an unset attribute: it observes no cell.
+                ProviderObservation missing = Attribute(page, "#absent", "data-testid");
+                Assert.Equal(ProviderOperationStatus.Completed, missing.Status);
+                Assert.Equal("read:target-missing", missing.ProviderCode);
+                Assert.Empty(Assert.Single(missing.Details).Cells);
+
+                ProviderObservation ambiguous = Attribute(page, ".twin", "class");
+                Assert.Equal(ProviderOperationStatus.Failed, ambiguous.Status);
+                Assert.Equal("read:target-duplicate", ambiguous.ProviderCode);
+
+                Assert.Equal("2", Actual(Read(page, BrowserReadKind.ChildElementCount, "#host")));
+                Assert.Equal("childElementCount",
+                    Read(page, BrowserReadKind.ChildElementCount, "#host").Details[0].Cells[0].Column);
+                Assert.Equal("0", Actual(Read(page, BrowserReadKind.ChildElementCount, "#empty")));
+                Assert.Equal("0", Actual(Read(page, BrowserReadKind.ChildElementCount, "#first")));
+            });
         }
 
         [Fact]

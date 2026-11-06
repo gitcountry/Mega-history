@@ -2532,7 +2532,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
 
             //◆ A read observes exactly one target. Text is raw textContent; value is only the native
-            //◆  INPUT/SELECT/TEXTAREA value. Neither null nor an unreadable getter becomes an empty string. A table
+            //◆  INPUT/SELECT/TEXTAREA value; an attribute read is the named DOM attribute of that one element,
+            //◆  distinguishing a set attribute from one that is not set there; a child-element-count read is the
+            //◆  number of that element's own immediate element children as invariant decimal text, counting no text
+            //◆  node and no deeper descendant. Neither null nor an unreadable getter
+            //◆  becomes an empty string. A table
             //◆  is HTML TABLE or role=table, with exactly one all-header row, scoped rows/cells belonging to that
             //◆  closest table/row, equal widths and span attributes absent or exactly literal 1. Header names and
             //◆  keys are ordinal raw text. Data-row ordinals are zero-based in scoped DOM row order, header excluded.
@@ -2542,12 +2546,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             {
                 ProviderOperationStatus lost = Lost();
                 if (lost != ProviderOperationStatus.Completed) return Observation(lost, ImmutableArray<CommandDetail>.Empty);
-                if (selection == null || selection.Kind == BrowserReadKind.None || selection.Columns.IsDefault) return Observation(ProviderOperationStatus.Failed, ImmutableArray<CommandDetail>.Empty, "read:unsupported-selection");
+                if (selection == null || selection.Kind == BrowserReadKind.None || selection.Columns.IsDefault
+                    || selection.Kind == BrowserReadKind.Attribute && string.IsNullOrEmpty(selection.AttributeName)) return Observation(ProviderOperationStatus.Failed, ImmutableArray<CommandDetail>.Empty, "read:unsupported-selection");
                 ProviderOperationStatus previous = AwaitPrevious(cut, cancellation);
                 if (previous != ProviderOperationStatus.Completed) return Observation(previous, ImmutableArray<CommandDetail>.Empty);
                 ProviderOperationStatus admitted = Admitted(cut, cancellation);
                 if (admitted != ProviderOperationStatus.Completed) return Observation(admitted, ImmutableArray<CommandDetail>.Empty);
-                const string script = @"(targets, {kind, keyColumn, rowKey, columns}) => {
+                const string script = @"(targets, {kind, keyColumn, rowKey, columns, attributeName}) => {
                     const answer = (Code, Row = -1, Values = []) => ({Code, Row, Values});
                     const text = cell => { const value = cell.textContent; if (typeof value !== 'string') throw new Error('unreadable'); return value; };
                     try {
@@ -2564,6 +2569,16 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                             const style = getComputedStyle(element), box = element.getBoundingClientRect();
                             const visible = element.isConnected && style.display !== 'none' && style.visibility !== 'hidden' && style.visibility !== 'collapse' && box.width > 0 && box.height > 0;
                             return answer('observed', 0, [visible ? 'true' : 'false']);
+                        }
+                        if (kind === 5) {
+                            const attribute = element.getAttribute(attributeName);
+                            if (attribute === null) return answer('attribute-absent', 0);
+                            return typeof attribute === 'string' ? answer('observed', 0, [attribute]) : answer('query-unreadable');
+                        }
+                        if (kind === 6) {
+                            const children = element.children.length;
+                            if (!Number.isInteger(children) || children < 0) return answer('query-unreadable');
+                            return answer('observed', 0, [String(children)]);
                         }
                         if (kind !== 4 || !(element.tagName === 'TABLE' || element.getAttribute('role') === 'table')) return answer('table-unsupported');
                         const tableSelector = 'table,[role=table]', rowSelector = 'tr,[role=row]';
@@ -2608,7 +2623,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     { "kind", (int)selection.Kind },
                     { "keyColumn", selection.KeyColumn },
                     { "rowKey", selection.RowKey },
-                    { "columns", selection.Columns.ToArray() }
+                    { "columns", selection.Columns.ToArray() },
+                    //◆ The attribute name travels as one argument value the script reads, so no authored text is
+                    //◆  ever concatenated into the evaluated source.
+                    { "attributeName", selection.AttributeName }
                 };
                 //◆ one atomic evaluation of this read's own locator: the same pinned grammar the acts use
                 //◆  resolves the authored target, in the one round trip that then decides everything below, and
@@ -2632,20 +2650,25 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (result.ValueKind != JsonValueKind.Object || !result.TryGetProperty("Code", out codeValue) || codeValue.ValueKind != JsonValueKind.String || !result.TryGetProperty("Row", out rowValue) || rowValue.ValueKind != JsonValueKind.Number || !result.TryGetProperty("Values", out values) || values.ValueKind != JsonValueKind.Array || !rowValue.TryGetInt32(out int row)) return Observation(ProviderOperationStatus.CompletionUnknown, ImmutableArray<CommandDetail>.Empty, "read:unreadable-response");
                 string code = codeValue.GetString();
                 bool observed = code == "observed";
+                //◆ An attribute this element does not set is a settled observation of that element, so it carries
+                //◆  its own cell with no text: the one answer that distinguishes a not-set attribute from an
+                //◆  element that is not there, which carries no cell at all.
+                bool attributeAbsent = code == "attribute-absent";
                 bool missing = code == "target-missing" || code == "header-missing" || code == "key-column-missing" || code == "column-missing" || code == "row-missing";
                 bool refused = code == "target-duplicate" || code == "control-unsupported" || code == "table-unsupported" || code == "table-span-unsupported" || code == "header-duplicate" || code == "header-unsupported" || code == "row-shape-unsupported" || code == "row-duplicate";
                 int count = selection.Kind == BrowserReadKind.TableRow ? selection.Columns.Length : 1;
-                if (observed && (row < 0 || values.GetArrayLength() != count)) return Observation(ProviderOperationStatus.CompletionUnknown, ImmutableArray<CommandDetail>.Empty, "read:unreadable-response");
+                if (attributeAbsent && selection.Kind != BrowserReadKind.Attribute) return Observation(ProviderOperationStatus.CompletionUnknown, ImmutableArray<CommandDetail>.Empty, "read:unreadable-response");
+                if ((observed || attributeAbsent) && (row < 0 || values.GetArrayLength() != (observed ? count : 0))) return Observation(ProviderOperationStatus.CompletionUnknown, ImmutableArray<CommandDetail>.Empty, "read:unreadable-response");
                 ClockReading reading = _owner._observation.ReadClock();
-                var compared = new ComparisonCell[observed ? count : 0];
+                var compared = new ComparisonCell[observed ? count : attributeAbsent ? 1 : 0];
                 for (int at = 0; at < compared.Length; at++)
                 {
-                    if (values[at].ValueKind != JsonValueKind.String) return Observation(ProviderOperationStatus.CompletionUnknown, ImmutableArray<CommandDetail>.Empty, "read:unreadable-response");
-                    string column = selection.Kind == BrowserReadKind.TableRow ? selection.Columns[at] : selection.Kind == BrowserReadKind.Visibility ? "visibility" : selection.Kind == BrowserReadKind.ControlValue ? "value" : "text";
-                    compared[at] = new ComparisonCell(row, column, null, Disposition.Observed, values[at].GetString(), null, false);
+                    if (observed && values[at].ValueKind != JsonValueKind.String) return Observation(ProviderOperationStatus.CompletionUnknown, ImmutableArray<CommandDetail>.Empty, "read:unreadable-response");
+                    string column = selection.Kind == BrowserReadKind.TableRow ? selection.Columns[at] : selection.Kind == BrowserReadKind.Visibility ? "visibility" : selection.Kind == BrowserReadKind.ControlValue ? "value" : selection.Kind == BrowserReadKind.Attribute ? selection.AttributeName : selection.Kind == BrowserReadKind.ChildElementCount ? "childElementCount" : "text";
+                    compared[at] = new ComparisonCell(row, column, null, observed ? Disposition.Observed : Disposition.Absent, observed ? values[at].GetString() : null, null, false);
                 }
-                var detail = new CommandDetail(selection.Kind == BrowserReadKind.TableRow ? selection.RowKey : authoredTarget, selection.Kind == BrowserReadKind.TableRow ? authoredTarget : null, code, observed ? Disposition.Observed : missing ? Disposition.Absent : Disposition.Unavailable, reading == null ? null : reading.Observed, ImmutableArray.Create(compared));
-                return Observation(observed || missing ? ProviderOperationStatus.Completed : refused ? ProviderOperationStatus.Failed : ProviderOperationStatus.CompletionUnknown, ImmutableArray.Create(detail), "read:" + code);
+                var detail = new CommandDetail(selection.Kind == BrowserReadKind.TableRow ? selection.RowKey : authoredTarget, selection.Kind == BrowserReadKind.TableRow ? authoredTarget : null, code, observed ? Disposition.Observed : missing || attributeAbsent ? Disposition.Absent : Disposition.Unavailable, reading == null ? null : reading.Observed, ImmutableArray.Create(compared));
+                return Observation(observed || missing || attributeAbsent ? ProviderOperationStatus.Completed : refused ? ProviderOperationStatus.Failed : ProviderOperationStatus.CompletionUnknown, ImmutableArray.Create(detail), "read:" + code);
             }
 
             public ScreencastOutcome Subscribe(FrameBounds bounds, SessionRef session, MonotonicCut cut, CancellationToken cancellation)

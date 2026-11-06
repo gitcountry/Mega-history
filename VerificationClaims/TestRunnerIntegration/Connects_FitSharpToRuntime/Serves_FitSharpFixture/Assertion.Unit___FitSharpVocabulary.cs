@@ -187,6 +187,82 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(TimeSpan.FromTicks(922337203685477L * TimeSpan.TicksPerMillisecond), Crosses("SetOperationTimeout", "", "922337203685477").OperationTimeout);
         }
 
+        //◆ The pure read's Property field is a closed alias set: three named spellings select their own read kind
+        //◆ and carry no attribute name, and every other spelling is the DOM attribute of exactly that name. The
+        //◆ row consumes its Property as the protected value and no expected value at all.
+        //◇ "textContent" and "value" are the two the measured rows use most, and they must NOT become attribute
+        //◇ reads of those names; "childElementCount" must not become one either. The hostile spelling shows the
+        //◇ fallback is a name, not an expression, and no spelling is trimmed, folded or defaulted.
+        [Fact]
+        public void ObserveValue_SelectsItsReadKindFromAClosedPropertyAliasSet_AndCarriesNoExpectedValue()
+        {
+            AuthoredLine text = Crosses("ObserveValue", "#cell", "textContent");
+            Assert.Equal(CommandIntent.ObserveValue, text.Intent);
+            Assert.Equal(BrowserReadKind.TextContent, text.ReadSelection.Kind);
+            Assert.Null(text.ReadSelection.AttributeName);
+            Assert.Equal("textContent", text.ProtectedValue);
+            Assert.Empty(text.ExpectedValues);
+            Assert.Null(text.CollectionRowKey);
+            Assert.Null(text.OperationTimeout);
+
+            AuthoredLine control = Crosses("ObserveValue", "#field", "value");
+            Assert.Equal(BrowserReadKind.ControlValue, control.ReadSelection.Kind);
+            Assert.Null(control.ReadSelection.AttributeName);
+
+            AuthoredLine count = Crosses("ObserveValue", "#host", "childElementCount");
+            Assert.Equal(BrowserReadKind.ChildElementCount, count.ReadSelection.Kind);
+            Assert.Null(count.ReadSelection.AttributeName);
+
+            foreach (string attribute in new[] { "data-testid", "aria-label", "role", "placeholder",
+                "aria-readonly", "aria-invalid", "TextContent", "textcontent", " textContent", "data-x']" })
+            {
+                AuthoredLine named = Crosses("ObserveValue", "#cell", attribute);
+                Assert.Equal(BrowserReadKind.Attribute, named.ReadSelection.Kind);
+                Assert.Equal(attribute, named.ReadSelection.AttributeName);
+                Assert.Equal(attribute, named.ProtectedValue);
+                Assert.Empty(named.ExpectedValues);
+            }
+
+            Refused("ObserveValue", "#cell");
+            Refused("ObserveValue", "#cell", "");
+            Refused("ObserveValue", "", "textContent");
+            Refused("ObserveValue", "#cell", "textContent", "extra");
+        }
+
+        //◆ The row answer carries the runtime's own observed value, present only with Passed: the outcome stays in
+        //◆ Status, so a null value is never a result of its own.
+        [Fact]
+        public void Answer_CarriesTheObservedValueOnlyWithPassed_KeepingEmptyAndAbsentApart()
+        {
+            Assert.Equal("x y", FitSharpVocabulary.Answer(new LineAnswer(LineStatus.Passed, null,
+                ContinuationKind.Continue, null, TerminalPersistence.NotApplicable, "x y")).ObservedValue);
+            Assert.Equal("", FitSharpVocabulary.Answer(new LineAnswer(LineStatus.Passed, null,
+                ContinuationKind.Continue, null, TerminalPersistence.NotApplicable, "")).ObservedValue);
+            Assert.Null(FitSharpVocabulary.Answer(new LineAnswer(LineStatus.Passed, null,
+                ContinuationKind.Continue, null, TerminalPersistence.NotApplicable)).ObservedValue);
+            foreach (LineStatus status in new[] { LineStatus.FailedContinue, LineStatus.FailedStop,
+                LineStatus.Neutral, LineStatus.Refused, LineStatus.Expired, LineStatus.Cancelled,
+                LineStatus.Unestablished })
+                Assert.Null(FitSharpVocabulary.Answer(new LineAnswer(status, null, ContinuationKind.Continue,
+                    null, TerminalPersistence.NotApplicable, "never")).ObservedValue);
+            Assert.Null(FitSharpVocabulary.Answer(null).ObservedValue);
+        }
+
+        //◆ The verification point is a two-cell setting row with no target and no value of its own, and it carries
+        //◆ no read selection: it is an authored setting, not a read.
+        [Fact]
+        public void SetVerificationPoint_CrossesAsATwoCellSettingWithNoTargetValueOrRead()
+        {
+            AuthoredLine point = Crosses("SetVerificationPoint", "");
+            NoValues(point, CommandIntent.SetVerificationPoint);
+            Assert.Equal(BrowserReadKind.None, point.ReadSelection.Kind);
+            Assert.Null(point.ReadSelection.AttributeName);
+            Refused("SetVerificationPoint");
+            Refused("SetVerificationPoint", "#unused");
+            Refused("SetVerificationPoint", "", "0");
+            Refused("SetVerificationPoint", "", "extra");
+        }
+
         [Fact]
         public void OnlyExactCurrentSpellingsCross_NoAliasNumericFormOrMissingCell()
         {

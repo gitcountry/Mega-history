@@ -109,9 +109,14 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
 
     //◆ Status is the boundary's closed row result, independent of diagnostic text. Default, unknown and
     //◆  explicit Unestablished stop; Passed is derived only from Passed, never from Neutral or continuation.
+    //◆ ObservedValue is the value a pure read row returned, and it is kept only with a Passed status: the
+    //◆  runtime's own observed text, the empty string when that is what was there, or null for an attribute the
+    //◆  element does not set. It is null for every other row and under every other status, so a caller reads the
+    //◆  outcome from Status and never from a null value.
     public sealed class ScriptRowAnswer
     {
-        public ScriptRowAnswer(ScriptRowStatus status, bool continueScript, string message)
+        public ScriptRowAnswer(ScriptRowStatus status, bool continueScript, string message,
+            string observedValue = null)
         {
             switch (status)
             {
@@ -128,11 +133,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
             }
             ContinueScript = Status != ScriptRowStatus.Unestablished && continueScript;
             Message = message;
+            ObservedValue = Status == ScriptRowStatus.Passed ? observedValue : null;
         }
         public ScriptRowStatus Status { get; }
         public bool Passed { get { return Status == ScriptRowStatus.Passed; } }
         public bool ContinueScript { get; }
         public string Message { get; }
+        public string ObservedValue { get; }
     }
 
     public sealed class ScriptEndRequest

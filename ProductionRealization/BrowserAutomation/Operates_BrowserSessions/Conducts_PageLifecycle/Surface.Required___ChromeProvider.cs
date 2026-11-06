@@ -130,6 +130,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         ProviderOperationOutcome Execute(CommandIntent intent, string authoredTarget, string value, MonotonicCut cut, CancellationToken cancellation);
         //◆ Observe only the received typed selection. Expected values and comparison remain with B.
         //◆  Visibility is one Observed cell "visibility" with actual "true"/"false"; absent and unknown are distinct.
+        //◆  An Attribute selection names its own attribute and refuses an absent name. Its answer is one cell
+        //◆  under that attribute's name: Observed with the attribute's exact text, or Absent with no text when the
+        //◆  element is there and does not set it. A missing element carries no cell at all, so a not-set attribute
+        //◆  and an element that is not there are never one answer.
+        //◆  A ChildElementCount selection answers one Observed cell "childElementCount" holding the target's own
+        //◆  immediate element children as invariant decimal text: no text node and no deeper descendant is counted,
+        //◆  and an element with none observes "0" rather than an absence.
         ProviderObservation Observe(BrowserReadSelection selection, string authoredTarget, MonotonicCut cut, CancellationToken cancellation);
         //◆ BeginSubscription must succeed before callback registration begins. Keep that reservation
         //◆  through partial registration, every callback and disposal; EndSubscription only after all actually joined,

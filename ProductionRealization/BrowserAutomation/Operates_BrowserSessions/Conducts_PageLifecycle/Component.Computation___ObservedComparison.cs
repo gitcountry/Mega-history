@@ -22,9 +22,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆ each cell keeps the provider's row, column, observation and observed text and gains its paired
         //◆  expected value (null when unpaired), this matcher and Matched: an Observed cell whose text equals its
         //◆  paired value ordinally. A missing (default) detail list compares as empty.
+        //◆ A read the author gave no expectation for is not compared at all: its cells keep the provider's own
+        //◆  observation with no matcher and no match claim, so a pure getter never carries a comparison it never made.
         internal static ImmutableArray<CommandDetail> Compare(ImmutableArray<CommandDetail> observed, ImmutableArray<string> expected)
         {
             if (observed.IsDefault) return ImmutableArray<CommandDetail>.Empty;
+            if (expected.IsDefault || expected.Length == 0) return observed;
             var details = new CommandDetail[observed.Length];
             int paired = 0;
             for (int d = 0; d < observed.Length; d++)
@@ -47,6 +50,23 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 details[d] = new CommandDetail(detail.Identity, detail.ParentIdentity, detail.Stage, detail.Observation, detail.Observed, ImmutableArray.Create(cells));
             }
             return ImmutableArray.Create(details);
+        }
+
+        //◆ Whether a pure read actually observed the one value it asked for. It has no authored expectation, so
+        //◆  its own shape decides: exactly one detail holding exactly one cell, and that cell either Observed --
+        //◆  any string, the empty one included -- or, for an Attribute read alone, Absent, which the provider
+        //◆  reports only for a real element whose named attribute is not set.
+        //◆ A missing element carries no cell, so it never qualifies here, and no absence is inferred from a
+        //◆  detail list that is missing, empty, longer than one, or carries a cell this read did not ask for.
+        internal static bool Qualified(ImmutableArray<CommandDetail> observed, BrowserReadSelection selection)
+        {
+            if (observed.IsDefault || observed.Length != 1 || selection == null) return false;
+            CommandDetail detail = observed[0];
+            if (detail == null || detail.Cells.IsDefault || detail.Cells.Length != 1) return false;
+            ComparisonCell cell = detail.Cells[0];
+            if (cell == null) return false;
+            if (cell.Observation == Disposition.Observed) return cell.ProtectedObserved != null;
+            return cell.Observation == Disposition.Absent && selection.Kind == BrowserReadKind.Attribute;
         }
 
         //◆ Every expected value is paired with a matched cell and no cell is unpaired. Visibility's

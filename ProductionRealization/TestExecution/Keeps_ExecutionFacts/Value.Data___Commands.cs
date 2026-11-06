@@ -20,7 +20,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             SelectOption,
             VerifyProperty,
             VerifyCollection,
-            WaitCondition }
+            WaitCondition,
+            ObserveValue,
+            SetVerificationPoint }
 
     public enum WaitIntent { NotAWait, Neutral, Verification }
 
@@ -61,7 +63,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             string collectionRowKey,
             TimeSpan effectiveTimeout,
             string timeoutSource,
-            BrowserReadSelection readSelection)
+            BrowserReadSelection readSelection,
+            bool singleObservation = false)
         {
             AuthoredId = authoredId;
             Row = row;
@@ -78,6 +81,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             EffectiveTimeout = effectiveTimeout;
             TimeoutSource = timeoutSource;
             ReadSelection = readSelection;
+            SingleObservation = singleObservation;
         }
         public string AuthoredId { get; }
         public int Row { get; }
@@ -94,6 +98,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         public TimeSpan EffectiveTimeout { get; }
         public string TimeoutSource { get; }
         public BrowserReadSelection ReadSelection { get; }
+        //◆ This row observes once and decides on that observation, frozen with the rest of its meaning. It is a
+        //◆  decision rule, not a budget: EffectiveTimeout stays this row's whole finite budget and TimeoutSource
+        //◆  still names where that budget came from.
+        public bool SingleObservation { get; }
     }
 
     public sealed class ObservedSession

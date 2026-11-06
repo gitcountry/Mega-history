@@ -140,6 +140,67 @@ namespace Mega.Tests.ProductGoals
         }
 
 
+        //◆ The PFBN read member is reached the way a company script reaches it: the stock runner's own binder
+        //◆ calls it by name on this same fixture object, inside one real session over this case's own local page,
+        //◆ and its return value is what the runner receives. An authored verification row after the reads still
+        //◆ passes, the session ends, release is confirmed and the same host is observed exited, so the reads leave
+        //◆ the script healthy and own no cleanup of their own.
+        //◆ The four reads are the four meanings the Property field selects: a DOM attribute, the raw text, the
+        //◆ native control value -- which is the empty string here, not an absence -- and the immediate
+        //◆ element-children count of an element that has none.
+        //◆ The four are sequential calls on the same fixture object, and each answers its own value, so none is a
+        //◆ replay of an earlier one: a route that reused one command for repeated calls would answer the first
+        //◆ read's value four times.
+        //◇ Each expected value comes from this case's own fixed page, not from a second read of the browser:
+        //◇ #greeting is an h1 whose id is "greeting" and whose only child is text, and #field is an empty input.
+        //◇ This course deliberately asks for no unset attribute: the stock runner's own rendering of a null
+        //◇ string return is not established here, and that case is held by the unit and join scopes instead.
+        [Fact]
+        public void StockRunnerScript_ReadsNamedValuesThroughThePfbnMember_ThenKeepsTheScriptHealthyToRelease()
+        {
+            var runnerCase = new StockRunnerCase();
+            SlimRun run = runnerCase.Run(
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecution", "pf-attempt-1", "", "pf-invocation-1",
+                    "pf-runner-1", "pf-script-1", "", "", ""),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
+                    "EstablishSession", runnerCase.Page),
+                StockRunnerCase.Step("call", "HGetElementAttributeAndAttributeName", "#greeting", "id"),
+                StockRunnerCase.Step("call", "HGetElementAttributeAndAttributeName", "#greeting", "textContent"),
+                StockRunnerCase.Step("call", "HGetElementAttributeAndAttributeName", "#field", "value"),
+                StockRunnerCase.Step("call", "HGetElementAttributeAndAttributeName", "#greeting",
+                    "childElementCount"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "2", CourseGroup,
+                    "VerifyProperty", "#greeting\ttext\tHello Mega"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "3", CourseGroup, "EndSession", ""),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"),
+                StockRunnerCase.Step("await-host-exit", runnerCase.RuntimeImage, "20000"));
+
+            Assert.True(run.Launch.NormalCompletion, run.Describe());
+            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
+            Assert.Equal(11, run.Answers.Length);
+            Assert.Equal("0", run.RunnerExit);
+            Assert.True(run.Drained, run.Describe());
+
+            Assert.Equal(PassedRow, run.Answers[2]);
+            Assert.Equal("greeting", run.Answers[3]);
+            Assert.Equal("Hello Mega", run.Answers[4]);
+            Assert.Equal("", run.Answers[5]);
+            Assert.Equal("0", run.Answers[6]);
+            //◆ The row after the reads is this course's healthy-progress witness: a latched fixture would refuse
+            //◆ it with nothing sent, and a read that stopped the script would never reach release below.
+            Assert.Equal(PassedRow, run.Answers[7]);
+            Assert.Equal(PassedRow, run.Answers[8]);
+            Assert.Contains(run.Answers[9], new[] { "Released: Succeeded", "Released: outcome unknown" });
+            Assert.Equal(Void, run.Answers[10]);
+
+            List<HostExit> hostExits = ReadHostExits(run);
+            HostExit exited = Assert.Single(hostExits);
+            Assert.Equal("exited", exited.Standing);
+            Assert.Equal("0", exited.ExitCode);
+        }
+
         //◆ One parsed "host-exit <pid> <created> <waited> <standing> <exitCode> <reason>" SlimSteps report
         //◆  line; SlimRun's own constructor does not parse this kind. A "~" field decodes to null like any other.
         private sealed class HostExit

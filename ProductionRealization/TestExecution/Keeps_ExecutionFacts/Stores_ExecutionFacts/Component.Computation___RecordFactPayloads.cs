@@ -23,9 +23,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆ The exact version text of each RecordFormat, as stated in a stream's own authenticated head, and the
         //◆  format a new head is written with. Compatibility is RecordFormat's rule; these are only its wire names.
         private const string FormatFamily = "mega-record-frames/v";
-        internal const string FormatId = FormatFamily + "4";
-        internal const string RetainedFormatId = FormatFamily + "3";
-        internal const RecordFormat WriteFormat = RecordFormat.V4;
+        internal const string FormatId = FormatFamily + "5";
+        internal const string RetainedFormatId = FormatFamily + "4";
+        internal const string EarliestFormatId = FormatFamily + "3";
+        internal const RecordFormat WriteFormat = RecordFormat.V5;
         //◆ Evidence families carry their own code band, so a Commands payload can never decode as an Evidence fact
         //◆  nor the reverse, even though the two streams share one frame format and one digest chain rule.
         private const int EvidenceCodeBase = 1000;
@@ -532,7 +533,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         //◆ Decode one Commands payload at its frame's sequence. Valid is false for a head frame, a fact kind this cut
         //◆  does not write, or any payload the format does not establish; no field is defaulted into a fact.
-        internal static RecordedCommandDecode DecodeCommand(ImmutableArray<byte> payload, long sequence)
+        //◆ format is what this stream's own authenticated head stated, which the caller has already read; it
+        //◆  decides the command meaning's and its read selection's own layout and codes.
+        internal static RecordedCommandDecode DecodeCommand(ImmutableArray<byte> payload, long sequence,
+            RecordFormat format)
         {
             byte[] bytes = new byte[payload.Length];
             for (int i = 0; i < payload.Length; i++) bytes[i] = payload[i];
@@ -565,7 +569,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     if (kind == CommandFactKind.Publication)
                         return Decoded(new RecordedCommand(sequence, kind, null, null, null, terminal, null,
                             null, null, null, TakePublication(reader, cap), null));
-                    return Decoded(new RecordedCommand(sequence, kind, null, TakeFact(reader, cap), null, terminal,
+                    return Decoded(new RecordedCommand(sequence, kind, null, TakeFact(reader, cap, format), null, terminal,
                         null, null, null, null, null, null));
                 }
             }
@@ -617,8 +621,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆  and ordinally.
         private static RecordFormat? Established(string stated)
         {
-            if (string.Equals(stated, FormatId, StringComparison.Ordinal)) return RecordFormat.V4;
-            if (string.Equals(stated, RetainedFormatId, StringComparison.Ordinal)) return RecordFormat.V3;
+            if (string.Equals(stated, FormatId, StringComparison.Ordinal)) return RecordFormat.V5;
+            if (string.Equals(stated, RetainedFormatId, StringComparison.Ordinal)) return RecordFormat.V4;
+            if (string.Equals(stated, EarliestFormatId, StringComparison.Ordinal)) return RecordFormat.V3;
             return null;
         }
 
@@ -803,6 +808,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new ExecutionBinding(root, executionId, TakeText(reader, cap));
         }
 
+        //◆ Written in the one layout this cut writes, which is WriteFormat's: a command fact is built only by a
+        //◆  live course, and a live open is already refused on a stream stating any other format, so no older
+        //◆  layout is ever asked to hold a field or a code it has no place for.
         private static void PutSelection(BinaryWriter writer, BrowserReadSelection value)
         {
             writer.Write(value != null);
@@ -811,15 +819,22 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             Put(writer, value.KeyColumn);
             Put(writer, value.RowKey);
             PutTexts(writer, value.Columns);
+            Put(writer, value.AttributeName);
         }
 
-        private static BrowserReadSelection TakeSelection(BinaryReader reader, int cap)
+        //◆ The read kinds and the attribute-name field a stream's own stated format establishes: V3 and V4 reach
+        //◆  TableRow and hold no attribute name at all, so their retained bytes are read exactly as they were
+        //◆  written and a code above their own set is damage, not a new kind.
+        private static BrowserReadSelection TakeSelection(BinaryReader reader, int cap, RecordFormat format)
         {
             if (!reader.ReadBoolean()) return null;
-            var kind = (BrowserReadKind)TakeCode(reader, 4);
+            var kind = (BrowserReadKind)TakeCode(reader, format == RecordFormat.V5
+                ? (int)BrowserReadKind.ChildElementCount : (int)BrowserReadKind.TableRow);
             string keyColumn = TakeText(reader, cap);
             string rowKey = TakeText(reader, cap);
-            return new BrowserReadSelection(kind, keyColumn, rowKey, TakeTexts(reader, cap));
+            ImmutableArray<string> columns = TakeTexts(reader, cap);
+            return new BrowserReadSelection(kind, keyColumn, rowKey, columns,
+                format == RecordFormat.V5 ? TakeText(reader, cap) : null);
         }
 
         private static void PutMeaning(BinaryWriter writer, ProtectedCommandMeaning value)
@@ -841,14 +856,19 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             PutSpan(writer, value.EffectiveTimeout);
             Put(writer, value.TimeoutSource);
             PutSelection(writer, value.ReadSelection);
+            writer.Write(value.SingleObservation);
         }
 
-        private static ProtectedCommandMeaning TakeMeaning(BinaryReader reader, int cap)
+        //◆ The intents and the single-observation rule a stream's own stated format establishes: V3 and V4 reach
+        //◆  WaitCondition and carry no such rule, so a retained row keeps exactly the meaning it was written with
+        //◆  and an appended intent code there is damage rather than a reinterpreted older row.
+        private static ProtectedCommandMeaning TakeMeaning(BinaryReader reader, int cap, RecordFormat format)
         {
             if (!reader.ReadBoolean()) return null;
             string authoredId = TakeText(reader, cap);
             int row = reader.ReadInt32();
-            var intent = (CommandIntent)TakeCode(reader, 11);
+            var intent = (CommandIntent)TakeCode(reader, format == RecordFormat.V5
+                ? (int)CommandIntent.SetVerificationPoint : (int)CommandIntent.WaitCondition);
             string originalCommand = TakeText(reader, cap);
             string originalTarget = TakeText(reader, cap);
             string group = TakeText(reader, cap);
@@ -860,9 +880,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             string collectionRowKey = TakeText(reader, cap);
             var effectiveTimeout = new TimeSpan(reader.ReadInt64());
             string timeoutSource = TakeText(reader, cap);
+            BrowserReadSelection selection = TakeSelection(reader, cap, format);
             return new ProtectedCommandMeaning(authoredId, row, intent, originalCommand, originalTarget, group,
                 sessionId, protectedInputDigest, waitIntent, page, originalFields, collectionRowKey, effectiveTimeout,
-                timeoutSource, TakeSelection(reader, cap));
+                timeoutSource, selection, format == RecordFormat.V5 && reader.ReadBoolean());
         }
 
         private static void PutReference(BinaryWriter writer, CommandReference value)
@@ -893,11 +914,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             writer.Write(value.Revision);
         }
 
-        private static CommandAdmission TakeAdmission(BinaryReader reader, int cap)
+        private static CommandAdmission TakeAdmission(BinaryReader reader, int cap, RecordFormat format)
         {
             if (!reader.ReadBoolean()) return null;
             CommandReference reference = TakeReference(reader, cap);
-            ProtectedCommandMeaning meaning = TakeMeaning(reader, cap);
+            ProtectedCommandMeaning meaning = TakeMeaning(reader, cap, format);
             var classification = (EffectiveClassification)TakeCode(reader, 2);
             ObservationTime started = TakeTime(reader, cap);
             return new CommandAdmission(reference, meaning, classification, started, reader.ReadInt64());
@@ -1128,10 +1149,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             writer.Write(value.Revision);
         }
 
-        private static CommandFact TakeFact(BinaryReader reader, int cap)
+        private static CommandFact TakeFact(BinaryReader reader, int cap, RecordFormat format)
         {
             if (!reader.ReadBoolean()) return null;
-            CommandAdmission admission = TakeAdmission(reader, cap);
+            CommandAdmission admission = TakeAdmission(reader, cap, format);
             var stage = (CommandStage)TakeCode(reader, 3);
             EffectIssuance issuance = TakeIssuance(reader, cap);
             ObjectiveResult result = TakeResult(reader, cap);
@@ -1839,7 +1860,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆ A degradation exactly as its producer observed it: its own typed kind, raw reason, missing extent and the
         //◆  obligation it bears against. The command reference it may name is stored as supplied and is never
         //◆  rewritten, attributed or completed here.
-        //◆ V4 ends with the origin's presence flag and, only when present, its closed code: an explicitly
+        //◆ V4 and later end with the origin's presence flag and, only when present, its closed code: an explicitly
         //◆  unestablished origin is a written false flag, which is a recorded fact and not an omitted field.
         private static void PutGap(BinaryWriter writer, GapFact value, RecordFormat format)
         {
@@ -1854,14 +1875,14 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             PutExtent(writer, value.Extent);
             PutObligation(writer, value.Obligation);
             PutTime(writer, value.Observed);
-            if (format != RecordFormat.V4) return;
+            if (format == RecordFormat.V3) return;
             writer.Write(value.Origin.HasValue);
             if (value.Origin.HasValue) writer.Write((int)value.Origin.Value);
         }
 
-        //◆ A V4 row MUST carry that presence field: a payload ending before it runs off its own end and is reported
-        //◆  as damage, never as an absent origin. A V3 row's origin is unestablished and is never reconstructed from
-        //◆  Source, Identity or reason text.
+        //◆ A V4 or later row MUST carry that presence field: a payload ending before it runs off its own end and is
+        //◆  reported as damage, never as an absent origin. A V3 row's origin is unestablished and is never
+        //◆  reconstructed from Source, Identity or reason text.
         private static GapFact TakeGap(BinaryReader reader, int cap, RecordFormat format)
         {
             if (!reader.ReadBoolean()) return null;
@@ -1875,7 +1896,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             EvidenceObligation obligation = TakeObligation(reader);
             ObservationTime observed = TakeTime(reader, cap);
             EvidenceSourceKind? origin = null;
-            if (format == RecordFormat.V4 && reader.ReadBoolean())
+            if (format != RecordFormat.V3 && reader.ReadBoolean())
                 origin = (EvidenceSourceKind)TakeCode(reader, (int)EvidenceSourceKind.FailureVideo);
             return new GapFact(identity, source, origin, kind, reason, command, windowId, extent, obligation,
                 observed);

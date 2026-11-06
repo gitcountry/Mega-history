@@ -545,6 +545,189 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.False(Assert.Single(facts.Polls).Satisfied);
         }
 
+        //◆ A pure read has no expected value, so its outcome comes from the observation's own shape: exactly one
+        //◆ detail with exactly one cell, that cell Observed with any text -- the empty string included -- or, for
+        //◆ an attribute read only, positively Absent. Every other settled shape is this read's own Failed, and an
+        //◆ unsettled provider answer stays CompletionUnknown.
+        //◇ Each case differs from its neighbour in one scripted fact, so a qualification that collapsed empty into
+        //◇ absent, read a missing target as an absence, or accepted a cell count it never asked for would show
+        //◇ here. The target-missing case is the one the provider itself reports as Completed, which is why
+        //◇ "status Completed" alone cannot be the rule.
+        [Fact]
+        public void PageLifecycle_QualifiesAPureReadOnItsOwnShape_KeepingEmptyAbsentAndMissingDistinct()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            var attribute = new BrowserReadSelection(BrowserReadKind.Attribute, null, null,
+                ImmutableArray<string>.Empty, "data-testid");
+            var text = new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                ImmutableArray<string>.Empty);
+
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "");
+            EffectFacts empty = world.Pages.Perform(world.Getter(session, "#cell", attribute, Budget),
+                CancellationToken.None);
+            Assert.Equal(EffectStatus.Concluded, empty.Status);
+            Assert.Equal(ObjectiveResultKind.Succeeded, empty.Conclusion);
+            ComparisonCell observed = Assert.Single(Assert.Single(empty.Details).Cells);
+            Assert.Equal("", observed.ProtectedObserved);
+            Assert.Equal(Disposition.Observed, observed.Observation);
+            //◆ No expectation was authored, so no matcher and no match claim is attached to a getter's cell.
+            Assert.Null(observed.ProtectedExpected);
+            Assert.Null(observed.Matcher);
+            Assert.False(observed.Matched);
+
+            page.OnObserve = call => ScriptedPage.AbsentCell("data-testid");
+            EffectFacts absent = world.Pages.Perform(world.Getter(session, "#cell", attribute, Budget),
+                CancellationToken.None);
+            Assert.Equal(ObjectiveResultKind.Succeeded, absent.Conclusion);
+            Assert.Null(Assert.Single(Assert.Single(absent.Details).Cells).ProtectedObserved);
+
+            //◆ The same Absent cell under a kind that has no such answer qualifies nothing: only an attribute can
+            //◆ be positively not set.
+            EffectFacts absentText = world.Pages.Perform(world.Getter(session, "#cell", text, Budget),
+                CancellationToken.None);
+            Assert.Equal(ObjectiveResultKind.Failed, absentText.Conclusion);
+
+            //◆ A target that is not there is settled, and settled Failed: no cell was observed, so no value and no
+            //◆ absence of one was established, and the uncertainty of an unreadable page is not borrowed for it.
+            page.OnObserve = call => ScriptedPage.NoCell("target-missing");
+            EffectFacts missing = world.Pages.Perform(world.Getter(session, "#cell", attribute, Budget),
+                CancellationToken.None);
+            Assert.Equal(EffectStatus.Concluded, missing.Status);
+            Assert.Equal(ObjectiveResultKind.Failed, missing.Conclusion);
+            Assert.False(missing.BudgetExpired);
+            Assert.Empty(Assert.Single(missing.Details).Cells);
+
+            //◆ Two cells is a shape this read never asked for, so it is refused rather than read as the first.
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "a", "b");
+            Assert.Equal(ObjectiveResultKind.Failed,
+                world.Pages.Perform(world.Getter(session, "#cell", attribute, Budget),
+                    CancellationToken.None).Conclusion);
+
+            //◆ A provider refusal -- an ambiguous target or an unsupported control -- stays its own Failed.
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Failed, "x");
+            Assert.Equal(ObjectiveResultKind.Failed,
+                world.Pages.Perform(world.Getter(session, "#cell", attribute, Budget),
+                    CancellationToken.None).Conclusion);
+
+            //◆ An unreadable page established nothing at all, so the read is unknown, never a false absence.
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.CompletionUnknown, "x");
+            EffectFacts unknown = world.Pages.Perform(world.Getter(session, "#cell", attribute, Budget),
+                CancellationToken.None);
+            Assert.Equal(EffectStatus.CompletionUnknown, unknown.Status);
+            Assert.Null(unknown.Conclusion);
+        }
+
+        //◆ A pure read observes once and decides on that observation: one provider call, one poll entry, and no
+        //◆ second read whatever it found. Its budget stays the whole supplied cut, so a first read slower than any
+        //◆ poll interval is still answered from itself rather than cut short.
+        //◇ The repoll mutant and a hardcoded short fallback both show here: an unknown answer is the one a
+        //◇ polling read would retry, and the scripted call advances the clock past 100 ms before answering.
+        [Fact]
+        public void PageLifecycle_ReadsAPureReadExactlyOnce_WhateverItFindsAndHoweverSlowly()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            var attribute = new BrowserReadSelection(BrowserReadKind.Attribute, null, null,
+                ImmutableArray<string>.Empty, "data-testid");
+
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.CompletionUnknown, "x");
+            EffectFacts unknown = world.Pages.Perform(world.Getter(session, "#cell", attribute,
+                TimeSpan.FromSeconds(5)), CancellationToken.None);
+            Assert.Equal(EffectStatus.CompletionUnknown, unknown.Status);
+            Assert.Single(unknown.Polls);
+            Assert.Equal(1, world.Log.Count("page1.Observe:Attribute"));
+
+            page.OnObserve = call =>
+            {
+                world.Clock.Advance(TimeSpan.FromMilliseconds(250));
+                return ScriptedPage.Observation(ProviderOperationStatus.Completed, "slow");
+            };
+            EffectFacts slow = world.Pages.Perform(world.Getter(session, "#cell", attribute,
+                TimeSpan.FromSeconds(5)), CancellationToken.None);
+            Assert.Equal(ObjectiveResultKind.Succeeded, slow.Conclusion);
+            Assert.False(slow.BudgetExpired);
+            Assert.Single(slow.Polls);
+            Assert.Equal("slow", Assert.Single(Assert.Single(slow.Details).Cells).ProtectedObserved);
+            Assert.Equal(2, world.Log.Count("page1.Observe:Attribute"));
+        }
+
+        //◆ A comparing verification frozen single by the ambient verification point fails on its first false
+        //◆ observation, under the same finite cut and with no second read, so a value that would have become true
+        //◆ later is never observed. Without the mode that same script passes on its second read.
+        //◇ This is the one difference the mode makes, and it is exactly the scripted later-true value: a mode that
+        //◇ did not reach the read, or that shortened the cut instead of ending the loop, would show here.
+        [Fact]
+        public void PageLifecycle_FailsASingleVerificationOnItsFirstFalseObservation_WithoutASecondRead()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed,
+                call.Index == 1 ? "loading" : "ready");
+            EffectFacts facts = world.Pages.Perform(world.SingleVerification(session, "#status",
+                ImmutableArray.Create("ready"), TimeSpan.FromSeconds(5)), CancellationToken.None);
+            Assert.Equal(EffectStatus.Concluded, facts.Status);
+            Assert.Equal(ObjectiveResultKind.Failed, facts.Conclusion);
+            Assert.False(facts.BudgetExpired);
+            Assert.False(Assert.Single(facts.Polls).Satisfied);
+            Assert.Equal(1, world.Log.Count("page1.Observe:TextContent"));
+            Assert.False(Assert.Single(Assert.Single(facts.Details).Cells).Matched);
+
+            //◆ A first observation that already matches is that same single read's success.
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "ready");
+            EffectFacts passed = world.Pages.Perform(world.SingleVerification(session, "#status",
+                ImmutableArray.Create("ready"), TimeSpan.FromSeconds(5)), CancellationToken.None);
+            Assert.Equal(ObjectiveResultKind.Succeeded, passed.Conclusion);
+            Assert.Single(passed.Polls);
+        }
+
+        //◆ The read's own fields are checked before anything is dispatched: a pure read carries no expected value,
+        //◆ only an attribute read carries an attribute name, and every other kind refuses one. A refused request
+        //◆ reaches no provider at all.
+        [Fact]
+        public void PageLifecycle_RefusesAPureReadCarryingAnExpectedValueOrAMisplacedAttributeName()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            var attribute = new BrowserReadSelection(BrowserReadKind.Attribute, null, null,
+                ImmutableArray<string>.Empty, "data-testid");
+            var unnamed = new BrowserReadSelection(BrowserReadKind.Attribute, null, null,
+                ImmutableArray<string>.Empty);
+            var misplaced = new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                ImmutableArray<string>.Empty, "data-testid");
+
+            Assert.Equal(EffectStatus.Refused, world.Pages.Perform(new PerformRequest(session,
+                CommandIntent.ObserveValue, "#cell", null, ImmutableArray.Create("expected"), null,
+                TimeSpan.Zero, world.Cut(Budget), attribute, true), CancellationToken.None).Status);
+            Assert.Equal(EffectStatus.Refused, world.Pages.Perform(world.Getter(session, "#cell", unnamed, Budget),
+                CancellationToken.None).Status);
+            Assert.Equal(EffectStatus.Refused, world.Pages.Perform(world.Getter(session, "#cell", misplaced,
+                Budget), CancellationToken.None).Status);
+            Assert.Equal(EffectStatus.Refused, world.Pages.Perform(world.Getter(session, "", attribute, Budget),
+                CancellationToken.None).Status);
+            //◆ A read that observes once carries no poll interval, and a polling read requires one: neither is
+            //◆ admitted with the other's shape.
+            Assert.Equal(EffectStatus.Refused, world.Pages.Perform(new PerformRequest(session,
+                CommandIntent.ObserveValue, "#cell", null, ImmutableArray<string>.Empty, null,
+                TimeSpan.FromMilliseconds(50), world.Cut(Budget), attribute, true),
+                CancellationToken.None).Status);
+            Assert.Equal(EffectStatus.Refused, world.Pages.Perform(new PerformRequest(session,
+                CommandIntent.VerifyProperty, "#status", null, ImmutableArray.Create("ready"), null,
+                TimeSpan.Zero, world.Cut(Budget),
+                new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty)),
+                CancellationToken.None).Status);
+            Assert.Equal(0, world.Log.Count("page1.Observe:Attribute"));
+            Assert.Equal(0, world.Log.Count("page1.Observe:TextContent"));
+        }
+
         [Fact]
         public void PageLifecycle_PublishesAndNamesTheDisconnect_WhenItsOwnCallLosesTheConnection()
         {

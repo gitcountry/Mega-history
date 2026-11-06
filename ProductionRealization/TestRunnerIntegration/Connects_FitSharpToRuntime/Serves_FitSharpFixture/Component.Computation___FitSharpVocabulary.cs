@@ -30,6 +30,14 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //◆  VerifyProperty: Command, Target, text|value, Expected.
     //◆  VerifyCollection: Command, Target, KeyColumn, RowKey, (Column, Expected)+.
     //◆  WaitCondition: Command, Target, Neutral|Verification, visible/v1 (no Expected), or text_equals/v1, Expected.
+    //◆  SetVerificationPoint: Command, Target(empty).
+    //◆  ObserveValue: Command, Target, Property. Property is the closed alias set below and no Expected cell
+    //◆   is carried, because this row observes and compares nothing.
+    //◆ The ObserveValue Property aliases, closed and exact: "textContent" is the existing raw text read,
+    //◆  "value" the existing native control-value read (a non-control target is refused by the browser, visibly),
+    //◆  "childElementCount" the immediate element-children count, and every other spelling the named DOM
+    //◆  attribute itself (AttributeName). Only that last case carries an AttributeName; the three named aliases
+    //◆  leave it absent. No spelling reaches an arbitrary property getter or evaluated expression.
     //◆  Value, Property, RowKey and Condition are the ProtectedValue (RowKey is also CollectionRowKey); Expected cells
     //◆  are the ExpectedValues in order; a shape with no such field carries an empty ProtectedValue and no
     //◆  ExpectedValues, so no unused field is ever counted as a consumed value. "Target" (not marked empty) must be
@@ -54,7 +62,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             string command = cells[0];
             if (cells.Length < 2) return "missing Target field for " + command;
             string target = cells[1];
-            if (Is(command, "EndSession") || Is(command, "ResetOperationTimeout"))
+            if (Is(command, "EndSession") || Is(command, "ResetOperationTimeout")
+                || Is(command, "SetVerificationPoint"))
                 return Unused(target, command) ?? Exactly(cells, 2, command);
             if (Is(command, "EstablishSession") || Is(command, "Navigate") || Is(command, "ActivateTarget"))
                 return Required(target, command) ?? Exactly(cells, 2, command);
@@ -72,6 +81,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 string shape = Required(target, command) ?? Exactly(cells, 4, command);
                 if (shape != null) return shape;
                 return Is(cells[2], "text") || Is(cells[2], "value") ? null : "unsupported Property field";
+            }
+            if (Is(command, "ObserveValue"))
+            {
+                string shape = Required(target, command) ?? Exactly(cells, 3, command);
+                if (shape != null) return shape;
+                return string.IsNullOrEmpty(cells[2]) ? "missing Property field for ObserveValue" : null;
             }
             if (Is(command, "VerifyCollection"))
             {
@@ -121,6 +136,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (Is(command, "VerifyProperty"))
                 return Line(row, authoredId, CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, target, cells[2], Tail(cells, 3), null,
                     Selection(Is(cells[2], "text") ? BrowserReadKind.TextContent : BrowserReadKind.ControlValue));
+            if (Is(command, "ObserveValue"))
+                return Line(row, authoredId, CommandIntent.ObserveValue, WaitIntent.NotAWait, null, target, cells[2], none, null,
+                    ObservedProperty(cells[2]));
+            if (Is(command, "SetVerificationPoint"))
+                return Line(row, authoredId, CommandIntent.SetVerificationPoint, WaitIntent.NotAWait, null, target, "", none, null, Selection(BrowserReadKind.None));
             if (Is(command, "VerifyCollection"))
                 return Line(row, authoredId, CommandIntent.VerifyCollection, WaitIntent.NotAWait, null, target, cells[3],
                     Alternating(cells, 5), cells[3], new BrowserReadSelection(BrowserReadKind.TableRow, cells[2], cells[3], Alternating(cells, 4)));
@@ -145,7 +165,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         {
             if (answer == null) return new ScriptRowAnswer(ScriptRowStatus.Unestablished, false, "Unestablished: no line answer");
             ScriptRowStatus status = RowStatus(answer.Status);
-            return new ScriptRowAnswer(status, answer.Continuation == ContinuationKind.Continue, status + ": " + (answer.Message ?? ""));
+            return new ScriptRowAnswer(status, answer.Continuation == ContinuationKind.Continue, status + ": " + (answer.Message ?? ""), answer.ObservedValue);
         }
 
         private static ScriptRowStatus RowStatus(LineStatus status)
@@ -173,6 +193,18 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private static BrowserReadSelection Selection(BrowserReadKind kind)
         {
             return new BrowserReadSelection(kind, null, null, ImmutableArray<string>.Empty);
+        }
+
+        //◆ The closed alias set of the ObserveValue Property field: the three named reads select their own kind
+        //◆ and carry no attribute name, and every other spelling is the DOM attribute of that exact name.
+        //◆ Precondition: the field is non-empty (Refusal).
+        private static BrowserReadSelection ObservedProperty(string property)
+        {
+            if (Is(property, "textContent")) return Selection(BrowserReadKind.TextContent);
+            if (Is(property, "value")) return Selection(BrowserReadKind.ControlValue);
+            if (Is(property, "childElementCount")) return Selection(BrowserReadKind.ChildElementCount);
+            return new BrowserReadSelection(BrowserReadKind.Attribute, null, null,
+                ImmutableArray<string>.Empty, property);
         }
 
         private static ImmutableArray<string> Alternating(ImmutableArray<string> cells, int first)

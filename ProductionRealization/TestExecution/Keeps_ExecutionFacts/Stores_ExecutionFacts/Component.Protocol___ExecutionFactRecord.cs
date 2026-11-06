@@ -36,8 +36,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         private ExecutionBinding _binding;
         //◆ The format this course's Evidence stream states, set alongside the Evidence handle by the acquisition
         //◆  that established it. Every Evidence append and every Evidence row read back at its locator uses it.
-        //◇ Commands needs none: no Commands family differs by format, and the Live gate reads its own walk's value.
         private RecordFormat _evidenceFormat = RecordFactPayloads.WriteFormat;
+        //◆ The format this course's Commands stream states, set alongside the Commands handle by the accepted Open
+        //◆  that established it. A command row read back at its own locator is decoded by it, because the command
+        //◆  meaning's layout differs between formats. Appends need no such choice: only a live course appends a
+        //◆  command fact, and the Live gate below admits only a stream stating the format this cut writes.
+        private RecordFormat _commandsFormat = RecordFactPayloads.WriteFormat;
 
         internal ExecutionFactRecord(IRecordFiles files, IRecordRetirement retirement, RecordCourseState state,
             TimeProvider time, long maximumRowBytes)
@@ -94,6 +98,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     _commandsFile = null;
                     _evidenceFile = null;
                     _evidenceFormat = RecordFactPayloads.WriteFormat;
+                    _commandsFormat = RecordFactPayloads.WriteFormat;
                     _binding = null;
                     _state.MarkRetired();
                     return answer;
@@ -1385,6 +1390,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
             _commandsFile = commandsFile;
             _purpose = purpose;
+            _commandsFormat = facts.Format;
             _binding = commandsPrefix.Binding;
             _state.AcceptPrefix(commandsPrefix);
             _state.MarkOpened();
@@ -1573,14 +1579,14 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     if (stated.Kind == CommandFactKind.Activation)
                     {
                         RecordedCommandDecode decoded = RecordFactPayloads.DecodeCommand(frame.Payload,
-                            frame.Sequence);
+                            frame.Sequence, format);
                         if (!decoded.Valid) { standing = FileIoStanding.Failed; fault = RecordFault.Corrupt; return null; }
                         activation = decoded.Fact.Activation;
                     }
                     else if (stated.Kind == CommandFactKind.Handoff)
                     {
                         RecordedCommandDecode release = RecordFactPayloads.DecodeCommand(frame.Payload,
-                            frame.Sequence);
+                            frame.Sequence, format);
                         if (!release.Valid)
                         { standing = FileIoStanding.Failed; fault = RecordFault.Corrupt; return null; }
                         handoff = release.Fact.Handoff;
@@ -1592,7 +1598,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     else if (stated.Kind == CommandFactKind.Finalized)
                     {
                         RecordedCommandDecode settled = RecordFactPayloads.DecodeCommand(frame.Payload,
-                            frame.Sequence);
+                            frame.Sequence, format);
                         if (!settled.Valid)
                         { standing = FileIoStanding.Failed; fault = RecordFault.Corrupt; return null; }
                         finalized = settled.Fact.Finalized;
@@ -1753,7 +1759,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             if (tail.Standing != FileIoStanding.Completed) { standing = ReadStop(tail, out fault); return null; }
             FrameScan frame = RecordFraming.AuthenticateRow(head.Bytes, tail.Bytes, row, _maximumRowBytes);
             if (frame.Outcome != FrameScanOutcome.Frame) { standing = FileIoStanding.Failed; fault = DamageFault(frame.Outcome); return null; }
-            RecordedCommandDecode decoded = RecordFactPayloads.DecodeCommand(frame.Payload, frame.Sequence);
+            RecordedCommandDecode decoded = RecordFactPayloads.DecodeCommand(frame.Payload, frame.Sequence,
+                _commandsFormat);
             if (!decoded.Valid || decoded.Fact.Command == null) { standing = FileIoStanding.Failed; fault = RecordFault.Corrupt; return null; }
             return decoded.Fact.Command;
         }
@@ -2289,6 +2296,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             private long _at;
             private string _chain;
             private long _sequence;
+            //◆ The format this pass decodes rows by, taken from this stream's own head frame once this walk has
+            //◆  authenticated it, and null until then. Nullable so that no row can be decoded by a default format
+            //◆  that nothing stated, across the page boundary this reader resumes over.
+            private RecordFormat? _format;
 
             internal CommandReader(IRecordFile file, RecordPrefix prefix, long maximumRowBytes)
             {
@@ -2333,8 +2344,19 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     _sequence = frame.Sequence;
                     _at = _at + frameBytes;
                     bytes = bytes + frameBytes;
-                    if (frame.Sequence == 0) continue;
-                    RecordedCommandDecode decoded = RecordFactPayloads.DecodeCommand(frame.Payload, frame.Sequence);
+                    if (frame.Sequence == 0)
+                    {
+                        //◆ The head states the shape of every row this pass goes on to decode, so it is read here
+                        //◆  rather than skipped. A head this cut does not establish damages the read: the rows
+                        //◆  after it would otherwise be decoded by a format nothing stated.
+                        StreamHeadDecode stated = RecordFactPayloads.DecodeStreamHead(frame.Payload);
+                        if (!stated.Valid) return Damaged(FrameScanOutcome.Corrupt, page, held);
+                        _format = stated.Format;
+                        continue;
+                    }
+                    if (!_format.HasValue) return Damaged(FrameScanOutcome.Corrupt, page, held);
+                    RecordedCommandDecode decoded = RecordFactPayloads.DecodeCommand(frame.Payload, frame.Sequence,
+                        _format.Value);
                     if (!decoded.Valid) return Damaged(FrameScanOutcome.Corrupt, page, held);
                     page[held] = decoded.Fact;
                     held++;

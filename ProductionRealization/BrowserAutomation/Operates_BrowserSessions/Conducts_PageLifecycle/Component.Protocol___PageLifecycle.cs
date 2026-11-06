@@ -300,12 +300,21 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 {
                     ImmutableArray<string> expected = ObservedComparison.Expected(request.ReadSelection, request.ExpectedValues);
                     ImmutableArray<CommandDetail> details = ObservedComparison.Compare(observed.Details, expected);
-                    satisfied = status == ProviderOperationStatus.Completed && ObservedComparison.Satisfied(details, expected);
+                    //◆ A pure read has no expectation to satisfy, so it qualifies on the observation's own shape
+                    //◆  instead; every comparing read keeps the one matcher rule.
+                    satisfied = status == ProviderOperationStatus.Completed
+                        && (request.Intent == CommandIntent.ObserveValue
+                            ? ObservedComparison.Qualified(details, request.ReadSelection)
+                            : ObservedComparison.Satisfied(details, expected));
                     course.ProviderCode = observed.ProviderCode;
                     course.Details = details;
                     course.Collect(observed.Diagnostics, observed.Collection);
                 }
-                course.Settled(status == ProviderOperationStatus.Completed || status == ProviderOperationStatus.Failed, satisfied, status == ProviderOperationStatus.Failed);
+                //◆ One observation decides, so a settled provider answer that did not qualify is this operation's
+                //◆  own negative rather than an unknown: a positively observed missing or unqualified target is a
+                //◆  fact, not uncertainty. An unsettled answer still leaves the conclusion unestablished.
+                bool settledNegative = request.SingleObservation && status == ProviderOperationStatus.Completed && !satisfied;
+                course.Settled(status == ProviderOperationStatus.Completed || status == ProviderOperationStatus.Failed, satisfied, status == ProviderOperationStatus.Failed || settledNegative);
                 bool lost = status == ProviderOperationStatus.ConnectionLost || status == ProviderOperationStatus.PageClosed;
                 if (lost)
                 {
@@ -319,7 +328,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
                 course.AddPoll(satisfied, reading.Observed);
                 if (lost) return DecideEffectAt(course, cut, cancellation, reading);
-                if (satisfied || status == ProviderOperationStatus.Failed || cut.Lapsed(_time.GetElapsedTime(cut.EntryTimestamp, reading.Timestamp))) return DecideEffectAt(course, cut, cancellation, reading);
+                //◆ A single-observation request returns on its first read whatever it found, so its Polls list
+                //◆  holds exactly one entry and an Unknown is never read again. The decision still uses this
+                //◆  read's own closing reading against the one supplied cut, elapsed first.
+                if (request.SingleObservation || satisfied || status == ProviderOperationStatus.Failed || cut.Lapsed(_time.GetElapsedTime(cut.EntryTimestamp, reading.Timestamp))) return DecideEffectAt(course, cut, cancellation, reading);
                 operation.AwaitNextPoll(request.PollInterval);
             }
         }
@@ -580,8 +592,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         {
             if (request == null || request.Session == null || string.IsNullOrEmpty(request.Session.SessionId) || request.ExpectedValues.IsDefault || !ValidRead(request)) return false;
             if (StateChanging(request.Intent)) return Valid(request.Attempt);
-            bool readOnly = request.Intent == CommandIntent.VerifyProperty || request.Intent == CommandIntent.VerifyCollection || request.Intent == CommandIntent.WaitCondition;
-            return readOnly && request.Attempt == null && request.PollInterval > TimeSpan.Zero;
+            bool readOnly = request.Intent == CommandIntent.VerifyProperty || request.Intent == CommandIntent.VerifyCollection || request.Intent == CommandIntent.WaitCondition || request.Intent == CommandIntent.ObserveValue;
+            //◆ A single observation never waits between reads, so it carries no interval and one is refused;
+            //◆  every polling read still requires a positive one. Neither admits an interval the other would use.
+            if (!readOnly || request.Attempt != null) return false;
+            return request.SingleObservation ? request.PollInterval == TimeSpan.Zero : request.PollInterval > TimeSpan.Zero;
         }
 
         private static bool ValidRead(PerformRequest request)
@@ -612,8 +627,20 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     if (!(read.Kind == BrowserReadKind.Visibility && request.ExpectedValues.Length == 0
                         || read.Kind == BrowserReadKind.TextContent && request.ExpectedValues.Length == 1)) return false;
                 }
+                //◆ A pure read asks for one value and compares nothing, so it supplies no expected value at all
+                //◆  and a supplied one is refused rather than ignored.
+                else if (request.Intent == CommandIntent.ObserveValue)
+                {
+                    if (read.Kind != BrowserReadKind.TextContent && read.Kind != BrowserReadKind.ControlValue
+                        && read.Kind != BrowserReadKind.Attribute && read.Kind != BrowserReadKind.ChildElementCount
+                        || request.ExpectedValues.Length != 0) return false;
+                }
                 else if (read.Kind != BrowserReadKind.None || request.Intent == CommandIntent.VerifyCollection) return false;
             }
+            //◆ The attribute name belongs to the Attribute kind alone: that kind refuses an absent one and every
+            //◆  other kind refuses a supplied one, so a misplaced name is never carried as an unread field.
+            if (read.Kind == BrowserReadKind.Attribute
+                ? string.IsNullOrEmpty(read.AttributeName) : read.AttributeName != null) return false;
             if (request.Intent != CommandIntent.ConfigureViewport && string.IsNullOrEmpty(request.AuthoredTarget)) return false;
             if (read.Kind != BrowserReadKind.None)
                 for (int at = 0; at < request.ExpectedValues.Length; at++) if (request.ExpectedValues[at] == null) return false;
