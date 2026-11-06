@@ -52,9 +52,13 @@ namespace Mega.Tests.ProductGoals
         private static readonly string[] CadenceArms = { "off-1", "on-1", "on-2", "off-2" };
         //◆ The contention arm's runner count: this course's own scaling point, not a product bound.
         private const int ConcurrentRunners = 4;
-        //◆ This course's own driver pause, long enough that the page's motion ends well inside it and the
-        //◆  remainder is a genuinely still page under live capture; never a product deadline or cadence.
-        private const int QuietPauseMs = 12000;
+        //◆ The page's own motion, as 0.5 s passes of this course's animation. The window the record keeps is
+        //◆  the failing row's own: it begins one profile lead-in (lead-in-ms=10000) before that row starts and
+        //◆  ends when the row elapses its default 10 s operation budget, so motion of about six seconds from
+        //◆  the page's load sits inside that window and the rest of the failing row is a still page under live
+        //◆  capture. Both halves are therefore measured from the kept footage itself, with no driver pause
+        //◆  invented and no product deadline or cadence restated here.
+        private const int MotionPasses = 12;
 
         //◆ Compare the same real session/failure/release workload in two fresh independent hosts: one
         //◆ frozen profile declares a Required FailureVideo for the ContinuedFailure a failing
@@ -1501,9 +1505,10 @@ namespace Mega.Tests.ProductGoals
             Assert.True(run.Drained, run.Describe());
         }
 
-        //◆ The one workload every arm runs: establish the session on the motion page, let the page's own
-        //◆  motion stop while capture is live, then the real continued failure this profile may film, end the
-        //◆  session and release. Identical in every arm, so only the frame obligation differs.
+        //◆ The one workload every arm runs: establish the session on the motion page, then the real continued
+        //◆  failure this profile may film, which elapses its own budget while the page's motion ends and the
+        //◆  page goes still inside the very window the failure keeps; then end the session and release.
+        //◆  Identical in every arm, so only the frame obligation differs.
         private static string[] CadenceSteps(string label, string page)
         {
             return new[]
@@ -1515,9 +1520,8 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call", "ExecutionIdentity"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
                     "EstablishSession", page),
-                //◆ The page's own motion ends inside this pause, so its remainder is a genuinely still page
-                //◆  under live capture: the quiet tail this course measures.
-                StockRunnerCase.Step("pause", QuietPauseMs.ToString(CultureInfo.InvariantCulture)),
+                //◆ A real continued failure on the same wrong expectation the cost arms use: it elapses its own
+                //◆  operation budget, which is where this course's still page lives.
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "2", CourseGroup,
                     "VerifyProperty", "#greeting\ttext\tGoodbye Mega"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "3", CourseGroup,
@@ -1528,15 +1532,16 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ This course's own changing-then-still page: the already reviewed footage-motion pattern with a
-        //◆  FIXED iteration count, so the page really repaints for about three seconds and is then genuinely
-        //◆  still for the rest of the protected window. #greeting, #field and #empty are untouched, so every
-        //◆  authored row behaves exactly as on the stock page.
+        //◆  FIXED pass count, so the page really repaints for about six seconds from its own load and then
+        //◆  stops for good, with nothing left in the document that could drive a later paint. #greeting,
+        //◆  #field and #empty are untouched, so every authored row behaves exactly as on the stock page.
         private static void PrepareMotionPage(StockRunnerCase runnerCase)
         {
             File.AppendAllText(new Uri(runnerCase.Page).LocalPath,
                 "<style>@keyframes capture-motion{from{transform:translateX(0)}to{transform:translateX(24px)}}"
-                + "#capture-motion{width:16px;height:16px;background:#a40;"
-                + "animation:capture-motion .5s linear 6 alternate}</style><div id=\"capture-motion\"></div>",
+                + "#capture-motion{width:16px;height:16px;background:#a40;animation:capture-motion .5s linear "
+                + MotionPasses.ToString(CultureInfo.InvariantCulture)
+                + " alternate}</style><div id=\"capture-motion\"></div>",
                 new UTF8Encoding(false));
         }
 
