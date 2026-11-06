@@ -1898,10 +1898,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         }
 
         //◆ the connection ends through the browser's own CloseAsync and the driver through the SDK's
-        //◆  Dispose; the transport is the SDK's and is never disposed by this file. The cut runs on a held task of
-        //◆  its own, never on the caller's thread: Retire stays bounded by its cut and counts the cut as acting.
-        //◇ Playwright 1.61.0's transport close waits for the driver's exit without bound, so neither call may run
-        //◇  on a caller's thread.
+        //◆  Dispose; the transport is the SDK's and is never disposed by this file. Those requests are MADE on
+        //◆  this thread, before this call returns, so the owner that stops a peer next cannot get ahead of them;
+        //◆  everything that waits for them, and the blocking disposal itself, runs on the one held task below,
+        //◆  never on the caller's thread. Retire stays bounded by its cut and counts that task as acting.
+        //◇ Playwright 1.61.0's transport close waits for the driver's exit without bound, so no wait on it may
+        //◇  run on a caller's thread.
         //◆ One cut attempt runs at a time (CutAttempts); a later call starts another for an object the last
         //◆  one did not cover, or again after an attempt that threw. A browser stop (B1's kill) that closes the
         //◆  connection before this cut does is not this file's own close and is recorded as a loss.
@@ -1913,7 +1915,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  threw, so a second close cannot fault the later attempt the deferred driver needs.
         private void DisconnectOwned()
         {
-            Task cutting;
+            IBrowser closeBrowser;
+            IBrowser closeLate;
+            IPlaywright disposeDriver;
             lock (_gate)
             {
                 IBrowser late = _connecting != null && _connecting.Status == TaskStatus.RanToCompletion && _connecting.Result != null && !ReferenceEquals(_connecting.Result, _browser) ? _connecting.Result : null;
@@ -1933,9 +1937,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 _cutBrowser = browser;
                 _cutLate = late;
                 _cutDriver = lateDriver;
-                cutting = Task.Run(() => Attempt(askBrowser, askLate, askDriver));
+                closeBrowser = askBrowser;
+                closeLate = askLate;
+                disposeDriver = askDriver;
             }
-            Own(cutting);
+            //◆ outside the gate, and the one task this ledger owns for the whole teardown: its own first
+            //◆  steps run on this thread, so the close requests are made before this call returns.
+            Own(TeardownAsync(closeBrowser, closeLate, disposeDriver));
         }
 
         //◆ Whether the disposal still waits for the answer only that subprocess can give. Called under the
@@ -1953,21 +1961,80 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         //◆ one held cut attempt; its outcome reaches CutAttempts before the task completes, so the ledger
         //◆  never empties ahead of a recorded throw.
-        private void Attempt(IBrowser browser, IBrowser late, IPlaywright driver)
+        //◆ One admitted attempt's whole teardown: every step is STARTED before any is awaited, so no step
+        //◆  waits for work a later step of its own would cause. Both closes are asked first, on the caller's
+        //◆  thread, before this operation's first await; the driver's disposal is the only genuinely blocking
+        //◆  call, so it goes on its own task, started after both closes were asked and before either is
+        //◆  awaited — which is the order this file has always stated.
+        //◆ Then every started step is awaited whatever the others did, the FIRST failure is the one kept, and
+        //◆  the attempt ledger ends on every path before this task completes. A start that throws becomes its
+        //◆  own faulted task, so the steps after it still start. The disposal's return is never read as the
+        //◆  driver's exit, and nothing started here is left unawaited.
+        private async Task TeardownAsync(IBrowser browser, IBrowser late, IPlaywright driver)
         {
             CutPhase("entered");
+            Task closingLate = late == null ? null : StartClose(late, "late");
+            Task closingBrowser = browser == null ? null : StartClose(browser, "browser");
+            Task disposing = null;
+            if (driver != null)
+            {
+                disposing = Task.Run(() => driver.Dispose());
+                CutPhase("driver-dispose-queued");
+            }
+            Exception failure = await Joined(closingLate, "late-close-awaiting").ConfigureAwait(false);
+            Exception closed = await Joined(closingBrowser, "browser-close-awaiting").ConfigureAwait(false);
+            Exception disposed = await Joined(disposing, "driver-dispose-awaiting").ConfigureAwait(false);
+            failure = failure ?? closed ?? disposed;
+            CutPhase(failure == null ? "ended" : "ended-throwing");
+            _cut.Ended(failure == null ? null : Describe(failure));
+        }
+
+        //◆ asks one connection to close and answers that request's own task, unawaited. The handler is
+        //◆  detached first, so the disconnect this close raises reaches nobody and is not a loss, while every
+        //◆  disconnect before the detach was already recorded. A synchronous throw becomes this task's own
+        //◆  fault, so a later step still starts; the task is not put in the ledger, because this teardown awaits
+        //◆  it and one aggregate attempt is what the ledger owns.
+        //◆ The two labels are different facts: one says the call is about to be made, the other that it
+        //◆  returned its task. Only the second says this API was actually invoked.
+        //◇ Playwright has no Disconnect: CloseAsync is the only public end of a connection, and the measured D3
+        //◇  course showed it raises Disconnected while the separately owned Chrome root stays Alive, so it is this
+        //◇  file's own cut and not a browser stop.
+        //◆ Residual: a genuine loss falling between the detach and the close cannot be told from this own
+        //◆  close by any means this file has, so it is not recorded.
+        private Task StartClose(IBrowser browser, string which)
+        {
+            CutPhase(which + "-close-calling");
             try
             {
-                Cut(browser, late, driver);
+                browser.Disconnected -= OnDisconnected;
+                Task closing = browser.CloseAsync(new BrowserCloseOptions { Reason = "mega-provider-retire" })
+                    ?? Task.FromResult(true);
+                CutPhase(which + "-close-submitted");
+                return closing;
             }
             catch (Exception failure)
             {
-                CutPhase("ended-throwing");
-                _cut.Ended(Describe(failure));
-                return;
+                var refused = new TaskCompletionSource<bool>();
+                refused.SetException(failure);
+                return refused.Task;
             }
-            CutPhase("ended");
-            _cut.Ended(null);
+        }
+
+        //◆ awaits one started step whatever the other steps did and answers its failure, or null when it
+        //◆  succeeded or was never started. It never skips a started step and never rethrows.
+        private async Task<Exception> Joined(Task started, string phase)
+        {
+            if (started == null) return null;
+            CutPhase(phase);
+            try
+            {
+                await started.ConfigureAwait(false);
+                return null;
+            }
+            catch (Exception failure)
+            {
+                return failure;
+            }
         }
 
         //◆ diagnostic only: which step of its own disconnection the admitted attempt entered last, so a
@@ -1978,59 +2045,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private void CutPhase(string phase)
         {
             lock (_gate) _cutPhase = phase;
-        }
-
-        //◆ every step runs even when an earlier one threw; the first failure is then thrown. The driver is
-        //◆  disposed last, after both connections were asked to close, and its return is never read as its exit.
-        private void Cut(IBrowser browser, IBrowser late, IPlaywright driver)
-        {
-            Exception failure = null;
-            if (late != null) failure = Quietly(late, "late");
-            if (browser != null)
-            {
-                Exception closed = Quietly(browser, "browser");
-                failure = failure ?? closed;
-            }
-            try
-            {
-                CutPhase("driver-dispose");
-                if (driver != null) driver.Dispose();
-            }
-            catch (Exception thrown)
-            {
-                failure = failure ?? thrown;
-            }
-            if (failure != null) throw failure;
-        }
-
-        //◆ this provider's own close request: the handler is detached first, so the disconnect this close
-        //◆  raises reaches nobody and is not a loss, while every disconnect before the detach was already recorded.
-        //◆  Answers what CloseAsync faulted with, or null when it completed.
-        //◇ Playwright has no Disconnect: CloseAsync is the only public end of a connection, and the measured D3
-        //◇  course showed it raises Disconnected while the separately owned Chrome root stays Alive, so it is this
-        //◇  file's own cut and not a browser stop.
-        //◆ Residual: a genuine loss falling between the detach and the close cannot be told from this own
-        //◆  close by any means this file has, so it is not recorded.
-        //◆ `which` names this connection in the attempt's phase label only. The two labels are deliberately
-        //◆  distinct: one says the close call has been made and its own task is in hand, the other says this
-        //◆  attempt is standing in the blocking wait on that task. Neither is an outcome, and the task is
-        //◆  joined here exactly as before - nothing is submitted and abandoned, and no fault is swallowed, since
-        //◆  a throw is still returned to the caller unchanged.
-        private Exception Quietly(IBrowser browser, string which)
-        {
-            try
-            {
-                browser.Disconnected -= OnDisconnected;
-                CutPhase(which + "-close");
-                Task closing = browser.CloseAsync(new BrowserCloseOptions { Reason = "mega-provider-retire" });
-                CutPhase(which + "-close-awaiting");
-                closing.GetAwaiter().GetResult();
-                return null;
-            }
-            catch (Exception failure)
-            {
-                return failure;
-            }
         }
 
         //◆ quiet: the ledger is empty, no callback runs, the last cut attempt did not throw, and neither a

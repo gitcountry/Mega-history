@@ -191,8 +191,10 @@ namespace Mega.Tests.CooperationGuarantees
                 //◆  are counted here so a scenario can be compared against itself.
                 ReviewSlice rows = c.Reviews(c.Records().Read).Review.ReadReview(c.Rows(), CancellationToken.None);
                 Assert.Equal(ReviewStatus.Found, rows.Status);
-                //◆ established before it is read: a default array is an unestablished answer, and reading it
-                //◆  as no gaps or no triggers would turn unknown into none.
+                //◆ established before they are read: a default slice array is an unestablished answer, and
+                //◆  reading it as no gaps or no triggers would turn unknown into none. A trigger's own gap ids
+                //◆  are a different matter: a trigger of another kind legitimately names none, so that array is
+                //◆  read as the typed contract allows rather than required to be established.
                 Assert.False(rows.Gaps.IsDefault, "the public slice established no gap array");
                 Assert.False(rows.Triggers.IsDefault, "the public slice established no trigger array");
                 if (conflict)
@@ -220,9 +222,7 @@ namespace Mega.Tests.CooperationGuarantees
                     //◆ attribution read from the triggers themselves: a trigger derived from a gap names that
                     //◆  gap, so no trigger naming this one is the direct fact, independent of anything else
                     //◆  this scenario's own evidence may have derived.
-                    Assert.All(rows.Triggers, item => Assert.False(item.GapIds.IsDefault,
-                        "a trigger established no gap-id array, so reading it as naming none would read unknown as no"));
-                    Assert.DoesNotContain(rows.Triggers, item => item.GapIds.Contains(gapId));
+                    Assert.DoesNotContain(rows.Triggers, item => !item.GapIds.IsDefault && item.GapIds.Contains(gapId));
                 }
                 overallAnswer = answer.Overview.Completeness.Completeness;
                 foreach (CoverageItem item in answer.Overview.Completeness.Items)

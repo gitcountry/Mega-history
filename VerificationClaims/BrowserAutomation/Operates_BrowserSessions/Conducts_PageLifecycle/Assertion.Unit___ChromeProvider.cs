@@ -922,6 +922,24 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void ChromeProvider_JoinsItsReservationAndRetires_WhenTheScopeOwnerStoppedTheDriverUnderAHeldCastCallback()
         {
+            StoppedDriverUnderHeldCallback(false);
+        }
+
+        //◆ The same combination, with ONE premise added and nothing taken away: the teardown is observed
+        //◆  standing in its wait on the browser close before the driver is stopped. It is a positive control for
+        //◆  that ordering and never a replacement for the case above, which keeps the unsynchronised shipping
+        //◆  schedule it was staged for; both run the same course on their own fresh participants.
+        [Fact]
+        public void ChromeProvider_JoinsItsReservationAndRetires_WhenThatStopFindsItsTeardownAlreadyAwaitingTheClose()
+        {
+            StoppedDriverUnderHeldCallback(true);
+        }
+
+        //◆ awaitClosePhase adds the ordered control's own wait and changes nothing else. Every participant -
+        //◆  launcher, provider, ingress, hold - is created here, so each invocation owns its own mutable state
+        //◆  and neither case can see the other's; no production code knows which one is running.
+        private void StoppedDriverUnderHeldCallback(bool awaitClosePhase)
+        {
             var launcher = new JobLaunchedChrome();
             var held = new Hold();
             var ingress = new RecordingIngress();
@@ -955,16 +973,25 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ProviderCloseOutcome fanOut = provider.Retire(null, null, Cut(TimeSpan.Zero), CancellationToken.None);
                 _output.WriteLine("the zero-cut stop fan-out answered " + fanOut.Status.ToString()
                     + " with callbacks still running " + fanOut.CallbacksStillRunning.ToString(CultureInfo.InvariantCulture)
+                    + "; phase " + Field(provider.ReadRetirementDiagnosis(), "cutPhase")
                     + "; " + ingress.Describe());
 
-                //◆ and the premise this case rests on is now waited for rather than assumed: that fan-out's
-                //◆  own disconnection must actually be standing in its blocking wait on the browser close when
-                //◆  the driver is stopped. The wait is this file's own bounded one on real time, never a sleep,
-                //◆  and the callback stays held throughout. A phase that never arrives fails here with the
-                //◆  phase it did reach, which separates a blocked close from an attempt that was admitted and
-                //◆  never started, and from one that got past the close on its own.
-                Assert.True(Within(() => Field(provider.ReadRetirementDiagnosis(), "cutPhase") == "browser-close-awaiting"),
-                    "the disconnection never reached its own blocking wait on the browser close: " + provider.ReadRetirementDiagnosis());
+                //◆ read at once, with no wait of any kind: by the time that fan-out RETURNED, the close
+                //◆  request had already been made. The phase is one label set in program order, so a label at
+                //◆  or past the browser close's own submitted mark says that API returned its task - and any
+                //◆  late connection's close, which is asked before it, had been made too.
+                Assert.Contains(Field(provider.ReadRetirementDiagnosis(), "cutPhase"), new[]
+                {
+                    "browser-close-submitted", "driver-dispose-queued", "late-close-awaiting",
+                    "browser-close-awaiting", "driver-dispose-awaiting", "ended", "ended-throwing"
+                });
+
+                //◆ the ordered control's own extra premise, and only its: the teardown is observed standing
+                //◆  in its wait on the browser close before the driver is stopped. The unordered course above
+                //◆  deliberately does NOT wait, so it keeps the shipping schedule it was staged for.
+                if (awaitClosePhase)
+                    Assert.True(Within(() => Field(provider.ReadRetirementDiagnosis(), "cutPhase") == "browser-close-awaiting"),
+                        "the teardown never reached its own wait on the browser close: " + provider.ReadRetirementDiagnosis());
 
                 //◆ the scope owner's own stop of that exact driver, revalidated, exit observed on the pin.
                 Assert.True(launcher.KillDriver(),
