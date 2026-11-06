@@ -93,8 +93,16 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             Assert.Equal(0, run.Job.ExitCode);
             Assert.Equal(arm, run.Record.Read("arm"));
             Assert.Equal(PinnedProof.ChromeSha256, run.Record.Read("chromeSha256"));
-            Assert.Equal("1", run.Record.Read("driverCandidates"));
             Assert.True(run.Record.Flag("admissionWitness"), "Chrome never witnessed the request this arm claims to have made: " + run.Describe());
+            //◆ exactly one candidate driver, its handle retained before anything was required of it, and its
+            //◆  main module either the expected image or honestly unavailable. The birth agreement itself is the
+            //◆  child's own refusal: a drift past the query's resolution leaves a premise line instead.
+            Assert.Equal("1", run.Record.Read("driverCandidates"));
+            Assert.Equal("true", run.Record.Read("driverHandleRetained"));
+            Assert.Contains(run.Record.Read("driverMainModule"), new[] { "expected", "unavailable" });
+            //◆ the browser root's loss is this arm's own observation through the handle it held, so an
+            //◆  unconfirmed or unestablished kill never stands in for it.
+            Assert.Equal("exited", run.Record.Read("chromeKilled"));
             return run;
         }
     }

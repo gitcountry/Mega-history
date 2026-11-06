@@ -1,7 +1,8 @@
-//◆ Runs one settlement arm in a fresh contained child owning a real pinned Chrome, the cached SDK driver and
+//◆ Runs one settlement arm in a child that owns a real pinned Chrome, the cached SDK driver and one request.
 //◆ Best-known arts: cross-process provider probe; owned containment; exact process identity.
 //◇ Minimal sufficiency: the public SDK's own Task is observed in a child whose Job proves its tree is gone.
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -161,6 +162,13 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
         internal const string HealthyArm = "settlement-healthy";
 
         private const string Marker = "mega-settlement-admitted";
+        //◆ the driver bundle and the verb this exact cached SDK stages and declares in its own bundle, so the
+        //◆  argument vector is matched against the SDK's own words rather than an assumed shape.
+        private const string DriverBundleRelative = @".playwright\package\cli.js";
+        private const string DriverVerb = "run-driver";
+        //◆ one microsecond: the documented resolution of a WMI datetime, which is the coarser of the two
+        //◆  births being compared. Not the held handle's own 100 ns tick, which this control cannot require.
+        private const long WmiBirthToleranceTicks = 10;
         private const int UsageExit = 2;
         private const int PremiseExit = 3;
         private const int FaultExit = 4;
@@ -214,6 +222,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             Process chrome = null;
             Process driver = null;
             OwnedDriver owned = null;
+            ManualResetEventSlim admitted = null;
             try
             {
                 chrome = Process.Start(new ProcessStartInfo(chromeImage, Arguments(profile)) { UseShellExecute = false, WorkingDirectory = profile });
@@ -237,8 +246,12 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
                 //◆  request is established as EXECUTED by Chrome rather than merely created here. The request is
                 //◆  the public page evaluate; 1.61 offers no options or timeout overload for it, so nothing
                 //◆  shortens it and a never-resolving promise keeps it outstanding by construction.
-                var admitted = new ManualResetEventSlim(false);
-                page.Console += (sender, message) => { if (message != null && message.Text == Marker) admitted.Set(); };
+                //◇ The signal outlives this block and is released only once no further callback can reach it,
+                //◇ which is after the driver is gone; releasing it earlier would set a disposed event in the SDK's
+                //◇ own delivery.
+                admitted = new ManualResetEventSlim(false);
+                ManualResetEventSlim signal = admitted;
+                page.Console += (sender, message) => { if (message != null && message.Text == Marker) signal.Set(); };
                 Task<string> request = page.EvaluateAsync<string>(Script(arm == HealthyArm));
                 bool witness = admitted.Wait(AdmissionWaitMs);
                 record.Append("admissionWitness=").Append(witness ? "true" : "false").Append('\n');
@@ -252,6 +265,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             finally
             {
                 Release(chrome, driver, owned, record);
+                if (admitted != null) admitted.Dispose();
                 try { Directory.Delete(profile, true); }
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }
@@ -268,7 +282,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             record.Append("driverAliveBeforeDispose=").Append(driver.HasExited ? "false" : "true").Append('\n');
             if (driver.HasExited) { record.Append("premise=driver-already-gone\n"); return PremiseExit; }
             owned.Dispose(record);
-            record.Append("driverExitObserved=").Append(Exited(driver) ? "true" : "false").Append('\n');
+            record.Append("driverExitObserved=").Append(Exited(driver, record, "driver") ? "true" : "false").Append('\n');
             Settled(record, request);
             return 0;
         }
@@ -278,7 +292,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
         private static int DriverLoss(StringBuilder record, Task<string> request, OwnedDriver owned, Process chrome, Process driver)
         {
             Kill(driver, record, "driver");
-            record.Append("driverExitObserved=").Append(driver.HasExited ? "true" : "false").Append('\n');
+            record.Append("driverExitObserved=").Append(Exited(driver, record, "driver") ? "true" : "false").Append('\n');
             record.Append("driverAliveBeforeDispose=false\n");
             Settled(record, request);
             owned.Dispose(record);
@@ -294,7 +308,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             if (request.Status == TaskStatus.RanToCompletion) record.Append("value=").Append(request.Result ?? "null").Append('\n');
             record.Append("driverAliveBeforeDispose=").Append(driver.HasExited ? "false" : "true").Append('\n');
             owned.Dispose(record);
-            record.Append("driverExitObserved=").Append(Exited(driver) ? "true" : "false").Append('\n');
+            record.Append("driverExitObserved=").Append(Exited(driver, record, "driver") ? "true" : "false").Append('\n');
             Kill(chrome, record, "chrome");
             return 0;
         }
@@ -329,17 +343,29 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             return "other";
         }
 
-        //◆ the SDK driver this child's own SDK call started, identified positively and never guessed: a DIRECT
-        //◆  child of this process whose image is exactly this assembly's own staged node payload and whose command
-        //◆  line carries the driver bundle. Exactly one such child must exist; anything else refuses the premise.
-        //◆  The identity is then held as a retained handle with its birth, so the identifier cannot be reused.
-        //◇ The bundle is matched on cli.js, which this exact cached assembly carries; the driver's own verb is
-        //◇ not a string this control could verify in that assembly, so it is not asserted.
+        //◆ the SDK driver this child's own SDK call started, identified positively and never guessed. Exactly
+        //◆  one candidate must satisfy every clause: it is a DIRECT child of THIS process (the parent identifier
+        //◆  is read back and compared, not only asked for in the query); its image is exactly this assembly's own
+        //◆  staged node payload; and its argument vector carries this assembly's own staged cli.js immediately
+        //◆  followed by the driver verb, split by the standard Windows split rather than searched as text.
+        //◆ The handle is then opened and RETAINED before anything is required of it, and the birth the query
+        //◆  reported is compared with the birth that held handle reports. That comparison is what bounds identifier
+        //◆  reuse between the query and the open; without it the pid could belong to another process by then.
+        //◇ The query's birth is a WMI datetime, whose documented resolution is microseconds, so the two are
+        //◇ required to agree within one microsecond rather than to the handle's own 100 ns tick.
+        //◆ Anything short of all of that - no candidate, several, an unreadable birth, a parent that is not
+        //◆  this process, or a main module that contradicts the expected image - refuses the premise before any
+        //◆  kill. There is no weaker fallback: no image-name search, no global snapshot difference, no adoption.
         private static Process IdentifiedDriver(string driverImage, StringBuilder record)
         {
+            int own = Process.GetCurrentProcess().Id;
+            string bundle = Path.Combine(AppContext.BaseDirectory, DriverBundleRelative);
+            record.Append("driverBundle=").Append(bundle).Append('\n');
+            if (!File.Exists(bundle)) { record.Append("premise=driver-bundle-absent\n"); return null; }
             var found = new List<int>();
-            string query = "SELECT ProcessId, ExecutablePath, CommandLine FROM Win32_Process WHERE ParentProcessId = "
-                + Process.GetCurrentProcess().Id.ToString(CultureInfo.InvariantCulture);
+            string birth = null;
+            string query = "SELECT ProcessId, ParentProcessId, CreationDate, ExecutablePath, CommandLine FROM Win32_Process"
+                + " WHERE ParentProcessId = " + own.ToString(CultureInfo.InvariantCulture);
             using (var searcher = new ManagementObjectSearcher(query))
             using (ManagementObjectCollection children = searcher.Get())
             {
@@ -347,33 +373,87 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
                 {
                     using (child)
                     {
-                        string image = Convert.ToString(child["ExecutablePath"], CultureInfo.InvariantCulture);
-                        string command = Convert.ToString(child["CommandLine"], CultureInfo.InvariantCulture) ?? "";
+                        if (Convert.ToInt32(child["ParentProcessId"], CultureInfo.InvariantCulture) != own) continue;
+                        string image = child["ExecutablePath"] as string;
+                        string command = child["CommandLine"] as string;
                         if (!string.Equals(image, driverImage, StringComparison.OrdinalIgnoreCase)) continue;
-                        if (command.IndexOf("cli.js", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                        if (!DrivesTheBundle(command, driverImage, bundle)) continue;
                         found.Add(Convert.ToInt32(child["ProcessId"], CultureInfo.InvariantCulture));
+                        birth = child["CreationDate"] as string;
                         record.Append("driverCommandLine=").Append(OneLine(command)).Append('\n');
                     }
                 }
             }
             record.Append("driverCandidates=").Append(found.Count.ToString(CultureInfo.InvariantCulture)).Append('\n');
-            if (found.Count != 1) { record.Append("premise=driver-identity-unestablished\n"); return null; }
+            if (found.Count != 1 || birth == null) { record.Append("premise=driver-identity-unestablished\n"); return null; }
+            Process driver = null;
             try
             {
-                Process driver = Process.GetProcessById(found[0]);
+                DateTime queried = ManagementDateTimeConverter.ToDateTime(birth);
+                driver = Process.GetProcessById(found[0]);
                 record.Append("driverPid=").Append(driver.Id.ToString(CultureInfo.InvariantCulture)).Append('\n');
-                record.Append("driverStarted=").Append(Stamp(driver.StartTime)).Append('\n');
+                record.Append("driverHandleRetained=").Append(driver.Handle == IntPtr.Zero ? "false" : "true").Append('\n');
+                DateTime held = driver.StartTime;
+                record.Append("driverQueriedBirth=").Append(Stamp(queried)).Append('\n');
+                record.Append("driverHeldBirth=").Append(Stamp(held)).Append('\n');
+                long drift = Math.Abs((held - queried).Ticks);
+                record.Append("driverBirthDriftTicks=").Append(drift.ToString(CultureInfo.InvariantCulture)).Append('\n');
+                if (drift > WmiBirthToleranceTicks)
+                {
+                    record.Append("premise=driver-identity-reused\n");
+                    driver.Dispose();
+                    return null;
+                }
+                string module = MainModuleOf(driver, driverImage);
+                record.Append("driverMainModule=").Append(module).Append('\n');
+                if (module == "unexpected")
+                {
+                    record.Append("premise=driver-identity-unestablished\n");
+                    driver.Dispose();
+                    return null;
+                }
                 return driver;
             }
-            catch (ArgumentException)
+            catch (Exception failure)
             {
+                record.Append("driverIdentityFault=").Append(Kind(failure)).Append('\n');
                 record.Append("premise=driver-identity-unestablished\n");
+                if (driver != null) driver.Dispose();
                 return null;
             }
         }
 
+        //◆ the argument vector, split the standard Windows way by the shared launcher facility: the staged
+        //◆  node image as written, then this assembly's own staged cli.js immediately followed by the driver verb
+        //◆  the cached bundle itself declares. Position, never a substring of raw text.
+        private static bool DrivesTheBundle(string command, string driverImage, string bundle)
+        {
+            if (command == null) return false;
+            string[] argv = JobLaunch.Arguments(command);
+            if (argv == null || argv.Length < 3) return false;
+            if (!string.Equals(argv[0], driverImage, StringComparison.OrdinalIgnoreCase)) return false;
+            for (int at = 1; at + 1 < argv.Length; at++)
+                if (string.Equals(argv[at], bundle, StringComparison.OrdinalIgnoreCase) && argv[at + 1] == DriverVerb) return true;
+            return false;
+        }
+
+        //◆ an additional pin when the platform gives one: the held process's own main module. Unavailable is
+        //◆  recorded as such and refuses nothing; a module that is not the expected image refuses the premise.
+        private static string MainModuleOf(Process driver, string driverImage)
+        {
+            try
+            {
+                string file = driver.MainModule == null ? null : driver.MainModule.FileName;
+                if (file == null) return "unavailable";
+                return string.Equals(file, driverImage, StringComparison.OrdinalIgnoreCase) ? "expected" : "unexpected";
+            }
+            catch (InvalidOperationException) { return "unavailable"; }
+            catch (System.ComponentModel.Win32Exception) { return "unavailable"; }
+            catch (NotSupportedException) { return "unavailable"; }
+        }
+
         //◆ terminates exactly the retained identity, after re-reading its own birth through that same handle,
-        //◆  and observes the exit it caused. No image name, no machine-wide search and no adoption.
+        //◆  and records only what it positively observed: exited means this handle's own exit was seen.
         private static void Kill(Process process, StringBuilder record, string which)
         {
             try
@@ -389,14 +469,31 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
                 record.Append(which).Append("Killed=").Append(exited ? "exited" : "unconfirmed").Append('\n');
                 record.Append(which).Append("KilledBirth=").Append(born).Append('\n');
             }
-            catch (InvalidOperationException) { record.Append(which).Append("Killed=gone\n"); }
-            catch (System.ComponentModel.Win32Exception) { record.Append(which).Append("Killed=refused\n"); }
+            catch (InvalidOperationException) { record.Append(which).Append("Killed=unestablished-no-associated-process\n"); }
+            catch (System.ComponentModel.Win32Exception) { record.Append(which).Append("Killed=unestablished-refused\n"); }
         }
 
-        private static bool Exited(Process process)
+        //◆ a POSITIVE exit witness or nothing: only this handle's own observed exit answers true. A handle
+        //◆  that cannot be waited on - invalid, disposed, never associated - establishes nothing at all and is
+        //◆  recorded as unestablished, never read as an exit.
+        private static bool Exited(Process process, StringBuilder record, string which)
         {
-            try { return process.WaitForExit(ExitWaitMs); }
-            catch (InvalidOperationException) { return true; }
+            try
+            {
+                if (process.WaitForExit(ExitWaitMs)) return true;
+                record.Append(which).Append("ExitUnobserved=waited\n");
+                return false;
+            }
+            catch (InvalidOperationException)
+            {
+                record.Append(which).Append("ExitUnestablished=no-associated-process\n");
+                return false;
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                record.Append(which).Append("ExitUnestablished=refused\n");
+                return false;
+            }
         }
 
         //◆ this child's own cleanup, run whatever the arm did: anything of its own still alive is ended
@@ -489,26 +586,24 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             return new SettlementRun(job, written, evidence);
         }
 
-        //◆ the child's whole environment, named rather than inherited: the Windows roots it needs, this arm's
-        //◆  own TEMP and TMP, and the browsers path only when this run itself set one.
+        //◆ this run's COMPLETE inherited environment, with this arm's own TEMP and TMP replacing the
+        //◆  launcher's and nothing else changed: whatever the route gave this process - PATH, DOTNET_ROOT, every
+        //◆  PLAYWRIGHT_ variable - reaches the child unchanged. No allowlist and no environment policy here.
+        //◇ A name the facility's own block contract cannot carry (empty, or holding '=' or NUL, as Windows's
+        //◇ hidden per-drive entries do) is left out rather than refusing the launch; nothing else is filtered.
         private static IDictionary<string, string> ChildEnvironment(string evidence)
         {
-            var block = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            var block = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables())
             {
-                { "TEMP", evidence },
-                { "TMP", evidence }
-            };
-            string[] names =
-            {
-                "SystemRoot", "windir", "SystemDrive", "PATH", "PATHEXT", "USERPROFILE", "LOCALAPPDATA",
-                "APPDATA", "ProgramData", "ProgramFiles", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE",
-                "COMPUTERNAME", "PLAYWRIGHT_BROWSERS_PATH"
-            };
-            foreach (string name in names)
-            {
-                string value = Environment.GetEnvironmentVariable(name);
-                if (value != null && !block.ContainsKey(name)) block[name] = value;
+                string name = entry.Key as string;
+                string value = entry.Value as string;
+                if (string.IsNullOrEmpty(name) || value == null) continue;
+                if (name.IndexOf('=') >= 0 || name.IndexOf('\0') >= 0 || value.IndexOf('\0') >= 0) continue;
+                block[name] = value;
             }
+            block["TEMP"] = evidence;
+            block["TMP"] = evidence;
             return block;
         }
 
