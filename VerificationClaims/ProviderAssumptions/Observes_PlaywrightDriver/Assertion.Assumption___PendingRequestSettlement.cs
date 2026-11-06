@@ -41,6 +41,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
         {
             SettlementRun run = Completed(DriverSettlementChild.OwnDisposeArm);
             Assert.Equal("true", run.Record.Read("driverAliveBeforeDispose"));
+            Assert.Equal("true", run.Record.Read("requestPendingBeforeDispose"));
             Assert.Equal("true", run.Record.Read("disposeReturned"));
             Assert.Equal("true", run.Record.Read("driverExitObserved"));
             Assert.True(run.Record.Flag("completed"),

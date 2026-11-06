@@ -281,6 +281,9 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             record.Append("statusAfterRootLoss=").Append(request.Status.ToString()).Append('\n');
             record.Append("driverAliveBeforeDispose=").Append(driver.HasExited ? "false" : "true").Append('\n');
             if (driver.HasExited) { record.Append("premise=driver-already-gone\n"); return PremiseExit; }
+            bool pending = !request.IsCompleted;
+            record.Append("requestPendingBeforeDispose=").Append(pending ? "true" : "false").Append('\n');
+            if (!pending) { record.Append("premise=request-already-settled-before-dispose\n"); return PremiseExit; }
             owned.Dispose(record);
             record.Append("driverExitObserved=").Append(Exited(driver, record, "driver") ? "true" : "false").Append('\n');
             Settled(record, request);
