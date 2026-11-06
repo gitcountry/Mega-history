@@ -2985,7 +2985,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (outcome.Status == ProviderStatus.Done || session == null) return outcome;
                 try
                 {
-                    var loss = new FrameLoss(FrameLossStage.Provider, FrameLossGroup.Ordinary, FrameLossReason.Provider, 0, false, 1, 1, 0, false, null, null, null, null, 0);
+                    //◆ the typed reason carries what the stage text cannot: a summary omits provider stage
+                    //◆  text and counts only its bytes, so StartUnconfirmed beside Provider is the only way a
+                    //◆  reader of that summary can still tell an unestablished attachment from a counted
+                    //◆  provider loss. Count, extent and receipt stay unknown either way.
+                    var loss = new FrameLoss(FrameLossStage.Provider, FrameLossGroup.Ordinary, FrameLossReason.Provider | FrameLossReason.StartUnconfirmed, 0, false, 1, 1, 0, false, null, null, null, null, 0);
                     _owner._ingress.Enqueue(new FrameEvent(FrameEventKind.Degradation, session.ExecutionId, session, null, null, "subscribe-unconfirmed", loss));
                 }
                 catch (Exception)

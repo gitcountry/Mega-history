@@ -597,11 +597,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return new MonotonicCut(clock.GetTimestamp(), bound);
         }
 
-        private void RetiredWithAccountedCleanup(ChromeProvider provider, JobLaunchedChrome launcher, MonotonicCut cut)
-        {
-            RetiredWithAccountedCleanup(provider, launcher, cut, TimeProvider.System);
-        }
-
         //◆ clock is the SAME TimeProvider this provider received, because this course stamps every pass
         //◆  after the first from it (see Stamped). The aggregate wall below stays real time deliberately: the
         //◆  containment of this suite's own course is not something a subject's clock may extend or shorten.

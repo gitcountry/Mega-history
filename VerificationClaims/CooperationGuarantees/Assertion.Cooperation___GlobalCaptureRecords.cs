@@ -77,8 +77,13 @@ namespace Mega.Tests.CooperationGuarantees
         //◆  for the boundary rather than the already-spent execution cut), then the real public Review over
         //◆  the closed, durable record. Capture's own sources are always retired, even on a failed assertion,
         //◆  so no owned timer or folder is left behind.
+        //◆ unconfirmed: the exact FrameLoss shape the native provider emits for a capture attachment it
+        //◆  could not establish, relayed through the existing frame-stream seam so that everything after it -
+        //◆  the real capture producer's own gap mapping, the real record's bytes and the public review read - is
+        //◆  the real thing. A live browser reaching this join in one process stays owed and separate.
         private static CoverageItem RunScenario(string caseName, string recordedCauseIdentity,
-            string producedCauseIdentity, out EvidenceCompleteness overall, bool conflict = false)
+            string producedCauseIdentity, out EvidenceCompleteness overall, bool conflict = false,
+            FrameLoss unconfirmed = null)
         {
             var course = new ReadSelectionRecordCourse(caseName);
             CoverageItem video = null;
@@ -100,7 +105,7 @@ namespace Mega.Tests.CooperationGuarantees
                     ? recordedCause : c.BoundaryCause(producedCauseIdentity);
 
                 const string gapId = "gap-frames-Provider-Ordinary";
-                FrameLoss loss = null;
+                FrameLoss loss = unconfirmed;
                 if (conflict)
                 {
                     var conflictingGap = new GapFact(gapId, "BrowserFrames", GapKind.Withdrawn,
@@ -196,6 +201,19 @@ namespace Mega.Tests.CooperationGuarantees
                     Assert.Single(answer.FailureItems.Items, item =>
                         item.Kind == "required-evidence-gap" && item.Reason == disclosed.Reason);
                 }
+                if (unconfirmed != null)
+                {
+                    //◆ the public read: that report's own typed reason survived the real producer's gap
+                    //◆  mapping and the real record's bytes, and is what a reviewer sees. Unknown count and
+                    //◆  source keep it Unknown rather than Missing, and the extent says its source extent is
+                    //◆  unestablished - no lost frame and no missing interval is claimed anywhere.
+                    ReviewSlice rows = c.Reviews(c.Records().Read).Review.ReadReview(c.Rows(), CancellationToken.None);
+                    Assert.Equal(ReviewStatus.Found, rows.Status);
+                    GapFact frames = Assert.Single(rows.Gaps, item => item.Identity == gapId);
+                    Assert.Equal("the Provider stage reported Provider, StartUnconfirmed", frames.Reason);
+                    Assert.Equal(GapKind.Unknown, frames.Kind);
+                    Assert.Equal("BrowserFrames", frames.Source);
+                }
                 overallAnswer = answer.Overview.Completeness.Completeness;
                 foreach (CoverageItem item in answer.Overview.Completeness.Items)
                     if (item.Source == EvidenceSourceKind.FailureVideo) video = item;
@@ -207,6 +225,28 @@ namespace Mega.Tests.CooperationGuarantees
             });
             overall = overallAnswer;
             return video;
+        }
+
+        //◆ The provider's own unconfirmed-start report, carried to the public review by the real capture
+        //◆  producer and the real record: its TYPED reason is what survives as the gap's own reason, which the
+        //◆  omitted provider stage text never could. The gap stays Unknown because its count and source are
+        //◆  unknown, so no lost frame, missing interval or automation failure is created by it, and this
+        //◆  execution's own video coverage is unaffected by its presence.
+        //◆ Seam, stated rather than implied: the report is relayed at the existing frame-stream seam with the
+        //◆  exact shape the native provider emits, which that provider's own unit proves it emits. Everything
+        //◆  after that seam here is real; a live browser reaching this join in one process stays owed.
+        [Fact]
+        public void FrameLossGap_KeepsTheUnconfirmedStartReason_ThroughTheActualCaptureBoxAndReview()
+        {
+            var unconfirmed = new FrameLoss(FrameLossStage.Provider, FrameLossGroup.Ordinary,
+                FrameLossReason.Provider | FrameLossReason.StartUnconfirmed, 0L, false, 1, 1, 0L, false,
+                null, null, null, null, 0);
+            CoverageItem video = RunScenario("global-capture-unconfirmed", "lc-global-coop-unconfirmed",
+                "lc-global-coop-unconfirmed", out EvidenceCompleteness overall, false, unconfirmed);
+            Assert.Equal(1, video.Expected);
+            Assert.Equal(0, video.Present);
+            Assert.Equal(CoverageStanding.Pending, video.Standing);
+            Assert.Equal(EvidenceCompleteness.Owed, overall);
         }
 
         //◆ Same expectation as the existing read-selection coverage: the operation and the record's own answer

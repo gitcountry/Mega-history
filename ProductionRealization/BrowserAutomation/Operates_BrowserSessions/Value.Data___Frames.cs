@@ -32,8 +32,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
     //◆  bound (OverBound), its capacity (Full) and a failed or unfinished retention (WriteFailed). Value 4 stays
     //◆  unused. Flags states the bitset these values already were; a reader reports the stage with the cause
     //◆  rather than treating a combined integer as a diagnosis.
+    //◆ StartUnconfirmed: a capture attachment this provider could not establish, so that session's capture is
+    //◆  unestablished. It is the one distinction provider stage text could not carry, because a summary omits
+    //◆  that text and counts only its bytes. It never states a lost frame, a missing interval, a process death
+    //◆  or an automation failure, and it is no degradation trigger: it accompanies Provider on a report whose
+    //◆  count and source stay unknown, and a reader that treats it as a counted loss is reading it wrong.
     [Flags]
-    public enum FrameLossReason { None = 0, Full = 1, Oversize = 2, Provider = 8, OverBound = 16, WriteFailed = 32, UnorderedCutoff = 64, FramingRefused = 128 }
+    public enum FrameLossReason { None = 0, Full = 1, Oversize = 2, Provider = 8, OverBound = 16, WriteFailed = 32, UnorderedCutoff = 64, FramingRefused = 128, StartUnconfirmed = 256 }
     //◆ counters/flags of actually observed losses, never a synthesized screenshot count. Counts saturate;
     //◆  CountComplete becomes false on a countless report or overflow. SourceComplete only when every contribution has
     //◆  a comparable observed source: First/Last are then an envelope, never an exact missing interval. Partial known

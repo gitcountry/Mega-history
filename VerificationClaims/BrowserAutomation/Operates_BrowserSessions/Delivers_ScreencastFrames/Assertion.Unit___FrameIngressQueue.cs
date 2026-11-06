@@ -461,6 +461,35 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal("Provider|Ordinary|8|3|False|3|2|3|False|50/50|80/80|300/300|320/320|25", FrameSamples.Describe(loss));
         }
 
+        //◆ A provider report's own typed reason is merged into the summary this queue publishes, while its
+        //◆  stage text stays omitted and only counted: that is why the distinction has to travel as a reason.
+        //◆  Here the exact shape the provider emits for an attachment it could not establish - Provider with
+        //◆  StartUnconfirmed, unknown count, no extent, one unknown-count report - comes back with both bits
+        //◆  set, no known count, no source envelope, and the stage text's bytes counted and nothing more.
+        [Fact]
+        public void Degradation_MergesAProviderReportsOwnTypedReason_WhileItsStageTextStaysOmitted()
+        {
+            Bind();
+            var unconfirmed = new FrameLoss(FrameLossStage.Provider, FrameLossGroup.Ordinary,
+                FrameLossReason.Provider | FrameLossReason.StartUnconfirmed, 0, false, 1, 1, 0, false,
+                null, null, null, null, 0);
+            Assert.Equal(IngressAnswer.Accepted,
+                _queue.TryEnqueue(FrameSamples.Degradation(unconfirmed, 400, "subscribe-unconfirmed")));
+
+            FrameLoss summary = Assert.Single(_queue.Losses());
+            Assert.Equal("Provider, StartUnconfirmed", summary.Reasons.ToString());
+            Assert.Equal(FrameLossReason.Provider | FrameLossReason.StartUnconfirmed, summary.Reasons);
+            Assert.Equal(0, summary.KnownCount);
+            Assert.False(summary.CountComplete);
+            Assert.Equal(1, summary.Reports);
+            Assert.Equal(1, summary.UnknownCountReports);
+            Assert.Null(summary.FirstSource);
+            Assert.Null(summary.LastSource);
+            Assert.Equal(21, summary.OmittedStageBytes);
+            Assert.Equal(0, _queue.AdmittedFor(FrameSamples.Binding()));
+            Assert.Equal(0, _queue.Discarded);
+        }
+
         //◇ The same old image (50) is sampled at 2000 and at 600, so only the sample point can decide its fate.
         [Fact]
         public void TryEnqueue_ClassifiesBySamplePoint_AndKeepsCutoffUncertaintySeparate_WhenClosing()
