@@ -235,14 +235,20 @@ namespace Mega.TestExecution.Controls_LiveExecution
         public ExecutionBinding Binding { get; }
         public string RequestId { get; }
         public MonotonicCut Cut { get; }
-        //◆ The caller's own witness that at least one ALREADY ACTIVATED operation of valid supported vocabulary was
-        //◆  dispatched and answered as completed-failed. Required, so no end omits what its caller observed.
-        //◆ It says nothing else: a locally refused or malformed authored row, an unestablished outcome, a lapse and
-        //◆  a withdrawal are not completion failures and leave it false. False is therefore the absence of such a
-        //◆  witness, never a claim that every operation succeeded.
-        //◇ Needed because the caller observes each operation's own answer, while the runtime's accepted command
-        //◇ summary is what the ending reads: without this one bit, a real supported failure the caller already saw
-        //◇ could be absent from the aggregate the terminal is elected from.
+        //◆ This field's whole meaning, and the caller duty on both sides of it.
+        //◆ True states that at least one operation of this execution, authored for an ALREADY ACTIVATED execution
+        //◆  and accepted by the caller's supported vocabulary, either was answered as completed-failed or reached
+        //◆  no established completion at all -- its line could not be encoded within the transport frame, its send
+        //◆  was undelivered, the transport refused it, the exchange ended without an answer, or the reply did not
+        //◆  decode. A caller states it for its own execution only, once, and never withdraws it.
+        //◆ False states the absence of that witness, never that every operation succeeded. Four things leave it
+        //◆  false and a caller may not report any of them here: an authored row the caller's own vocabulary
+        //◆  refused, a row attempted with no activation, a row refused because an earlier row already stopped the
+        //◆  script, and the runtime's own typed deadline answer, which carries its own cause and terminal.
+        //◆ Required, so an end never omits what its caller observed; a receiver may not default it.
+        //◇ Needed because the caller observes answers the runtime never receives, while the runtime's accepted
+        //◇ command summary is what the ending reads. Without this one bit an execution whose only supported
+        //◇ operation never reached the runtime at all elects a clean normal end.
         public bool SupportedCompletionFailed { get; }
     }
 

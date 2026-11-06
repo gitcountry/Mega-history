@@ -16,9 +16,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         internal ExecutionBinding Binding { get; }
         internal VideoJob Job { get; }
         internal ImmutableArray<WindowFact> Windows { get; }
-        //◆ The attempt's own frozen loss input, retained with the job so a resumption bands the same extents the
-        //◆  first attempt was given. Empty is observed none; default is unestablished, which only the route that
-        //◆  was handed no loss input at all supplies.
+        //◆ The attempt's own frozen ProcessVideoRequest.Losses, which owns their meaning, retained with the job so
+        //◆  a resumption bands the same extents the first attempt was given. Default here is the verification
+        //◆  route, which is handed no loss input at all.
         internal ImmutableArray<MissingExtent> Losses { get; }
         internal VideoSpecification Specification { get; }
         internal CaptureTerms Capture { get; }

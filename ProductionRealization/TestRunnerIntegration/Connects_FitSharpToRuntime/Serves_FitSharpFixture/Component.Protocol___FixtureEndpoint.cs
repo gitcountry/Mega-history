@@ -29,11 +29,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private bool _activateAttempted;
         private ExecutionBinding _activated;
         private bool _rowsStopped;
-        //◆ Set once a row this endpoint actually dispatched after activation came back from the runtime with a
-        //◆  completed-failed answer. It is taken from a decoded runtime answer only, so a row refused by this
-        //◆  endpoint's own vocabulary or parameters, an unestablished outcome, a lapse and a withdrawal never set
-        //◆  it: a malformed script stays a framework refusal and does not become a runtime failure.
-        //◆ Sticky, because a real failure already answered is not undone by a later passing row.
+        //◆ What EndRequest.SupportedCompletionFailed states, as this endpoint observed it across the whole script.
+        //◆ Set only, so a later passing row does not undo a failure already observed, and read once at End.
         private bool _supportedCompletionFailed;
         private bool _released;
         private bool _retireFrameReached;
@@ -227,24 +224,26 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (refusal != null) return Stop(LineStatus.Refused, refusal);
             AuthoredLine line = FitSharpVocabulary.Translate(request);
             string id = NextId();
+            //◆ From here the row is this execution's own supported operation, so every answer that leaves its
+            //◆  completion unestablished is a supported-completion failure. Only the runtime's own typed deadline
+            //◆  answer is not: that deadline carries its own cause and terminal.
             ImmutableArray<byte> payload = _codec.EncodeExecute(new ExecuteRequest(_activated, id, line));
-            if (payload.IsDefault) return Stop(LineStatus.Refused, "the line cannot be encoded within the frame bound");
+            if (payload.IsDefault) return StopAsCompletionFailure(LineStatus.Refused, "the line cannot be encoded within the frame bound");
             ChannelReply reply = _channel.Send(new ChannelFrame(ChannelFrameKind.Execute, id, payload), cut, cancellation);
-            if (reply.Status == ChannelReplyStatus.Undelivered) return Stop(LineStatus.Unestablished, "Undelivered: the line's outcome is unknown and it is not sent again");
-            if (reply.Status == ChannelReplyStatus.OverBound) return Stop(LineStatus.Refused, "refused before dispatch (OverBound)");
-            if (reply.Status != ChannelReplyStatus.Answered) return Stop(LineStatus.Unestablished, ReplyMessage(reply.Status));
+            if (reply.Status == ChannelReplyStatus.Undelivered) return StopAsCompletionFailure(LineStatus.Unestablished, "Undelivered: the line's outcome is unknown and it is not sent again");
+            if (reply.Status == ChannelReplyStatus.OverBound) return StopAsCompletionFailure(LineStatus.Refused, "refused before dispatch (OverBound)");
+            if (reply.Status != ChannelReplyStatus.Answered) return StopAsCompletionFailure(LineStatus.Unestablished, ReplyMessage(reply.Status));
             if (_codec.ReplyKindOf(reply.Payload) == ReplyPayloadKind.Timeout)
             {
                 return _codec.DecodeTimeout(reply.Payload) == null
-                    ? Stop(LineStatus.Unestablished, "malformed timeout answer")
+                    ? StopAsCompletionFailure(LineStatus.Unestablished, "malformed timeout answer")
                     : Stop(LineStatus.Expired, "the execution deadline answered this line");
             }
             LineAnswer answer = _codec.DecodeLineAnswer(reply.Payload);
-            if (answer == null) return Stop(LineStatus.Unestablished, "malformed line answer");
+            if (answer == null) return StopAsCompletionFailure(LineStatus.Unestablished, "malformed line answer");
             ScriptRowAnswer row = FitSharpVocabulary.Answer(answer);
-            //◆ This row was activated, accepted by the vocabulary and actually dispatched, so a failed completion
-            //◆  in its decoded answer is the one witness End carries. Continuation is a separate decision: both
-            //◆  the continued and the stopping failure are real completion failures.
+            //◇ Kept beside the unestablished answers above because an accepted result's own append may not be
+            //◇ durable, so the runtime's accepted summary cannot be relied on to carry this failure.
             if (row.Status == ScriptRowStatus.FailedContinue || row.Status == ScriptRowStatus.FailedStop)
                 _supportedCompletionFailed = true;
             if (!row.ContinueScript) _rowsStopped = true;
@@ -376,6 +375,15 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         {
             _rowsStopped = true;
             return FitSharpVocabulary.Answer(new LineAnswer(status, message, ContinuationKind.Stop, null, TerminalPersistence.NotApplicable));
+        }
+
+        //◆ Stop this row AND report its supported completion as failed. The row's own status is whatever it
+        //◆  actually is, Refused as well as Unestablished: a transport that refused the line still left this
+        //◆  execution's own supported operation without an established completion.
+        private ScriptRowAnswer StopAsCompletionFailure(LineStatus status, string message)
+        {
+            _supportedCompletionFailed = true;
+            return Stop(status, message);
         }
 
         private MonotonicCut Stamp(TimeSpan budget)

@@ -2338,14 +2338,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return Exact(owned, held);
         }
 
-        //◆ The established frame-source losses this execution's own Evidence prefix holds, as the extents an encode
-        //◆  is given: a gap whose producer stated BrowserFrames as its origin and whose kind is Missing, which is
-        //◆  the pair that means lost samples over a real extent.
-        //◆ An origin this prefix never established is not read as BrowserFrames, and an Unknown or Unavailable kind
-        //◆  is not read as a missing extent, so neither reaches an encode as observed loss. Empty therefore means
-        //◆  this prefix established none, which is a different answer from never having been asked.
-        //◇ Which of these extents actually falls inside a window is the frame disclosure's own judgment, under its
-        //◇ existing domain and tick rule; selecting them twice would put that interval rule in two owners.
+        //◆ This prefix's own BrowserFrames-origin, Missing-kind gap extents, which is exactly what
+        //◆  ProcessVideoRequest.Losses means and no more: no window filter is applied here, and an unestablished
+        //◆  origin or a non-Missing kind is left in the gap rows for assessment rather than passed as loss.
+        //◇ The window interval judgment belongs to the frame disclosure, under its existing domain and tick rule;
+        //◇ selecting twice would put that one rule in two owners.
         private static ImmutableArray<MissingExtent> LossesOf(FoldedEvidence evidence)
         {
             int all = evidence.Gaps.IsDefault ? 0 : evidence.Gaps.Length;

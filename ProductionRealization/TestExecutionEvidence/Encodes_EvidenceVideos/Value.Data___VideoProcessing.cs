@@ -42,11 +42,18 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
         public ExecutionBinding Binding { get; }
         public VideoJob Job { get; }
         public ImmutableArray<WindowFact> Windows { get; }
-        //◆ The final established source losses overlapping this job's own windows, as the caller already recorded
-        //◆  them. An empty array is the caller's statement that it observed none; a default array is unestablished
-        //◆  loss, which this request may not carry, so it is refused rather than read as none.
-        //◇ Required because an encode that cannot tell "no loss observed" from "loss never established" would let
-        //◇ a successful output stand in for footage nobody established was there.
+        //◆ This field's whole meaning, for every consumer of it.
+        //◆ Exactly the frame-source losses the caller's own Evidence prefix ESTABLISHED: the extent of each gap
+        //◆  whose producer stated BrowserFrames as its origin and whose kind is Missing. It is not every loss this
+        //◆  execution may have suffered, and it is NOT filtered to this job's windows: which of these extents
+        //◆  falls inside a window is the consumer's own interval judgment.
+        //◆ Empty therefore means "none of THOSE established extents", never that the job was loss-free. A gap of
+        //◆  unknown kind, or one whose origin was never established, is deliberately absent here and stays in the
+        //◆  gap rows for assessment to treat conservatively; a consumer may not read this array's emptiness as
+        //◆  completeness.
+        //◆ A default array is a caller that states nothing at all, which this request may not carry: it is refused
+        //◆  rather than read as none. A caller may NOT use default to mean "unknown gaps exist", because that
+        //◆  refuses the encode forever.
         public ImmutableArray<MissingExtent> Losses { get; }
         public VideoSpecification Specification { get; }
         public CaptureTerms Capture { get; }
