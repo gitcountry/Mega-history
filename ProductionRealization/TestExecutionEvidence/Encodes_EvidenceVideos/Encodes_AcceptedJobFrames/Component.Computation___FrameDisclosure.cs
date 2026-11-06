@@ -10,18 +10,36 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     {
         //◆ The presentation policy: a Between interval is a plain near-black card with no held border and
         //◆  no Missing band (unrequested time is not lost footage); a Gap is the striped no-footage card; a held Frame
-        //◆  keeps an amber border; a Frame or Gap that a known Missing extent of ANY covering window overlaps (compared
-        //◆  at ReceiptTick, inclusive end), and every Frame or Gap covered by a window with an unestablished extent or
-        //◆  missing (default) extents, carries the red Missing band; any interval with UnestablishedBoundary, a Between
+        //◆  keeps an amber border; a Frame or Gap that a known Missing extent of ANY covering window, or an attempt's
+        //◆  own authored loss, overlaps (compared at ReceiptTick, inclusive end, regardless of SourceKnown), and every
+        //◆  Frame or Gap covered by a window with an uncomparable extent (absent, another clock domain) or missing
+        //◆  (default) extents, carries the red Missing band; any interval with UnestablishedBoundary, a Between
         //◆  included, carries the magenta boundary band, and otherwise the first Frame or Gap after a membership
         //◆  transition carries the blue boundary band. Separate cyan marks unestablished image selection; it never
         //◆  claims a temporal boundary. No text and no fabricated image.
         internal static Disclosures For(TimelineInterval interval, WindowFact window, bool firstOfWindow)
         {
-            return Shown(interval, Missing(interval, window), firstOfWindow);
+            return For(interval, window, ImmutableArray<MissingExtent>.Empty, firstOfWindow);
+        }
+
+        //◆ `losses` is the attempt's own frozen ProcessVideoRequest.Losses (an ENCODER input control, never a
+        //◆  producer-to-consumer join): already-established receipt-axis extents, not filtered to any window, so one
+        //◆  job-level loss discloses Missing on a covering interval exactly as a window's own Missing extent does,
+        //◆  even while that window's own Missing stays empty. A default `losses` is unestablished and conservatively
+        //◆  Missing everywhere, exactly like a default window.Missing; empty is an observed "none of those" and
+        //◆  discloses nothing by itself.
+        internal static Disclosures For(TimelineInterval interval, WindowFact window, ImmutableArray<MissingExtent> losses, bool firstOfWindow)
+        {
+            return Shown(interval, Missing(interval, window, losses), firstOfWindow);
         }
 
         internal static Disclosures For(TimelineInterval interval, ImmutableArray<WindowFact> windows, bool firstOfWindow)
+        {
+            return For(interval, windows, ImmutableArray<MissingExtent>.Empty, firstOfWindow);
+        }
+
+        internal static Disclosures For(TimelineInterval interval, ImmutableArray<WindowFact> windows,
+            ImmutableArray<MissingExtent> losses, bool firstOfWindow)
         {
             bool missing = false;
             if (!windows.IsDefault && !interval.Contributors.IsDefault)
@@ -29,13 +47,13 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 {
                     int at = interval.Contributors[i].Window;
                     if (at < 0 || at >= windows.Length) continue;
-                    if (Missing(interval, windows[at])) missing = true;
+                    if (Missing(interval, windows[at], losses)) missing = true;
                 }
             return Shown(interval, missing, firstOfWindow);
         }
 
-        //◆ One mapping from the interval's own facts and that one Missing answer, so both overloads
-        //◆  disclose the same thing for the same interval: only the covering windows they are given differ.
+        //◆ One mapping from the interval's own facts and that one Missing answer, so every overload
+        //◆  discloses the same thing for the same interval: only the covering windows and losses they are given differ.
         private static Disclosures Shown(TimelineInterval interval, bool missing, bool firstOfWindow)
         {
             DisclosureBoundary unestablished = interval.UnestablishedBoundary
@@ -49,24 +67,33 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 interval.UnestablishedSelection);
         }
 
-        //◆ A known extent of this window overlaps the interval when the interval begins at or before the
-        //◆  extent's last covered ReceiptTick and ends after its first; an extent this window cannot establish
-        //◆  (absent, not SourceKnown, another clock domain) or missing extents cover the whole window instead.
-        private static bool Missing(TimelineInterval interval, WindowFact window)
+        //◆ A known extent of this window, or an attempt's own authored loss, overlaps the interval when the
+        //◆  interval begins at or before the extent's last covered ReceiptTick and ends after its first; an extent
+        //◆  this window cannot compare at all (absent, another clock domain) or missing (default) extents cover the
+        //◆  whole window instead. ReceiptTick is this process's own received time and is meaningful independently of
+        //◆  SourceKnown, so SourceKnown is never consulted here.
+        private static bool Missing(TimelineInterval interval, WindowFact window, ImmutableArray<MissingExtent> losses)
         {
             if (window == null) return true;
             if (window.Missing.IsDefault) return true;
             string domain = window.From == null ? null : window.From.ClockDomain;
             for (int i = 0; i < window.Missing.Length; i++)
-            {
-                MissingExtent extent = window.Missing[i];
-                if (extent == null || extent.From == null || extent.To == null) return true;
-                if (!extent.From.SourceKnown || !extent.To.SourceKnown) return true;
-                if (!string.Equals(extent.From.ClockDomain, domain)) return true;
-                if (!string.Equals(extent.To.ClockDomain, domain)) return true;
-                if (interval.Start <= extent.To.ReceiptTick && interval.End > extent.From.ReceiptTick) return true;
-            }
+                if (Overlaps(interval, window.Missing[i], domain)) return true;
+            if (losses.IsDefault) return true;
+            for (int i = 0; i < losses.Length; i++)
+                if (Overlaps(interval, losses[i], domain)) return true;
             return false;
+        }
+
+        //◆ True when `extent` is comparable in `domain` and its own ReceiptTick span reaches `interval`;
+        //◆  an extent this comparison cannot make at all (absent, another clock domain) answers true (conservative),
+        //◆  never false.
+        private static bool Overlaps(TimelineInterval interval, MissingExtent extent, string domain)
+        {
+            if (extent == null || extent.From == null || extent.To == null) return true;
+            if (!string.Equals(extent.From.ClockDomain, domain)) return true;
+            if (!string.Equals(extent.To.ClockDomain, domain)) return true;
+            return interval.Start <= extent.To.ReceiptTick && interval.End > extent.From.ReceiptTick;
         }
 
         //◆ For each interval: whether it is the first Frame or Gap of its window after a transition (a

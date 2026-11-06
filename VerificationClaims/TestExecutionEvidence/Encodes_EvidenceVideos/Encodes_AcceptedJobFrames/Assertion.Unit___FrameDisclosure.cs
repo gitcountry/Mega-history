@@ -35,8 +35,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             AssertDisclosures(FrameDisclosure.For(Interval(TimelineSegment.Frame, 150, 300, false, false), known, true), DisclosureCard.None, false, true, DisclosureBoundary.Window);
             AssertDisclosures(FrameDisclosure.For(Interval(TimelineSegment.Gap, 200, 250, false, true), known, true), DisclosureCard.Gap, false, true, DisclosureBoundary.Unestablished);
             AssertDisclosures(FrameDisclosure.For(Interval(TimelineSegment.Gap, 300, 400, true, false), known, false), DisclosureCard.Gap, false, false, DisclosureBoundary.None);
-            WindowFact unestablished = Window(ImmutableArray.Create(Gap(100, 200, false)));
-            AssertDisclosures(FrameDisclosure.For(Interval(TimelineSegment.Frame, 900, 1000, false, false), unestablished, false), DisclosureCard.None, false, true, DisclosureBoundary.None);
+            //◇ root-gap-final-15: SourceKnown=false here does not make this extent uncomparable, because the
+            //◇  comparison below is on ReceiptTick alone; [900,1000) is honestly clear since the extent's own
+            //◇  receipt span [100,200) does not reach it.
+            WindowFact sourceUnknown = Window(ImmutableArray.Create(Gap(100, 200, false)));
+            AssertDisclosures(FrameDisclosure.For(Interval(TimelineSegment.Frame, 900, 1000, false, false), sourceUnknown, false), DisclosureCard.None, false, false, DisclosureBoundary.None);
         }
 
         [Fact]
@@ -54,9 +57,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◆ root-gap-final-15 ("Fix both source-shaped media extent predicates"): ReceiptTick is this
         //◆  process's own received time and is meaningful regardless of SourceKnown, so an extent whose SOURCE
         //◆  coordinate is unestablished is still usable on the receipt axis it actually compares on.
-        //◇ Red until Missing stops requiring From/To.SourceKnown: today ANY extent that fails that check
-        //◇  makes every interval of the window Missing, so the nonoverlapping interval below wrongly discloses
-        //◇  Missing even though this extent's own established receipt span does not reach it.
         [Fact]
         public void For_AnExtentWithUnestablishedSourceButAnEstablishedSameDomainReceiptSpan_IsUsableOnTheReceiptAxis()
         {
@@ -67,6 +67,38 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Disclosures inside = FrameDisclosure.For(Interval(TimelineSegment.Frame, 600, 700, false, false), window, false);
             Assert.True(inside.MissingBand, "the same extent must still disclose Missing for the interval its "
                 + "own established receipt span actually covers");
+        }
+
+        //◆ root-gap-final-15: an attempt's own authored Losses discloses Missing on a covering interval
+        //◆  exactly as a window's own Missing extent does, even while that window's own Missing stays empty.
+        [Fact]
+        public void For_AJobLevelLoss_DisclosesMissingOnTheOverlappingIntervalEvenWithEmptyWindowMissing()
+        {
+            WindowFact window = Window(ImmutableArray<MissingExtent>.Empty);
+            ImmutableArray<MissingExtent> losses = ImmutableArray.Create(Gap(600, 700, true));
+            Disclosures outside = FrameDisclosure.For(Interval(TimelineSegment.Frame, 0, 500, false, false), window, losses, false);
+            Assert.False(outside.MissingBand, "window.Missing is empty and the job loss [600,700) does not "
+                + "reach interval [0,500)");
+            Disclosures inside = FrameDisclosure.For(Interval(TimelineSegment.Frame, 600, 700, false, false), window, losses, false);
+            Assert.True(inside.MissingBand, "the job's own frozen loss must disclose Missing on the interval "
+                + "it covers, even though window.Missing is empty");
+        }
+
+        //◆ root-gap-final-15 ("Don't silently invent exact missing-time knowledge from a source-loss
+        //◆  envelope"): BrowserFrames losses are an envelope, not a frame-exact boundary, so a job-level loss
+        //◆  that only partially overlaps one represented interval discloses Missing for the WHOLE interval,
+        //◆  exactly as a window's own Missing extent already does (CONVENTIONS). This is the decided,
+        //◆  intentionally coarse disclosure: the timeline's own splitting is not extended to a loss's own
+        //◆  boundary, which would invent a precision the envelope does not actually have.
+        [Fact]
+        public void For_AJobLevelLossThatOnlyPartiallyOverlapsOneInterval_DisclosesMissingForTheWholeIntervalNotJustTheOverlap()
+        {
+            WindowFact window = Window(ImmutableArray<MissingExtent>.Empty);
+            ImmutableArray<MissingExtent> losses = ImmutableArray.Create(Gap(400, 600, true));
+            Disclosures whole = FrameDisclosure.For(Interval(TimelineSegment.Frame, 0, 1000, false, false), window, losses, false);
+            Assert.True(whole.MissingBand, "a loss covering only [400,600) of the represented [0,1000) "
+                + "interval still discloses Missing for the whole interval; no partial-interval precision is "
+                + "invented from the envelope");
         }
 
         private static void AssertDisclosures(Disclosures actual, DisclosureCard card, bool held, bool missing, DisclosureBoundary boundary)

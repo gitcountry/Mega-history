@@ -191,8 +191,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◆  ReceiptTick is always this process's received time, meaningful regardless of SourceKnown, so a
         //◆  same-domain extent whose SOURCE coordinate is unestablished must still split the window at its own
         //◆  established receipt boundary, exactly as the source-known gap case above does.
-        //◇ Red until Established stops requiring From/To.SourceKnown: today this extent is not Established, so
-        //◇  no split happens at 300/601 and the window stays one undivided interval.
         [Fact]
         public void Represented_AnExtentWithUnestablishedSourceButAnEstablishedSameDomainReceiptSpan_StillSplitsTheWindowAtItsOwnBoundary()
         {

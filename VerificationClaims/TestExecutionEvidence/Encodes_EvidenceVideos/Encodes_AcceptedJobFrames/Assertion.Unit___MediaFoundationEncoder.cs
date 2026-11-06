@@ -673,8 +673,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◆ root-gap-final-15 ("Encoder: require a present (possibly empty) losses array and retain it with
         //◆  the original EncodeJob"): the frozen EncodeJob.Losses this attempt was actually given is this test's
         //◆  own authored loss, never a window's own Missing extent.
-        //◇ Red until Compose reads Job.Losses: FrameDisclosure is today only ever given Job.Windows, so this
-        //◇  attempt's own frozen loss extent is never disclosed at all, even though window.Missing stays empty.
         [Fact]
         public void Disclosures_PaintTheEncodeJobsOwnLossSpan_WhileTheWindowCarriesNoMissingAndHealthyFootageStaysClear()
         {
