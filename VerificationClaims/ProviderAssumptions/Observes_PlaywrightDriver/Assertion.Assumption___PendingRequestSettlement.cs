@@ -39,9 +39,6 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
         //◆  contract is about, and the duty asserted is the healthy one — such a request settles, one way or
         //◆  another, once its owner has disposed the connection it was submitted on and that driver's exit is
         //◆  observed. The browser root is killed only afterwards, as this arm's own cleanup.
-        //◆ It replaces an earlier arm that killed the browser root FIRST. That arrangement could never reach
-        //◆  this premise: the run of 2026-11-06 recorded the request already Faulted by then, which is now the
-        //◆  separate control below rather than a subject.
         //◇ This cached 1.61 may fail this behaviourally, with every premise met. That red is the causal
         //◇ finding and is deliberately not encoded as a pass. An unsettled task is reported as unsettled within
         //◇ this control's own bound, which the message names; it is never read as "never settles".
@@ -60,16 +57,18 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
                 + run.Describe());
         }
 
-        //◆ The route control for what the earlier arrangement actually observed, which must pass: with the same
-        //◆  outstanding request, the browser ROOT is lost and the request settles as a fault BEFORE this owner
-        //◆  has disposed anything. The ordering is its own recorded fact, so nothing is inferred from the order
-        //◆  of a record's lines. It separates the routes and is no evidence about any other survivor's identity.
+        //◆ The route control, which must pass: with the same outstanding request, the browser ROOT is lost and
+        //◆  the request settles as a fault BEFORE this owner has disposed anything. The ordering is its own
+        //◆  recorded fact, and so is the driver still being alive at that point, which is what tells this loss
+        //◆  apart from the driver's own. It separates the routes and is no evidence about another survivor.
+        //◇ The instantaneous status right after the kill stays a recorded observation and is not asserted: a
+        //◇ fault that arrives microseconds later is the same promise. The bounded settlement is the claim.
         [Fact]
         public void PendingPageRequest_FaultsOnBrowserRootLoss_BeforeItsOwnerDisposedAnything()
         {
             SettlementRun run = Completed(DriverSettlementChild.RootLossArm);
             Assert.Equal("true", run.Record.Read("requestPendingBeforeRootLoss"));
-            Assert.Equal("Faulted", run.Record.Read("statusAfterRootLoss"));
+            Assert.Equal("true", run.Record.Read("driverAliveBeforeDispose"));
             Assert.Equal("true", run.Record.Read("settledBeforeDispose"));
             Assert.Equal("Faulted", run.Record.Read("statusFinal"));
             Assert.NotEqual("none", run.Record.Read("faultType"));
