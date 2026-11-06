@@ -113,5 +113,14 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return new ObservationTime(Domain, true, tick + 33, tick, Disposition.Unavailable,
                 default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
         }
+
+        //◆ A window's own From/To bound exactly as FailureWindows.Derived builds it (SourceKnown=false,
+        //◆  SourceTick literally 0, never a meaningful source time): the real shape a receipt-axis predicate
+        //◆  or the timeline's own splitting must compare on ReceiptTick alone.
+        internal static ObservationTime DerivedPoint(long tick)
+        {
+            return new ObservationTime(Domain, false, 0, tick, Disposition.Unavailable,
+                default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
+        }
     }
 }

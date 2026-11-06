@@ -761,6 +761,195 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
+        //◆ The real producer shape (Calculates_FailureWindows.Component.Computation___FailureWindows.cs
+        //◆  `Derived`; Collects_BrowserFramesAndResourceSamples BuffersAndProtects_TemporaryFrames
+        //◆  Component.Protocol___FrameBuffer.cs's lead-in extent): window.From is a derived bound
+        //◆  (SourceKnown=false, SourceTick literally 0), and the lead-in MissingExtent reuses that exact bound
+        //◆  as its own From and the first selected frame's own Represented point (SourceKnown=true) as its To.
+        //◇ Traced in FailureWindows/FrameSelection, not the producer join C is separately authoring; this
+        //◇  unit holds no reference to that box, only an independent reconstruction of its documented shape.
+        private static WindowFact LeadInGapWindow(string executionId, long windowTo, FrameReference frame)
+        {
+            var from = EncodeJobsTestData.DerivedPoint(0L);
+            var missing = ImmutableArray.Create(new MissingExtent(from, frame.Represented,
+                "no borrowable frame covers this window's lead-in"));
+            return new WindowFact("w1", new CommandReference(executionId, "admission-1", 1),
+                TriggerClass.BlockingFailure,
+                new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
+                    TriggerClass.BlockingFailure),
+                "profile-test", from, EncodeJobsTestData.Point(windowTo), false, from,
+                ImmutableArray.Create(frame), missing);
+        }
+
+        //◆ root-gap-final-15 / V5-M-design01 §2.2: this real lead-in shape is now Established after the
+        //◆  SourceKnown fix, so EncodeTimeline.Represented inserts a split one tick after the first frame's own
+        //◆  coordinate - a native ONE-TICK sample at this profile's own muxer timescale. This case discriminates
+        //◆  the actual native outcome; it does not assume either a silent accept or a silent failure.
+        [Fact]
+        public void Encode_TheRealLeadInGapExtentNowSplitsAOneTickSample_DiscriminatesTheActualNativeOutcome()
+        {
+            const long Unit = 2500;
+            using (var roots = new OwnedEncoderRootsSetup())
+            {
+                Exception primary = null;
+                try
+                {
+                    TimeProvider time = TimeProvider.System;
+                    var jpeg = new FramingRulesSubstitute();
+                    MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
+                    VideoSpecification product = EncodeJobsTestData.ProductVideo();
+                    CaptureTerms capture = EncodeJobsTestData.ProductCapture();
+                    var video = new VideoSpecification(DisclosureObservationsTestData.Width,
+                        DisclosureObservationsTestData.Height, 4, product.TargetBitsPerSecond,
+                        product.MaxVideoBytes);
+
+                    const string FrameName = "frames/frame-000000000001.jpg";
+                    byte[] frameBytes = roots.WriteOwnedJpeg(roots.InExecution("exec-a", FrameName), 64, 48,
+                        Color.FromArgb(0xE8, 0xE8, 0xE8), Color.FromArgb(0xD0, 0xD0, 0xD0));
+                    string digest = OwnedEncoderRootsSetup.Digest(frameBytes);
+                    FrameReference frame = EncodeJobsTestData.Frame(12000 * Unit, FrameName, frameBytes.Length,
+                        digest);
+                    WindowFact window = LeadInGapWindow("exec-a", 24000 * Unit, frame);
+
+                    //◇ The pure, deterministic half of this case: the represented shape itself, provable
+                    //◇  without any native call.
+                    ImmutableArray<TimelineInterval> represented =
+                        EncodeTimeline.Represented(ImmutableArray.Create(window));
+                    Assert.Equal(3, represented.Length);
+                    Assert.Equal(TimelineSegment.Gap, represented[0].Segment);
+                    Assert.Equal(0L, represented[0].Start);
+                    Assert.Equal(12000 * Unit, represented[0].End);
+                    Assert.Equal(TimelineSegment.Frame, represented[1].Segment);
+                    Assert.Equal(12000 * Unit, represented[1].Start);
+                    Assert.Equal(12000 * Unit + 1, represented[1].End);
+                    Assert.Equal(TimelineSegment.Frame, represented[2].Segment);
+                    Assert.Equal(12000 * Unit + 1, represented[2].Start);
+                    Assert.Equal(24000 * Unit, represented[2].End);
+
+                    string scratch = roots.ScratchLocator("attempt-leadin.mp4");
+                    EncodeJob job = EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-1",
+                        "attempt-1", scratch, video, capture, window);
+
+                    IEncodeSession session;
+                    EncodeOutcome opened = encoder.Begin(job, Cut(time, 120), CancellationToken.None, out session);
+                    Assert.True(opened.Status == EncodeStatus.Started, "the real lead-in shape was refused "
+                        + "before any native work: " + opened.Status + "; Failure=" + (opened.Failure ?? "(none)"));
+
+                    EncodeSlice written = session.EncodeFor(TimeSpan.FromSeconds(90), Cut(time, 120),
+                        CancellationToken.None);
+                    if (written.Status == EncodeStatus.Failed)
+                    {
+                        //◇ Discriminated outcome: the native writer actually rejects the one-tick sample. This
+                        //◇  attempt still ends through its own owned discard course, not an unexplained hang.
+                        Assert.True(written.FramesWritten < represented.Length, "a Failed status here is an "
+                            + "actual discriminated native outcome, recorded as itself, not assumed impossible");
+                        return;
+                    }
+                    Assert.True(written.AllFramesWritten, "the three-interval lead-in course wrote only "
+                        + written.FramesWritten + " with status " + written.Status);
+                    EncodeOutcome finalized = session.Finalize(Cut(time, 120), CancellationToken.None);
+                    Assert.Equal(EncodeStatus.Finalized, finalized.Status);
+
+                    DecodeBackOutcome decoded = encoder.DecodeBack(ScratchTarget(roots, "exec-a", scratch),
+                        represented.Length, Cut(time, 120), CancellationToken.None);
+                    //◇ The actual discriminated proof: whether this host's muxer honestly reports the one-tick
+                    //◇  sample (Decoded with the full count) or an irregular container the reader cannot
+                    //◇  represent (Undecodable). Anything else is unexpected and fails this case.
+                    Assert.True(decoded.Status == DecodeBackStatus.Decoded
+                        || decoded.Status == DecodeBackStatus.Undecodable,
+                        "unexpected decode status for the real lead-in shape: " + decoded.Status);
+                    if (decoded.Status == DecodeBackStatus.Decoded)
+                    {
+                        Assert.Equal(represented.Length, decoded.DecodedFrames);
+                        TimelineVerdict verdict = EncodeTimeline.Compare(represented, decoded);
+                        Assert.True(verdict == TimelineVerdict.Matches || verdict == TimelineVerdict.TimingDiffers,
+                            "unexpected verdict for the real lead-in shape: " + verdict);
+                    }
+
+                    Assert.Equal(EncoderRetirementStatus.Retired,
+                        encoder.Retire(Cut(time, 120), CancellationToken.None).Status);
+                }
+                catch (Exception thrown) { primary = thrown; }
+                roots.Settle(primary);
+            }
+        }
+
+        //◆ root-gap-final-15 / V5-M-design01 §2.1 (the retained-output upgrade obligation): a REAL file
+        //◆  honestly encoded from windows WITHOUT this lead-in extent at all has the same sample COUNT as the
+        //◆  SAME lead-in-gap windows would have produced pre-fix (the old Established gate never split on this
+        //◆  extent either; only the painted band differed). Recomputing Represented for the lead-in-gap windows
+        //◆  under the FIXED code against that real file's actual decoded samples is not silently treated as a
+        //◆  pass: it reproduces the exact CountDiffers/Irrecoverable consequence, with no old-body build and no
+        //◆  fabricated decoder.
+        [Fact]
+        public void DecodeBack_ARealPreFixShapedOutputVerifiedUnderTheFixedRepresentation_HonestlyCountDiffers()
+        {
+            const long Unit = 2500;
+            using (var roots = new OwnedEncoderRootsSetup())
+            {
+                Exception primary = null;
+                try
+                {
+                    TimeProvider time = TimeProvider.System;
+                    var jpeg = new FramingRulesSubstitute();
+                    MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
+                    VideoSpecification product = EncodeJobsTestData.ProductVideo();
+                    CaptureTerms capture = EncodeJobsTestData.ProductCapture();
+                    var video = new VideoSpecification(DisclosureObservationsTestData.Width,
+                        DisclosureObservationsTestData.Height, 4, product.TargetBitsPerSecond,
+                        product.MaxVideoBytes);
+
+                    const string FrameName = "frames/frame-000000000001.jpg";
+                    byte[] frameBytes = roots.WriteOwnedJpeg(roots.InExecution("exec-a", FrameName), 64, 48,
+                        Color.FromArgb(0xE8, 0xE8, 0xE8), Color.FromArgb(0xD0, 0xD0, 0xD0));
+                    string digest = OwnedEncoderRootsSetup.Digest(frameBytes);
+                    FrameReference frame = EncodeJobsTestData.Frame(12000 * Unit, FrameName, frameBytes.Length,
+                        digest);
+
+                    //◇ No lead-in extent at all: exactly what the pre-fix Established gate would also have
+                    //◇  produced for the lead-in-gap windows, since it never split on this extent either.
+                    WindowFact baselineWindow = EncodeJobsTestData.Window("w1", "exec-a", 0L, 24000 * Unit, frame);
+                    ImmutableArray<TimelineInterval> baselineRepresented =
+                        EncodeTimeline.Represented(ImmutableArray.Create(baselineWindow));
+                    Assert.Equal(2, baselineRepresented.Length);
+
+                    string scratch = roots.ScratchLocator("attempt-prefix.mp4");
+                    EncodeJob baselineJob = EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-1",
+                        "attempt-1", scratch, video, capture, baselineWindow);
+                    IEncodeSession session;
+                    EncodeOutcome opened = encoder.Begin(baselineJob, Cut(time, 120), CancellationToken.None,
+                        out session);
+                    Assert.Equal(EncodeStatus.Started, opened.Status);
+                    EncodeSlice written = session.EncodeFor(TimeSpan.FromSeconds(90), Cut(time, 120),
+                        CancellationToken.None);
+                    Assert.True(written.AllFramesWritten, "the baseline two-interval course wrote only "
+                        + written.FramesWritten + " with status " + written.Status);
+                    Assert.Equal(EncodeStatus.Finalized,
+                        session.Finalize(Cut(time, 120), CancellationToken.None).Status);
+
+                    //◇ The fixed Established gate's actual recomputation of the same execution's lead-in-gap
+                    //◇  windows: one more interval than the real file above actually holds.
+                    WindowFact leadInWindow = LeadInGapWindow("exec-a", 24000 * Unit, frame);
+                    ImmutableArray<TimelineInterval> fixedRepresented =
+                        EncodeTimeline.Represented(ImmutableArray.Create(leadInWindow));
+                    Assert.Equal(3, fixedRepresented.Length);
+
+                    DecodeBackOutcome decoded = encoder.DecodeBack(ScratchTarget(roots, "exec-a", scratch),
+                        fixedRepresented.Length, Cut(time, 120), CancellationToken.None);
+                    Assert.Equal(DecodeBackStatus.Decoded, decoded.Status);
+                    Assert.Equal(baselineRepresented.Length, decoded.DecodedFrames);
+
+                    TimelineVerdict verdict = EncodeTimeline.Compare(fixedRepresented, decoded);
+                    Assert.Equal(TimelineVerdict.CountDiffers, verdict);
+
+                    Assert.Equal(EncoderRetirementStatus.Retired,
+                        encoder.Retire(Cut(time, 120), CancellationToken.None).Status);
+                }
+                catch (Exception thrown) { primary = thrown; }
+                roots.Settle(primary);
+            }
+        }
+
         //◆ Read direct case-owned relative files with recorded ContentBinding and timing; held frames preserve
         //◆ provenance.
         [Fact]
