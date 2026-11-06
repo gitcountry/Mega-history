@@ -268,6 +268,79 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
                 FrameSamples.Describe(Assert.Single(_queue.Losses())));
         }
 
+        //◇ A claim later than the due point but still inside that interval serves that point late, and late is
+        //◇ not missing: a loss published here would become a record gap over a moment a frame actually covers.
+        //◇ The lag is expressed as the claim's own instant on the controlled clock, so no sink is involved.
+        [Fact]
+        public void Supersede_FabricatesNoLoss_WhenTheLateClaimStillServesTheDuePoint()
+        {
+            Bind();
+            Assert.Equal(IngressAnswer.Accepted, Deliver(FrameSamples.Frame(100)));
+            Assert.Equal(1, Taken().Sequence);
+
+            _clock.Advance(FrameSamples.Cadence);
+            FrameEvent newest = FrameSamples.Frame(220);
+            Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(200)));
+            Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(210)));
+            Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(newest));
+            _clock.Advance(TimeSpan.FromMilliseconds(60));
+
+            Assert.Equal(IngressAnswer.Accepted, Select());
+            QueuedFrame served = Taken();
+            Assert.True(served.Sequence == 2 && ReferenceEquals(served.Frame, newest), "the late claim serves that point");
+            QueuedFrame none;
+            Assert.False(_queue.TryTake(out none), "one selected frame at a time");
+            Assert.False(_queue.CandidateWaiting, "the candidate left the buffer");
+            Assert.Equal(2, _queue.AdmittedFor(FrameSamples.Binding()));
+            Assert.Equal(2, _queue.Discarded);
+            Assert.Empty(_queue.Losses());
+        }
+
+        //◇ The charge follows witnesses, not arithmetic: a lag of several cadences seen by exactly one
+        //◇ supersede may charge only that one sample. A rule that charged the whole elapsed difference per call
+        //◇ would invent records for points where no sample was ever dropped, and it would pass every other case
+        //◇ in this file.
+        [Fact]
+        public void Supersede_ChargesOnlyTheOneWitness_WhenTheLagSpansSeveralCadencePoints()
+        {
+            Bind();
+            Assert.Equal(IngressAnswer.Accepted, Deliver(FrameSamples.Frame(100)));
+            Assert.Equal(1, Taken().Sequence);
+
+            _clock.Advance(FrameSamples.Cadence);
+            _clock.Advance(FrameSamples.Cadence);
+            _clock.Advance(FrameSamples.Cadence);
+            Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(300)));
+            Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(310)));
+            Assert.Equal(1, _queue.Discarded);
+
+            const string oneWitness = "Ingress|Ordinary|1|1|True|1|0|1|True|300/300|300/300|300/300|300/300|0";
+            Assert.Equal(oneWitness, FrameSamples.Describe(Assert.Single(_queue.Losses())));
+            Assert.Equal(IngressAnswer.Accepted, Select());
+            Assert.Equal(2, Taken().Sequence);
+            Assert.Equal(oneWitness, FrameSamples.Describe(Assert.Single(_queue.Losses())));
+        }
+
+        //◇ Before any selection there is no cadence point to miss and the surviving sample serves the first
+        //◇ one, so a stream-start burst on a loaded host must not be published as loss. This pins a behaviour
+        //◇ this owner changed when the point rule arrived, and that no case covered.
+        [Fact]
+        public void Supersede_ChargesNothingBeforeTheFirstSelection_AndTheSurvivorServesThatPoint()
+        {
+            Bind();
+            FrameEvent survivor = FrameSamples.Frame(110);
+            Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(100)));
+            Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(survivor));
+            Assert.Equal(1, _queue.Discarded);
+            Assert.Empty(_queue.Losses());
+            Assert.Equal(0, _queue.AdmittedFor(FrameSamples.Binding()));
+
+            Assert.Equal(IngressAnswer.Accepted, Select());
+            QueuedFrame first = Taken();
+            Assert.True(first.Sequence == 1 && ReferenceEquals(first.Frame, survivor), "the survivor is the first admitted frame");
+            Assert.Empty(_queue.Losses());
+        }
+
         [Fact]
         public void TryClaimDue_ReportsTheTimeLeftUntilTheNextSelectionPoint_AndClaimsNothingBeforeIt()
         {
