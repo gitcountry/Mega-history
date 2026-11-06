@@ -679,7 +679,14 @@ function Report([switch]$InspectOnly) {
 
 function Render($Model,[string]$Root) {
  $index=[Text.StringBuilder]::new();[void]$index.Append('<!doctype html><meta charset="utf-8"><title>Mega run</title><h1>Mega run '+(Html $Model['context']['runId'])+'</h1>')
- [void]$index.Append('<p>Campaign '+(Html $Model['context']['campaignId'])+'; controller '+(Html $Model['context']['controllerId'])+'; build '+(Html $Model['context']['buildNumber'])+'. '+(Html $Model['context']['provenance'])+'</p><p><a href="facts.json">Canonical facts</a> | <a href="occurrences.jsonl">Occurrence JSONL</a> | <a href="http.jsonl">HTTP facts and limits JSONL</a></p><p>Jenkins final result: pending its completed build API. Assertion, Mega terminal, evidence and process standing are separate.</p>')
+ $jenkinsResult=$Model['jenkinsResult']
+ #◆ The archived facts' own recorded standing, never re-derived from assertion/Mega terminal/cleanup:
+ #◆ those are proved separately above and do not establish a completed Jenkins build result. Render's
+ #◆ only caller always supplies a bound build context, so UnboundLocalSource never reaches here.
+ if(Is-Token $jenkinsResult['status'] 'UnknownUntilCompletedBuildApi'){
+  $jenkinsHtml='<p>Jenkins final result: unknown until the completed build API confirms it. Assertion, Mega terminal, evidence and process standing are separate. <a href="'+(Html $Model['context']['buildUrl'])+'">Build</a> | <a href="'+(Html $jenkinsResult['apiUrl'])+'">Completed build API</a></p>'
+ }else{Fail 'unrecognized-jenkins-result-status'}
+ [void]$index.Append('<p>Campaign '+(Html $Model['context']['campaignId'])+'; controller '+(Html $Model['context']['controllerId'])+'; build '+(Html $Model['context']['buildNumber'])+'. '+(Html $Model['context']['provenance'])+'</p><p><a href="facts.json">Canonical facts</a> | <a href="occurrences.jsonl">Occurrence JSONL</a> | <a href="http.jsonl">HTTP facts and limits JSONL</a></p>'+$jenkinsHtml)
  [void]$index.Append('<h2>Course gates and source context</h2><p>Producer-owned course facts; an intentional failed assertion does not elect artifact or cleanup success.</p><pre>'+(Html (Json-Text $Model['course']))+'</pre>')
  $groups=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
  $occurrenceLines=[Collections.Generic.List[string]]::new();$httpLines=[Collections.Generic.List[string]]::new()
