@@ -54,9 +54,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private bool _completed;
         private bool _publishAttempted;
         private bool _publishFileAttempted;
-        //◆ The one established fact a repeated Complete returns unchanged: elapsed time or cancellation since
-        //◆ the first success never un-verifies already-confirmed bytes (CONVENTIONS Admission: a completed
-        //◆ durable fact stays distinct from the public answer).
         private long _completedLength;
         private string _completedDigest;
         //◆ Fed from exactly the bytes Emit actually wrote, so Complete compares what was rendered against a
@@ -288,7 +285,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             catch (IOException) { return OutputPublishStatus.FailedOrPartial; }
         }
 
-        //◆ Lend the same verified stage once. The destination owner writes and retires its own scratch.
+        //◆ The destination owner writes and retires its own scratch.
         public OutputWriteStatus PublishFile(string directory, string fileName)
         {
             if (!_completed || _stage == null || _publishFileAttempted) return OutputWriteStatus.Unavailable;
