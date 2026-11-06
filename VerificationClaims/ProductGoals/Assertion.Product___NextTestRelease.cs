@@ -195,10 +195,12 @@ namespace Mega.Tests.ProductGoals
             string deadlineIdentity;
             DateTimeOffset lostAfter;
             DateTimeOffset deadlineBefore;
-            using (JsonDocument document = Rows(runnerCase, read, executionId, activation))
+            using (RowsView rows = Rows(runnerCase, read, executionId, activation))
             {
-                JsonElement answer = document.RootElement.GetProperty("answer");
-                CompletePage(answer);
+                //◇ The real page course this allowance took, printed whether the claims below hold or not, so
+                //◇  the receipt itself shows how many pages the view needed and how many rows they carried.
+                _output.WriteLine("Rows view of {0}: {1} real page(s), {2} row(s).", executionId, rows.Pages,
+                    rows.Timeline.Count);
 
                 //◆ The one latched channel loss of this execution: a boundary observation at the runner
                 //◆  boundary, disconnected, naming the EXACT runner this child started by pid and birth. The
@@ -206,7 +208,7 @@ namespace Mega.Tests.ProductGoals
                 //◆  loss and never a process death.
                 //◆ Its shape is the drained-observation producer's own: no command is attributed, the effect
                 //◆  stays Unknown and no delivery is claimed, so the row elects nothing by itself.
-                JsonElement lost = OnlyLifecycle(answer, "BoundaryObservation", "Runner", "Disconnected");
+                JsonElement lost = OnlyLifecycle(rows.Timeline, "BoundaryObservation", "Runner", "Disconnected");
                 Assert.Equal("Unknown", lost.GetProperty("effect").GetString());
                 Assert.Equal("None", lost.GetProperty("delivery").GetString());
                 Assert.Equal(JsonValueKind.Null, lost.GetProperty("command").ValueKind);
@@ -219,7 +221,7 @@ namespace Mega.Tests.ProductGoals
 
                 //◆ And the one recorded deadline of this execution, which is the only ending cause this course
                 //◆  ever had.
-                Assert.DoesNotContain(answer.GetProperty("timeline").EnumerateArray(), entry =>
+                Assert.DoesNotContain(rows.Timeline, entry =>
                 {
                     JsonElement fact = entry.GetProperty("lifecycle");
                     return fact.ValueKind != JsonValueKind.Null
@@ -227,7 +229,7 @@ namespace Mega.Tests.ProductGoals
                         && fact.GetProperty("boundary").GetString() == "Runner"
                         && fact.GetProperty("observation").GetString() == "ProcessExitObserved";
                 });
-                JsonElement deadline = OnlyLifecycle(answer, "Deadline", null, null);
+                JsonElement deadline = OnlyLifecycle(rows.Timeline, "Deadline", null, null);
                 deadlineIdentity = deadline.GetProperty("identity").GetString();
                 Assert.False(string.IsNullOrEmpty(deadlineIdentity), deadline.GetRawText());
 
@@ -237,8 +239,8 @@ namespace Mega.Tests.ProductGoals
 
             //◆ The loss is recorded strictly before the ending, in the record's OWN observed UTC and in no clock
             //◆  of this case's. The two are disjoint by this case's own arrangement rather than by luck: the
-            //◆  retirement that caused the loss answers within its own budget while the ending cannot arrive
-            //◆  before the chosen duration, which is more than six times that budget.
+            //◆  retirement that caused the loss answers within the fixture's own 60-second budget while the
+            //◆  ending cannot arrive before the authored 90 seconds, so 30 seconds separate them.
             Assert.True(lostAfter <= deadlineBefore, "the latched loss at " + lostAfter.ToString("O",
                 CultureInfo.InvariantCulture) + " is not recorded before this execution's own ending at "
                 + deadlineBefore.ToString("O", CultureInfo.InvariantCulture) + ": " + run.Describe());
@@ -424,20 +426,20 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(host.CreatedTicks, recordedBirth);
             var exitUtc = new DateTimeOffset(exitOccurrence, TimeSpan.Zero);
             string evidencePrefix;
-            using (JsonDocument document = Rows(runnerCase, read, execution, activation))
+            using (RowsView rows = Rows(runnerCase, read, execution, activation))
             {
-                JsonElement answer = document.RootElement.GetProperty("answer");
-                CompletePage(answer);
-                evidencePrefix = answer.GetProperty("source").GetProperty("evidence").GetRawText();
-                JsonElement disconnect = OnlyLifecycle(answer, "BoundaryObservation", "Runner", "Disconnected");
+                _output.WriteLine("Rows view of {0}: {1} real page(s), {2} row(s).", execution, rows.Pages,
+                    rows.Timeline.Count);
+                evidencePrefix = rows.Evidence;
+                JsonElement disconnect = OnlyLifecycle(rows.Timeline, "BoundaryObservation", "Runner", "Disconnected");
                 JsonElement participant = disconnect.GetProperty("participant");
                 Assert.Equal(run.RunnerPid, participant.GetProperty("pid").GetInt32());
                 Assert.Equal(run.RunnerCreatedTicks, participant.GetProperty("startTime").GetDateTimeOffset().UtcTicks);
-                JsonElement exit = OnlyLifecycle(answer, "Participant", "Runner", "ProcessExitObserved");
+                JsonElement exit = OnlyLifecycle(rows.Timeline, "Participant", "Runner", "ProcessExitObserved");
                 JsonElement exitedRunner = exit.GetProperty("participant");
                 Assert.Equal(run.RunnerPid, exitedRunner.GetProperty("pid").GetInt32());
                 Assert.Equal(run.RunnerCreatedTicks, exitedRunner.GetProperty("startTime").GetDateTimeOffset().UtcTicks);
-                JsonElement deadline = OnlyLifecycle(answer, "Deadline", null, null);
+                JsonElement deadline = OnlyLifecycle(rows.Timeline, "Deadline", null, null);
                 Assert.True(ObservedUtcAfter(disconnect) < ObservedUtcBefore(deadline), disconnect.GetRawText());
                 JsonElement source = exit.GetProperty("source");
                 Assert.False(source.GetProperty("sourceKnown").GetBoolean());
@@ -537,34 +539,108 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ One rows read of exactly this execution's own binding, bounded by this case's own page allowance.
-        private static JsonDocument Rows(StockRunnerCase runnerCase, Dictionary<string, string> read,
+        //◆ This case's own operator page allowance, unchanged: the real pages below are the ones the shipping
+        //◆  read actually yields for exactly these two flags, so no bound is widened to make one page suffice.
+        private const string RowsMaximumItems = "500";
+        private const string RowsMaximumBytes = "1048576";
+        //◆ This case's own ceiling on how many real pages one rows view may take, so a continuation that stops
+        //◆  advancing fails here instead of looping. It is this case's watchdog, never a product budget, and it
+        //◆  bounds nothing the product reads.
+        private const int RowsPageCeiling = 8;
+
+        //◆ The whole rows view of exactly this execution's own binding, read as the REAL pages this allowance
+        //◆  yields, through the supported --after continuation. Each page is its own command run of the
+        //◆  shipping EXE and keeps its own status, fault and cursor: nothing is merged into one fabricated
+        //◆  "Found" answer, and every row any page established is carried forward in order.
+        //◆ The per-page laws asserted here are the pagination contract itself, not a relaxed status check: a
+        //◆  non-final page is Partial with NO fault - a page bounded by its own byte allowance, never damage,
+        //◆  I/O loss or a capacity no-fit, each of which carries its own fault and would fail here - and it
+        //◆  must carry a continuation that strictly advances. The final page is Found with none.
+        //◆ Every page must name the identical bound source, which is also what each continuation itself binds,
+        //◆  so these pages are one view of one source rather than a re-read of a changed one.
+        //◇ No page count is asserted: this holds whether the allowance needs one page or several, so it does
+        //◇  not fix today's page arithmetic into the oracle.
+        private static RowsView Rows(StockRunnerCase runnerCase, Dictionary<string, string> read,
             string execution, string activation)
         {
-            CommandRun rows = runnerCase.Command(read, "--mega-review", "rows", "--execution", execution,
-                "--activation", activation, "--format", "json", "--max-items", "500",
-                "--max-bytes", "1048576");
-            Assert.True(rows.Launch.NormalCompletion && rows.Launch.SingleProcess, rows.Describe());
-            Assert.Equal(0, rows.Launch.ExitCode);
-            return JsonDocument.Parse(rows.Output);
+            var view = new RowsView();
+            try
+            {
+                string after = null;
+                var cursors = new List<string>();
+                while (true)
+                {
+                    var arguments = new List<string> { "--mega-review", "rows", "--execution", execution,
+                        "--activation", activation, "--format", "json", "--max-items", RowsMaximumItems,
+                        "--max-bytes", RowsMaximumBytes };
+                    if (after != null) { arguments.Add("--after"); arguments.Add(after); }
+                    CommandRun page = runnerCase.Command(read, arguments.ToArray());
+                    Assert.True(page.Launch.NormalCompletion && page.Launch.SingleProcess, page.Describe());
+                    Assert.Equal(0, page.Launch.ExitCode);
+                    JsonElement answer = view.Add(JsonDocument.Parse(page.Output));
+                    JsonElement source = answer.GetProperty("source");
+                    if (view.Source == null)
+                    {
+                        view.Source = source.GetRawText();
+                        view.Evidence = source.GetProperty("evidence").GetRawText();
+                    }
+                    else Assert.Equal(view.Source, source.GetRawText());
+                    foreach (JsonElement entry in answer.GetProperty("timeline").EnumerateArray())
+                        view.Timeline.Add(entry);
+                    JsonElement continuation = answer.GetProperty("after");
+                    string status = answer.GetProperty("status").GetString();
+                    if (continuation.ValueKind == JsonValueKind.Null)
+                    {
+                        Assert.Equal("Found", status);
+                        return view;
+                    }
+                    Assert.Equal("Partial", status);
+                    Assert.Equal("None", answer.GetProperty("fault").GetString());
+                    string next = continuation.GetString();
+                    Assert.False(string.IsNullOrEmpty(next), answer.GetRawText());
+                    Assert.DoesNotContain(next, cursors);
+                    cursors.Add(next);
+                    Assert.True(cursors.Count < RowsPageCeiling, "this rows view did not complete within "
+                        + RowsPageCeiling + " real pages: " + page.Describe());
+                    after = next;
+                }
+            }
+            catch
+            {
+                view.Dispose();
+                throw;
+            }
         }
 
-        //◆ One whole page: Found alone does not establish completeness, so a null continuation is required
-        //◆  before anything below counts rows.
-        private static void CompletePage(JsonElement answer)
+        //◆ The pages of one rows view, held together: a row is only readable while the page document it came
+        //◆  from is, so the rows this view hands back reference the pages it owns and disposes.
+        private sealed class RowsView : IDisposable
         {
-            Assert.Equal("Found", answer.GetProperty("status").GetString());
-            Assert.Equal(JsonValueKind.Null, answer.GetProperty("after").ValueKind);
+            private readonly List<JsonDocument> _pages = new List<JsonDocument>();
+            internal List<JsonElement> Timeline { get; } = new List<JsonElement>();
+            //◆ The one bound source every page of this view named, and that source's own Evidence prefix.
+            internal string Source { get; set; }
+            internal string Evidence { get; set; }
+            internal int Pages { get { return _pages.Count; } }
+            internal JsonElement Add(JsonDocument page)
+            {
+                _pages.Add(page);
+                return page.RootElement.GetProperty("answer");
+            }
+            public void Dispose()
+            {
+                foreach (JsonDocument page in _pages) page.Dispose();
+            }
         }
 
-        //◆ The ONE lifecycle row of this page of that kind and, when they are named, that boundary and
+        //◆ The ONE lifecycle row of this whole view of that kind and, when they are named, that boundary and
         //◆  observation. A different count is this record's own failure to hold one such row rather than a row
         //◆  this case may choose between, so a second latched loss or a second ending fails here.
-        private static JsonElement OnlyLifecycle(JsonElement answer, string kind, string boundary,
+        private static JsonElement OnlyLifecycle(List<JsonElement> timeline, string kind, string boundary,
             string observation)
         {
             var found = new List<JsonElement>();
-            foreach (JsonElement entry in answer.GetProperty("timeline").EnumerateArray())
+            foreach (JsonElement entry in timeline)
             {
                 JsonElement lifecycle = entry.GetProperty("lifecycle");
                 if (lifecycle.ValueKind == JsonValueKind.Null) continue;
