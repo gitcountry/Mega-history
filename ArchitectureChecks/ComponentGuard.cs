@@ -772,7 +772,7 @@ namespace Mega.ArchitectureChecks
                     if (kind == "Lifetime" && AdmittedOwnedCollection(m, operation, owner)) return null;
                     if (kind == "Lifetime" && Framework(m.ContainingType, "System.Threading.CancellationToken") || PassiveCancellation(m)) return null;
                     if (kind == "Lifetime" && (ActivityTarget(m, owner) || TimerDisposal(m, operation))) return null;
-                    if (kind == "Entry" && StartupTarget(m)) return null;
+                    if (kind == "Entry" && StartupTarget(m, operation)) return null;
                     return m.ToDisplayString();
                 }
                 if (kind == "Offered") return m.MethodKind == MethodKind.Constructor && Special(m.ContainingType, SpecialType.System_Object) ? null : m.ToDisplayString();
@@ -1031,12 +1031,70 @@ namespace Mega.ArchitectureChecks
                 return identity == "Microsoft.Bcl.AsyncInterfaces, Version=9.0.0.20, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51" && name == "System.IAsyncDisposable" ||
                     identity == "System.Threading.Tasks.Extensions, Version=4.2.0.1, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51" && (name == "System.Threading.Tasks.ValueTask" || name == "System.Threading.Tasks.ValueTask`1" || name == "System.Runtime.CompilerServices.ConfiguredValueTaskAwaitable" || name == "System.Runtime.CompilerServices.ConfiguredValueTaskAwaitable`1");
             }
-            private static bool StartupTarget(IMethodSymbol m)
+            private static bool StartupTarget(IMethodSymbol m, IOperation operation)
             {
                 if (Framework(m.ContainingType, "System.Environment")) return m.Name == "GetEnvironmentVariable" || m.Name == "GetCommandLineArgs";
-                if (Framework(m.ContainingType, "System.Console")) return m.Name == "Write" || m.Name == "WriteLine";
+                if (Framework(m.ContainingType, "System.Console")) return m.Name == "Write" || m.Name == "WriteLine" || StandardErrorReceiver(m, operation);
+                if (Framework(m.ContainingType, "System.IO.TextWriter")) return StandardErrorLine(m) && StandardErrorRead(Receiver(operation));
+                if (Framework(m.ContainingType, "System.ArgumentException")) return CaughtRefusalText(m, operation);
                 if (Framework(m.ContainingType, "System.Lazy`1")) return true;
                 return Corlib(m.ContainingType) && (m.ContainingType.SpecialType == SpecialType.System_String || m.ContainingType.SpecialType != SpecialType.None && m.ContainingType.SpecialType != SpecialType.System_Object && m.ContainingType.SpecialType != SpecialType.System_Delegate && m.ContainingType.SpecialType != SpecialType.System_MulticastDelegate);
+            }
+            //◆ The startup/CLI boundary's one admitted standard-error presentation, for explaining its own refusal:
+            //◆  exactly `Console.Error.WriteLine(TEXT)` written as one expression. The write is admitted only where
+            //◆  its own direct receiver is that property read, and the read only where it is that write's own direct
+            //◆  receiver, so Console.Out, every other Console and TextWriter member, and a stored, received,
+            //◆  field-held or foreign writer all stay refused. Console.Write/WriteLine policy is unchanged.
+            //◇ Decided on the resolved operation, like the own-package anchor above, because the receiver and not the
+            //◇  member name is what holds this to the one stream a refusal may be explained on; a general TextWriter
+            //◇  or Console capability would also reach the machine-readable stdout this boundary must leave alone.
+            private static bool StandardErrorLine(IMethodSymbol m)
+            {
+                return m != null && !m.IsStatic && m.MethodKind == MethodKind.Ordinary && m.Name == "WriteLine"
+                    && !m.IsGenericMethod && m.TypeArguments.Length == 0 && m.ReturnsVoid
+                    && m.Parameters.Length == 1 && m.Parameters[0].RefKind == RefKind.None
+                    && Special(m.Parameters[0].Type, SpecialType.System_String)
+                    && Framework(m.ContainingType, "System.IO.TextWriter");
+            }
+            private static bool StandardErrorRead(IOperation operation)
+            {
+                var read = operation == null ? null : Unwrap(operation) as IPropertyReferenceOperation;
+                return read != null && read.Instance == null && read.Property != null && read.Property.IsStatic
+                    && read.Property.Name == "Error" && Framework(read.Property.ContainingType, "System.Console");
+            }
+            private static bool StandardErrorReceiver(IMethodSymbol m, IOperation operation)
+            {
+                if (m.MethodKind != MethodKind.PropertyGet || !m.IsStatic || m.Name != "get_Error" || m.Parameters.Length != 0) return false;
+                if (!StandardErrorRead(operation)) return false;
+                var write = Holder(operation) as IInvocationOperation;
+                return write != null && StandardErrorLine(write.TargetMethod) && StandardErrorRead(write.Instance);
+            }
+            private static IOperation Receiver(IOperation operation)
+            {
+                var call = operation as IInvocationOperation;
+                return call == null ? null : call.Instance;
+            }
+            private static IOperation Holder(IOperation operation)
+            {
+                var parent = operation == null ? null : operation.Parent;
+                while (parent is IConversionOperation) parent = parent.Parent;
+                return parent;
+            }
+            //◆ The refusal text of the exception a catch clause actually caught, as exactly System.ArgumentException's
+            //◆  own Message override read on that catch variable. A stored, received, field-held or rethrown
+            //◆  exception, a System.Exception.Message read (including from a derived catch that does not override
+            //◆  it), and every other exception member stay refused, here and in every other role: no general
+            //◆  exception access, reflection or message capability is granted anywhere by this rule.
+            //◇ The catch origin does survive in the operation tree: the receiver is a local whose single declaration
+            //◇  is the catch clause's own declaration syntax, which no ordinary local, parameter or field presents.
+            private static bool CaughtRefusalText(IMethodSymbol m, IOperation operation)
+            {
+                if (m.MethodKind != MethodKind.PropertyGet || m.IsStatic || m.Name != "get_Message" || m.Parameters.Length != 0) return false;
+                var read = operation as IPropertyReferenceOperation;
+                var caught = read == null || read.Instance == null ? null : Unwrap(read.Instance) as ILocalReferenceOperation;
+                if (caught == null || caught.Local == null || !Framework(caught.Local.Type, "System.ArgumentException")) return false;
+                ImmutableArray<SyntaxReference> declarations = caught.Local.DeclaringSyntaxReferences;
+                return declarations.Length == 1 && (declarations[0].GetSyntax() as CatchDeclarationSyntax) != null;
             }
             private const string TimeIdentity = "Microsoft.Bcl.TimeProvider, Version=9.0.0.20, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51";
             private static bool Bcl(ITypeSymbol type, string metadataName)

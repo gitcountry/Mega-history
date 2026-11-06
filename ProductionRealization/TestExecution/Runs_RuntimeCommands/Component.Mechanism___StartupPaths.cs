@@ -63,9 +63,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             if (HasNul(path)) return new StartupPathAnswer(false, null, "the configured path contains a NUL character");
             string canonical;
             try { canonical = Path.GetFullPath(path); }
-            catch (ArgumentException failure) { return Malformed(failure); }
-            catch (NotSupportedException failure) { return Malformed(failure); }
-            catch (PathTooLongException failure) { return Malformed(failure); }
+            catch (ArgumentException) { return Malformed(); }
+            catch (NotSupportedException) { return Malformed(); }
+            catch (PathTooLongException) { return Malformed(); }
             if (!IsLocalRooted(path) || !IsLocalRooted(canonical))
                 return new StartupPathAnswer(false, canonical, "the configured path is not a local, drive-rooted path");
             CutEnd before = End(cut, cancellation);
@@ -76,7 +76,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             {
                 DriveType kind;
                 try { kind = new DriveInfo(Path.GetPathRoot(canonical)).DriveType; }
-                catch (ArgumentException failure) { return Malformed(failure); }
+                catch (ArgumentException) { return Malformed(); }
                 catch (IOException) { return new StartupPathAnswer(false, canonical, "the configured path could not be observed"); }
                 catch (UnauthorizedAccessException) { return new StartupPathAnswer(false, canonical, "the configured path could not be observed"); }
                 if (kind != DriveType.Fixed && kind != DriveType.Removable && kind != DriveType.Ram)
@@ -128,7 +128,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         {
             string resolved;
             try { resolved = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData); }
-            catch (ArgumentException failure) { return Malformed(failure); }
+            catch (ArgumentException) { return Malformed(); }
             if (string.IsNullOrEmpty(resolved))
                 return new StartupPathAnswer(false, null, "this host reports no machine CommonApplicationData folder");
             return Admit(resolved, true, cut, cancellation);
@@ -156,8 +156,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             if (!package.Admitted) return package;
             string stage;
             try { stage = Path.GetDirectoryName(package.CanonicalPath.TrimEnd('\\')); }
-            catch (ArgumentException failure) { return Malformed(failure); }
-            catch (PathTooLongException failure) { return Malformed(failure); }
+            catch (ArgumentException) { return Malformed(); }
+            catch (PathTooLongException) { return Malformed(); }
             if (string.IsNullOrEmpty(stage))
                 return new StartupPathAnswer(false, package.CanonicalPath,
                     "this program's package has no stage directory above it");
@@ -170,9 +170,13 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return Interlocked.CompareExchange(ref _active, 0, 0) == 0 ? OutputRetirement.Retired : OutputRetirement.Owed;
         }
 
-        private static StartupPathAnswer Malformed(Exception failure)
+        //◆ This answer's own text, with nothing of the refused value and nothing of the platform's own exception
+        //◆ message in it. The three native path failures this covers (illegal text, an unsupported format and an
+        //◆ over-long path) all mean the one thing stated here, and the reason now reaches an operator's screen
+        //◆ through the Entry's refusal line, where a message this program did not compose cannot be audited.
+        private static StartupPathAnswer Malformed()
         {
-            return new StartupPathAnswer(false, null, "the configured path is not a supported local path: " + failure.Message);
+            return new StartupPathAnswer(false, null, "the configured path is not a supported local path");
         }
 
         private CutEnd End(MonotonicCut cut, CancellationToken cancellation)

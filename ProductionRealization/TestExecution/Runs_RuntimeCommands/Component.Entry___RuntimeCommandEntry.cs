@@ -3,6 +3,7 @@
 //◇ Minimal sufficiency: one executable selects the required modes without another host service.
 using System;
 using System.Globalization;
+using System.IO;
 using System.Threading;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -26,6 +27,15 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     {
         //◆ Exit codes mirror COMMAND-LINE.md: 2 is every refusal before root/native admission.
         private const int RefusedExit = 2;
+        //◆ The two refusal boundaries a reader can act on differently: a command line this program does not
+        //◆ accept, and a deployment location it will not admit. Fixed text, chosen here and never derived from
+        //◆ the input, so the category itself can never carry anything the input supplied.
+        private const string InvalidInvocation = "invalid invocation";
+        private const string DeploymentRefused = "deployment refused";
+        //◆ The hard ceiling on the reason text one refusal line may carry. Every message these two boundaries
+        //◆ actually produce is far shorter (the longest is a setting name plus one admission sentence), so this
+        //◆ bounds an unexpected producer rather than trimming an expected one; it never grows with the input.
+        private const int ReasonBound = 200;
 
         //◆ Main selects TimeProvider.System once; malformed startup refuses before native admission or root
         //◆ construction.
@@ -39,12 +49,12 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         {
             RuntimeInvocation invocation;
             try { invocation = RuntimeArguments.Parse(arguments); }
-            catch (ArgumentException) { return RefusedExit; }
+            catch (ArgumentException failure) { return Refuse(InvalidInvocation, failure.Message); }
 
             IStartupPaths paths = RuntimeHostComposition.CreateStartupPaths(time);
             RuntimeDeployment deployment;
             try { deployment = ReadDeployment(invocation.Mode, paths); }
-            catch (ArgumentException) { return RefusedExit; }
+            catch (ArgumentException failure) { return Refuse(DeploymentRefused, failure.Message); }
 
             switch (invocation.Mode)
             {
@@ -62,6 +72,26 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 default:
                     return RefusedExit;
             }
+        }
+
+        //◆ One bounded human line on standard error for a refusal this boundary decided, then the same exit 2 as
+        //◆ before. Standard output is not written at all, so every machine-readable answer stays exactly what it
+        //◆ was; the category names which boundary refused and the reason is that boundary's own already-composed
+        //◆ message, bounded above. What it never carries: the argument vector, the live bootstrap vector, a
+        //◆ credential, a configured or canonical path, or an exception stack - the producers compose their text
+        //◆ from this program's own constants, and the one producer that echoed an argument no longer does
+        //◆ (RuntimeArguments' unknown-reserved-mode refusal).
+        //◇ A write that fails cannot replace the refusal already decided: a closed, redirected or broken standard
+        //◇ error is swallowed here so the exit code this method returns is still the one the caller sees. This
+        //◇ presents a decision; it is not a log, a status channel or an options surface.
+        private static int Refuse(string category, string reason)
+        {
+            string bounded = reason == null ? "" : reason;
+            if (bounded.Length > ReasonBound) bounded = bounded.Substring(0, ReasonBound);
+            try { Console.Error.WriteLine(category + ": " + bounded); }
+            catch (IOException) { }
+            catch (ObjectDisposedException) { }
+            return RefusedExit;
         }
 
         //◆ Reads the selected mode's own required deployment inputs (COMMAND-LINE.md Deployment table) once.
