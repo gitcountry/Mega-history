@@ -886,8 +886,7 @@ namespace Mega.Tests.CooperationGuarantees
         //◆ surface's own composition: the storage ROOT the activation named, then this execution's own folder,
         //◆ then the recorded relative path.
         //◇ The case's owned temporary directory is that root's PARENT and names nothing in the record, so
-        //◇ combining a recorded path with it skips the execution folder and finds no file. That is what the
-        //◇ earlier form of these two assertions did, and it only surfaced once the encode arm began publishing.
+        //◇ combining a recorded path with it skips the execution folder and finds no file.
         private static string Published(ReadSelectionRecordCourse course, string relativePath)
         {
             return Path.Combine(course.RootPath, course.Binding.ExecutionId.ToLowerInvariant(),

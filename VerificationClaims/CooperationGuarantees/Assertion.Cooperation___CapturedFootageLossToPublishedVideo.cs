@@ -204,9 +204,8 @@ namespace Mega.Tests.CooperationGuarantees
                 foreach (string input in inputs)
                     Assert.True(File.Exists(input), "a recorded input frame is not at its own path: " + input);
 
-                //◆ The composition scope, witnessed before an hour of status guessing: the encoder's
-                //◆  attempt-scratch scope is this record's own root, so a locator WorkFiles names under
-                //◆  <root>/<execution> is in scope. A disjoint scope makes every recovery-named attempt
+                //◆ The encoder's attempt-scratch scope is this record's own root, so a locator WorkFiles names
+                //◆  under <root>/<execution> is in scope. A disjoint scope makes every recovery-named attempt
                 //◆  unencodable and is reported only as a repeated media status, never as the mismatch it is.
                 Assert.Equal(c.RootPath, participants.EncoderScratchRoot);
                 Assert.StartsWith(participants.EncoderScratchRoot, participants.ExecutionPath("x"),
