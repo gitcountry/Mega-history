@@ -1118,6 +1118,24 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void ChromeProvider_EndsItsFrameReservationOnceAndRetiresDone_WhenItsBrowserRootExitedBeforeRetirement()
         {
+            RootExitedBeforeRetirement(null);
+        }
+
+        //◆ The same course with ONE premise added and nothing taken away: an acknowledgement this provider
+        //◆  submitted is still unanswered when that root dies, because a real cast callback is held at ingress
+        //◆  with the frame's own ack already submitted, and the kill happens while it is held.
+        //◇ Discriminating and not deterministic: once the hold is let go a reply already buffered may still
+        //◇  arrive, so a green says this duty held on this run, and a red names the surviving entry's submitter.
+        [Fact]
+        public void ChromeProvider_EndsItsFrameReservationOnceAndRetiresDone_WhenItsBrowserRootExitedUnderAHeldCastCallback()
+        {
+            RootExitedBeforeRetirement(new Hold());
+        }
+
+        //◆ held is the only variation: null is the original course unchanged, and a hold adds the held
+        //◆  callback, the kill under it and its release. Every other participant is created per invocation.
+        private void RootExitedBeforeRetirement(Hold held)
+        {
             Exception failure = null;
             bool scopeRetired = false;
             using (var launcher = new JobLaunchedChrome())
@@ -1141,11 +1159,31 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     ProcessRef driver = launcher.Driver;
                     Assert.NotNull(driver);
 
+                    //◆ the held variation's own premise: the next callback is observed inside ingress with
+                    //◆  this session's frame, so the ack OnCastFrame submitted before that hand-over is unanswered.
+                    int entered = -1;
+                    if (held != null)
+                    {
+                        ingress.HoldNext(held);
+                        held.AwaitEntered(() => ingress.Describe() + "; control lost=" + provider.ReadDisconnect().Disconnected);
+                        AssertFrameForSession(ingress.HeldEvent(held));
+                        entered = ingress.HeldEnqueueIndex(held);
+                        Assert.True(entered >= 0, "the held frame has no enqueue order: " + ingress.Describe());
+                    }
+
                     //◆ this case's own arrangement, established before any retirement step runs: that root
                     //◆  has exited and this provider has recorded the control loss itself. Read for what it is —
                     //◆  an exited peer — and never for a witness nothing here observed.
                     launcher.KillRoot();
                     Assert.True(launcher.RootExited);
+                    //◆ let go by this case and never by its own watchdog, which throws inside the callback:
+                    //◆  the held hand-over must complete after its own enqueue, which a thrown wait cannot do.
+                    if (held != null)
+                    {
+                        held.Release();
+                        Assert.True(Within(() => ingress.HeldCompletionIndex(held) > entered),
+                            "the held hand-over never completed after its own enqueue: " + ingress.Describe());
+                    }
                     Eventually(() => provider.ReadDisconnect().Disconnected,
                         "the control loss was never recorded, so this case's own arrangement is not established");
 
@@ -1229,6 +1267,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     //◆  of that fallback answer: it is cleanup, not this case's evidence.
                     try
                     {
+                        //◆ a held callback is let go first and whatever the assertions did: nothing below can
+                        //◆  make progress while the SDK's own delivery is still blocked inside it.
+                        if (held != null) held.Release();
                         if (!scopeRetired) launcher.Retire(new RetireOwnedRequest(Scope, Cut(Budget)), CancellationToken.None);
                         if (failure == null) AccountedCleanupAfterCustody(provider, launcher);
                     }
