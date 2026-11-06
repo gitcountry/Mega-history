@@ -157,7 +157,12 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
     //◇ dies with that process, so no test host is ever left holding an inert task.
     internal static class DriverSettlementChild
     {
-        internal const string OwnDisposeArm = "settlement-own-dispose";
+        //◆ the subject: this owner disposes its own driver while BOTH peers are still alive and one request is
+        //◆  still outstanding. It replaces the earlier own-dispose arm, which killed the browser root first and
+        //◆  therefore could never reach its own premise: the request had already faulted by then.
+        internal const string DisposeAliveArm = "settlement-dispose-alive";
+        //◆ that earlier arrangement, kept as the positive control of the settlement it actually observed.
+        internal const string RootLossArm = "settlement-root-loss";
         internal const string DriverLossArm = "settlement-driver-loss";
         internal const string HealthyArm = "settlement-healthy";
 
@@ -186,7 +191,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
         {
             if (args.Length != 2) return UsageExit;
             string arm = args[0];
-            if (arm != OwnDisposeArm && arm != DriverLossArm && arm != HealthyArm) return UsageExit;
+            if (arm != DisposeAliveArm && arm != RootLossArm && arm != DriverLossArm && arm != HealthyArm) return UsageExit;
             var record = new StringBuilder();
             int code = FaultExit;
             try
@@ -260,7 +265,8 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
 
                 if (arm == HealthyArm) return Healthy(record, request, owned, chrome, driver);
                 if (arm == DriverLossArm) return DriverLoss(record, request, owned, chrome, driver);
-                return OwnDispose(record, request, owned, chrome, driver);
+                if (arm == RootLossArm) return RootLoss(record, request, owned, chrome, driver);
+                return DisposeAlive(record, request, owned, chrome, driver);
             }
             finally
             {
@@ -272,21 +278,47 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             }
         }
 
-        //◆ the subject: the Chrome ROOT is lost while the driver still runs, and only then does this owner
-        //◆  dispose its own driver. The driver being alive before that call is recorded positively, because a
-        //◆  driver already gone would be the other arm's route and not this one.
-        private static int OwnDispose(StringBuilder record, Task<string> request, OwnedDriver owned, Process chrome, Process driver)
+        //◆ the subject: this owner disposes its own driver while BOTH its peers are still alive and one of its
+        //◆  requests is still outstanding, which is the lifetime the caller contract is about. All three facts are
+        //◆  recorded positively immediately before the call, and any one of them missing refuses the premise
+        //◆  rather than producing an observation of something else.
+        //◆ The browser root is killed only AFTER those observations, through the handle this child retained,
+        //◆  and purely as cleanup: this arm never uses a root loss as its stimulus.
+        private static int DisposeAlive(StringBuilder record, Task<string> request, OwnedDriver owned, Process chrome, Process driver)
         {
-            Kill(chrome, record, "chrome");
-            record.Append("statusAfterRootLoss=").Append(request.Status.ToString()).Append('\n');
-            record.Append("driverAliveBeforeDispose=").Append(driver.HasExited ? "false" : "true").Append('\n');
-            if (driver.HasExited) { record.Append("premise=driver-already-gone\n"); return PremiseExit; }
+            bool rootAlive = !chrome.HasExited;
+            bool driverAlive = !driver.HasExited;
             bool pending = !request.IsCompleted;
+            record.Append("rootAliveBeforeDispose=").Append(rootAlive ? "true" : "false").Append('\n');
+            record.Append("driverAliveBeforeDispose=").Append(driverAlive ? "true" : "false").Append('\n');
             record.Append("requestPendingBeforeDispose=").Append(pending ? "true" : "false").Append('\n');
+            record.Append("statusBeforeDispose=").Append(request.Status.ToString()).Append('\n');
+            if (!rootAlive) { record.Append("premise=browser-root-already-gone\n"); return PremiseExit; }
+            if (!driverAlive) { record.Append("premise=driver-already-gone\n"); return PremiseExit; }
             if (!pending) { record.Append("premise=request-already-settled-before-dispose\n"); return PremiseExit; }
             owned.Dispose(record);
             record.Append("driverExitObserved=").Append(Exited(driver, record, "driver") ? "true" : "false").Append('\n');
             Settled(record, request);
+            Kill(chrome, record, "chrome");
+            return 0;
+        }
+
+        //◆ the positive control for the settlement this arrangement actually observed: the same outstanding
+        //◆  request, then the browser ROOT is lost and the request is expected to settle BEFORE this owner has
+        //◆  disposed anything. That ordering is recorded as its own fact, not inferred from the record's order.
+        //◆ It distinguishes the route and is no evidence about the identity of any other pending-task failure.
+        private static int RootLoss(StringBuilder record, Task<string> request, OwnedDriver owned, Process chrome, Process driver)
+        {
+            bool pending = !request.IsCompleted;
+            record.Append("requestPendingBeforeRootLoss=").Append(pending ? "true" : "false").Append('\n');
+            if (!pending) { record.Append("premise=request-already-settled-before-root-loss\n"); return PremiseExit; }
+            Kill(chrome, record, "chrome");
+            record.Append("statusAfterRootLoss=").Append(request.Status.ToString()).Append('\n');
+            Settled(record, request);
+            record.Append("settledBeforeDispose=").Append(request.IsCompleted ? "true" : "false").Append('\n');
+            record.Append("driverAliveBeforeDispose=").Append(driver.HasExited ? "false" : "true").Append('\n');
+            owned.Dispose(record);
+            record.Append("driverExitObserved=").Append(Exited(driver, record, "driver") ? "true" : "false").Append('\n');
             return 0;
         }
 
@@ -319,11 +351,14 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
         //◆ the task's own reported state after this arm's own bounded wait, read and never awaited: a request
         //◆  the SDK does not settle must not block this child, and its final state is the observation. The
         //◆  exception is read here as well, so a faulted task is observed rather than left unobserved.
+        //◆ The bound is this control's own and is recorded with the answer: an unsettled task at the end of it
+        //◆  is "not settled within that bound", never "never settles".
         private static void Settled(StringBuilder record, Task<string> request)
         {
             Stopwatch wall = Stopwatch.StartNew();
             while (!request.IsCompleted && wall.ElapsedMilliseconds < SettleWaitMs) Thread.Sleep(PollMs);
             wall.Stop();
+            record.Append("completionBoundMs=").Append(SettleWaitMs.ToString(CultureInfo.InvariantCulture)).Append('\n');
             record.Append("settleWaitMs=").Append(wall.ElapsedMilliseconds.ToString(CultureInfo.InvariantCulture)).Append('\n');
             record.Append("statusFinal=").Append(request.Status.ToString()).Append('\n');
             record.Append("completed=").Append(request.IsCompleted ? "true" : "false").Append('\n');

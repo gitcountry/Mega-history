@@ -21,6 +21,10 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
     //◆ Containment is the launcher's own Job: each arm is a fresh child of this assembly, and the child, the
     //◆  SDK driver and the whole Chrome tree are its members. Ordinary completion with no live member and no
     //◆  forced cleanup is required of every arm - a forced cleanup is a failure here, never a pass.
+    //◆ Four arms: one subject (the owner's own disposal with both peers alive) and three controls (the
+    //◆  browser root's loss, the driver's loss, and a request that resolves by itself). Each arm reads its task
+    //◆  within this control's own 10 s completion bound, which the records and messages name: an unsettled task
+    //◆  is reported as unsettled within that bound and never as one that never settles.
     public sealed class PendingRequestSettlementAssumptionTest
     {
         private readonly ITestOutputHelper _output;
@@ -30,22 +34,47 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             _output = output;
         }
 
-        //◆ The subject, and the only arm whose answer is open: the browser root is lost while the driver still
-        //◆  runs, and only then does the owner dispose its own driver. The duty asserted is the healthy contract
-        //◆  a caller depends on — a submitted request settles, one way or another, once its owner has disposed
-        //◆  the connection it was submitted on and that driver's exit is observed.
-        //◇ This cached 1.61 may fail it behaviourally. That red is the causal finding and is deliberately not
-        //◇ encoded as a pass: the recorded status, the phase facts and the exact identities are in the receipt.
+        //◆ The subject, and the only arm whose answer is open: the owner disposes its own driver while BOTH
+        //◆  peers are still alive and one of its requests is still outstanding. That is the lifetime the caller
+        //◆  contract is about, and the duty asserted is the healthy one — such a request settles, one way or
+        //◆  another, once its owner has disposed the connection it was submitted on and that driver's exit is
+        //◆  observed. The browser root is killed only afterwards, as this arm's own cleanup.
+        //◆ It replaces an earlier arm that killed the browser root FIRST. That arrangement could never reach
+        //◆  this premise: the run of 2026-11-06 recorded the request already Faulted by then, which is now the
+        //◆  separate control below rather than a subject.
+        //◇ This cached 1.61 may fail this behaviourally, with every premise met. That red is the causal
+        //◇ finding and is deliberately not encoded as a pass. An unsettled task is reported as unsettled within
+        //◇ this control's own bound, which the message names; it is never read as "never settles".
         [Fact]
-        public void PendingPageRequest_SettlesAfterItsOwnerDisposedTheDriver_WhenTheBrowserRootDiedWhileThatDriverRan()
+        public void PendingPageRequest_SettlesAfterItsOwnerDisposedTheDriver_WhenChromeAndThatDriverWereBothStillAlive()
         {
-            SettlementRun run = Completed(DriverSettlementChild.OwnDisposeArm);
+            SettlementRun run = Completed(DriverSettlementChild.DisposeAliveArm);
+            Assert.Equal("true", run.Record.Read("rootAliveBeforeDispose"));
             Assert.Equal("true", run.Record.Read("driverAliveBeforeDispose"));
             Assert.Equal("true", run.Record.Read("requestPendingBeforeDispose"));
             Assert.Equal("true", run.Record.Read("disposeReturned"));
             Assert.Equal("true", run.Record.Read("driverExitObserved"));
             Assert.True(run.Record.Flag("completed"),
-                "the request was still unsettled after its owner's own disposal returned and that exact driver's exit was observed: " + run.Describe());
+                "the request was still unsettled " + run.Record.Read("completionBoundMs")
+                + " ms after its owner's own disposal returned and that exact driver's exit was observed, which is this control's own bound and not a claim that it never settles: "
+                + run.Describe());
+        }
+
+        //◆ The route control for what the earlier arrangement actually observed, which must pass: with the same
+        //◆  outstanding request, the browser ROOT is lost and the request settles as a fault BEFORE this owner
+        //◆  has disposed anything. The ordering is its own recorded fact, so nothing is inferred from the order
+        //◆  of a record's lines. It separates the routes and is no evidence about any other survivor's identity.
+        [Fact]
+        public void PendingPageRequest_FaultsOnBrowserRootLoss_BeforeItsOwnerDisposedAnything()
+        {
+            SettlementRun run = Completed(DriverSettlementChild.RootLossArm);
+            Assert.Equal("true", run.Record.Read("requestPendingBeforeRootLoss"));
+            Assert.Equal("Faulted", run.Record.Read("statusAfterRootLoss"));
+            Assert.Equal("true", run.Record.Read("settledBeforeDispose"));
+            Assert.Equal("Faulted", run.Record.Read("statusFinal"));
+            Assert.NotEqual("none", run.Record.Read("faultType"));
+            Assert.Equal("true", run.Record.Read("disposeReturned"));
+            Assert.Equal("true", run.Record.Read("driverExitObserved"));
         }
 
         //◆ The route control, which must pass: the driver's own transport closes while the owner has disposed
