@@ -130,7 +130,13 @@ function Resolve-Browsers([string]$browsersPath){
  $pw=Resolve-PlaywrightPackageRoot
  $node=Join-Path $pw 'node\win32_x64\node.exe'; $cli=Join-Path $pw 'package\cli.js'
  if(-not(Test-Path -LiteralPath $node) -or -not(Test-Path -LiteralPath $cli)){throw 'Microsoft.Playwright 1.61.0 bundled node/cli absent from the NuGet cache'}
- & $node $cli install chromium --no-shell; if($LASTEXITCODE -ne 0){throw 'playwright chromium install failed'}
+ # --use-system-ca is a real flag of this pinned bundled node (confirmed read-only via its own --help and
+ # process.allowedNodeEnvironmentFlags before this was adopted), so it is passed as a literal argument to this
+ # one downloader child process only: no NODE_OPTIONS, no process-env mutation to restore, no global flag, cert/
+ # TLS bypass, truststore or account change. It makes the OS trust store available to this one install alongside
+ # node's bundled CA set; whether that is what lets it succeed on an actual corporate network remains unproven
+ # here and is not claimed.
+ & $node --use-system-ca $cli install chromium --no-shell; if($LASTEXITCODE -ne 0){throw 'playwright chromium install failed'}
  if(-not(Test-Path -LiteralPath $chrome -PathType Leaf) -or (Sha $chrome) -ne $pin){throw 'installed chromium does not match the pinned image hash; no waiver'}
 }
 function Prepare-Restore([string]$dotnetExe){
