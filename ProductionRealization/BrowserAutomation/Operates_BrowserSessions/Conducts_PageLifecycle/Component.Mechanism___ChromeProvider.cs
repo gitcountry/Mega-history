@@ -2287,17 +2287,22 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         //◆ The resolution is a read that costs a round trip, so this call is re-admitted on
                         //◆  its own original cut and token afterwards and its remaining budget is read again before
                         //◆  anything is dispatched. A lapse or withdrawal in that round trip dispatches nothing and is
-                        //◆  never reported as the page's settled negative.
-                        ProviderOperationStatus resolved = Resolved(authoredTarget, cut, cancellation);
-                        if (resolved != ProviderOperationStatus.Completed) return Outcome(resolved, false, resolved == ProviderOperationStatus.Failed ? "target-missing" : "target-unresolved");
+                        //◆  never reported as the page's settled negative, and a target that is not there yet is
+                        //◆  waited for inside that same cut instead of being answered as absent.
+                        string resolution;
+                        ProviderOperationStatus resolved = Resolved(authoredTarget, cut, cancellation, out resolution);
+                        if (resolved != ProviderOperationStatus.Completed) return Outcome(resolved, false, resolution);
                         ProviderOperationStatus readmitted = Admitted(cut, cancellation);
                         if (readmitted != ProviderOperationStatus.Completed) return Outcome(readmitted, false, "not-admitted-after-resolve");
                         ProviderOperationStatus stillHeld = Lost();
                         if (stillHeld != ProviderOperationStatus.Completed) return Outcome(stillHeld, false, "lost-after-resolve");
                         timeout = _owner.Milliseconds(cut);
-                        if (intent == CommandIntent.ActivateTarget) call = _owner.Run(() => _page.ClickAsync(authoredTarget, new PageClickOptions { Timeout = timeout }));
-                        else if (intent == CommandIntent.EnterText) call = _owner.Run(() => _page.Locator(authoredTarget, null).PressSequentiallyAsync(value ?? "", new LocatorPressSequentiallyOptions { Timeout = timeout }));
-                        else call = _owner.Run(() => _page.SelectOptionAsync(authoredTarget, new[] { value ?? "" }, new PageSelectOptionOptions { Timeout = timeout }));
+                        //◆ one strict dispatch through the same locator the resolution counted, so the
+                        //◆  authored text means exactly one thing in this call and the act cannot quietly take a
+                        //◆  first match of several.
+                        if (intent == CommandIntent.ActivateTarget) call = _owner.Run(() => Target(authoredTarget).ClickAsync(new LocatorClickOptions { Timeout = timeout }));
+                        else if (intent == CommandIntent.EnterText) call = _owner.Run(() => Target(authoredTarget).PressSequentiallyAsync(value ?? "", new LocatorPressSequentiallyOptions { Timeout = timeout }));
+                        else call = _owner.Run(() => Target(authoredTarget).SelectOptionAsync(new[] { value ?? "" }, new LocatorSelectOptionOptions { Timeout = timeout }));
                         break;
                     case CommandIntent.ConfigureViewport:
                         int width;
@@ -2336,11 +2341,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (previous != ProviderOperationStatus.Completed) return Observation(previous, ImmutableArray<CommandDetail>.Empty);
                 ProviderOperationStatus admitted = Admitted(cut, cancellation);
                 if (admitted != ProviderOperationStatus.Completed) return Observation(admitted, ImmutableArray<CommandDetail>.Empty);
-                const string script = @"({target, kind, keyColumn, rowKey, columns}) => {
+                const string script = @"(targets, {kind, keyColumn, rowKey, columns}) => {
                     const answer = (Code, Row = -1, Values = []) => ({Code, Row, Values});
                     const text = cell => { const value = cell.textContent; if (typeof value !== 'string') throw new Error('unreadable'); return value; };
                     try {
-                        const targets = document.querySelectorAll(target);
                         if (targets.length === 0) return answer('target-missing');
                         if (targets.length !== 1) return answer('target-duplicate');
                         const element = targets[0];
@@ -2391,17 +2395,21 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         return answer('observed', ordinal, indices.map(index => text(matched[index])));
                     } catch (_) { return answer('query-unreadable'); }
                 }";
-                //◆ Playwright passes one argument, so the five inputs travel as one object the script
+                //◆ Playwright passes one argument, so the selection's inputs travel as one object the script
                 //◆  destructures; the read's own contract, its outcome codes and its scoping are unchanged.
                 var inputs = new Dictionary<string, object>
                 {
-                    { "target", authoredTarget },
                     { "kind", (int)selection.Kind },
                     { "keyColumn", selection.KeyColumn },
                     { "rowKey", selection.RowKey },
                     { "columns", selection.Columns.ToArray() }
                 };
-                Task<JsonElement> read = _owner.Run(() => _page.EvaluateAsync<JsonElement>(script, inputs));
+                //◆ one atomic evaluation of this read's own locator: the same pinned grammar the acts use
+                //◆  resolves the authored target, in the one round trip that then decides everything below, and
+                //◆  the matched nodes arrive as the script's first argument. A target of any supported grammar is
+                //◆  therefore a real target here, and absence or ambiguity stays this read's own answer rather
+                //◆  than an unreadable query.
+                Task<JsonElement> read = _owner.Run(() => Target(authoredTarget).EvaluateAllAsync<JsonElement>(script, inputs));
                 Ended ended = _owner.Await(read, cut, cancellation);
                 if (ended != Ended.Completed) Unsettled(read);
                 if (ended == Ended.Expired) return Observation(ProviderOperationStatus.Expired, ImmutableArray<CommandDetail>.Empty);
@@ -2729,27 +2737,63 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 lock (_owner._gate) _unsettled = call;
             }
 
-            //◆ the settled negative this provider establishes itself, for an acting intent only: Failed
-            //◆  only when the page answered that the selector resolves no node, so nothing was dispatched and the
-            //◆  negative is this provider's own observation. A present or ambiguous count is Completed and the act
-            //◆  follows; any failure of the count itself is CompletionUnknown and nothing is dispatched.
-            //◇ A thrown failure cannot carry this fact. An elapsed budget arrives as the framework
-            //◇  System.TimeoutException, and that an act timed out proves neither that no element matched nor that
-            //◇  nothing was dispatched: an action can begin and not settle. So without this one read before
-            //◇  dispatch, ProviderOperationStatus.Failed would have no truthful source for an acting intent.
-            //◆ It is one count before one act. It never retries, never re-reads after the act, never
-            //◆  inspects SDK message text, and is not performed for Navigate or ConfigureViewport.
-            private ProviderOperationStatus Resolved(string authoredTarget, MonotonicCut cut, CancellationToken cancellation)
+            //◆ one pinned grammar for every top-level target: the SDK's own locator over the authored text,
+            //◆  unchanged. The resolution, all three acts and the read use this one route, so a target cannot
+            //◆  mean one thing to a count and another to the effect or the read it decides.
+            private ILocator Target(string authoredTarget)
             {
-                Task<int> count = _owner.Run(() => _page.Locator(authoredTarget, null).CountAsync());
-                Ended ended = _owner.Await(count, cut, cancellation);
-                if (ended != Ended.Completed)
+                return _page.Locator(authoredTarget, null);
+            }
+
+            //◆ the one resolution before one act, for an acting intent only. It counts this call's own
+            //◆  locator and looks again while that count is zero, inside the caller's own cut: a node that is not
+            //◆  there yet is not a negative about the page. Two or more nodes, observed while that cut is still
+            //◆  open, are the one settled negative this resolution establishes itself (Failed, target-duplicate):
+            //◆  the act is ambiguous, so nothing is dispatched and no first match is taken. Exactly one allows
+            //◆  the single strict act that follows.
+            //◆ Cut precedence is absolute and is read before any count is interpreted: once this call's own
+            //◆  cut has ended, the answer is Expired (a withdrawal, CompletionUnknown) with nothing dispatched,
+            //◆  however many zeroes were observed inside it. A lapsed budget is never laundered into the page's
+            //◆  settled negative; the code then names only what was last observed. Any failure of the count
+            //◆  itself stays unknown, and SDK message text is never inspected, so a generic provider exception
+            //◆  never becomes a claim about the selector.
+            //◇ A thrown failure cannot carry a negative: an elapsed budget arrives as the framework's
+            //◇  TimeoutException, and that an act timed out proves neither that no element matched nor that
+            //◇  nothing was dispatched. This count is therefore the only truthful source of Failed for an acting
+            //◇  intent, and it pins nothing: the DOM may change between it and the act, which is exactly why the
+            //◇  act is strict and is dispatched once, never re-resolved or replayed.
+            private ProviderOperationStatus Resolved(string authoredTarget, MonotonicCut cut, CancellationToken cancellation, out string code)
+            {
+                code = "target-unresolved";
+                while (true)
                 {
-                    Unsettled(count);
-                    return ended == Ended.Expired ? ProviderOperationStatus.Expired : ProviderOperationStatus.CompletionUnknown;
+                    Task<int> count = _owner.Run(() => Target(authoredTarget).CountAsync());
+                    Ended ended = _owner.Await(count, cut, cancellation);
+                    if (ended != Ended.Completed)
+                    {
+                        Unsettled(count);
+                        return ended == Ended.Expired ? ProviderOperationStatus.Expired : ProviderOperationStatus.CompletionUnknown;
+                    }
+                    if (count.Status != TaskStatus.RanToCompletion) return Classify(count.Exception, cut) == ProviderOperationStatus.Expired ? ProviderOperationStatus.Expired : ProviderOperationStatus.CompletionUnknown;
+                    CutEnd end = cut.End(_owner._time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+                    if (end == CutEnd.Withdrawn) return ProviderOperationStatus.CompletionUnknown;
+                    if (end == CutEnd.Expired)
+                    {
+                        if (count.Result == 0) code = "target-missing-at-lapse";
+                        return ProviderOperationStatus.Expired;
+                    }
+                    if (count.Result > 1)
+                    {
+                        code = "target-duplicate";
+                        return ProviderOperationStatus.Failed;
+                    }
+                    if (count.Result == 1)
+                    {
+                        code = "target-present";
+                        return ProviderOperationStatus.Completed;
+                    }
+                    _owner.Pause(EndpointPoll, cut, cancellation);
                 }
-                if (count.Status != TaskStatus.RanToCompletion) return Classify(count.Exception, cut) == ProviderOperationStatus.Expired ? ProviderOperationStatus.Expired : ProviderOperationStatus.CompletionUnknown;
-                return count.Result == 0 ? ProviderOperationStatus.Failed : ProviderOperationStatus.Completed;
             }
 
             //◆ Completed when no earlier unsettled call of this page still acts; otherwise this call's own

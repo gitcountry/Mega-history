@@ -114,6 +114,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //◆  and IChromeProvider.Retire request their stop first, whatever the cut or token; those bound only the wait.
     internal interface IProviderPage
     {
+        //◆ One pinned locator grammar resolves every acting target and every read target, over the authored
+        //◆  text unchanged. An acting target is counted before anything is dispatched: zero is waited for inside
+        //◆  this call's own cut and answers Expired there (never absence); two or more is Failed with nothing
+        //◆  dispatched; exactly one allows one strict act, dispatched once and never replayed. A count pins no
+        //◆  DOM, so a fault after dispatch stays unknown and is never read as "no effect".
         ProviderOperationOutcome Execute(CommandIntent intent, string authoredTarget, string value, MonotonicCut cut, CancellationToken cancellation);
         //◆ Observe only the received typed selection. Expected values and comparison remain with B.
         //◆  Visibility is one Observed cell "visibility" with actual "true"/"false"; absent and unknown are distinct.
