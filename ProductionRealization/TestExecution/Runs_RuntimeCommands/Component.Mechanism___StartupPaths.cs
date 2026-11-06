@@ -2,6 +2,7 @@
 //◆ Best-known arts: native boundary validation; owned cleanup.
 //◇ Minimal sufficiency: one path course rejects unsafe or missing deployment paths without repairing them.
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Collections.Immutable;
@@ -37,13 +38,20 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 
         //◆ Admitted requires an absolute, local (non-UNC) canonical path on a supported local drive type
         //◆  (Fixed, Removable or Ram - the same accepted set ChromeProvider's own profile-parent admission
-        //◆  already uses for a physical-local target), with no reparse point anywhere in its existing
-        //◆  directory chain up to and including the target itself, that already exists; this never creates,
-        //◆  repairs or installs the configured root or file.
+        //◆  already uses for a physical-local target), with no reparse point anywhere in its directory
+        //◆  chain up to and including the target itself, that already exists as the requested kind; this
+        //◆  never creates, repairs or installs the configured root or file.
         //◆ A relative, malformed, NUL-bearing or UNC-spelled path is refused by its own text, with no native
         //◆  probe at all. A drive-letter path onto a mapped network, disconnected or otherwise unready volume
         //◆  passes that text check but is still refused, by the one bounded native drive-type query below,
         //◆  before any existence probe reaches that volume.
+        //◆ Every ancestor is checked for a reparse point OUTSIDE-IN, root first, one level deeper only once
+        //◆  every shallower level is confirmed plain: resolving a path that ENDS at a reparse point reports
+        //◆  that entry's own attributes without following it, but resolving any LONGER path through it would
+        //◆  silently follow the redirection first. Checking root-to-leaf, refusing the moment any level is a
+        //◆  reparse point, is what keeps a deeper probe from ever running through an unrejected ancestor
+        //◆  (including one redirected onto network storage). The same walk's leaf-level attributes also
+        //◆  establish existence and the Directory bit, so no separate Exists probe duplicates it.
         //◇ This is a configuration-time admission, not a race-free guarantee: nothing here defends against
         //◇  the volume or the reparse chain changing between this read and a later open, and no process or
         //◇  native sandbox is added to make one.
@@ -72,34 +80,42 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 if (kind != DriveType.Fixed && kind != DriveType.Removable && kind != DriveType.Ram)
                     return new StartupPathAnswer(false, canonical, "the configured path is not on a supported local drive");
 
-                bool exists;
-                try { exists = directory ? Directory.Exists(canonical) : File.Exists(canonical); }
-                catch (IOException) { return new StartupPathAnswer(false, canonical, "the configured path could not be observed"); }
-                catch (UnauthorizedAccessException) { return new StartupPathAnswer(false, canonical, "the configured path could not be observed"); }
-                if (!exists)
-                    return new StartupPathAnswer(false, canonical, directory
-                        ? "the configured path is not an existing local physical directory"
-                        : "the configured path is not an existing local physical file");
+                //◆ Pure string work: collect leaf-to-root first (no native call here), then visit root-to-leaf
+                //◆  by popping that stack, so the native probes below run shallowest first.
+                var chain = new Stack<string>();
+                for (string at = canonical; !string.IsNullOrEmpty(at); at = Path.GetDirectoryName(at)) chain.Push(at);
 
-                //◆ Every ancestor from the admitted target up to its drive root already exists at this
-                //◆  point, because the target's own existence was just confirmed and Windows cannot have an
-                //◆  existing child under a missing ancestor; this walk never probes an absent level.
-                try
+                FileAttributes leaf = default(FileAttributes);
+                while (chain.Count != 0)
                 {
-                    for (string at = canonical; !string.IsNullOrEmpty(at); at = Path.GetDirectoryName(at))
-                    {
-                        FileAttributes attributes = File.GetAttributes(at);
-                        if ((attributes & FileAttributes.ReparsePoint) != 0)
-                            return new StartupPathAnswer(false, canonical,
-                                "the configured path has a reparse point in its directory chain");
-                    }
+                    string at = chain.Pop();
+                    bool isLeaf = chain.Count == 0;
+                    FileAttributes attributes;
+                    try { attributes = File.GetAttributes(at); }
+                    catch (FileNotFoundException) { return NotExisting(canonical, directory); }
+                    catch (DirectoryNotFoundException) { return NotExisting(canonical, directory); }
+                    catch (IOException) { return new StartupPathAnswer(false, canonical, "the configured path could not be observed"); }
+                    catch (UnauthorizedAccessException) { return new StartupPathAnswer(false, canonical, "the configured path could not be observed"); }
+                    //◆ Refused here, before the next (deeper) pop, so a redirecting ancestor is never followed
+                    //◆  to resolve anything beneath it.
+                    if ((attributes & FileAttributes.ReparsePoint) != 0)
+                        return new StartupPathAnswer(false, canonical, "the configured path has a reparse point in its directory chain");
+                    if (isLeaf) leaf = attributes;
                 }
-                catch (IOException) { return new StartupPathAnswer(false, canonical, "the configured path could not be observed"); }
-                catch (UnauthorizedAccessException) { return new StartupPathAnswer(false, canonical, "the configured path could not be observed"); }
+
+                bool matchesKind = directory ? (leaf & FileAttributes.Directory) != 0 : (leaf & FileAttributes.Directory) == 0;
+                if (!matchesKind) return NotExisting(canonical, directory);
 
                 return new StartupPathAnswer(true, canonical, null);
             }
             finally { Interlocked.Decrement(ref _active); }
+        }
+
+        private static StartupPathAnswer NotExisting(string canonical, bool directory)
+        {
+            return new StartupPathAnswer(false, canonical, directory
+                ? "the configured path is not an existing local physical directory"
+                : "the configured path is not an existing local physical file");
         }
 
         //◆ Asks the platform for the machine-wide CommonApplicationData folder and admits that answer through
