@@ -222,6 +222,136 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.All(row.Cells, cell => Assert.Equal(1, cell.Row));
             });
         }
+        //◆ One pinned grammar for every top-level target: the same answer must come back for a CSS target
+        //◆  and for a non-CSS one, in reads and in actions alike, because both resolve through the SDK's own
+        //◆  Locator over the authored text. The read is one atomic evaluation of that locator, so a non-CSS
+        //◆  target is a real target here and not an unreadable query, and the authored text reaches the browser
+        //◆  unchanged in each case.
+        [Fact]
+        public void ChromeProvider_ReadsAndActsThroughOneLocatorGrammar_ForCssAndNonCssTargets()
+        {
+            Exception failure = null;
+            using (var launcher = new JobLaunchedChrome())
+            {
+                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), TimeProvider.System);
+                try
+                {
+                    IProviderPage page = Opened(provider, launcher);
+                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, GrammarPage(), null, Cut(Budget), CancellationToken.None).Status);
+
+                    //◆ the same cell, asked for twice through two grammars of the one locator.
+                    Assert.Equal("hello", Actual(Read(page, BrowserReadKind.TextContent, "#greeting")));
+                    Assert.Equal("hello", Actual(Read(page, BrowserReadKind.TextContent, "text=hello")));
+                    Assert.Equal("", Actual(Read(page, BrowserReadKind.ControlValue, "#field")));
+                    Assert.Equal("", Actual(Read(page, BrowserReadKind.ControlValue, "role=textbox")));
+                    Assert.Equal("true", Actual(Read(page, BrowserReadKind.Visibility, "#greeting")));
+                    Assert.Equal("true", Actual(Read(page, BrowserReadKind.Visibility, "text=hello")));
+
+                    //◆ and one strict effect per act, through either grammar, each recorded once.
+                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget, "text=act", null, Cut(Budget), CancellationToken.None).Status);
+                    Assert.Equal("clicked;", Actual(Read(page, BrowserReadKind.TextContent, "#clicks")));
+                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget, "#act", null, Cut(Budget), CancellationToken.None).Status);
+                    Assert.Equal("clicked;clicked;", Actual(Read(page, BrowserReadKind.TextContent, "#clicks")));
+
+                    //◆ the text entry takes that grammar too, and the authored value arrives as authored.
+                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.EnterText, "role=textbox", "typed Ω", Cut(Budget), CancellationToken.None).Status);
+                    Assert.Equal("typed Ω", Actual(Read(page, BrowserReadKind.ControlValue, "#field")));
+                    Assert.Equal("typed Ω", Actual(Read(page, BrowserReadKind.ControlValue, "role=textbox")));
+                }
+                catch (Exception primary) { failure = primary; }
+                finally
+                {
+                    try { RetiredWithAccountedCleanup(provider, launcher); }
+                    catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("the grammar assertion and retirement both failed", failure, cleanup); }
+                }
+            }
+            if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+        }
+
+        //◆ The resolution's own duties, in one session on one page: zero matches wait inside this call's
+        //◆  own cut; many matches refuse before any effect; one allows exactly one strict act; a target that
+        //◆  left the DOM answers the settled negative again with no second effect; a withdrawal with nothing
+        //◆  dispatched is unknown completion and never a negative about the page; and the session stays healthy
+        //◆  after every negative. #clicks is the effect witness throughout: a refusal leaves it unchanged.
+        //◆ Limits this case does NOT claim: the interleaving between the count and the dispatch is not
+        //◆  forced, because no seam for that exists here and none is added — the no-double-effect fact is taken
+        //◆  at the real boundary of one ask and one record. A count establishes nothing about the DOM staying
+        //◆  put, and the withdrawal leg never claims which wait observed it.
+        [Fact]
+        public void ChromeProvider_WaitsDelayedRefusesAmbiguousAndDispatchesOneEffect_UnderItsOwnCut()
+        {
+            Exception failure = null;
+            using (var launcher = new JobLaunchedChrome())
+            {
+                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), TimeProvider.System);
+                try
+                {
+                    IProviderPage page = Opened(provider, launcher);
+                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, ResolutionPage(), null, Cut(Budget), CancellationToken.None).Status);
+                    Assert.Equal("", Actual(Read(page, BrowserReadKind.TextContent, "#clicks")));
+
+                    //◆ zero matches wait: #late exists only after 700 ms, and the act lands on it once that
+                    //◆  observation is real rather than answering the page's negative before it could be.
+                    ProviderOperationOutcome late = page.Execute(CommandIntent.ActivateTarget, "#late", null, Cut(Budget), CancellationToken.None);
+                    Assert.Equal(ProviderOperationStatus.Completed, late.Status);
+                    Assert.True(late.DeliveryObserved);
+                    Assert.Equal("late;", Actual(Read(page, BrowserReadKind.TextContent, "#clicks")));
+
+                    //◆ many matches refuse before any effect, and the witness is unchanged by the refusal.
+                    ProviderOperationOutcome ambiguous = page.Execute(CommandIntent.ActivateTarget, ".dup", null, Cut(Budget), CancellationToken.None);
+                    Assert.Equal(ProviderOperationStatus.Failed, ambiguous.Status);
+                    Assert.Equal("target-duplicate", ambiguous.ProviderCode);
+                    Assert.False(ambiguous.DeliveryObserved);
+                    Assert.Equal("late;", Actual(Read(page, BrowserReadKind.TextContent, "#clicks")));
+                    ProviderObservation duplicate = Read(page, BrowserReadKind.TextContent, ".dup");
+                    Assert.Equal(ProviderOperationStatus.Failed, duplicate.Status);
+                    Assert.Equal("read:target-duplicate", duplicate.ProviderCode);
+
+                    //◆ one allows one act, once: #once leaves the DOM as its own effect, so a replay or a
+                    //◆  second dispatch would be visible as a second record, and the next ask of the same
+                    //◆  selector has a real settled negative to answer.
+                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget, "#once", null, Cut(Budget), CancellationToken.None).Status);
+                    Assert.Equal("late;once;", Actual(Read(page, BrowserReadKind.TextContent, "#clicks")));
+                    ProviderOperationOutcome gone = page.Execute(CommandIntent.ActivateTarget, "#once", null, Cut(NeverActionableBudget), CancellationToken.None);
+                    Assert.Equal(ProviderOperationStatus.Failed, gone.Status);
+                    Assert.Equal("target-missing", gone.ProviderCode);
+                    Assert.False(gone.DeliveryObserved);
+                    Assert.Equal("late;once;", Actual(Read(page, BrowserReadKind.TextContent, "#clicks")));
+
+                    //◆ a target that is never present answers that same negative inside its own short cut.
+                    ProviderOperationOutcome never = page.Execute(CommandIntent.ActivateTarget, "#never", null, Cut(NeverActionableBudget), CancellationToken.None);
+                    Assert.Equal(ProviderOperationStatus.Failed, never.Status);
+                    Assert.Equal("target-missing", never.ProviderCode);
+                    Assert.Equal("late;once;", Actual(Read(page, BrowserReadKind.TextContent, "#clicks")));
+
+                    //◆ a withdrawal while nothing has been dispatched: unknown completion, no effect, and no
+                    //◆  claim about which of this call's waits observed it.
+                    using (var withdrawn = new CancellationTokenSource())
+                    {
+                        var acting = new Background<ProviderOperationOutcome>(
+                            () => page.Execute(CommandIntent.ActivateTarget, "#never", null, Cut(Budget), withdrawn.Token));
+                        Thread.Sleep(200);
+                        withdrawn.Cancel();
+                        ProviderOperationOutcome stopped = acting.Result();
+                        Assert.Equal(ProviderOperationStatus.CompletionUnknown, stopped.Status);
+                        Assert.False(stopped.DeliveryObserved);
+                    }
+                    Assert.Equal("late;once;", Actual(Read(page, BrowserReadKind.TextContent, "#clicks")));
+
+                    //◆ and the session is healthy after every one of those negatives.
+                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget, "#late", null, Cut(Budget), CancellationToken.None).Status);
+                    Assert.Equal("late;once;late;", Actual(Read(page, BrowserReadKind.TextContent, "#clicks")));
+                }
+                catch (Exception primary) { failure = primary; }
+                finally
+                {
+                    try { RetiredWithAccountedCleanup(provider, launcher); }
+                    catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("the resolution assertion and retirement both failed", failure, cleanup); }
+                }
+            }
+            if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+        }
+
         private static readonly TimeSpan Budget = TimeSpan.FromSeconds(60);
         //◆ a deliberately short cut for the one leg whose whole point is returning at its own cut, chosen
         //◆  to establish that cheaply (seconds, not a whole default budget). That the resolution round trip settles
@@ -341,6 +471,36 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             const string html = "<div id='hidden' style='display:none' onclick=\"document.getElementById('clicks').textContent+='hidden;'\">hidden</div>"
                 + "<button id='visible' type='button' onclick=\"document.getElementById('clicks').textContent+='visible;'\">visible</button>"
                 + "<div id='clicks'></div>";
+            return "data:text/html," + Uri.EscapeDataString(html);
+        }
+
+        //◆ one element for each read kind and one acting target, so a case can ask for the same answer
+        //◆  through a CSS target and through a non-CSS one: #greeting carries the only "hello", #field is the
+        //◆  only textbox, and #act records each arrival in #clicks under its own word, so no record's text can
+        //◆  later match an acting target's own selector.
+        private static string GrammarPage()
+        {
+            const string html = "<p id='greeting'>hello</p><input id='field'>"
+                + "<button id='act' type='button' onclick=\"document.getElementById('clicks').textContent+='clicked;'\">act</button>"
+                + "<div id='clicks'></div>";
+            return "data:text/html," + Uri.EscapeDataString(html);
+        }
+
+        //◆ the resolution page: #late appears only after 700 ms, two buttons share class dup, #once removes
+        //◆  itself as its own effect, and #never is never present. Every acting target records its own arrival
+        //◆  in #clicks, so one read of that text tells a dispatched effect from a refusal.
+        private static string ResolutionPage()
+        {
+            const string html = "<div id='clicks'></div>"
+                + "<button class='dup' type='button' onclick=\"document.getElementById('clicks').textContent+='dup;'\">one</button>"
+                + "<button class='dup' type='button' onclick=\"document.getElementById('clicks').textContent+='dup;'\">two</button>"
+                + "<button id='once' type='button'>once</button>"
+                + "<script>var clicks=document.getElementById('clicks'),once=document.getElementById('once');"
+                + "once.addEventListener('click',function(){clicks.textContent+='once;';once.remove();});"
+                + "setTimeout(function(){var late=document.createElement('button');late.id='late';"
+                + "late.type='button';late.textContent='late';"
+                + "late.addEventListener('click',function(){clicks.textContent+='late;';});"
+                + "document.body.appendChild(late);},700)</script>";
             return "data:text/html," + Uri.EscapeDataString(html);
         }
 
