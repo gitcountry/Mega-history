@@ -158,7 +158,7 @@ namespace Mega.Tests.CooperationGuarantees
             CancellationToken cancellation)
         {
             this.Requests++;
-            return new QualificationResult(QualificationStatus.Unavailable, null, QualificationRefusal.None);
+            return new QualificationResult(QualificationStatus.Unavailable, QualificationRefusal.None);
         }
     }
 
