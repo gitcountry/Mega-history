@@ -31,6 +31,7 @@ namespace Mega.Tests.CooperationGuarantees
     //◆  delivery is held and the page keeps repainting, so the frames it then refuses are refused by that real
     //◆  queue at its own bound and reported in its own final summaries. No bound is widened, no frame is
     //◆  injected, no gap is authored and the failing participant is never replaced.
+    [Collection("Mega real Chrome provider")]
     public sealed class CapturedFootageLossToPublishedVideoCooperationTest
     {
         private static readonly TimeSpan Budget = TimeSpan.FromSeconds(60);
