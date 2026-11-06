@@ -187,6 +187,24 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 G(0, "w1", 0, 300), F(0, "w1", 1, 300, 1000, true));
         }
 
+        //◆ root-gap-final-15 ("Fix both source-shaped media extent predicates"): an extent's own From/To
+        //◆  ReceiptTick is always this process's received time, meaningful regardless of SourceKnown, so a
+        //◆  same-domain extent whose SOURCE coordinate is unestablished must still split the window at its own
+        //◆  established receipt boundary, exactly as the source-known gap case above does.
+        //◇ Red until Established stops requiring From/To.SourceKnown: today this extent is not Established, so
+        //◇  no split happens at 300/601 and the window stays one undivided interval.
+        [Fact]
+        public void Represented_AnExtentWithUnestablishedSourceButAnEstablishedSameDomainReceiptSpan_StillSplitsTheWindowAtItsOwnBoundary()
+        {
+            var extent = new MissingExtent(PointUnknownSource(300), PointUnknownSource(601), "receipt-established extent");
+            var window = new WindowFact("w1", new CommandReference("exec-1", "admission", 1), TriggerClass.BlockingFailure,
+                new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure),
+                "profile-test", Point(Domain, 0), Point(Domain, 1000), false, Point(Domain, 0),
+                ImmutableArray<FrameReference>.Empty, ImmutableArray.Create(extent));
+            AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(window)),
+                G(0, "w1", 0, 300), G(0, "w1", 300, 601), G(0, "w1", 601, 1000));
+        }
+
         [Fact]
         public void Represented_UnrepresentableInputs_AreMissing_NoWindowsIsEmpty()
         {
@@ -380,6 +398,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         private static ObservationTime Point(string domain, long tick, long precision = 1)
         {
             return new ObservationTime(domain, true, tick + 33, tick, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(precision));
+        }
+
+        //◇ SourceKnown is false; ReceiptTick is still an ordinary established value in this domain.
+        private static ObservationTime PointUnknownSource(long tick)
+        {
+            return new ObservationTime(Domain, false, tick + 33, tick, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
         }
     }
 }

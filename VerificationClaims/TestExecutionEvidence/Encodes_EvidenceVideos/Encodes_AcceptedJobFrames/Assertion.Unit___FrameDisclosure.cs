@@ -51,6 +51,24 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(new[] { false, false, false, true, true }, first.ToArray());
         }
 
+        //◆ root-gap-final-15 ("Fix both source-shaped media extent predicates"): ReceiptTick is this
+        //◆  process's own received time and is meaningful regardless of SourceKnown, so an extent whose SOURCE
+        //◆  coordinate is unestablished is still usable on the receipt axis it actually compares on.
+        //◇ Red until Missing stops requiring From/To.SourceKnown: today ANY extent that fails that check
+        //◇  makes every interval of the window Missing, so the nonoverlapping interval below wrongly discloses
+        //◇  Missing even though this extent's own established receipt span does not reach it.
+        [Fact]
+        public void For_AnExtentWithUnestablishedSourceButAnEstablishedSameDomainReceiptSpan_IsUsableOnTheReceiptAxis()
+        {
+            WindowFact window = Window(ImmutableArray.Create(Gap(600, 700, false)));
+            Disclosures outside = FrameDisclosure.For(Interval(TimelineSegment.Frame, 0, 500, false, false), window, false);
+            Assert.False(outside.MissingBand, "an extent's established receipt span [600,700) does not reach "
+                + "interval [0,500); SourceKnown being false must not force a conservative Missing here");
+            Disclosures inside = FrameDisclosure.For(Interval(TimelineSegment.Frame, 600, 700, false, false), window, false);
+            Assert.True(inside.MissingBand, "the same extent must still disclose Missing for the interval its "
+                + "own established receipt span actually covers");
+        }
+
         private static void AssertDisclosures(Disclosures actual, DisclosureCard card, bool held, bool missing, DisclosureBoundary boundary)
         {
             Assert.Equal(card, actual.Card);

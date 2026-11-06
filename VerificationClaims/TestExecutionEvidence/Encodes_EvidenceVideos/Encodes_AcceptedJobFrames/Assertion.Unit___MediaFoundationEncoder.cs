@@ -670,6 +670,99 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
+        //◆ root-gap-final-15 ("Encoder: require a present (possibly empty) losses array and retain it with
+        //◆  the original EncodeJob"): the frozen EncodeJob.Losses this attempt was actually given is this test's
+        //◆  own authored loss, never a window's own Missing extent.
+        //◇ Red until Compose reads Job.Losses: FrameDisclosure is today only ever given Job.Windows, so this
+        //◇  attempt's own frozen loss extent is never disclosed at all, even though window.Missing stays empty.
+        [Fact]
+        public void Disclosures_PaintTheEncodeJobsOwnLossSpan_WhileTheWindowCarriesNoMissingAndHealthyFootageStaysClear()
+        {
+            //◇ One container unit of this profile's own timescale, as in the disclosure row above.
+            const long Unit = 2500;
+            using (var roots = new OwnedEncoderRootsSetup())
+            {
+                Exception primary = null;
+                try
+                {
+                    TimeProvider time = TimeProvider.System;
+                    var jpeg = new FramingRulesSubstitute();
+                    MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
+                    VideoSpecification product = EncodeJobsTestData.ProductVideo();
+                    CaptureTerms capture = EncodeJobsTestData.ProductCapture();
+                    var video = new VideoSpecification(DisclosureObservationsTestData.Width,
+                        DisclosureObservationsTestData.Height, 4, product.TargetBitsPerSecond, product.MaxVideoBytes);
+
+                    const string FrameName = "frames/frame-000000000001.jpg";
+                    byte[] frameBytes = roots.WriteOwnedJpeg(roots.InExecution("exec-a", FrameName), 64, 48,
+                        Color.FromArgb(0xE8, 0xE8, 0xE8), Color.FromArgb(0xD0, 0xD0, 0xD0));
+                    string digest = OwnedEncoderRootsSetup.Digest(frameBytes);
+
+                    //◆ Real footage end to end, no window.Missing at all: the only authored loss is this
+                    //◆  attempt's own frozen EncodeJob.Losses, on the receipt axis, covering exactly the second
+                    //◆  interval and none of the first.
+                    WindowFact window = EncodeJobsTestData.Window("w1", "exec-a", 0L, 24000 * Unit,
+                        EncodeJobsTestData.Frame(0L, FrameName, frameBytes.Length, digest),
+                        EncodeJobsTestData.Frame(12000 * Unit, FrameName, frameBytes.Length, digest));
+                    Assert.Empty(window.Missing);
+                    ImmutableArray<MissingExtent> losses =
+                        ImmutableArray.Create(EncodeJobsTestData.Gap(12000 * Unit, 24000 * Unit - 1));
+
+                    ImmutableArray<TimelineInterval> represented =
+                        EncodeTimeline.Represented(ImmutableArray.Create(window));
+                    Assert.Equal(2, represented.Length);
+                    Assert.All(represented, interval => Assert.Equal(TimelineSegment.Frame, interval.Segment));
+
+                    string scratch = roots.ScratchLocator("attempt-losses.mp4");
+                    EncodeJob job = EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-1",
+                        "attempt-1", scratch, video, capture, losses, window);
+                    Assert.Equal(losses, job.Losses);
+
+                    IEncodeSession session;
+                    EncodeOutcome opened = encoder.Begin(job, Cut(time, 120), CancellationToken.None, out session);
+                    Assert.True(opened.Status == EncodeStatus.Started, "the loss-disclosure course did not open: "
+                        + opened.Status + "; Failure=" + (opened.Failure ?? "(none)"));
+                    EncodeSlice written = session.EncodeFor(TimeSpan.FromSeconds(90), Cut(time, 120),
+                        CancellationToken.None);
+                    Assert.True(written.AllFramesWritten, "the two-interval course wrote only "
+                        + written.FramesWritten + " with status " + written.Status);
+                    Assert.Equal(EncodeStatus.Finalized, session.Finalize(Cut(time, 120), CancellationToken.None).Status);
+
+                    //◇ Both intervals show real footage: no duplicated-overlap read of the one accepted image.
+                    Assert.Equal(2, jpeg.Calls().Length);
+
+                    DecodeBackOutcome decoded = encoder.DecodeBack(ScratchTarget(roots, "exec-a", scratch),
+                        represented.Length, Cut(time, 120), CancellationToken.None);
+                    Assert.Equal(DecodeBackStatus.Decoded, decoded.Status);
+
+                    DecodedNv12 planes = roots.OwnedDecoder().Decode(scratch, represented.Length + 2);
+                    Assert.Equal(represented.Length, planes.Frames.Count);
+                    Assert.True(planes.VisibleWidth >= DisclosureObservationsTestData.Width
+                        && planes.VisibleHeight >= DisclosureObservationsTestData.Height,
+                        "the decoder's visible region cannot contain this row's own frame; " + planes.Observed);
+
+                    double healthyTopV = planes.Chroma(planes.Frames[0], DisclosureObservationsTestData.TopPlane,
+                        DisclosureObservationsTestData.TopXFrom, DisclosureObservationsTestData.TopXTo,
+                        DisclosureObservationsTestData.TopYFrom, DisclosureObservationsTestData.TopYTo);
+                    Assert.True(healthyTopV <= DisclosureObservationsTestData.MissingVAbove,
+                        "the first interval carries no authored loss at all and must show no Missing band; "
+                        + "top V was " + healthyTopV);
+
+                    double lossTopV = planes.Chroma(planes.Frames[1], DisclosureObservationsTestData.TopPlane,
+                        DisclosureObservationsTestData.TopXFrom, DisclosureObservationsTestData.TopXTo,
+                        DisclosureObservationsTestData.TopYFrom, DisclosureObservationsTestData.TopYTo);
+                    Assert.True(lossTopV > DisclosureObservationsTestData.MissingVAbove,
+                        "the second interval lies exactly inside the frozen EncodeJob's own loss extent and must "
+                        + "show the Missing band even though window.Missing is empty; top V was " + lossTopV);
+
+                    Assert.Equal(EncoderRetirementStatus.Retired,
+                        encoder.Retire(Cut(time, 120), CancellationToken.None).Status);
+                }
+                catch (Exception thrown) { primary = thrown; }
+                roots.Settle(primary);
+            }
+        }
+
         //◆ Read direct case-owned relative files with recorded ContentBinding and timing; held frames preserve
         //◆ provenance.
         [Fact]
