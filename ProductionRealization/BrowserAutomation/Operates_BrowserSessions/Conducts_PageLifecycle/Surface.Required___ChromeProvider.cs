@@ -30,6 +30,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  even if none returned a page. Done only when all setup, SDK objects, callbacks and disposal actually
         //◆  joined; otherwise unfinished work stays owned and visible. Each retry uses its own cut and never publishes
         //◆  late setup.
+        //◆ Answering Done also closes admission of this provider's EVIDENCE callbacks — the screencast frame,
+        //◆  the response, the console/page-error retention, the context closure and the page closure/crash — so a
+        //◆  delegate captured earlier and arriving late is refused before it counts or publishes anything. A
+        //◆  callback already admitted is still joined by that same answer, and the terminal boundary is exactly
+        //◆  this: no further evidence is admitted, NOT that no callback ever runs afterwards. The first-control-loss
+        //◆  observation stays admissible after it, because this provider's own close detaches that handler before
+        //◆  calling it, so a late arrival may be a genuine loss; it is monotone and loss-only, launching no
+        //◆  evidence, effect, resource or task, and its own-close exclusion remains positively attributed only.
         //◆ retiredScope and retired relay the caller's own just-returned owned-process retirement answer for
         //◆  the scope this provider was opened in. Both are null when the caller has no such answer to relay: the
         //◆  first stop fan-out, which runs before any scope retirement, and every direct use that retires nothing.

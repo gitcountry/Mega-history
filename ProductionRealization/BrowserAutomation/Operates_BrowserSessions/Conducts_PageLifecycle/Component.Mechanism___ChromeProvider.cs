@@ -156,6 +156,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private IPlaywright _cutDriver;
         private ProviderDisconnect _disconnect = new ProviderDisconnect(false, null);
         private int _callbacks;
+        //◆ one way: evidence-callback admission closes on the final eligible Done decision and never reopens.
+        //◆  It gates the five evidence callbacks only; the first-disconnect loss observation stays ungated.
+        private bool _evidenceCallbacksClosed;
         private int _losses;
         //◆ the console and page-error callbacks of every page of this provider, in one first-observed order
         //◆  stamped under the one gate below, retained until a reader acknowledges them by cursor and never cleared
@@ -304,7 +307,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆  driver it could not identify, or whose registered identity has not been observed exited by either
             //◆  of its two evidence routes, never answers Done however quiet its own ledger is.
             ProviderStatus drained = DriverEnded(retiredScope, retired, cut, cancellation);
-            if (ended == Ended.Completed && running == 0 && drained == ProviderStatus.Done) return new ProviderCloseOutcome(ProviderStatus.Done, 0);
+            //◆ the eligible Done answer and the closing of evidence admission are one act: the reading is
+            //◆  retaken under the gate, and work that appeared since the reading above refuses this pass
+            //◆  instead of being reported as none. Nothing is dropped, exempted or shortened by it.
+            if (ended == Ended.Completed && running == 0 && drained == ProviderStatus.Done)
+            {
+                int still;
+                if (CloseEvidenceAdmission(out still)) return new ProviderCloseOutcome(ProviderStatus.Done, 0);
+                return new ProviderCloseOutcome(ProviderStatus.Unknown, still);
+            }
             if (ended == Ended.Completed && running == 0) return new ProviderCloseOutcome(drained, running);
             if (ended == Ended.Cancelled) return new ProviderCloseOutcome(ProviderStatus.Unknown, running);
             return new ProviderCloseOutcome(ProviderStatus.Expired, running);
@@ -1740,6 +1751,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     + "; resume " + (_driverResume ?? "not-asked")
                     + "; pending " + PendingLocked()
                     + "; callbacks " + _callbacks.ToString(CultureInfo.InvariantCulture)
+                    + "; evidenceAdmission " + (_evidenceCallbacksClosed ? "closed" : "open")
                     + "; setups " + _opens.ToString(CultureInfo.InvariantCulture)
                     + "; connecting " + Standing(_connecting)
                     + "; startingDriver " + Standing(_startingDriver)
@@ -2068,15 +2080,42 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◇  CutAttempts member takes only that gate and calls nothing out, so no inverse order exists.
         private int Acting()
         {
+            lock (_gate) return ActingLocked();
+        }
+
+        //◆ the same reading, called under the gate: every term and its reason are the mark above, unchanged.
+        private int ActingLocked()
+        {
+            int acting = _pending.Count + _callbacks;
+            _cut.ReadAttempts(out bool admitted, out _, out _);
+            if (admitted || _cut.Faulted) acting++;
+            if (_connecting != null && !_connecting.IsCompleted) acting++;
+            if (_startingDriver != null && !_startingDriver.IsCompleted) acting++;
+            foreach (SdkPage page in _pages) acting += page.ActingLocked();
+            return acting;
+        }
+
+        //◆ The final eligible Done decision's own critical section, and the only place admission closes: the
+        //◆  quiet reading is taken AGAIN here with this owner's setup count beside it, because the earlier
+        //◆  readings were separate ones, and evidence admission closes only if both are zero. Answering Done is
+        //◆  then the same act as closing that admission, so nothing can be admitted between them.
+        //◆ `_opens` is this owner's own field and cannot rise after retirement began (Open refuses first), so
+        //◆  this conjunct makes the precondition self-contained rather than resting on AwaitQuiet's own reads.
+        //◆ It closes admission for the five EVIDENCE callbacks only. A callback already admitted is
+        //◆  untouched and still counted to its own finally, and the first-disconnect loss observation stays
+        //◆  admissible afterwards (see OnDisconnected), so this is never "no callback ever runs after Done".
+        //◇ Disclosed consequence: TryEndCast's context arm accepts the observed driver exit as a third
+        //◇ witness, so a reservation can be ended with contextClosed false and its close faulted. Closing here
+        //◇ then withholds a later context-closure or page-closure observation; it never fabricates one, and no
+        //◇ duty that gates this answer is stranded, because every page was already quiet.
+        private bool CloseEvidenceAdmission(out int acting)
+        {
             lock (_gate)
             {
-                int acting = _pending.Count + _callbacks;
-                _cut.ReadAttempts(out bool admitted, out _, out _);
-                if (admitted || _cut.Faulted) acting++;
-                if (_connecting != null && !_connecting.IsCompleted) acting++;
-                if (_startingDriver != null && !_startingDriver.IsCompleted) acting++;
-                foreach (SdkPage page in _pages) acting += page.ActingLocked();
-                return acting;
+                acting = ActingLocked();
+                if (acting != 0 || _opens != 0) return false;
+                _evidenceCallbacksClosed = true;
+                return true;
             }
         }
 
@@ -2224,9 +2263,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  crash, a kill, a lost driver or one whose cause cannot be told; never "no loss" because Retire was
         //◆  acting. This provider's own close detaches the handler before closing, so its own cut never arrives
         //◆  here, and no thread or time window decides the attribution.
+        //◆ That is also why this entry is NOT gated by the evidence admission Done closes: an arrival after
+        //◆  that detach is from a delegate captured before it and may be genuine, so admitting it late can only
+        //◆  add truth. The observation is monotone and loss-only — the first disconnect with this box's receipt
+        //◆  reading, launching no evidence, effect, resource or task — and it is still counted, so a retirement
+        //◆  in flight joins it.
         private void OnDisconnected(object sender, IBrowser browser)
         {
-            if (!EnterCallback()) return;
+            EnterLossObservation();
             try
             {
                 RecordDisconnect();
@@ -2248,13 +2292,25 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        private bool EnterCallback()
+        //◆ The one admission the five evidence callbacks take, and the one place a late entrant is refused:
+        //◆  the check and the count are the SAME critical section, so a delegate obtained before closure and
+        //◆  preempted on its way here is refused when it arrives. A refusal counts nothing and publishes
+        //◆  nothing, so it cannot be mistaken for an observation; it is also not recorded as a loss, because
+        //◆  this entry is never the loss observation's own route.
+        private bool EnterEvidenceCallback()
         {
             lock (_gate)
             {
+                if (_evidenceCallbacksClosed) return false;
                 _callbacks++;
                 return true;
             }
+        }
+
+        //◆ the loss observation's own entry: counted exactly like an evidence callback and never refused.
+        private void EnterLossObservation()
+        {
+            lock (_gate) _callbacks++;
         }
 
         private void ExitCallback()
@@ -3018,7 +3074,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             private void OnCastFrame(object sender, JsonElement? message)
             {
                 if (message == null) return;
-                _owner.EnterCallback();
+                if (!_owner.EnterEvidenceCallback()) return;
                 bool open;
                 SessionRef session;
                 ICDPSession cast;
@@ -3139,7 +3195,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆  omitted-byte companion and the message version are unchanged for the readers of that form.
             private void OnResponse(object sender, IResponse args)
             {
-                lock (_owner._gate) { _owner.EnterCallback(); _httpCallbacks++; }
+                lock (_owner._gate) { if (!_owner.EnterEvidenceCallback()) return; _httpCallbacks++; }
                 bool accounted = false;
                 try
                 {
@@ -3310,7 +3366,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◇  is renewed at every operation boundary and renewing an unacknowledged event's budget would drop it.
             private void Record(string kind, string text)
             {
-                lock (_owner._gate) { _owner.EnterCallback(); _consoleCallbacks++; _owner._consoleActing++; _owner._consoleEverAttached = true; }
+                lock (_owner._gate) { if (!_owner.EnterEvidenceCallback()) return; _consoleCallbacks++; _owner._consoleActing++; _owner._consoleEverAttached = true; }
                 bool accounted = false;
                 try
                 {
@@ -3348,7 +3404,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◇  and it is counted like every other SDK callback so retirement joins it.
             private void OnContextClosed(object sender, IBrowserContext args)
             {
-                _owner.EnterCallback();
+                if (!_owner.EnterEvidenceCallback()) return;
                 try
                 {
                     lock (_owner._gate) _contextClosed = true;
@@ -3372,7 +3428,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆ a crash marks the closure as never Mega's own, even when a Close event came first.
             private void Closed(bool crash)
             {
-                _owner.EnterCallback();
+                if (!_owner.EnterEvidenceCallback()) return;
                 try
                 {
                     ClockReading reading = _owner._observation.ReadClock();
