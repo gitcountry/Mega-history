@@ -266,9 +266,10 @@ namespace Mega.Tests.ProductGoals
         //◆  table's host. The table releases and then its host is observed to exit with code 0 on the very
         //◆  handle whose creation time was read back through it.
         //◇ Its own run, because the observer's pin must be taken while the host lives and the only moment
-        //◇  that is possible is inside the one call that both starts and retires it. An observer that never
-        //◇  pins reports unavailable with its reason and this case fails: the witness is never assumed from
-        //◇  the host's absence, and no other run's host can be mistaken for this one.
+        //◇  that is possible is inside the one call that both starts and retires it. The watch step returns
+        //◇  only once that observer is actually polling, so the table below is never dispatched unobserved;
+        //◇  an observer that never pins reports unavailable with its reason and this case fails. The witness
+        //◇  is never assumed from the host's absence, and no other run's host can be mistaken for this one.
         private static void AssertTheRetiredHostWasObservedToExit(StockRunnerCase runner)
         {
             string derived = SiblingPackageImage(runner.Deployment);

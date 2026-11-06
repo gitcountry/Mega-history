@@ -686,6 +686,11 @@ namespace Mega.Tests.ProductGoals
         private sealed class WatchedHostExit : IDisposable
         {
             private readonly Action<string> _report;
+            //◆ Completed by the observer itself as its first act, so Arm can establish that it is actually
+            //◆  polling before the subject is dispatched. Nothing waits on it after Arm returns.
+            //◇ A completion source rather than an event: there is no handle to own, release or race against,
+            //◇  so a late signal after a failed Arm or a Dispose cannot touch a disposed object.
+            private readonly TaskCompletionSource<bool> _polling = new TaskCompletionSource<bool>();
             private Task _task;
             private volatile bool _stopped;
             private int _boundMs;
@@ -702,18 +707,28 @@ namespace Mega.Tests.ProductGoals
                 _report = report;
             }
 
-            //◆ One armed observer per script, from the step that names the host image and its own bound.
+            //◆ One armed observer per script, from the step that names the host image and its own bound. It
+            //◆  does not return, and so the steps that dispatch the subject do not run, until the observer is
+            //◆  actually polling: an observer that has not begun cannot witness a host whose whole life is
+            //◆  short, and a subject launched before it began would be unobserved while looking armed.
+            //◆ The wait is bounded by this step's own declared bound and the script's remaining budget, with
+            //◆  no new deadline and nothing padded. An observer that cannot be established refuses the step,
+            //◆  so the subject is never dispatched as if it were being watched.
             internal void Arm(int runnerPid, string image, int boundMs, Func<int> remaining)
             {
                 if (_task != null) throw new InvalidDataException("watch-host-exit arms one owned observer per script");
                 if (string.IsNullOrEmpty(image) || boundMs <= 0) throw new InvalidDataException("watch-host-exit needs a host image and a positive bound");
+                if (remaining == null) throw new InvalidDataException("watch-host-exit needs the script's own remaining budget");
                 _boundMs = boundMs;
                 _task = Task.Run(() => Watch(runnerPid, image, remaining));
+                if (!_polling.Task.Wait(Math.Min(_boundMs, Math.Max(0, remaining()))))
+                    throw new InvalidDataException("watch-host-exit did not begin observing within its bound and the remaining budget; nothing was dispatched for it to watch");
             }
 
             private void Watch(int runnerPid, string image, Func<int> remaining)
             {
                 var waited = Stopwatch.StartNew();
+                _polling.TrySetResult(true);
                 try
                 {
                     while (!Pinned(runnerPid, image))
