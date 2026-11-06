@@ -145,6 +145,47 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.True(retired.Status == FrameSubscriptionStatus.Retired && retired.Bounds == null, retired.Status.ToString());
         }
 
+        //◆ The reachable partial start: this call binds before it opens ingress, so a delivery start that
+        //◆  fails operationally leaves a binding whose ingress was never opened. Read must then publish no active
+        //◆  configuration, because the one reader of that answer decides from it whether to hand those bounds to a
+        //◆  provider — and nothing here was ever able to admit a frame. The binding is deliberately kept, not
+        //◆  undone: retirement is what closes this state, and it closes it with no invented loss and no mark.
+        //◆ Proof limit: the failure is a scripted port throw. The production loop fails this way on an
+        //◆  operational thread-start failure, where it rolls its own state back to terminal Stopped and rethrows,
+        //◆  so this case establishes this stream's control flow and NOT that an OS thread start can fail. The
+        //◆  delivery contract enumerates the answers Start can give and forbids no throw, and both callers already
+        //◆  treat one as possible (the capture catches storage faults, its own caller catches every fault).
+        [Fact]
+        public void StartFrames_PublishesNoActiveConfiguration_WhenDeliveryStartFailsAfterBinding()
+        {
+            _delivery.ThrowOnStart = true;
+            Assert.Throws<InvalidOperationException>(
+                () => _stream.StartFrames(FrameSamples.Start(_clock), _sink, CancellationToken.None));
+            Assert.Empty(_delivery.Sinks);
+
+            FrameSubscriptionReading inactive = _stream.Read(FrameSamples.Execution);
+            Assert.Equal(FrameSubscriptionStatus.NotConfigured, inactive.Status);
+            Assert.Null(inactive.Bounds);
+            Assert.Equal(FrameSubscriptionStatus.OtherExecution, _stream.Read("execution-2").Status);
+            Assert.Equal(0, _stream.ReadAdmitted(FrameSamples.Binding()));
+            //◆ and nothing was sealed by the failure itself: admission is still open, so what ends this
+            //◆  state is the retirement below and not a close the failed start performed.
+            Assert.True(_stream.BeginSubscription(), "a failed delivery start must not close subscription admission");
+            _stream.EndSubscription();
+
+            //◆ the binding was retained, so the existing retirement closes exactly this state: Retired with
+            //◆  nothing delivered, nothing discarded, no summary at all, and no admitted mark invented for it.
+            FrameRetireAnswer retired = _stream.RetireFrames(FrameSamples.Retire(1000));
+            Assert.True(retired.Status == FrameRetireStatus.Retired && retired.Owed == FrameOwedStage.None,
+                retired.Status + " " + retired.Owed);
+            Assert.Equal(0, retired.Delivered);
+            Assert.Equal(0, retired.Discarded);
+            Assert.False(retired.Losses.IsDefault);
+            Assert.Empty(retired.Losses);
+            Assert.Equal(FrameSubscriptionStatus.Retired, _stream.Read(FrameSamples.Execution).Status);
+            Assert.Equal(0, _stream.ReadAdmitted(FrameSamples.Binding()));
+        }
+
         [Fact]
         public void RetireFrames_AnswersRetiredBeforeStart_AndALaterStartNeverOpens()
         {
