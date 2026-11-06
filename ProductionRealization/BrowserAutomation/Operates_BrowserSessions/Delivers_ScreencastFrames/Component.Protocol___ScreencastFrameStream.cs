@@ -31,8 +31,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
     //◆  cadence, or JPEG quality outside 1..100), then the cut elapsed-first (Expired, else Cancelled), then Bind:
     //◆  once closing latched SessionClosed; the exact bound binding again ActiveSessionExists; another binding
     //◆  Foreign. Then delivery Start: only Started activates ingress, so when retirement stopped delivery first
-    //◆  (SessionClosed) nothing was or will be admitted. Between Bind and activation Read already answers Active and
-    //◆  ingress answers NotStarted.
+    //◆  (SessionClosed) nothing was or will be admitted. Between Bind and activation nothing publishes an active
+    //◆  configuration: Read answers NotConfigured and ingress NotStarted. A delivery start that fails operationally
+    //◆  leaves that binding bound and never opened; the binding is kept, and RetireFrames closes that state.
     //◆ RetireFrames' binding precondition has its home at IFrameStreamControl.RetireFrames; it is
     //◆  checked atomically inside FrameIngressQueue.BeginClosing, so a refused request mutates nothing.
     //◆ Delivered on every answer is the delivery activity's completed sink-offer attempts so far, a
