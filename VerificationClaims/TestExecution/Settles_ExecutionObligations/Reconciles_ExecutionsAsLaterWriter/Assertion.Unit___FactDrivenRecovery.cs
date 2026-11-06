@@ -1456,20 +1456,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.NotEqual("profile-digest", recorded.SourceDigest);
         }
 
-        //◆ Of this prefix's own four distinct gap shapes, the encoder's loss input selects exactly the one
-        //◆  BrowserFrames-origin, Missing-kind extent, by that gap's own reference: never a reconstructed
-        //◆  value, so no implementation that merely copies or recomputes coordinates could pass undetected.
-        //◆ BrowserFrames+Unknown, FailureVideo+Missing and an unestablished (null) origin at Missing are each
-        //◆  a real, independently named gap, and NONE of their extents reaches the request: an
-        //◆  always-empty, an include-everything and a wrong-origin selection are each a distinct failure here,
-        //◆  not one combined chance.
-        //◆ The null-origin row models a genuinely unestablished origin — a v3 row or an unassigned
-        //◆  disclosure — never a second historical codec donor; it is still Missing and still excluded, on
-        //◆  the same honest-uncertainty terms GapFact's own contract states.
-        //◇ This selection is Recovery's own claim at its one real seam, the encoder port: it changes nothing
-        //◇ about what a gap row IS. All four rows remain exactly themselves for public assessment; nothing
-        //◇ here converts a non-frame or merely-unknown row into a known loss, and no status or story is
-        //◇ parsed from Reason text.
+        //◆ Of this prefix's own four distinct, independently valued gap shapes, only the BrowserFrames-origin
+        //◆  Missing-kind extent reaches the encoder's own loss input; BrowserFrames+Unknown,
+        //◆  FailureVideo+Missing and an unestablished (null) origin at Missing are each excluded by their own
+        //◆  value, not merely by being absent.
+        //◇ Through Recovery's real job path to its real IVideoProcessing port, over the controlled read and
+        //◇  encoder substitutes this unit already owns — not a native encode or a durable record pair.
         [Fact]
         public void ReconcileExecution_SelectsOnlyTheBrowserFramesMissingExtentAsTheEncodersLossInput()
         {
@@ -1479,16 +1471,15 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var files = new ScriptedWorkFiles();
             video.ScriptEncode(ScriptedVideo.Verified("C:\\data\\exec-01\\.video-scratch\\job-1-a.mp4",
                 new ContentBinding(2048, "sha-256-of-the-encoded-output")));
-            MissingExtent included = Extent("the one extent this encode must actually receive");
             Settling(read,
                 GapRow(4, Gap("gap-browserframes-missing", EvidenceSourceKind.BrowserFrames, GapKind.Missing,
-                    included)),
+                    Extent("gap-clock-browserframes-missing", 100, "the extent this encode must receive"))),
                 GapRow(5, Gap("gap-browserframes-unknown", EvidenceSourceKind.BrowserFrames, GapKind.Unknown,
-                    Extent("an always-empty selection cannot be told from this exclusion alone"))),
+                    Extent("gap-clock-browserframes-unknown", 200, "excluded: not a Missing-kind extent"))),
                 GapRow(6, Gap("gap-failurevideo-missing", EvidenceSourceKind.FailureVideo, GapKind.Missing,
-                    Extent("an include-everything selection would smuggle this one in"))),
+                    Extent("gap-clock-failurevideo-missing", 300, "excluded: not a BrowserFrames-origin extent"))),
                 GapRow(7, Gap("gap-nullorigin-missing", null, GapKind.Missing,
-                    Extent("an unestablished origin is conservative, never a substitute BrowserFrames"))));
+                    Extent("gap-clock-nullorigin-missing", 400, "excluded: an unestablished origin"))));
             IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
                 new ScriptedOutcomePolicy(), Assessed(), video, files);
             Reached(recovery, Request(Binding("exec-01", "activation-01")));
@@ -1497,9 +1488,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal("job-1", asked.Job.JobId);
             Assert.Equal(new[] { "artifact:videos/job-1-" + asked.AttemptId + ".mp4",
                 "progress:job-1/Completed" }, offers.Created[0].Appends);
-            //◆ The one pivot of this case: exactly the BrowserFrames/Missing extent, by its own reference.
-            Assert.False(asked.Losses.IsDefault);
-            Assert.Same(included, Assert.Single(asked.Losses));
+            //◆ Exactly one extent reached the request, and it is the BrowserFrames/Missing one by its own
+            //◆  independently named domain, tick and reason — not by reference: an equal immutable copy of
+            //◆  the same values must pass this exactly as the original object would.
+            MissingExtent selected = Assert.Single(asked.Losses);
+            Assert.Equal("gap-clock-browserframes-missing", selected.From.ClockDomain);
+            Assert.Equal(100L, selected.From.ReceiptTick);
+            Assert.Equal("the extent this encode must receive", selected.Reason);
         }
 
         //◆ An attempt whose own native tail is still pending keeps its key and its scratch: a later pass hands
@@ -3045,11 +3040,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 null, null);
         }
 
-        //◆ Its own distinct object, never reused across rows, so the claim under test is this exact reference
-        //◆  reaching (or not reaching) the encoder's loss input — not a coincidentally equal value.
-        private static MissingExtent Extent(string marker)
+        //◆ One established point-in-time loss, From and To the SAME single observed instant in the given
+        //◆  domain, matching a real producer's own point shape rather than an invented or unestablished one.
+        private static MissingExtent Extent(string clockDomain, long receiptTick, string reason)
         {
-            return new MissingExtent(null, null, marker);
+            DateTimeOffset utc = new DateTimeOffset(2026, 11, 1, 13, 0, 0, TimeSpan.Zero).AddTicks(receiptTick);
+            var point = new ObservationTime(clockDomain, true, receiptTick, receiptTick, Disposition.Observed,
+                utc, utc, TimeShape.Point, TimeSpan.FromTicks(1));
+            return new MissingExtent(point, point, reason);
         }
 
         private static RecordedEvidence JobRow(long sequence, string jobId)
