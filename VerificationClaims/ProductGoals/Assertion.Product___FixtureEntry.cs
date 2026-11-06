@@ -26,115 +26,70 @@ namespace Mega.Tests.ProductGoals
         //◆  output both give it beside the fixture's package.
         private const string RuntimePackage = "Runs_RuntimeCommands.Entry";
 
-        //◆ One refused startup configuration is cached for the runner process: a later set-env returns, and
-        //◆  every later constructor throws that same first refusal, never a second reading of the environment.
-        //◇ Driven through the channel frame bound because the host image is no longer a setting at all; the
-        //◇  retired input's own Missing and Malformed rows are gone with it, not re-pointed at another name.
+        //◆ One refused startup is cached for the runner process: every later constructor throws that same first
+        //◆  refusal, and nothing is read a second time. The refusal names its subject and never prints the
+        //◆  location it rejected.
+        //◇ Driven through the deployed host image, because that is now the ONLY startup refusal this entry can
+        //◇  raise: it reads no setting, so no value can be missing, malformed or out of range. The retired
+        //◇  settings' own Missing/Malformed/OutOfRange/declared-order rows are gone with the capability, not
+        //◇  re-pointed at another name. The caching promise itself is unchanged and is what this still proves.
         [Fact]
-        public void FixtureEntry_ThrowsTheCachedRefusalOnEveryConstructor_WhenTheChannelFrameBoundIsMissing()
+        public void FixtureEntry_ThrowsTheCachedRefusalOnEveryConstructor_WhenTheDeployedHostImageIsAbsent()
+        {
+            var runner = StockRunnerCase.WithoutHostPackage();
+            SlimRun run = runner.Run(StockRunnerCase.Step("make"), StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("make"));
+            AssertSlimRan(run, 3);
+            for (int step = 0; step < 3; step++)
+            {
+                Assert.Contains("Mega host configuration refused: the deployed Mega host image is Missing",
+                    run.Answers[step]);
+                Assert.Equal(run.Answers[0], run.Answers[step]);
+                Assert.DoesNotContain(runner.RuntimeImage, run.Answers[step]);
+            }
+        }
+
+        //◆ The root is created once and kept for the runner process. A retired setting name present in the
+        //◆  environment changes nothing at all: it is ignored, never aliased, translated or honoured as a
+        //◆  surviving override, so a stale deployment script cannot steer this fixture.
+        //◇ Each planted value is one a reader would have REFUSED as Malformed or OutOfRange, so an ignored name
+        //◇  is told apart from a tolerated one: were any of these still read, construction would throw.
+        [Fact]
+        public void FixtureEntry_KeepsTheFirstRootAndIgnoresEveryRetiredSettingName_WhenTheEnvironmentChangesAfterConstruction()
         {
             using (var entry = new FixtureEntryCase())
             {
                 Dictionary<string, string> environment = entry.CompleteEnvironment();
-                environment.Remove("MEGA_CHANNEL_MAX_FRAME_BYTES");
+                environment["MEGA_CHANNEL_MAX_FRAME_BYTES"] = "65537";
+                environment["MEGA_FIXTURE_START_TIMEOUT_MS"] = "1 0";
+                environment["MEGA_FIXTURE_ACTIVATE_TIMEOUT_MS"] = "0";
+                environment["MEGA_FIXTURE_RELEASE_TIMEOUT_MS"] = "1.5";
+                environment["MEGA_FIXTURE_ROW_TIMEOUT_MS"] = "999999999999999999999";
+                environment["MEGA_FIXTURE_RETIRE_TIMEOUT_MS"] = "922337203685478";
+                environment["MEGA_RUNTIME_EXECUTABLE"] = "C:\\no-such-stage\\no-such-host.exe";
                 FixtureRun run = entry.Run(environment,
-                    FixtureEntryCase.Step("new"),
-                    FixtureEntryCase.Step("set-env", "MEGA_CHANNEL_MAX_FRAME_BYTES", "65536"),
-                    FixtureEntryCase.Step("new"),
-                    FixtureEntryCase.Step("new"));
-                AssertRan(run, 4);
-                Assert.True(run.Launch.SingleProcess, run.Describe());
-                AssertRefused(run.Steps[0], "MEGA_CHANNEL_MAX_FRAME_BYTES", "Missing");
-                Assert.True(run.Steps[1].Returned, run.Describe());
-                AssertRefused(run.Steps[2], "MEGA_CHANNEL_MAX_FRAME_BYTES", "Missing");
-                AssertRefused(run.Steps[3], "MEGA_CHANNEL_MAX_FRAME_BYTES", "Missing");
-                Assert.Equal(run.Steps[0].Message, run.Steps[3].Message);
-            }
-        }
-
-        [Fact]
-        public void FixtureEntry_KeepsTheFirstRoot_WhenTheEnvironmentChangesAfterConstruction()
-        {
-            using (var entry = new FixtureEntryCase())
-            {
-                FixtureRun run = entry.Run(entry.CompleteEnvironment(),
                     FixtureEntryCase.Step("new"),
                     FixtureEntryCase.Step("set-env", "MEGA_CHANNEL_MAX_FRAME_BYTES", null),
                     FixtureEntryCase.Step("new"),
                     FixtureEntryCase.Step("text"));
                 AssertRan(run, 4);
+                Assert.True(run.Launch.SingleProcess, run.Describe());
                 Assert.True(run.Steps[0].Returned, run.Describe());
                 Assert.True(run.Steps[2].Returned, run.Describe());
                 Assert.Equal("Mega (no Activated answer)", run.Steps[3].Value);
             }
         }
 
-        [Fact]
-        public void FixtureEntry_RefusesEachMalformedSettingByName_WithoutPrintingItsValue()
-        {
-            var cases = new[]
-            {
-                new[] { "MEGA_CHANNEL_MAX_FRAME_BYTES", "+512", "Malformed" },
-                new[] { "MEGA_CHANNEL_MAX_FRAME_BYTES", "0", "OutOfRange" },
-                new[] { "MEGA_CHANNEL_MAX_FRAME_BYTES", "65537", "OutOfRange" },
-                new[] { "MEGA_FIXTURE_START_TIMEOUT_MS", "1 0", "Malformed" },
-                new[] { "MEGA_FIXTURE_ACTIVATE_TIMEOUT_MS", "\uFF11\uFF10", "Malformed" },
-                new[] { "MEGA_FIXTURE_RELEASE_TIMEOUT_MS", "1.5", "Malformed" },
-                new[] { "MEGA_FIXTURE_ROW_TIMEOUT_MS", "999999999999999999999", "OutOfRange" },
-                new[] { "MEGA_FIXTURE_RETIRE_TIMEOUT_MS", "0", "OutOfRange" },
-            };
-            foreach (string[] setting in cases)
-            {
-                using (var entry = new FixtureEntryCase())
-                {
-                    Dictionary<string, string> environment = entry.CompleteEnvironment();
-                    environment[setting[0]] = setting[1];
-                    FixtureRun run = entry.Run(environment, FixtureEntryCase.Step("new"), FixtureEntryCase.Step("new"));
-                    AssertRan(run, 2);
-                    AssertRefused(run.Steps[0], setting[0], setting[2]);
-                    AssertRefused(run.Steps[1], setting[0], setting[2]);
-                    Assert.DoesNotContain(setting[1], run.Steps[0].Message);
-                }
-            }
-        }
-
-        [Fact]
-        public void FixtureEntry_RefusesTheEarliestMissingSettingInDeclaredOrder_WhenALaterOneIsMissingToo()
-        {
-            foreach (string name in new[] { "MEGA_CHANNEL_MAX_FRAME_BYTES", "MEGA_FIXTURE_START_TIMEOUT_MS", "MEGA_FIXTURE_ACTIVATE_TIMEOUT_MS", "MEGA_FIXTURE_RELEASE_TIMEOUT_MS", "MEGA_FIXTURE_ROW_TIMEOUT_MS", "MEGA_FIXTURE_RETIRE_TIMEOUT_MS" })
-            {
-                using (var entry = new FixtureEntryCase())
-                {
-                    Dictionary<string, string> environment = entry.CompleteEnvironment();
-                    environment.Remove(name);
-                    if (name != "MEGA_FIXTURE_RETIRE_TIMEOUT_MS") environment.Remove("MEGA_FIXTURE_RETIRE_TIMEOUT_MS");
-                    FixtureRun run = entry.Run(environment, FixtureEntryCase.Step("new"));
-                    AssertRan(run, 1);
-                    AssertRefused(run.Steps[0], name, "Missing");
-                }
-            }
-        }
-
-        [Fact]
-        public void FixtureEntry_ConstructsAtEachExactBound_AndRefusesOnePastTheBudgetBound()
-        {
-            using (var entry = new FixtureEntryCase())
-            {
-                Dictionary<string, string> environment = entry.CompleteEnvironment();
-                environment["MEGA_CHANNEL_MAX_FRAME_BYTES"] = "1";
-                environment["MEGA_FIXTURE_ROW_TIMEOUT_MS"] = "1";
-                environment["MEGA_FIXTURE_RETIRE_TIMEOUT_MS"] = "922337203685477";
-                environment["MEGA_FIXTURE_START_TIMEOUT_MS"] = "0010";
-                FixtureRun run = entry.Run(environment, FixtureEntryCase.Step("new"));
-                AssertRan(run, 1);
-                Assert.True(run.Steps[0].Returned, run.Describe());
-
-                environment["MEGA_FIXTURE_RETIRE_TIMEOUT_MS"] = "922337203685478";
-                FixtureRun past = entry.Run(environment, FixtureEntryCase.Step("new"));
-                AssertRan(past, 1);
-                AssertRefused(past.Steps[0], "MEGA_FIXTURE_RETIRE_TIMEOUT_MS", "OutOfRange");
-            }
-        }
+        //◇ RETIRED with the capability, not re-pointed at another name (see D13's identity map):
+        //◇   FixtureEntry_RefusesEachMalformedSettingByName_WithoutPrintingItsValue
+        //◇   FixtureEntry_RefusesTheEarliestMissingSettingInDeclaredOrder_WhenALaterOneIsMissingToo
+        //◇   FixtureEntry_ConstructsAtEachExactBound_AndRefusesOnePastTheBudgetBound
+        //◇ This entry reads no setting, so there is no value to be Missing, Malformed or OutOfRange, no declared
+        //◇ read order to refuse in, and no operator-supplied bound to sit at or pass. What those cases genuinely
+        //◇ promised is kept elsewhere: the by-name refusal that never prints its value is now proved by the
+        //◇ deployed-image Fact above; that a retired name cannot still steer this entry is proved by the
+        //◇ ignored-names Fact above; and the one surviving numeric bound, the 65,536 wire frame, is the channel
+        //◇ box's own published value, proved where both sides meet it rather than at a reader that is gone.
 
         //◆ The pinned stock runner maps the fixture assembly from the very package folder the fixture was
         //◆  deployed to, and from one path only: no shadow copy, cache or second closure stands between the loaded
@@ -295,9 +250,7 @@ namespace Mega.Tests.ProductGoals
         {
             using (var entry = new FixtureEntryCase())
             {
-                Dictionary<string, string> environment = entry.CompleteEnvironment();
-                environment["MEGA_FIXTURE_START_TIMEOUT_MS"] = "10000";
-                FixtureRun run = entry.Run(environment,
+                FixtureRun run = entry.Run(entry.CompleteEnvironment(),
                     FixtureEntryCase.Step("new"),
                     FixtureEntryCase.Step("begin", "request-1", "", "invocation-1", "runner-1", "script-1", "", "", ""),
                     FixtureEntryCase.Step("begin", "request-1", "", "invocation-1", "runner-1", "script-1", "", "", ""),
@@ -425,7 +378,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal("exited", ChildText.Decode(exit[4]));
                 Assert.Equal("0", ChildText.Decode(exit[5]));
 
-                Dictionary<string, string> read = FixtureReviewEnvironment(runner);
+                Dictionary<string, string> read = runner.CompleteEnvironment();
                 CommandRun located = runner.Command(read, "--mega-review", "locate", "--execution", execution, "--format", "json");
                 Assert.True(located.Launch.NormalCompletion && located.Launch.SingleProcess, located.Describe());
                 Assert.True(located.Launch.ExitCode == 0, located.Describe());
@@ -547,7 +500,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Contains(run.Answers[10], new[] { "Released: Failed", "Released: outcome unknown" });
 
             string execution = run.Answers[2];
-            Dictionary<string, string> read = FixtureReviewEnvironment(runner);
+            Dictionary<string, string> read = runner.CompleteEnvironment();
             CommandRun located = runner.Command(read, "--mega-review", "locate", "--execution", execution, "--format", "json");
             Assert.True(located.Launch.NormalCompletion && located.Launch.SingleProcess && located.Launch.ExitCode == 0, located.Describe());
             string activation;
@@ -601,19 +554,6 @@ namespace Mega.Tests.ProductGoals
             using (JsonDocument document = JsonDocument.Parse(overview.Output))
                 Assert.Equal("Failed", document.RootElement.GetProperty("answer").GetProperty("overview")
                     .GetProperty("terminal").GetProperty("outcome").GetString());
-        }
-
-        private static Dictionary<string, string> FixtureReviewEnvironment(StockRunnerCase runner)
-        {
-            Dictionary<string, string> read = runner.CompleteEnvironment();
-            read["MEGA_REVIEW_MAX_CONCURRENT_READS"] = "4";
-            read["MEGA_REVIEW_PAGE_ITEMS"] = "100";
-            read["MEGA_REVIEW_PAGE_BYTES"] = "1048576";
-            read["MEGA_REVIEW_SOURCE_PAGE_FACTS"] = "2048";
-            read["MEGA_REVIEW_SOURCE_PAGE_BYTES"] = "65536";
-            read["MEGA_REVIEW_OUTPUT_BUFFER_BYTES"] = "8192";
-            read["MEGA_REVIEW_MAX_OUTPUT_BYTES"] = "16777216";
-            return read;
         }
 
         private const string Void = "/__VOID__/";
@@ -701,12 +641,5 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(steps, run.Steps.Length);
         }
 
-        private static void AssertRefused(StepOutcome outcome, string setting, string problem)
-        {
-            Assert.False(outcome.Returned, outcome.ToString());
-            Assert.Equal(Refusal, outcome.ExceptionType);
-            Assert.Equal(setting, outcome.Parameter);
-            Assert.Contains(setting + " is " + problem, outcome.Message);
-        }
     }
 }

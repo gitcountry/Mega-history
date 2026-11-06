@@ -47,19 +47,33 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ The runtime image is no longer a deployment input. Recovery, the mode that required it, names the
-        //◆ image it already runs: no environment carries that name any more, and setting it to an image that does
-        //◆ not exist changes nothing, so the retired input cannot be reintroduced by an operator value.
+        //◆ None of these is a deployment input any more: the runtime image and the evidence policy are derived
+        //◆ from this program's own stage layout, and the other 24 are its own internal profile. Every one of the
+        //◆ retired names is set here to a value that WOULD have been accepted-and-wrong or refused outright while
+        //◆ it was read - a nonexistent image, a nonexistent policy file, zero and over-range numbers - and the
+        //◆ recovery kick still starts, drains and exits 0. So no retired name is aliased, translated, honoured as
+        //◆ a legacy override or reachable by any expert route: a stale deployment script cannot steer this
+        //◆ program, and the one actually supplied input (the data root) is still what it runs on.
         //◇ The launched worker's own argument vector is asserted where that cohort is owned
         //◇ (RecoverAcceptedEvidence's real kick), so the derived value is proved there rather than twice.
         [Fact]
-        public void RuntimeCommand_KicksRecoveryIgnoringTheRetiredImageInput_NamingTheImageItAlreadyRuns()
+        public void RuntimeCommand_KicksRecoveryIgnoringEveryRetiredInput_NamingTheImageItAlreadyRuns()
         {
             ShippingRuntimeCommand.WithRoots("data", command =>
             {
                 Dictionary<string, string> ignored = command.CompleteEnvironment();
-                Assert.False(ignored.ContainsKey("MEGA_RUNTIME_EXECUTABLE"));
+                foreach (string retired in RetiredInputs)
+                    Assert.False(ignored.ContainsKey(retired), retired + " is still part of a complete environment");
                 ignored["MEGA_RUNTIME_EXECUTABLE"] = Path.Combine(command.Root, "no-such-build", "Mega.Other.exe");
+                ignored["MEGA_EVIDENCE_SETTINGS"] = Path.Combine(command.Root, "no-such-policy.settings");
+                //◆ Zero and past-range values: a reader would have refused these with exit 2 before any root, so
+                //◆  a successful drain is positive evidence that nothing read them.
+                foreach (string zeroed in new[] { "MEGA_RECONCILIATION_TIMEOUT_MS", "MEGA_RETIRE_ATTEMPT_TIMEOUT_MS",
+                    "MEGA_RECORD_MAX_ROW_BYTES", "MEGA_DISPATCH_WINDOW_ITEMS", "MEGA_CHANNEL_MAX_FRAME_BYTES" })
+                    ignored[zeroed] = "0";
+                foreach (string past in new[] { "MEGA_REVIEW_PAGE_ITEMS", "MEGA_REVIEW_MAX_OUTPUT_BYTES",
+                    "MEGA_OPERATOR_READ_TIMEOUT_MS", "MEGA_REPORT_WRITE_TIMEOUT_MS" })
+                    ignored[past] = "2147483648";
                 WatchedRecovery kicked = RecoveryWatchLaunch.Run(command.Root, ignored, RecoveryDrainMs,
                     "--mega-recover", "mega-" + Guid.NewGuid().ToString("N"), "a1");
                 Assert.True(kicked.Launch.LauncherConsoleAttached, kicked.Describe());
@@ -68,6 +82,21 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(kicked.RecoveryExitCode == 0, kicked.Describe());
             });
         }
+
+        //◆ The complete retired surface, named here so a name quietly returning to a complete environment fails
+        //◆  the loop above rather than passing unnoticed. The fixture's own five budgets are retired with it but
+        //◆  belong to the runner process, so they are asserted at the fixture entry instead.
+        private static readonly string[] RetiredInputs =
+        {
+            "MEGA_RUNTIME_EXECUTABLE", "MEGA_EVIDENCE_SETTINGS",
+            "MEGA_BROWSER_VIEWPORT_WIDTH", "MEGA_BROWSER_VIEWPORT_HEIGHT", "MEGA_CHANNEL_MAX_FRAME_BYTES",
+            "MEGA_EXCHANGE_TIMEOUT_MS", "MEGA_WORKER_LAUNCH_TIMEOUT_MS", "MEGA_RECONCILIATION_TIMEOUT_MS",
+            "MEGA_RETIRE_ATTEMPT_TIMEOUT_MS", "MEGA_OPERATOR_READ_TIMEOUT_MS", "MEGA_REPORT_WRITE_TIMEOUT_MS",
+            "MEGA_RECORD_MAX_ROW_BYTES", "MEGA_DISPATCH_WINDOW_ITEMS", "MEGA_REVIEW_MAX_CONCURRENT_READS",
+            "MEGA_REVIEW_MAX_FOLD_ENTRIES", "MEGA_REVIEW_PAGE_ITEMS", "MEGA_REVIEW_PAGE_BYTES",
+            "MEGA_REVIEW_SOURCE_PAGE_FACTS", "MEGA_REVIEW_SOURCE_PAGE_BYTES", "MEGA_REVIEW_OUTPUT_BUFFER_BYTES",
+            "MEGA_REVIEW_MAX_OUTPUT_BYTES", "MEGA_WORKER_WAITER_TIMEOUT_MS",
+        };
 
         private const int RecoveryDrainMs = 180000;
 

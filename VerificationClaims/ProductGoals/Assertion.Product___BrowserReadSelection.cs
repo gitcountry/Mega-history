@@ -61,7 +61,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("0", run.RunnerExit);
             Assert.True(run.Drained, run.Describe());
 
-            Dictionary<string, string> environment = ReviewEnvironment(runnerCase);
+            Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
             string executionId, activationId;
             Locate(runnerCase, environment, "nw-runner-1", "nw-script-1", "nw-attempt-1",
                 out executionId, out activationId);
@@ -125,7 +125,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("0", run.RunnerExit);
             Assert.True(run.Drained, run.Describe());
 
-            Dictionary<string, string> environment = ReviewEnvironment(runnerCase);
+            Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
             string executionId, activationId;
             Locate(runnerCase, environment, "tr-runner-1", "tr-script-1", "tr-attempt-1",
                 out executionId, out activationId);
@@ -192,20 +192,6 @@ namespace Mega.Tests.ProductGoals
             return new Uri(path).AbsoluteUri;
         }
 
-        //◆ StockRunnerCase.CompleteEnvironment() does not carry the seven Review-mode page/fold budgets
-        //◆  (COMMAND-LINE.md); copied verbatim from Arrangement.Setup___ShippingRuntimeCommand.cs's own values.
-        private static Dictionary<string, string> ReviewEnvironment(StockRunnerCase runnerCase)
-        {
-            Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
-            environment["MEGA_REVIEW_MAX_CONCURRENT_READS"] = "4";
-            environment["MEGA_REVIEW_PAGE_ITEMS"] = "100";
-            environment["MEGA_REVIEW_PAGE_BYTES"] = "1048576";
-            environment["MEGA_REVIEW_SOURCE_PAGE_FACTS"] = "2048";
-            environment["MEGA_REVIEW_SOURCE_PAGE_BYTES"] = "65536";
-            environment["MEGA_REVIEW_OUTPUT_BUFFER_BYTES"] = "8192";
-            environment["MEGA_REVIEW_MAX_OUTPUT_BYTES"] = "16777216";
-            return environment;
-        }
 
         //◆ The one binding this run/test/attempt triple actually recorded.
         private static void Locate(StockRunnerCase runnerCase, Dictionary<string, string> environment,

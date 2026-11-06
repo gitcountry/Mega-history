@@ -196,38 +196,23 @@ function Get-ProveMode([object[]]$Arguments) {
   if ($first.StartsWith('--mega-', [StringComparison]::Ordinal)) { return $null }
   return 'Live'
 }
-# The one named resource profile -Prove selects, by its text. Each value must hold the decimal grammar the Entry reads;
-# the owners' laws and each Count's maximum stay the runtime's to refuse. The profile's three deployment budgets stay
-# out by name, so a case's own budgets stay its own.
-function Read-ProveResourceProfile([string]$Text, [string]$Name) {
-  $selected = $Text | ConvertFrom-Json
-  if ($selected.schema -cne 'mega.runtime-launch-profile' -or $selected.version -ne 1 -or $selected.name -cne $Name) { throw "the profile read is not the resource profile $Name" }
-  $resources = [ordered]@{}
-  foreach ($setting in $selected.environment.PSObject.Properties) {
-    $number = [long]0
-    if ($setting.Value -isnot [string] -or -not [long]::TryParse($setting.Value, [Globalization.NumberStyles]::None, [Globalization.CultureInfo]::InvariantCulture, [ref]$number) -or $number -le 0) { throw "$Name holds a malformed $($setting.Name)" }
-    if ('MEGA_OPERATOR_READ_TIMEOUT_MS', 'MEGA_REPORT_WRITE_TIMEOUT_MS', 'MEGA_RETIRE_ATTEMPT_TIMEOUT_MS' -cnotcontains $setting.Name) { $resources.Add($setting.Name, $setting.Value) }
-  }
-  return [pscustomobject]@{ name = $selected.name; scope = $selected.scope; publicationRootMaximum = $selected.basis.publication_root_max_characters; resources = $resources }
-}
+# The publication-root character budget the producing-mode cases must stay inside. It was carried by the
+# retired managed-review-small-v1 resource profile; the profile is gone because the dimensions it supplied are
+# the program's own internal profile now (checked against source above), so the budget survives here as the one
+# thing that profile actually still owned.
+$PublicationRootMaximum = 46
 # The eleven cases: name, arguments, extra environment, accepted exit codes, text the output must hold, file that
 # must exist, and 'all' where the case omits every setting on purpose. No clause promises any diagnostic text on a
-# pre-admission refusal (COMMAND-LINE.md:42-44 is exit-2 only), so the "text" field is enforced against the actual
+# pre-admission refusal (COMMAND-LINE.md is exit-2 only), so the "text" field is enforced against the actual
 # run (Test-CaseOutcome) only for a case whose accepted exit includes 0; for a refusal case it is retained purely as
 # this table's own label of which setting Assert-ProveArrangement expects the 'all' case to refuse on first, never
-# as a claim about printed output. A case with settings holds its own values and the profile's resource dimensions,
-# and the profile cannot replace a value the case names; no MEGA value comes from the launching environment.
-function Get-ProveCases([string]$Exe, [string]$Data, [string]$Pub, [string]$Scratch, [string]$Report, [string]$SettingsFile, $Resources) {
-  $liveEnv = [ordered]@{
-    MEGA_DATA_ROOT = $Data; MEGA_PUBLICATION_ROOT = $Pub; MEGA_BROWSER_EXECUTABLE = $Exe
-    MEGA_BROWSER_VIEWPORT_WIDTH = '1280'; MEGA_BROWSER_VIEWPORT_HEIGHT = '720'; MEGA_EVIDENCE_SETTINGS = $SettingsFile
-    MEGA_CHANNEL_MAX_FRAME_BYTES = '65536'; MEGA_EXCHANGE_TIMEOUT_MS = '5000'; MEGA_WORKER_LAUNCH_TIMEOUT_MS = '5000'
-    MEGA_RETIRE_ATTEMPT_TIMEOUT_MS = '5000'
-  }
-  $readEnv = [ordered]@{ MEGA_DATA_ROOT = $Data; MEGA_PUBLICATION_ROOT = $Pub; MEGA_OPERATOR_READ_TIMEOUT_MS = '5000'; MEGA_RETIRE_ATTEMPT_TIMEOUT_MS = '5000'; MEGA_REPORT_WRITE_TIMEOUT_MS = '5000' }
-  $finalEnv = [ordered]@{ MEGA_DATA_ROOT = $Data; MEGA_PUBLICATION_ROOT = $Pub; MEGA_OPERATOR_READ_TIMEOUT_MS = '5000'; MEGA_RETIRE_ATTEMPT_TIMEOUT_MS = '5000'; MEGA_REPORT_WRITE_TIMEOUT_MS = '5000' }
-  $missingPub = [ordered]@{ MEGA_DATA_ROOT = $Data; MEGA_PUBLICATION_ROOT = (Join-Path $Scratch 'no-such-pub'); MEGA_OPERATOR_READ_TIMEOUT_MS = '5000'; MEGA_RETIRE_ATTEMPT_TIMEOUT_MS = '5000'; MEGA_REPORT_WRITE_TIMEOUT_MS = '5000' }
-  foreach ($held in $liveEnv, $readEnv, $finalEnv, $missingPub) { foreach ($key in $Resources.Keys) { $held.Add($key, $Resources[$key]) } }
+# as a claim about printed output. A case holds only the three external inputs it needs; no MEGA value comes from
+# the launching environment, and no case supplies a budget or capacity because none is an input any more.
+function Get-ProveCases([string]$Exe, [string]$Data, [string]$Pub, [string]$Scratch, [string]$Report) {
+  $liveEnv = [ordered]@{ MEGA_DATA_ROOT = $Data; MEGA_PUBLICATION_ROOT = $Pub; MEGA_BROWSER_EXECUTABLE = $Exe }
+  $readEnv = [ordered]@{ MEGA_DATA_ROOT = $Data; MEGA_PUBLICATION_ROOT = $Pub }
+  $finalEnv = [ordered]@{ MEGA_DATA_ROOT = $Data; MEGA_PUBLICATION_ROOT = $Pub }
+  $missingPub = [ordered]@{ MEGA_DATA_ROOT = $Data; MEGA_PUBLICATION_ROOT = (Join-Path $Scratch 'no-such-pub') }
   # The 4 live positions are shape-valid only (nonempty endpoint, positive PID, nonnegative ticks, 64 lower-hex
   # digest): this is not a credential or OS-authority claim, just enough shape to pass RuntimeArguments.ParseLive
   # so the case actually reaches ReadDeployment instead of failing Parse for the wrong reason.
@@ -248,11 +233,11 @@ function Get-ProveCases([string]$Exe, [string]$Data, [string]$Pub, [string]$Scra
 }
 # Every arrangement against the source-derived rows: a case that refuses before any read holds no setting; a case that
 # omits everything holds none, and refuses on its mode's first Required read; any other case holds every Required key.
-# A producing mode's publication root also stays within the budget the profile was derived from.
-function Assert-ProveArrangement([object[]]$Cases, [object[]]$Rows, $Resources, [int]$PublicationMaximum) {
+# A producing mode's publication root also stays within the budget above.
+function Assert-ProveArrangement([object[]]$Cases, [object[]]$Rows, [int]$PublicationMaximum) {
   $read = @($Rows | ForEach-Object { $_.setting })
-  foreach ($key in $Resources.Keys) { if ($read -cnotcontains $key) { throw "the resource profile holds $key, which no Entry row reads" } }
   foreach ($case in $Cases) {
+    foreach ($key in $case[2].Keys) { if ($read -cnotcontains $key) { throw "-Prove case '$($case[0])' holds $key, which no Entry row reads" } }
     $mode = Get-ProveMode $case[1]
     $held = $case[2]
     if (-not $mode) {
@@ -333,14 +318,10 @@ if ($Prove) {
   $report = Join-Path $scratch 'final-wait-report.txt'
   $system = $env:SystemRoot
   $baseEnv = [ordered]@{ SystemRoot = $system; windir = $system; TEMP = $tmp; TMP = $tmp; PATH = (Join-Path $system 'system32') }
-  $settingsFile = Join-Path $scratch 'evidence-settings.json'
-  $profilePath = Join-Path $PSScriptRoot 'LaunchProfiles\managed-review-small-v1.json'
-  try { $resource = Read-ProveResourceProfile ([IO.File]::ReadAllText($profilePath)) 'managed-review-small-v1' }
-  catch { Fail ('-Prove: ' + $_.Exception.Message + '; nothing was run') }
   $configurationProblem = $null
   try {
-    $cases = @(Get-ProveCases $exe $data $pub $scratch $report $settingsFile $resource.resources)
-    Assert-ProveArrangement $cases @($m.settings.entry) $resource.resources $resource.publicationRootMaximum
+    $cases = @(Get-ProveCases $exe $data $pub $scratch $report)
+    Assert-ProveArrangement $cases @($m.settings.entry) $PublicationRootMaximum
   }
   catch { $configurationProblem = $_.Exception.Message }
   $facility = Join-Path (Split-Path $PSScriptRoot -Parent) 'VerificationClaims\TestFacilities\Controls_TestProcesses\Arrangement.Setup___OwnedJob.cs'
@@ -350,13 +331,12 @@ if ($Prove) {
   $json = Join-Path $EvidenceDir 'refusal-runs.json'
   $record = [ordered]@{
     stage = $StageRoot; verifiedBeforeRun = $true; manifestSha256 = (Get-Sha (Join-Path $StageRoot $ManifestName)); executable = $exe; executableSha256 = (Get-Sha $exe); commit = $m.source.commit; utc = (Get-Date).ToUniversalTime().ToString('o')
-    resourceProfile = [ordered]@{ name = $resource.name; sha256 = (Get-Sha $profilePath); scope = $resource.scope }
     # The program under test is identified above (commit, executableSha256, manifestSha256) from the already-staged
     # build; this harness identity is the separate claim of which prover script and owned-Job facility ran it, so a
     # harness-only (oracle) change is never mistaken for a re-stage or a recompile of the staged program.
     harnessIdentity = [ordered]@{ proverScript = $PSCommandPath; proverScriptSha256 = (Get-Sha $PSCommandPath); ownedJobFacility = $facility; ownedJobFacilitySha256 = (Get-Sha $facility) }
     configurationComplete = ($null -eq $configurationProblem); configurationProblem = $configurationProblem
-    note = 'Each run: the staged Entry from the stage folder, created in its own kill-on-close Job (JobLaunch.RunWithEnvironment, 30 s bound) with exactly SystemRoot, windir, TEMP, TMP and a system32-only PATH plus the case''s named MEGA_* values and, where it names any, the selected resource profile''s dimensions (nothing of the launcher''s environment); no developer root, SDK, package cache or output folder is named. job = the actual returned Job accounting of that run. Refusal and read cases only: no live start, no Chrome, no encode. Any unexpected result stops before another child.'
+    note = 'Each run: the staged Entry from the stage folder, created in its own kill-on-close Job (JobLaunch.RunWithEnvironment, 30 s bound) with exactly SystemRoot, windir, TEMP, TMP and a system32-only PATH plus the case''s named MEGA_* values, which are only ever the three external deployment inputs (nothing of the launcher''s environment, and no budget or capacity, because none is an input); no developer root, SDK, package cache or output folder is named. job = the actual returned Job accounting of that run. Refusal and read cases only: no live start, no Chrome, no encode. Any unexpected result stops before another child.'
     cases = @()
   }
   if ($null -ne $configurationProblem) { Save-JobEvidence $json $record; Fail ('-Prove: ' + $configurationProblem + '; nothing was run') }
@@ -596,8 +576,8 @@ function Eval-Need([string]$Expression, $Vars) {
   if ($script:pos -ne $tokens.Count) { throw "unsupported condition: $Expression" }
   if ($v -eq $true) { return 'Required' } elseif ($v -eq $false) { return 'Ignored' } else { return [string]$v }
 }
-# The Entry setting rows come from the one method that reads settings (ReadDeployment; it builds the resource profile
-# inline, so there is no separate ReadResources any more), in the statement shapes below and no others. Modes come from
+# The Entry setting rows come from the one method that reads settings (ReadDeployment; the capacities it used to
+# build are the internal profile now), in the statement shapes below and no others. Modes come from
 # the RuntimeMode enum, and the method's own bool declarators bind its condition names per mode, so a name such as
 # review keeps the meaning the method gives it. A fixed, literal set of post-read validation/derivation statements
 # (publicationRoot distinctness, the frameBytes range check, the two exclusion-folder concatenations, StorageRoot
@@ -628,11 +608,12 @@ function Get-MethodStatements([string[]]$Lines, [string]$Signature) {
   return [pscustomobject]@{ first = $starts[0]; last = $end; statements = @($text -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
 }
 function Get-ReadRow([string]$Call, [hashtable]$Scope, [string[]]$Modes, [hashtable]$Names) {
+  # The Entry reads PATHS only now: the three external deployment inputs and the standard process TEMP. The two
+  # derived locations are not reads at all and are recognised as derivations below, and no numeric reader exists
+  # any more, so a reintroduced numeric setting cannot pass as a known shape - it refuses here by name.
   if ($Call -cmatch '^RequirePath\(paths, RuntimeDeployment\.(\w+Setting), (?:true|false), (.+)\)$') { $kind = 'Path'; $const = $matches[1]; $expr = $matches[2] }
-  elseif ($Call -cmatch '^RequireMilliseconds\(RuntimeDeployment\.(\w+Setting), (.+)\)$') { $kind = 'Budget'; $const = $matches[1]; $expr = $matches[2] }
-  elseif ($Call -cmatch '^RequirePositiveInt32\(RuntimeDeployment\.(\w+Setting), (.+)\)$') { $kind = 'Count'; $const = $matches[1]; $expr = $matches[2] }
-  elseif ($Call -cmatch '^RequirePositive\(RuntimeDeployment\.(\w+Setting), (.+)\)$') { $kind = 'Bytes'; $const = $matches[1]; $expr = $matches[2] }
-  elseif ($Call -cmatch '^ReadOptionalPositive\(RuntimeDeployment\.(\w+Setting)\)$') { $kind = 'Bytes'; $const = $matches[1]; $expr = 'false' }
+  elseif ($Call -cmatch '^RequireOwnImage\(paths, (.+)\)$') { return $null }
+  elseif ($Call -cmatch '^RequireOwnStageSettings\(paths, (.+)\)$') { return $null }
   else { throw "unrecognised setting read: $Call" }
   # TEMP (OperatorStageRootSetting) is the standard process TEMP, not a Mega setting (RuntimeDeployment's own comment);
   # read like any other path but excluded from the Deployment settings table and from the Names closure check below.
@@ -657,9 +638,7 @@ function Get-MethodRows([string[]]$Statements, [string[]]$Modes, [hashtable]$Nam
     'StorageRoot dataRoot = new StorageRoot\(dataRootPath\)',
     'if \(producing && publicationRoot != null && string\.Equals\(publicationRoot, dataRootPath, StringComparison\.OrdinalIgnoreCase\)\) throw new ArgumentException\(RuntimeDeployment\.PublicationRootSetting \+ " must be distinct from " \+ RuntimeDeployment\.DataRootSetting\)',
     'string workerExclusionDirectory = dataRootPath \+ "\\\\" \+ RuntimeDeployment\.WorkerExclusionFolderName',
-    'string encoderExclusionDirectory = producing \? RequireCommonApplicationData\(paths\) \+ "\\\\" \+ RuntimeDeployment\.EncoderExclusionFolderName : null',
-    'if \(live && \(frameBytes < 1 \|\| frameBytes > 65536\)\) throw new ArgumentException\(RuntimeDeployment\.MaximumFrameBytesSetting \+ " must be 1\.\.65536"\)',
-    'int maxFoldEntries = foldRaw > 0 && foldRaw <= int\.MaxValue \? \(int\)foldRaw : RuntimeDeployment\.InitialReviewMaximumFoldEntries'
+    'string encoderExclusionDirectory = producing \? RequireCommonApplicationData\(paths\) \+ "\\\\" \+ RuntimeDeployment\.EncoderExclusionFolderName : null'
   )
   for ($i = 0; $i -le $lastRead; $i++) {
     $s = $Statements[$i]
@@ -678,20 +657,28 @@ function Get-MethodRows([string[]]$Statements, [string[]]$Modes, [hashtable]$Nam
 }
 function Get-EntrySettings([string[]]$EntryLines, [hashtable]$Names, [string[]]$Modes) {
   if (@($Names.Values | Sort-Object -Unique).Count -ne $Names.Count) { throw 'RuntimeDeployment names one setting under two constants' }
+  # The readers that may exist, and no others: one path reader for the three external inputs plus TEMP, and the
+  # two derivations. The four numeric readers are gone with the 24 internal values, so this list is also a bar:
+  # a numeric reader reappearing is a reintroduced operator setting and must be reviewed, not generated.
   foreach ($helper in 'RequirePath\(IStartupPaths paths, string settingName, bool directory, bool required\)',
-    'RequireCommonApplicationData\(IStartupPaths paths\)', 'RequirePositive\(string settingName, bool required\)',
-    'RequirePositiveInt32\(string settingName, bool required\)', 'ReadOptionalPositive\(string settingName\)',
-    'RequireMilliseconds\(string settingName, bool required\)') {
+    'RequireCommonApplicationData\(IStartupPaths paths\)',
+    'RequireOwnImage\(IStartupPaths paths, bool required\)',
+    'RequireOwnStageSettings\(IStartupPaths paths, bool required\)') {
     if (@($EntryLines | Where-Object { $_ -cmatch ('^\s*private static \w+ ' + $helper + '\s*$') }).Count -ne 1) { throw "RuntimeCommandEntry no longer declares $helper; the settings generator needs review" }
+  }
+  foreach ($retired in 'RequirePositive', 'RequirePositiveInt32', 'ReadOptionalPositive', 'RequireMilliseconds') {
+    if (@($EntryLines | Where-Object { $_ -cmatch ('^\s*private static \w+ ' + $retired + '\(') }).Count) { throw "RuntimeCommandEntry declares $retired again, so a numeric operator setting has returned; the settings generator needs review" }
   }
   $deployment = Get-MethodStatements $EntryLines 'RuntimeDeployment ReadDeployment\(RuntimeMode mode,'
   if (@($EntryLines | Where-Object { $_ -cmatch '\bReadDeployment\(' }).Count -ne 2 -or @($EntryLines | Where-Object { $_ -cmatch '^\s*try \{ deployment = ReadDeployment\(invocation\.Mode, paths\); \}\s*$' }).Count -ne 1) {
     throw 'RuntimeCommandEntry no longer has its one ReadDeployment(invocation.Mode, paths) call in the expected form; the settings generator needs review'
   }
+  # Exactly ONE environment read remains in the whole Entry: RequirePath's. The second one belonged to the
+  # retired numeric reader, so two reads now means a reader came back or a direct read was added.
   $active = @($EntryLines | Where-Object { $_ -notmatch '^\s*//' })
   $environment = @($active | Where-Object { $_ -cmatch 'EnvironmentVariable' })
-  if ($environment.Count -ne 2 -or @($environment | Where-Object { $_ -cnotmatch '^\s*string raw = Environment\.GetEnvironmentVariable\(settingName\);\s*$' }).Count) {
-    throw 'RuntimeCommandEntry reads the environment other than through its reader helpers; the settings generator needs review'
+  if ($environment.Count -ne 1 -or @($environment | Where-Object { $_ -cnotmatch '^\s*string raw = Environment\.GetEnvironmentVariable\(settingName\);\s*$' }).Count) {
+    throw 'RuntimeCommandEntry reads the environment other than through its one path reader; the settings generator needs review'
   }
   for ($i = 0; $i -lt $EntryLines.Count; $i++) {
     $line = $EntryLines[$i]
@@ -703,6 +690,11 @@ function Get-EntrySettings([string[]]$EntryLines, [hashtable]$Names, [string[]]$
   $repeated = @($rows | Group-Object setting | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
   if ($repeated.Count) { throw ('RuntimeCommandEntry reads more than once: ' + ($repeated -join ', ')) }
   if ($rows.Count -ne $Names.Count) { throw ("generated $($rows.Count) Entry settings but RuntimeDeployment names $($Names.Count)") }
+  # The agreed external surface itself, by name and not by count: a fourth input, a rename or a missing one is
+  # drift even when the counts still agree with each other.
+  $expected = 'MEGA_BROWSER_EXECUTABLE', 'MEGA_DATA_ROOT', 'MEGA_PUBLICATION_ROOT'
+  $actual = @($rows | ForEach-Object { $_.setting } | Sort-Object)
+  if (($actual -join ' ') -cne ($expected -join ' ')) { throw ('the Entry reads ' + ($actual -join ' ') + ' but the agreed external surface is ' + ($expected -join ' ')) }
   return $rows
 }
 # The other sources of the Entry's folder, its partial-class parts among them, neither read the environment, nor call a
@@ -727,10 +719,53 @@ try {
   }
 }
 catch { Fail $_.Exception.Message }
+# The fixture reads NO setting now, so counting its rows against its own names would agree at zero forever and
+# prove nothing. These are the positive bars instead: it names no MEGA setting, it reads the environment
+# nowhere at all, and it takes the wire bound from the channel box rather than a literal of its own.
 $fixtureNames = @{}
 foreach ($l in $fixtureSource) { if ($l -match 'const string (\w+) = "(MEGA_\w+)"') { $fixtureNames[$matches[2]] = $matches[1] } }
-$fixtureSettings = @(Get-FixtureSettings $fixtureSource $fixtureNames)
-if ($fixtureSettings.Count -ne $fixtureNames.Count) { Fail ("generated $($fixtureSettings.Count) fixture settings but the fixture names $($fixtureNames.Count)") }
+if ($fixtureNames.Count) { Fail ('the fixture entry names ' + (($fixtureNames.Keys | Sort-Object) -join ', ') + ' again, so a runner-side operator setting has returned') }
+$fixtureActive = @($fixtureSource | Where-Object { $_ -notmatch '^\s*//' })
+if (@($fixtureActive | Where-Object { $_ -cmatch 'Environment\.GetEnvironmentVariable|Environment\.GetEnvironmentVariables' }).Count) { Fail 'the fixture entry reads the process environment again; the settings generator needs review' }
+if (-not @($fixtureActive | Where-Object { $_ -cmatch 'ChannelFraming\.MaximumFrameBytes' }).Count) { Fail 'the fixture entry no longer takes its frame bound from the channel box; the settings generator needs review' }
+$fixtureSettings = @()
+# The internal profile the 24 retired settings became. These are the values that actually ship now, so they
+# are read from source and checked as values, not restated as a list: every one must be a positive finite
+# invariant decimal, and the one relation the review read depends on must hold. A profile constant that
+# disappears, turns non-positive or breaks that relation is real drift and stops the stage.
+$profile = [ordered]@{}
+foreach ($l in $deploySource) {
+  if ($l -match '^\s*internal (?:const|static readonly) \S+ (Profile\w+)\s*=\s*([^;]+);') {
+    $profile[$matches[1]] = $matches[2].Trim()
+  }
+}
+if ($profile.Count -lt 20) { Fail "RuntimeDeployment declares only $($profile.Count) Profile values; the internal profile the retired settings became is incomplete" }
+$profileNumbers = @{}
+foreach ($k in $profile.Keys) {
+  $raw = $profile[$k]
+  $number = [long]0
+  if ($raw -match '^TimeSpan\.FromMilliseconds\((\d+)\)$') { $number = [long]$matches[1] }
+  elseif ($raw -match '^\d+$') { $number = [long]$raw }
+  elseif ($profile.Contains($raw)) { $number = $profileNumbers[$raw] }
+  else { Fail "RuntimeDeployment's $k is '$raw', which is not a positive finite invariant decimal this gate can read" }
+  if ($number -le 0) { Fail "RuntimeDeployment's $k is $number, which is not positive" }
+  $profileNumbers[$k] = $number
+}
+# A review source page that cannot hold one stored row stops with Capacity and is never retried wider, so any
+# row the Record legally admits must fit one source page. Source expresses this as a dependency; this is the
+# independent check that it still holds whatever the two values become.
+if ($profileNumbers['ProfileReviewSourcePageBytes'] -lt $profileNumbers['ProfileMaximumRowBytes']) {
+  Fail "the review source page ($($profileNumbers['ProfileReviewSourcePageBytes'])) is below the accepted record row maximum ($($profileNumbers['ProfileMaximumRowBytes'])), so a legally written row would be unreadable"
+}
+# The supported wire bound is published once, by the channel box, and both entries take it from there.
+$framingFile = Join-Path $root 'ProductionRealization\TestRunnerIntegration\Connects_FitSharpToRuntime\Value.Data___ScriptExecution.cs'
+$framingSource = Get-Content -Encoding UTF8 -LiteralPath $framingFile
+$framing = @($framingSource | Where-Object { $_ -cmatch '^\s*public const int MaximumFrameBytes = (\d+);\s*$' })
+if ($framing.Count -ne 1) { Fail 'the channel box no longer publishes exactly one MaximumFrameBytes; the settings generator needs review' }
+$null = $framing[0] -match '(\d+)'
+$wireBound = [long]$matches[1]
+if ($wireBound -ne 65536) { Fail "the supported wire bound is $wireBound, not the agreed 65536" }
+
 # Private owner layout is not a shipping contract; source hashes bind the reached implementation.
 $startupPathsFile = Join-Path $root 'ProductionRealization\TestExecution\Runs_RuntimeCommands\Component.Mechanism___StartupPaths.cs'
 if (-not (Test-Path -LiteralPath $startupPathsFile)) { Fail 'StartupPaths source is missing; the generator needs review' }
@@ -796,23 +831,28 @@ Line ""
 Line "- ``TEMP`` is required in every mode: an existing physical local directory for operator staging and browser profiles, supplied by the process launcher."
 Line "## 4. Settings of the Entry executable (generated from RuntimeCommandEntry.ReadDeployment)"
 Line ""
-Line "Read once from the PROCESS environment only. R = required; O = not required in that mode. Optional numeric values are still range-checked; an invalid optional path yields null. Every listed setting is attempted. All budgets are positive decimal milliseconds; there is no default."
+Line "Read once from the PROCESS environment only, and these are ALL of them. R = required; O = not required in that mode. An invalid optional path yields null. ``TEMP`` is also required in every mode as the standard process value the launcher supplies; it is a normal Windows value, not a Mega setting."
 Line ""
 Line ("| setting | " + ($modes -join ' | ') + " | value |")
 Line ("|---|" + (($modes | ForEach-Object { '---' }) -join '|') + "|---|")
 function Short([string]$v) { if ($v -eq 'Required') { 'R' } elseif ($v -eq 'Optional') { 'O' } else { '-' } }
 foreach ($s in $settings) { Line ("| ``$($s.setting)`` | " + (($modes | ForEach-Object { Short $s.$_ }) -join ' | ') + " | $($s.note) |") }
-Line "- ``MEGA_CHANNEL_MAX_FRAME_BYTES`` must be 1..65536 in Live mode; the source-matched frame-range guard refuses parser drift."
+Line ""
+Line "Two locations are DERIVED from this stage's own layout and named by no value, so none can point at another stage's build: the image a worker runs (this program's own file in its own package) and the one active evidence policy, ``<stage>.evidence.settings`` beside this immutable stage. The Entry never creates the policy file, never repairs it and never falls back; in Live an absent file refuses exactly as a missing configured file did."
+Line ""
+Line "Every other finite value is INTERNAL: selected with the supported setup at ``RuntimeDeployment`` and at the fixture entry, no longer read from any environment variable. Removing that exposure removed no bound. The values that actually ship, read from source for this stage:"
+Line ""
+Line "| internal value | setting |"
+Line "|---|---|"
+foreach ($k in $profile.Keys) { Line ("| ``$k`` | $($profileNumbers[$k]) |") }
+Line ""
+Line "The 24 retired names, together with the already retired ``MEGA_WORKER_WAITER_TIMEOUT_MS``, are read by no mode. An external environment may still set any of them; every one is ignored, never aliased, translated or repurposed, and there is no legacy override, hidden profile menu, expert route or compatibility alias by which one can reach a reader again."
 Line ""
 Line "## 5. Settings of the FitSharp fixture (generated from Exposes_FitSharpFixture)"
 Line ""
-Line "All are required, read once from the runner process environment, refused when missing, malformed or out of range; none has a default."
+Line "**None.** The fixture reads no setting from the runner process environment, and nothing else either: no file, registry, PATH or current directory. Its five transport budgets are its own internal profile, the frame bound comes from the channel box, and the private host image is derived from the package it was loaded from. Its only startup refusal is that deployed image being absent or not an absolute drive path."
 Line ""
-Line "| setting | meaning |"
-Line "|---|---|"
-foreach ($s in $fixtureSettings) { Line ("| ``$($s.setting)`` | $($s.meaning) |") }
-Line ""
-Line "Cross-side agreement (the two sides are configured separately): the private host image is no longer configured on either side, so no value can name another stage's build. The fixture starts the Entry image of the package staged beside its own, and Entry live and recovery run the Entry's own image in its own package; keep this stage's folders together and side by side, because that layout is what both sides name. ``MEGA_CHANNEL_MAX_FRAME_BYTES`` must have the SAME value in the runner process and in the Entry environment (1 to 65536)."
+Line "Cross-side agreement (the two sides are deployed separately): the private host image is configured on neither side, so no value can name another stage's build, and the supported $wireBound-byte wire bound is published once by ``Connects_FitSharpToRuntime`` (``ChannelFraming.MaximumFrameBytes``) and taken from there by both entries, so the runner side and the host side can no longer be configured apart. The fixture starts the Entry image of the package staged beside its own, and Entry live and recovery run the Entry's own image in its own package; keep this stage's folders together and side by side, because that layout is what both sides name."
 Line ""
 Line "## 6. Host evidence"
 Line ""

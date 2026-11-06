@@ -118,17 +118,18 @@ namespace Mega.Tests.ProductGoals
             //◇ private hosts of one real stock runner, never a command, provider or evidence outcome.
             var runnerCase = new StockRunnerCase();
             Dictionary<string, string> live = runnerCase.CompleteEnvironment();
-            //◆ This case's own retirement budget, the one term it changes. The abandonment exit joins the launch
-            //◆  it published, and that join cannot succeed while the host it launched is still live, so a budget
-            //◆  far shorter than the activation's own duration makes the owed answer below this case's own
-            //◆  arranged outcome rather than a race against the host's ending.
-            live["MEGA_FIXTURE_RETIRE_TIMEOUT_MS"] = RetireBudgetMs;
 
             SlimRun run = runnerCase.Run(live,
                 StockRunnerCase.Step("make-as", "a"),
-                //◆ The shortest duration the product accepts, so the deadline that ends this execution is a
-                //◆  value this case chose rather than one read back, and the 20-minute default would outlive the
-                //◆  whole run. It is also what separates the loss below from the ending by many seconds.
+                //◆ This case's own authored duration, and the one term it arranges. The abandonment exit joins
+                //◆  the launch it published, and that join cannot succeed while the host it launched is still
+                //◆  live, so the duration is chosen LONGER than the fixture's own retirement budget: the owed
+                //◆  answer below is this case's arranged outcome rather than a race against the host's ending.
+                //◆  The retirement budget is no longer an input, so the relation is arranged from this side.
+                //◇ 90 s against the fixture's internal 60 s leaves 30 s of live host after the retirement is
+                //◇  owed, which the exact host wait below observes with its own 45 s headroom. It also still
+                //◇  separates the loss from the ending by many seconds, and the 20-minute default would outlive
+                //◇  the whole run.
                 StockRunnerCase.Step("call-as", "a", "BeginExecutionWithDuration", RetiredAttempt, "",
                     "ntl-invocation-1", Runner, RetiredTest, "", "", "", DurationSeconds),
                 StockRunnerCase.Step("call-as", "a", "ExecutionIdentity"),
@@ -157,8 +158,10 @@ namespace Mega.Tests.ProductGoals
                 || executionId.StartsWith(SlimException, StringComparison.Ordinal), run.Describe());
 
             //◆ The abandonment exit answered honestly: its channel closed, but the launch it published could not
-            //◆  be joined within this case's own budget, because the host serving that live execution had not
-            //◆  ended. It is a refusal carrying that exact owed standing, never a claimed clean retirement.
+            //◆  be joined within the fixture's own retirement budget, because the host serving that live
+            //◆  execution had not ended. It is a refusal carrying that exact owed standing, never a claimed
+            //◆  clean retirement. No public 3-second retirement property is claimed any longer; what is claimed
+            //◆  is that a retirement which cannot join answers Owed, arranged by outlasting it from this side.
             Assert.StartsWith(SlimException, run.Answers[3]);
             Assert.Equal("Mega fixture retirement is owed: Owed", Thrown(run.Answers[3]));
 
@@ -179,7 +182,7 @@ namespace Mega.Tests.ProductGoals
             //◆  its own release kicked finished and exited by itself.
             Assert.True(run.Drained, run.Describe());
 
-            Dictionary<string, string> read = Reading(runnerCase);
+            Dictionary<string, string> read = runnerCase.CompleteEnvironment();
             int activationHostPid;
             long activationHostCreatedTicks;
             string activation = Activation(runnerCase, read, executionId, out activationHostPid,
@@ -415,7 +418,7 @@ namespace Mega.Tests.ProductGoals
             Assert.True(run.Drained, run.Describe());
             string execution = run.Answers[2];
             Assert.False(string.IsNullOrEmpty(execution) || execution.StartsWith(SlimException, StringComparison.Ordinal));
-            Dictionary<string, string> read = Reading(runnerCase);
+            Dictionary<string, string> read = runnerCase.CompleteEnvironment();
             string activation = Activation(runnerCase, read, execution, out int recordedPid, out long recordedBirth);
             Assert.Equal(host.Pid, recordedPid);
             Assert.Equal(host.CreatedTicks, recordedBirth);
@@ -487,9 +490,14 @@ namespace Mega.Tests.ProductGoals
 
         //◆ The latch case's own authored values. The three label triples are caller labels only, distinct per
         //◆  fixture; the actual binding is the execution identity the fixture answers and the activation the
-        //◆  record holds. The duration is the shortest the product accepts and the retirement budget is far
-        //◆  shorter than it, which is what makes that retirement answer owed while the host is still live. The
-        //◆  host-exit bound covers the remainder of that duration with headroom and never sets it.
+        //◆  record holds. The duration is authored LONGER than the fixture's own 60-second retirement budget,
+        //◆  which is what makes that retirement answer owed while the host is still live now that the budget is
+        //◆  the fixture's internal value and not an input. The host-exit bound covers the 30 seconds of live
+        //◆  host that remain after the retirement is owed, with headroom, and never sets the ending.
+        //◇ This case is therefore intentionally about 90 seconds of wall time. That cost is paid here, in this
+        //◇  one case, rather than by padding any product budget or shared profile, and it is why the case is
+        //◇  worth selecting separately. StockRunnerCase's existing 420-second Slim bound accommodates it
+        //◇  unchanged.
         private const string Runner = "ntl-runner-1";
         private const string RetiredAttempt = "ntl-attempt-retired";
         private const string RetiredTest = "ntl-script-retired";
@@ -497,27 +505,8 @@ namespace Mega.Tests.ProductGoals
         private const string RefusedTest = "ntl-script-refused";
         private const string FreshAttempt = "ntl-attempt-fresh";
         private const string FreshTest = "ntl-script-fresh";
-        private const string DurationSeconds = "20";
-        private const string RetireBudgetMs = "3000";
+        private const string DurationSeconds = "90";
         private const string HostExitBoundMs = "45000";
-
-        //◆ The live profile plus the read-root allowances a review mode requires, which
-        //◆  StockRunnerCase.CompleteEnvironment() does not carry (COMMAND-LINE.md). The page allowances are this
-        //◆  case's own: one complete page must hold this whole execution, whose record carries only an
-        //◆  activation, a latched loss, an ending and its sealing facts, so the cardinality claims are made on a
-        //◆  page with no continuation rather than on a bounded slice.
-        private static Dictionary<string, string> Reading(StockRunnerCase runnerCase)
-        {
-            Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
-            environment["MEGA_REVIEW_MAX_CONCURRENT_READS"] = "4";
-            environment["MEGA_REVIEW_PAGE_ITEMS"] = "512";
-            environment["MEGA_REVIEW_PAGE_BYTES"] = "1048576";
-            environment["MEGA_REVIEW_SOURCE_PAGE_FACTS"] = "2048";
-            environment["MEGA_REVIEW_SOURCE_PAGE_BYTES"] = "65536";
-            environment["MEGA_REVIEW_OUTPUT_BUFFER_BYTES"] = "65536";
-            environment["MEGA_REVIEW_MAX_OUTPUT_BYTES"] = "8388608";
-            return environment;
-        }
 
         //◆ The activation this execution actually recorded, located by its execution alone, together with the
         //◆  exact runtime host that activation itself names. Both come from one public read of one binding.

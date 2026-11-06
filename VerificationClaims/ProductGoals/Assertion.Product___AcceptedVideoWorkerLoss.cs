@@ -63,9 +63,9 @@ namespace Mega.Tests.ProductGoals
         [Fact]
         public void AcceptedVideoWorkerLoss_RecoversTheRetainedJobExactlyOnce_WhenItsExactOwnedWorkerDiesWhileItsPromisedSourceFramesAreHeld()
         {
-            var runnerCase = new StockRunnerCase();
+            var runnerCase = StockRunnerCase.OwnStage();
             Dictionary<string, string> live = runnerCase.CompleteEnvironment();
-            live["MEGA_EVIDENCE_SETTINGS"] = RequiredFailureVideo(runnerCase);
+            Assert.True(File.Exists(RequiredFailureVideo(runnerCase)), "the owned stage policy was not written");
             string held = runnerCase.NewFile("held-payload-report.txt");
 
             SlimRun run = runnerCase.Run(live,
@@ -121,7 +121,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("interrupted-exit " + KilledExitCode.ToString(CultureInfo.InvariantCulture),
                 Single(phases, "interrupted-exit "));
 
-            Dictionary<string, string> read = Reading(runnerCase);
+            Dictionary<string, string> read = runnerCase.CompleteEnvironment();
             ParticipantPin activationHost;
             string activation = Activation(runnerCase, read, execution, out activationHost);
 
@@ -409,7 +409,7 @@ namespace Mega.Tests.ProductGoals
             Assert.True(run.Drained, run.Describe());
             var killedHost = new ParticipantPin(run.Killed.Pid, run.Killed.CreatedTicks);
 
-            Dictionary<string, string> read = Reading(runnerCase);
+            Dictionary<string, string> read = runnerCase.CompleteEnvironment();
             ParticipantPin activationHost;
             string activation = Activation(runnerCase, read, execution, out activationHost);
             //◆ The process this case ended IS the host this execution's own public activation names, so the
@@ -521,9 +521,9 @@ namespace Mega.Tests.ProductGoals
         [Fact]
         public void HostLoss_FailsFromTheDurableCommandAndRecoversAcceptedVideo()
         {
-            var runnerCase = new StockRunnerCase();
+            var runnerCase = StockRunnerCase.OwnStage();
             Dictionary<string, string> live = runnerCase.CompleteEnvironment();
-            live["MEGA_EVIDENCE_SETTINGS"] = RequiredFailureVideo(runnerCase);
+            Assert.True(File.Exists(RequiredFailureVideo(runnerCase)), "the owned stage policy was not written");
             SlimRun run = runnerCase.Run(live,
                 StockRunnerCase.Step("make"),
                 StockRunnerCase.Step("call", "BeginExecution", HostAttempt, "", "hl-invocation-1", HostRun,
@@ -557,7 +557,7 @@ namespace Mega.Tests.ProductGoals
             Assert.True(run.Drained, run.Describe());
             var killedHost = new ParticipantPin(run.Killed.Pid, run.Killed.CreatedTicks);
 
-            Dictionary<string, string> read = Reading(runnerCase);
+            Dictionary<string, string> read = runnerCase.CompleteEnvironment();
             ParticipantPin activationHost;
             string activation = Activation(runnerCase, read, execution, out activationHost);
             //◆ The process this case ended IS the host this execution's own public activation names, so the
@@ -733,26 +733,9 @@ namespace Mega.Tests.ProductGoals
         {
             var lines = new List<string>(StockRunnerCase.EvidenceSettings);
             lines.Insert(lines.Count - 1, "obligation=FailureVideo,Required,ContinuedFailure");
-            string path = runnerCase.NewFile("evidence-settings-failure-video.txt");
+            string path = runnerCase.SettingsFile;
             File.WriteAllText(path, string.Join("\n", lines) + "\n", new UTF8Encoding(false));
             return path;
-        }
-
-        //◆ The live profile plus the read-root allowances a review or final-wait mode requires. The page
-        //◆  allowances are this case's own: one complete page must hold the whole execution, whose index
-        //◆  carries one entry per promised frame, so the cardinality claims above are made on a page with no
-        //◆  continuation rather than on a bounded slice.
-        private static Dictionary<string, string> Reading(StockRunnerCase runnerCase)
-        {
-            Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
-            environment["MEGA_REVIEW_MAX_CONCURRENT_READS"] = "4";
-            environment["MEGA_REVIEW_PAGE_ITEMS"] = "4096";
-            environment["MEGA_REVIEW_PAGE_BYTES"] = "8388608";
-            environment["MEGA_REVIEW_SOURCE_PAGE_FACTS"] = "2048";
-            environment["MEGA_REVIEW_SOURCE_PAGE_BYTES"] = "65536";
-            environment["MEGA_REVIEW_OUTPUT_BUFFER_BYTES"] = "65536";
-            environment["MEGA_REVIEW_MAX_OUTPUT_BYTES"] = "33554432";
-            return environment;
         }
 
         //◆ One rows read of exactly this execution's own binding, bounded by this case's own page allowance.

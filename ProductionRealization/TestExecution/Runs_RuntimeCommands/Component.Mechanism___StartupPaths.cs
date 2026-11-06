@@ -93,6 +93,26 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return Admit(resolved, true, cut, cancellation);
         }
 
+        //◆ The stage holding this program's package is that package's own parent in the deployment layout the
+        //◆ platform reports for this running program; its one active policy file is that stage path plus the
+        //◆ fixed suffix, so the file sits beside the immutable stage and is named after it. Both steps run
+        //◆ here because this owner is the one that may ask where this program is and resolve its layout.
+        //◆ A package the host reports at a drive root has no stage, which is refused rather than guessed, and
+        //◆ the file itself is admitted as an ordinary existing local file: absent is a refusal, never created.
+        public StartupPathAnswer AdmitOwnStageSettings(MonotonicCut cut, CancellationToken cancellation)
+        {
+            StartupPathAnswer package = AdmitOwnDeployment(cut, cancellation);
+            if (!package.Admitted) return package;
+            string stage;
+            try { stage = Path.GetDirectoryName(package.CanonicalPath.TrimEnd('\\')); }
+            catch (ArgumentException failure) { return Malformed(failure); }
+            catch (PathTooLongException failure) { return Malformed(failure); }
+            if (string.IsNullOrEmpty(stage))
+                return new StartupPathAnswer(false, package.CanonicalPath,
+                    "this program's package has no stage directory above it");
+            return Admit(stage.TrimEnd('\\') + RuntimeDeployment.EvidenceSettingsSuffix, false, cut, cancellation);
+        }
+
         //◆ Retired only once every admission this instance submitted has actually returned.
         public OutputRetirement Retire(MonotonicCut cut, CancellationToken cancellation)
         {

@@ -110,7 +110,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(hostExits[0].Pid, hostExits[1].Pid);
             Assert.Equal(hostExits[0].Created, hostExits[1].Created);
 
-            Dictionary<string, string> environment = ReviewEnvironment(runnerCase);
+            Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
             CommandRun locate = runnerCase.Command(environment, "--mega-review", "locate", "--run", "bp-runner-1",
                 "--test", "bp-script-1", "--attempt", "bp-attempt-1", "--format", "json");
             Assert.True(locate.Launch.NormalCompletion && locate.Launch.SingleProcess, locate.Describe());
@@ -392,20 +392,6 @@ namespace Mega.Tests.ProductGoals
             return normalEnd;
         }
 
-        //◆ StockRunnerCase.CompleteEnvironment() does not carry the seven Review-mode page/fold budgets
-        //◆  (COMMAND-LINE.md); these are the values Arrangement.Setup___ShippingRuntimeCommand.cs already uses.
-        private static Dictionary<string, string> ReviewEnvironment(StockRunnerCase runnerCase)
-        {
-            Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
-            environment["MEGA_REVIEW_MAX_CONCURRENT_READS"] = "4";
-            environment["MEGA_REVIEW_PAGE_ITEMS"] = "100";
-            environment["MEGA_REVIEW_PAGE_BYTES"] = "1048576";
-            environment["MEGA_REVIEW_SOURCE_PAGE_FACTS"] = "2048";
-            environment["MEGA_REVIEW_SOURCE_PAGE_BYTES"] = "65536";
-            environment["MEGA_REVIEW_OUTPUT_BUFFER_BYTES"] = "8192";
-            environment["MEGA_REVIEW_MAX_OUTPUT_BYTES"] = "16777216";
-            return environment;
-        }
 
         //◆ One parsed "host-exit <pid> <created> <waited> <standing> <exitCode> <reason>" SlimSteps report
         //◆  line; SlimRun's own constructor does not parse this kind. A "~" field decodes to null like any other.
