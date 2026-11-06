@@ -251,9 +251,12 @@ namespace Mega.Tests.CooperationGuarantees
 
             //◆ The SAME scenario twice - same promise, same recorded cause, same ordering - differing only
             //◆  in whether that one report was relayed. Each course owns its own record root, so the case names
-            //◆  differ and nothing else does. The baseline is what this scenario's OTHER mandatory evidence
-            //◆  already decides on its own, and it is the only honest expectation for the aggregate: this case
-            //◆  asserts that the report moved it nowhere, not a guessed enum value.
+            //◆  differ and nothing else does. The aggregate is not this report's to move: the always-present
+            //◆  REQUIRED resource-series item carries it here, because a closed capture with zero samples is
+            //◆  Missing, and that alone makes the overall Degraded in both arms. A BrowserFrames gap cannot
+            //◆  reach that item at all, since its gap fold is filtered by source kind. So the baseline arm is
+            //◆  the only honest expectation, and this case requires the report to have moved it nowhere rather
+            //◆  than naming an enum value in advance.
             CoverageItem baseline = RunScenario("global-capture-reason-baseline", "lc-global-coop-reason",
                 "lc-global-coop-reason", out EvidenceCompleteness baselineOverall, out int baselineTriggers);
             CoverageItem reported = RunScenario("global-capture-reason-unconfirmed", "lc-global-coop-reason",
