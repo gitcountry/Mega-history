@@ -289,7 +289,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 + "#fill{position:fixed;left:0;top:0;width:100%;height:100%;background:" + Rgb(StartFill) + "}"
                 + "#margin{position:fixed;left:0;top:0;width:8px;height:8px;background:#000}"
                 + "#state{position:fixed;left:-9999px;top:0}"
-                + "#stopMargin{position:fixed;left:-9999px;top:8px;width:1px;height:1px}</style>"
+                + "#stopMargin{position:fixed;left:8px;top:24px;width:8px;height:8px}</style>"
                 + "<div id='fill'></div><div id='margin'></div><div id='state'></div>"
                 + "<div id='stopMargin'></div><script>"
                 + "var fill=document.getElementById('fill'),margin=document.getElementById('margin'),"
