@@ -52,20 +52,24 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                     if (!read.Columns.IsDefault) Assert.Equal(read.Columns.ToArray(), found.Line.ReadSelection.Columns.ToArray());
                     Assert.Equal(read.AttributeName, found.Line.ReadSelection.AttributeName);
                 }
+                Assert.False(found.Line.SingleObservationRequested);
+                Assert.Equal(MatchRule.OrdinalEquals, found.Line.Match);
+                Assert.False(found.Line.Negated);
                 Assert.Equal(bytes.Length, new PayloadCodec(bytes.Length).EncodeExecute(new ExecuteRequest(null, "id", line)).Length);
                 Assert.True(new PayloadCodec(bytes.Length - 1).EncodeExecute(new ExecuteRequest(null, "id", line)).IsDefault);
             }
             byte[] vector = PayloadVectors.ExecuteTimeout;
-            //◇ The selection's own tail: presence byte, kind, key column, row key, columns and attribute name.
-            int selection = vector.Length - 21;
+            //◇ The selection's own tail -- presence byte, kind, key column, row key, columns and attribute name --
+            //◇ followed by this version's three verification inputs, which are the payload's last six bytes.
+            int selection = vector.Length - 27;
             Assert.Null(Codec.DecodeExecute(Changed(vector, selection, 2), "id"));
             //◆ The kind bound widened to ChildElementCount exactly, so 7 is still no read kind at all.
             Assert.Null(Codec.DecodeExecute(Changed(vector, selection + 1, 7), "id"));
             byte[] oversizedColumns = (byte[])vector.Clone();
-            Array.Copy(BitConverter.GetBytes(int.MaxValue), 0, oversizedColumns, oversizedColumns.Length - 8, 4);
+            Array.Copy(BitConverter.GetBytes(int.MaxValue), 0, oversizedColumns, oversizedColumns.Length - 14, 4);
             Assert.Null(Codec.DecodeExecute(Of(oversizedColumns), "id"));
             byte[] oversized = (byte[])vector.Clone();
-            Array.Copy(BitConverter.GetBytes(int.MaxValue), 0, oversized, oversized.Length - 4, 4);
+            Array.Copy(BitConverter.GetBytes(int.MaxValue), 0, oversized, oversized.Length - 10, 4);
             Assert.Null(Codec.DecodeExecute(Of(oversized), "id"));
             for (int length = selection; length < vector.Length; length++) Assert.Null(Codec.DecodeExecute(Cut(vector, length), "id"));
             Assert.Null(Codec.DecodeExecute(Extended(vector), "id"));
@@ -208,6 +212,50 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             ImmutableArray<byte> carried = Codec.EncodeExecute(new ExecuteRequest(null, "id", point));
             Assert.False(carried.IsDefault);
             Assert.Equal(CommandIntent.SetVerificationPoint, Codec.DecodeExecute(carried, "id").Line.Intent);
+        }
+
+        //◆ The three verification inputs cross this version at their own exact places and nondefault values, and
+        //◆ the Match code is bounded at EqualsAsciiIgnoreCase on both sides: a sender cannot write a rule its
+        //◆ receiver must refuse, and a received code outside the set is no Execute request at all.
+        //◇ The hand-written vector, not an encoder round trip, is what pins where the fields sit; the encoder
+        //◇ comparison then shows the writer agrees with it. Each corrupted or truncated field is checked at its
+        //◇ own offset from the end, so a field silently dropped or reordered would show here.
+        [Fact]
+        public void Execute_CarriesTheVerificationInputsAtTheirExactPlaces_AndBoundsTheRuleOnBothSides()
+        {
+            var attribute = new BrowserReadSelection(BrowserReadKind.Attribute, null, null, ImmutableArray<string>.Empty, "value");
+            var line = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "value", ImmutableArray.Create("x"), null, null, default(ImmutableArray<string>), null, attribute, true, MatchRule.Contains, true);
+            Assert.Equal(PayloadVectors.ExecuteVerifyNotContains, Codec.EncodeExecute(new ExecuteRequest(null, "not-on-wire", line)).ToArray());
+            AuthoredLine decoded = Codec.DecodeExecute(Of(PayloadVectors.ExecuteVerifyNotContains), "r9").Line;
+            Assert.Equal(CommandIntent.VerifyProperty, decoded.Intent);
+            Assert.True(decoded.SingleObservationRequested);
+            Assert.Equal(MatchRule.Contains, decoded.Match);
+            Assert.True(decoded.Negated);
+            Assert.Equal("x", Assert.Single(decoded.ExpectedValues));
+            Assert.Equal("value", decoded.ReadSelection.AttributeName);
+
+            //◆ Every rule crosses, and every one of the four is read back as itself.
+            foreach (MatchRule rule in new[] { MatchRule.OrdinalEquals, MatchRule.Contains, MatchRule.StartsWith,
+                MatchRule.EqualsAsciiIgnoreCase })
+            {
+                var each = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "value", ImmutableArray.Create("x"), null, null, default(ImmutableArray<string>), null, attribute, true, rule, false);
+                ImmutableArray<byte> bytes = Codec.EncodeExecute(new ExecuteRequest(null, "id", each));
+                Assert.False(bytes.IsDefault);
+                Assert.Equal(rule, Codec.DecodeExecute(bytes, "id").Line.Match);
+            }
+
+            byte[] vector = PayloadVectors.ExecuteVerifyNotContains;
+            //◆ A rule code outside the declared set is refused, and so is a noncanonical flag byte.
+            Assert.Null(Codec.DecodeExecute(Changed(vector, vector.Length - PayloadVectors.ExecuteMatchFromEnd, 4), "id"));
+            Assert.Null(Codec.DecodeExecute(Changed(vector, vector.Length - PayloadVectors.ExecuteMatchFromEnd, 0xFF), "id"));
+            Assert.Null(Codec.DecodeExecute(Changed(vector, vector.Length - 1, 2), "id"));
+            Assert.Null(Codec.DecodeExecute(Changed(vector, vector.Length - 6, 2), "id"));
+            //◆ Any truncation inside those six bytes is no request either.
+            for (int length = vector.Length - 6; length < vector.Length; length++)
+                Assert.Null(Codec.DecodeExecute(Cut(vector, length), "id"));
+            //◆ The writer refuses the same range it admits, so an undeclared rule never reaches the wire.
+            var undeclared = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "value", ImmutableArray.Create("x"), null, null, default(ImmutableArray<string>), null, attribute, true, (MatchRule)4, false);
+            Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", undeclared)).IsDefault);
         }
 
         [Fact]

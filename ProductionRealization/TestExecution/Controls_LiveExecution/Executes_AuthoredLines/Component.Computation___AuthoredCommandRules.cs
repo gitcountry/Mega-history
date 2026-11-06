@@ -54,6 +54,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 effectiveTimeout = currentTimeout;
                 effectiveTimeoutSource = timeoutSource;
             }
+            //◆ The verification inputs belong to a property verification alone. Any other operation carrying a
+            //◆ requested single observation, a comparison rule other than the ordinary one, or the negated
+            //◆ polarity is refused here: its requested number stays in the frozen meaning for the record, exactly
+            //◆ as a refused timeout's does, and no browser work is dispatched for it.
+            if (line.Intent != CommandIntent.VerifyProperty
+                && (line.SingleObservationRequested || line.Match != MatchRule.OrdinalEquals || line.Negated))
+                refusal = RefusalExplanation.Invalid;
 
             ProtectedCommandMeaning meaning = new ProtectedCommandMeaning(
                 line.AuthoredId,
@@ -71,7 +78,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 effectiveTimeout,
                 effectiveTimeoutSource,
                 line.ReadSelection,
-                SingleObservation(line.Intent, currentPoint));
+                SingleObservation(line.Intent, currentPoint, line.SingleObservationRequested),
+                line.Match,
+                line.Negated);
 
             return new CommandPreparation(meaning, Classify(line.Intent, line.WaitIntent), refusal);
         }
@@ -93,6 +102,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 && accepted.EffectiveTimeout == proposed.EffectiveTimeout
                 && accepted.TimeoutSource == proposed.TimeoutSource
                 && accepted.SingleObservation == proposed.SingleObservation
+                && accepted.Match == proposed.Match
+                && accepted.Negated == proposed.Negated
                 && SameSelection(accepted.ReadSelection, proposed.ReadSelection);
         }
 
@@ -124,11 +135,15 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         }
 
         //◆ Which rows observe exactly once. A pure read is single by its own intent, whatever the ambient point.
-        //◆ The ambient verification point reaches only VerifyProperty and VerifyCollection, so waits, acts,
-        //◆ Navigate, End and the setting rows themselves keep their own behaviour under it.
-        private static bool SingleObservation(CommandIntent intent, bool currentPoint)
+        //◆ A property verification is single when its own line asks to be, which is how a converted getter
+        //◆ observes once under either polarity with no ambient point set at all. The ambient verification point
+        //◆ independently reaches VerifyProperty and VerifyCollection, so waits, acts, Navigate, End and the
+        //◆ setting rows themselves keep their own behaviour under it.
+        //◆ Precondition: a request on any other intent was refused above, so it cannot reach this rule.
+        private static bool SingleObservation(CommandIntent intent, bool currentPoint, bool requested)
         {
             if (intent == CommandIntent.ObserveValue) return true;
+            if (requested && intent == CommandIntent.VerifyProperty) return true;
             return currentPoint && (intent == CommandIntent.VerifyProperty
                 || intent == CommandIntent.VerifyCollection);
         }

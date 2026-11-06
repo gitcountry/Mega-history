@@ -19,10 +19,14 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◆ Version 4 is this channel's whole grammar, and both sides speak exactly it: a frame opens with this
     //◆  version byte and its message tag, and a peer that states another version is refused at the head rather
     //◆  than read. Against version 3 it adds, in place: the Execute line's own AttributeName text after its read
-    //◆  selection's columns, and the line answer's own ObservedValue text after its persistence. Its two widened
-    //◆  bounds are the Execute intent (now through CommandIntent.SetVerificationPoint) and the read selection's
-    //◆  kind (now through BrowserReadKind.ChildElementCount); every other field, order and bound is version 3's
-    //◆  unchanged. No member ordinal moved, so a version-3 peer refuses an appended code at its own bound.
+    //◆  selection's columns, then that line's SingleObservationRequested flag, Match code and Negated flag after
+    //◆  its read selection, and the line answer's own ObservedValue text after its persistence. Its bounds are the
+    //◆  Execute intent (through CommandIntent.SetVerificationPoint), the read selection's kind (through
+    //◆  BrowserReadKind.ChildElementCount) and the new Match code (through MatchRule.EqualsAsciiIgnoreCase);
+    //◆  every other field, order and bound is version 3's unchanged. No member ordinal moved, so a version-3 peer
+    //◆  refuses an appended code at its own bound.
+    //◆ Every enum this schema carries is written and read within its own declared range, so a sender cannot put a
+    //◆  code on the wire that its receiver must refuse, and a received code outside the range is no request at all.
     internal sealed class PayloadCodec : IPayloadCodec
     {
         private const byte Version = 4;
@@ -122,6 +126,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                         WriteTexts(s, w, line.OriginalFields);
                         WriteText(s, w, line.CollectionRowKey);
                         WriteReadSelection(s, w, line.ReadSelection);
+                        WriteFlag(s, w, line.SingleObservationRequested);
+                        WriteEnum(s, w, (int)line.Match, (int)MatchRule.EqualsAsciiIgnoreCase);
+                        WriteFlag(s, w, line.Negated);
                     }
                     return ImmutableArray.Create(s.ToArray());
                 }
@@ -158,7 +165,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                         ImmutableArray<string> original = ReadTexts(s, r);
                         string rowKey = ReadText(s, r);
                         BrowserReadSelection selection = ReadReadSelection(s, r);
-                        line = new AuthoredLine(authoredId, row, command, intent, waitIntent, timeout, target, protectedValue, expected, group, page, original, rowKey, selection);
+                        bool singleObservationRequested = ReadFlag(r);
+                        var match = (MatchRule)ReadEnum(r, (int)MatchRule.EqualsAsciiIgnoreCase);
+                        line = new AuthoredLine(authoredId, row, command, intent, waitIntent, timeout, target, protectedValue, expected, group, page, original, rowKey, selection, singleObservationRequested, match, ReadFlag(r));
                     }
                     if (s.Position != s.Length) return null;
                     return new ExecuteRequest(binding, requestId, line);

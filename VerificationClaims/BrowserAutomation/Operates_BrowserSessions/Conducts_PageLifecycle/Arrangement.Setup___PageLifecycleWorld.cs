@@ -100,15 +100,18 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ImmutableArray<string>.Empty, null, TimeSpan.Zero, Cut(bound), selection, true);
         }
 
-        //◆ One comparing property verification frozen single by the ambient verification point: the same request
-        //◆ the engine already issues, with the mode and no poll interval.
+        //◆ One comparing property verification frozen single, as the converted check issues it or as the ambient
+        //◆ verification point freezes it: the same request the engine already issues, with the mode, the
+        //◆ comparison and polarity its frozen meaning decided, and no poll interval.
         internal PerformRequest SingleVerification(SessionRef session, string target,
-            ImmutableArray<string> expected, TimeSpan bound)
+            ImmutableArray<string> expected, TimeSpan bound, MatchRule match = MatchRule.OrdinalEquals,
+            bool negated = false, BrowserReadSelection selection = null)
         {
             return new PerformRequest(session, CommandIntent.VerifyProperty, target, null, expected, null,
                 TimeSpan.Zero, Cut(bound),
-                new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty),
-                true);
+                selection ?? new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                    ImmutableArray<string>.Empty),
+                true, match, negated);
         }
 
         internal RetireBrowserRequest Retire(TimeSpan bound)

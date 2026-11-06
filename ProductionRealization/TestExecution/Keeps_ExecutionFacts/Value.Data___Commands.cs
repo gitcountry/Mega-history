@@ -26,6 +26,15 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
 
     public enum WaitIntent { NotAWait, Neutral, Verification }
 
+    //◆ How one authored expected value is compared with one observed value, and the closed set of comparisons
+    //◆  Mega supports. OrdinalEquals is every existing operation's rule and this type's default, so a line that
+    //◆  states no rule keeps exactly the comparison it had. Contains and StartsWith are ordinal over code units.
+    //◆  EqualsAsciiIgnoreCase folds only A-Z against a-z, so it is the same comparison on every host and in every
+    //◆  culture, and it folds no other alphabet.
+    //◆ None of these is a pattern: the authored value is literal text throughout, so no expected cell is ever
+    //◆  read as an expression and no member of this set accepts one.
+    public enum MatchRule { OrdinalEquals, Contains, StartsWith, EqualsAsciiIgnoreCase }
+
     public enum EffectiveClassification { Blocking, ContinuationPermitted, Neutral }
 
     public enum EffectReason { First, ConclusiveBeforeEffect, ProvenIdempotent }
@@ -64,7 +73,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             TimeSpan effectiveTimeout,
             string timeoutSource,
             BrowserReadSelection readSelection,
-            bool singleObservation = false)
+            bool singleObservation = false,
+            MatchRule match = MatchRule.OrdinalEquals,
+            bool negated = false)
         {
             AuthoredId = authoredId;
             Row = row;
@@ -82,6 +93,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             TimeoutSource = timeoutSource;
             ReadSelection = readSelection;
             SingleObservation = singleObservation;
+            Match = match;
+            Negated = negated;
         }
         public string AuthoredId { get; }
         public int Row { get; }
@@ -102,6 +115,15 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         //◆  decision rule, not a budget: EffectiveTimeout stays this row's whole finite budget and TimeoutSource
         //◆  still names where that budget came from.
         public bool SingleObservation { get; }
+        //◆ How this row compares its authored expected value with what was observed, and whether it asserts the
+        //◆  comparison holds or that it does not. Both are frozen meaning: two rows alike in everything else but
+        //◆  one of these are different requests, and the comparison a recorded row was decided by is readable from
+        //◆  the row itself rather than inferred from its outcome.
+        //◆ Negation is a property of the comparison, never of the row's verdict: it is applied to each genuinely
+        //◆  observed value, so an absent attribute, a missing target or an unreadable page satisfies neither
+        //◆  polarity. A row carrying no comparison at all leaves both at their defaults.
+        public MatchRule Match { get; }
+        public bool Negated { get; }
     }
 
     public sealed class ObservedSession

@@ -1,18 +1,85 @@
-//◆ Compares provider observations with authored expectations in cell order.
+//◆ Compares provider observations with authored expectations in cell order, under one closed rule set.
 //◆ Best-known arts: pure functions; explicit comparison policy.
-//◇ Minimal sufficiency: one ordinal comparison rule; no provider-side policy.
+//◇ Minimal sufficiency: four measured literal rules over code units; no pattern engine or provider-side policy.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    //◆ the provider observes and never compares; this is the one comparison rule. Cells are taken in the
-    //◆  provider's detail-then-cell order and paired with ExpectedValues by position.
+    //◆ the provider observes and never compares; this is the one place a comparison happens. Cells are taken
+    //◆  in the provider's detail-then-cell order and paired with ExpectedValues by position.
+    //◆ This owner also holds the one negation. A caller never negates a verdict: an operation that asserts a
+    //◆  comparison does NOT hold states that polarity here, and it is applied to each genuinely observed value.
+    //◆  Negating the whole verdict instead would turn "nothing was observed" into a pass, so a missing target, an
+    //◆  attribute that is not set and an unreadable page would each satisfy a negative check.
     internal static class ObservedComparison
     {
+        //◆ The matcher name a cell records for each rule and polarity, so a recorded comparison says which rule
+        //◆  actually decided it. Matcher stays the ordinal-equality name, which is what every operation that
+        //◆  states no rule still records.
         internal const string Matcher = "ordinal-equals";
+        internal const string ContainsMatcher = "contains";
+        internal const string StartsWithMatcher = "starts-with";
+        internal const string AsciiEqualsMatcher = "equals-ascii-ignore-case";
+        internal const string NotMatcher = "not-ordinal-equals";
+        internal const string NotContainsMatcher = "not-contains";
+        internal const string NotStartsWithMatcher = "not-starts-with";
+        internal const string NotAsciiEqualsMatcher = "not-equals-ascii-ignore-case";
         private static readonly ImmutableArray<string> Visible = ImmutableArray.Create("true");
+
+        //◆ The one applied comparison, over code units only. Neither argument is a pattern and neither is
+        //◆  normalized, trimmed or case-folded except exactly as EqualsAsciiIgnoreCase states.
+        //◆ A null expected or observed value matches nothing under any rule: it is no text to compare, not an
+        //◆  empty one. An empty expected value is legitimate and every rule answers it exactly: equality only
+        //◆  against another empty value, Contains and StartsWith against any value at all.
+        //◇ Framework culture-sensitive string searching is not used, and would not be admitted in a pure kind;
+        //◇ these read Length and code units, which is also what makes the ASCII fold identical on every host.
+        internal static bool Matches(MatchRule rule, string observed, string expected)
+        {
+            if (observed == null || expected == null) return false;
+            if (rule == MatchRule.OrdinalEquals) return string.Equals(observed, expected);
+            if (rule == MatchRule.StartsWith) return At(observed, expected, 0);
+            if (rule == MatchRule.EqualsAsciiIgnoreCase) return AsciiEquals(observed, expected);
+            for (int at = 0; at + expected.Length <= observed.Length; at++)
+                if (At(observed, expected, at)) return true;
+            return false;
+        }
+
+        //◆ Whether expected sits in observed at exactly that offset, code unit by code unit.
+        private static bool At(string observed, string expected, int offset)
+        {
+            if (offset + expected.Length > observed.Length) return false;
+            for (int at = 0; at < expected.Length; at++)
+                if (observed[offset + at] != expected[at]) return false;
+            return true;
+        }
+
+        //◆ Equal length and every code unit equal after folding A-Z to a-z and nothing else, so no other
+        //◆  alphabet's case, no dotless i and no single-character expansion takes part.
+        private static bool AsciiEquals(string observed, string expected)
+        {
+            if (observed.Length != expected.Length) return false;
+            for (int at = 0; at < observed.Length; at++)
+                if (Folded(observed[at]) != Folded(expected[at])) return false;
+            return true;
+        }
+
+        private static char Folded(char unit)
+        {
+            return unit >= 'A' && unit <= 'Z' ? (char)(unit - 'A' + 'a') : unit;
+        }
+
+        //◆ One literal name per rule and polarity, so a recorded cell says which comparison decided it without
+        //◆  a reader composing the name from two fields.
+        private static string MatcherOf(MatchRule rule, bool negated)
+        {
+            if (rule == MatchRule.Contains) return negated ? NotContainsMatcher : ContainsMatcher;
+            if (rule == MatchRule.StartsWith) return negated ? NotStartsWithMatcher : StartsWithMatcher;
+            if (rule == MatchRule.EqualsAsciiIgnoreCase)
+                return negated ? NotAsciiEqualsMatcher : AsciiEqualsMatcher;
+            return negated ? NotMatcher : Matcher;
+        }
 
         internal static ImmutableArray<string> Expected(BrowserReadSelection selection, ImmutableArray<string> authored)
         {
@@ -20,11 +87,16 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         }
 
         //◆ each cell keeps the provider's row, column, observation and observed text and gains its paired
-        //◆  expected value (null when unpaired), this matcher and Matched: an Observed cell whose text equals its
-        //◆  paired value ordinally. A missing (default) detail list compares as empty.
+        //◆  expected value (null when unpaired), the matcher this comparison actually applied and Matched: a
+        //◆  genuinely Observed cell whose own text satisfies the supplied rule, or, under the negated polarity,
+        //◆  one whose text does not. A missing (default) detail list compares as empty.
+        //◆ An Absent or Unavailable cell is matched under NEITHER polarity, and neither is an unpaired cell or an
+        //◆  Observed cell holding no text: a negative check is an assertion about a value that was read, not about
+        //◆  the absence of one.
         //◆ A read the author gave no expectation for is not compared at all: its cells keep the provider's own
         //◆  observation with no matcher and no match claim, so a pure getter never carries a comparison it never made.
-        internal static ImmutableArray<CommandDetail> Compare(ImmutableArray<CommandDetail> observed, ImmutableArray<string> expected)
+        internal static ImmutableArray<CommandDetail> Compare(ImmutableArray<CommandDetail> observed,
+            ImmutableArray<string> expected, MatchRule rule = MatchRule.OrdinalEquals, bool negated = false)
         {
             if (observed.IsDefault) return ImmutableArray<CommandDetail>.Empty;
             if (expected.IsDefault || expected.Length == 0) return observed;
@@ -43,8 +115,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 {
                     ComparisonCell cell = detail.Cells[c];
                     string wanted = paired < expected.Length ? expected[paired] : null;
-                    bool matched = paired < expected.Length && cell != null && cell.Observation == Disposition.Observed && string.Equals(cell.ProtectedObserved, wanted);
-                    cells[c] = cell == null ? null : new ComparisonCell(cell.Row, cell.Column, wanted, cell.Observation, cell.ProtectedObserved, Matcher, matched);
+                    bool read = paired < expected.Length && cell != null
+                        && cell.Observation == Disposition.Observed && cell.ProtectedObserved != null;
+                    bool matched = read && Matches(rule, cell.ProtectedObserved, wanted) != negated;
+                    cells[c] = cell == null ? null : new ComparisonCell(cell.Row, cell.Column, wanted, cell.Observation, cell.ProtectedObserved, MatcherOf(rule, negated), matched);
                     paired++;
                 }
                 details[d] = new CommandDetail(detail.Identity, detail.ParentIdentity, detail.Stage, detail.Observation, detail.Observed, ImmutableArray.Create(cells));

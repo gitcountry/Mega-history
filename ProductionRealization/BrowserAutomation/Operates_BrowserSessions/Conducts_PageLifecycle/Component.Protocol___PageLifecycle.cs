@@ -299,7 +299,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (observed != null)
                 {
                     ImmutableArray<string> expected = ObservedComparison.Expected(request.ReadSelection, request.ExpectedValues);
-                    ImmutableArray<CommandDetail> details = ObservedComparison.Compare(observed.Details, expected);
+                    //◆ The rule and polarity this request's own frozen meaning decided reach the one comparison
+                    //◆  owner, which applies the polarity per observed cell. This box never negates a verdict.
+                    ImmutableArray<CommandDetail> details = ObservedComparison.Compare(observed.Details, expected,
+                        request.Match, request.Negated);
                     //◆ A pure read has no expectation to satisfy, so it qualifies on the observation's own shape
                     //◆  instead; every comparing read keeps the one matcher rule.
                     satisfied = status == ProviderOperationStatus.Completed
@@ -591,6 +594,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private static bool Valid(PerformRequest request)
         {
             if (request == null || request.Session == null || string.IsNullOrEmpty(request.Session.SessionId) || request.ExpectedValues.IsDefault || !ValidRead(request)) return false;
+            //◆ A comparison rule other than the ordinary one, and the negated polarity, belong to a property
+            //◆  verification alone. Every other operation supplies their defaults, and one carrying either is
+            //◆  refused here with nothing dispatched rather than performed with the input ignored.
+            if (request.Intent != CommandIntent.VerifyProperty
+                && (request.Match != MatchRule.OrdinalEquals || request.Negated)) return false;
             if (StateChanging(request.Intent)) return Valid(request.Attempt);
             bool readOnly = request.Intent == CommandIntent.VerifyProperty || request.Intent == CommandIntent.VerifyCollection || request.Intent == CommandIntent.WaitCondition || request.Intent == CommandIntent.ObserveValue;
             //◆ A single observation never waits between reads, so it carries no interval and one is refused;
@@ -617,9 +625,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             else
             {
                 if (read.KeyColumn != null || read.RowKey != null || read.Columns.Length != 0) return false;
+                //◆ A property verification compares one observed value with one authored value, over the same
+                //◆  closed selection set a pure read observes: the raw text, the native control value, one named
+                //◆  DOM attribute or the immediate element-children count.
                 if (request.Intent == CommandIntent.VerifyProperty)
                 {
                     if (read.Kind != BrowserReadKind.TextContent && read.Kind != BrowserReadKind.ControlValue
+                        && read.Kind != BrowserReadKind.Attribute && read.Kind != BrowserReadKind.ChildElementCount
                         || request.ExpectedValues.Length != 1) return false;
                 }
                 else if (request.Intent == CommandIntent.WaitCondition)

@@ -102,11 +102,15 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             string group = "group-1",
             string page = "page-1",
             string collectionRowKey = null,
-            BrowserReadSelection readSelection = null)
+            BrowserReadSelection readSelection = null,
+            bool singleObservationRequested = false,
+            MatchRule match = MatchRule.OrdinalEquals,
+            bool negated = false)
         {
             return new AuthoredLine(authoredId, row, command, intent, wait, operationTimeout, target,
                 protectedValue, expectedValues ?? ImmutableArray<string>.Empty, group, page,
-                ImmutableArray<string>.Empty, collectionRowKey, readSelection ?? BrowserReadSelection.None);
+                ImmutableArray<string>.Empty, collectionRowKey, readSelection ?? BrowserReadSelection.None,
+                singleObservationRequested, match, negated);
         }
 
         //◆ The record's own issuance receipt, whose attempt id is deliberately NOT the id this owner derives for
@@ -267,6 +271,50 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(before + 2, world.Effects.Requests().Length);
             Assert.Equal("second", world.Run("r-again-2", repeated).ObservedValue);
             Assert.Equal(before + 2, world.Effects.Requests().Length);
+        }
+
+        //◆ A verification input on an operation that does not accept one never reaches the browser. The row is
+        //◆ admitted and answers a recorded local failure, so an act, a collection verification and a wait cannot
+        //◆ be performed with the input quietly dropped, and no issuance is asked for or fabricated.
+        //◆ On the operation that does accept them, the comparison and polarity reach the browser once, on the one
+        //◆ request the frozen meaning issues, together with the single-observation rule and no poll interval.
+        //◇ The scripted port's recorded requests are the discriminator: a leak shows as a request that should not
+        //◇ exist, and a rule that never reached the request shows as the ordinary default on it.
+        [Fact]
+        public void Run_KeepsTheVerificationInputsOnAPropertyVerification_AndNeverDispatchesThemElsewhere()
+        {
+            World world = NewWorld();
+            GiveSession(world, "session-1", 1);
+
+            foreach (CommandIntent other in new[] { CommandIntent.ActivateTarget, CommandIntent.EnterText,
+                CommandIntent.VerifyCollection, CommandIntent.WaitCondition })
+            {
+                LineAnswer refused = world.Run("r-leak-" + other, Line(other, authoredId: "2",
+                    command: other.ToString(), target: "#t", match: MatchRule.Contains, negated: true));
+                Assert.Equal(LineStatus.FailedContinue, refused.Status);
+                Assert.Empty(world.Effects.Requests());
+                //◆ A read-only refusal asks for no issuance, and a state-changing one is refused before it would.
+                RecordedResult recorded = world.Facts.Results().Last();
+                Assert.Null(recorded.AttemptId);
+                Assert.Equal(ObjectiveResultKind.Failed, recorded.Result.Kind);
+                Assert.Empty(recorded.Result.Observations.Details);
+            }
+
+            var text = new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                ImmutableArray<string>.Empty);
+            world.Effects.Script(ConcludedRead(ObjectiveResultKind.Succeeded));
+            Assert.Equal(LineStatus.Passed, world.Run("r-verify", Line(CommandIntent.VerifyProperty,
+                authoredId: "9", command: "VerifyProperty", target: "#status", protectedValue: "textContent",
+                expectedValues: ImmutableArray.Create("Payroll.QuickEntry"), readSelection: text,
+                singleObservationRequested: true, match: MatchRule.Contains, negated: true)).Status);
+            PerformRequest issued = Assert.Single(world.Effects.Requests());
+            Assert.Equal(CommandIntent.VerifyProperty, issued.Intent);
+            Assert.Equal(MatchRule.Contains, issued.Match);
+            Assert.True(issued.Negated);
+            Assert.True(issued.SingleObservation);
+            Assert.Equal(TimeSpan.Zero, issued.PollInterval);
+            Assert.Null(issued.Attempt);
+            Assert.Equal("Payroll.QuickEntry", Assert.Single(issued.ExpectedValues));
         }
 
         //◆ The verification point is this unit's own authored setting: its row answers a local success with no

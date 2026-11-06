@@ -857,11 +857,15 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             Put(writer, value.TimeoutSource);
             PutSelection(writer, value.ReadSelection);
             writer.Write(value.SingleObservation);
+            writer.Write((int)value.Match);
+            writer.Write(value.Negated);
         }
 
-        //◆ The intents and the single-observation rule a stream's own stated format establishes: V3 and V4 reach
-        //◆  WaitCondition and carry no such rule, so a retained row keeps exactly the meaning it was written with
-        //◆  and an appended intent code there is damage rather than a reinterpreted older row.
+        //◆ The intents, the single-observation rule and the comparison a stream's own stated format establishes:
+        //◆  V3 and V4 reach WaitCondition and carry none of the three, so a retained row derives exactly the
+        //◆  defaults it was written under -- ordinary ordinal equality, not negated, not single -- and an appended
+        //◆  intent code there is damage rather than a reinterpreted older row. No older byte is re-read as a
+        //◆  newer field, and no old record is migrated.
         private static ProtectedCommandMeaning TakeMeaning(BinaryReader reader, int cap, RecordFormat format)
         {
             if (!reader.ReadBoolean()) return null;
@@ -881,9 +885,15 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             var effectiveTimeout = new TimeSpan(reader.ReadInt64());
             string timeoutSource = TakeText(reader, cap);
             BrowserReadSelection selection = TakeSelection(reader, cap, format);
+            if (format != RecordFormat.V5)
+                return new ProtectedCommandMeaning(authoredId, row, intent, originalCommand, originalTarget, group,
+                    sessionId, protectedInputDigest, waitIntent, page, originalFields, collectionRowKey,
+                    effectiveTimeout, timeoutSource, selection);
+            bool singleObservation = reader.ReadBoolean();
+            var match = (MatchRule)TakeCode(reader, (int)MatchRule.EqualsAsciiIgnoreCase);
             return new ProtectedCommandMeaning(authoredId, row, intent, originalCommand, originalTarget, group,
                 sessionId, protectedInputDigest, waitIntent, page, originalFields, collectionRowKey, effectiveTimeout,
-                timeoutSource, selection, format == RecordFormat.V5 && reader.ReadBoolean());
+                timeoutSource, selection, singleObservation, match, reader.ReadBoolean());
         }
 
         private static void PutReference(BinaryWriter writer, CommandReference value)

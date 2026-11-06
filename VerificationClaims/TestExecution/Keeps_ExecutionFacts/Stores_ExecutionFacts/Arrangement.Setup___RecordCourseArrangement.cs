@@ -237,6 +237,23 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 EffectiveClassification.ContinuationPermitted, Observed(22345679L), 4L);
         }
 
+        //◆ One admitted property verification carrying all three verification inputs at nondefault values: the
+        //◆ frozen single-observation rule, the named attribute it reads and the comparison and polarity that
+        //◆ decide it. These are the fields only the current record format holds.
+        internal CommandAdmission VerifyingAdmission(string admissionId, long sequence, string target,
+            string attributeName, MatchRule match, bool negated)
+        {
+            var meaning = new ProtectedCommandMeaning("authored-" + admissionId, 16,
+                CommandIntent.VerifyProperty, "VerifyProperty", target, "group-A", "session-1", "input-digest-9",
+                WaitIntent.NotAWait, "LoginPage",
+                ImmutableArray.Create("VerifyProperty", target, attributeName), null, TimeSpan.FromSeconds(30),
+                "authored",
+                new BrowserReadSelection(BrowserReadKind.Attribute, null, null, ImmutableArray<string>.Empty,
+                    attributeName), true, match, negated);
+            return new CommandAdmission(new CommandReference(ExecutionId, admissionId, sequence), meaning,
+                EffectiveClassification.ContinuationPermitted, Observed(22345680L), 4L);
+        }
+
         internal OperationBinding Operation(string target)
         {
             return new OperationBinding(Binding, CommandIntent.EnterText, "session-1", target, "input-digest-9");

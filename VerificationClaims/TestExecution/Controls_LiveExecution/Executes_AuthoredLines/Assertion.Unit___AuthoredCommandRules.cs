@@ -27,12 +27,15 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             string page = "page-1",
             ImmutableArray<string>? originalFields = null,
             string collectionRowKey = null,
-            BrowserReadSelection readSelection = null)
+            BrowserReadSelection readSelection = null,
+            bool singleObservationRequested = false,
+            MatchRule match = MatchRule.OrdinalEquals,
+            bool negated = false)
         {
             return new AuthoredLine(authoredId, row, command, intent, wait, operationTimeout, target,
                 protectedValue, expectedValues ?? ImmutableArray<string>.Empty, group, page,
                 originalFields ?? ImmutableArray<string>.Empty, collectionRowKey,
-                readSelection ?? BrowserReadSelection.None);
+                readSelection ?? BrowserReadSelection.None, singleObservationRequested, match, negated);
         }
 
         private static ProtectedCommandMeaning Meaning(
@@ -42,14 +45,15 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             WaitIntent waitIntent = WaitIntent.NotAWait, string page = "P1",
             ImmutableArray<string>? originalFields = null, string collectionRowKey = "Row1",
             TimeSpan? effectiveTimeout = null, string timeoutSource = "Src1",
-            BrowserReadSelection readSelection = null, bool singleObservation = false)
+            BrowserReadSelection readSelection = null, bool singleObservation = false,
+            MatchRule match = MatchRule.OrdinalEquals, bool negated = false)
         {
             return new ProtectedCommandMeaning(authoredId, row, intent, originalCommand, originalTarget, group,
                 sessionId, protectedInputDigest, waitIntent, page,
                 originalFields ?? ImmutableArray.Create("F1", "F2"), collectionRowKey,
                 effectiveTimeout ?? TimeSpan.FromSeconds(10), timeoutSource,
                 readSelection ?? new BrowserReadSelection(BrowserReadKind.TableRow, "Key", "Row1",
-                    ImmutableArray.Create("C1", "C2")), singleObservation);
+                    ImmutableArray.Create("C1", "C2")), singleObservation, match, negated);
         }
 
         //◆ Typed intent and current session are explicit inputs; original command spelling/fields remain exact.
@@ -321,6 +325,88 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.True(AuthoredCommandRules.SameRequest(named,
                 Meaning(readSelection: new BrowserReadSelection(BrowserReadKind.Attribute, null, null,
                     ImmutableArray<string>.Empty, "data-a"))));
+            //◆ The comparison and its polarity are frozen meaning too: two rows alike in every other field but
+            //◆ one of these are different requests, so neither re-drives the other's accepted proposal.
+            foreach (MatchRule rule in new[] { MatchRule.Contains, MatchRule.StartsWith,
+                MatchRule.EqualsAsciiIgnoreCase })
+                Assert.False(AuthoredCommandRules.SameRequest(accepted, Meaning(match: rule)));
+            Assert.False(AuthoredCommandRules.SameRequest(accepted, Meaning(negated: true)));
+            Assert.False(AuthoredCommandRules.SameRequest(Meaning(match: MatchRule.Contains),
+                Meaning(match: MatchRule.Contains, negated: true)));
+            Assert.True(AuthoredCommandRules.SameRequest(Meaning(match: MatchRule.Contains, negated: true),
+                Meaning(match: MatchRule.Contains, negated: true)));
+        }
+
+        //◆ The verification inputs are admitted on VerifyProperty alone. Every other operation accepts only their
+        //◆ defaults: a line carrying a requested single observation, another comparison rule or the negated
+        //◆ polarity elsewhere is refused, and its requested values still cross into the frozen meaning for the
+        //◆ record exactly as a refused timeout's number does.
+        //◆ The frozen single-observation rule is the line's own request OR the execution's ambient point, so a
+        //◆ converted check observes once with no point set, and the point keeps covering a collection.
+        //◇ Each pair differs only in the intent or in the one input, so an admission that leaked to another
+        //◆ operation, or a request that never reached the frozen meaning, shows here.
+        [Fact]
+        public void Prepare_AdmitsTheVerificationInputsOnAPropertyVerificationAlone_AndRefusesThemElsewhere()
+        {
+            var text = new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                ImmutableArray<string>.Empty);
+            CommandPreparation verifying = AuthoredCommandRules.Prepare(
+                Line(CommandIntent.VerifyProperty, expectedValues: ImmutableArray.Create("Payroll.QuickEntry"),
+                    readSelection: text, singleObservationRequested: true, match: MatchRule.Contains,
+                    negated: true), "s", TimeSpan.FromSeconds(7), "ambient", currentPoint: false);
+            Assert.Equal(RefusalExplanation.None, verifying.Refusal);
+            Assert.True(verifying.Meaning.SingleObservation);
+            Assert.Equal(MatchRule.Contains, verifying.Meaning.Match);
+            Assert.True(verifying.Meaning.Negated);
+            //◆ The budget and its source are untouched by any of the three.
+            Assert.Equal(TimeSpan.FromSeconds(7), verifying.Meaning.EffectiveTimeout);
+            Assert.Equal("ambient", verifying.Meaning.TimeoutSource);
+            Assert.Equal(EffectiveClassification.ContinuationPermitted, verifying.Classification);
+
+            //◆ The request alone makes it single, with no ambient point anywhere.
+            Assert.True(AuthoredCommandRules.Prepare(Line(CommandIntent.VerifyProperty,
+                expectedValues: ImmutableArray.Create("x"), readSelection: text,
+                singleObservationRequested: true), "s", TimeSpan.FromSeconds(7), "ambient",
+                currentPoint: false).Meaning.SingleObservation);
+            //◆ And the ambient point alone still makes a property or collection verification single.
+            Assert.True(AuthoredCommandRules.Prepare(Line(CommandIntent.VerifyCollection), "s",
+                TimeSpan.FromSeconds(7), "ambient", currentPoint: true).Meaning.SingleObservation);
+            Assert.False(AuthoredCommandRules.Prepare(Line(CommandIntent.VerifyProperty,
+                expectedValues: ImmutableArray.Create("x"), readSelection: text), "s", TimeSpan.FromSeconds(7),
+                "ambient", currentPoint: false).Meaning.SingleObservation);
+
+            foreach (CommandIntent other in new[] { CommandIntent.VerifyCollection, CommandIntent.WaitCondition,
+                CommandIntent.ObserveValue, CommandIntent.EnterText, CommandIntent.ActivateTarget,
+                CommandIntent.SelectOption, CommandIntent.Navigate, CommandIntent.ConfigureViewport,
+                CommandIntent.EstablishSession, CommandIntent.EndSession, CommandIntent.SetOperationTimeout,
+                CommandIntent.ResetOperationTimeout, CommandIntent.SetVerificationPoint })
+            {
+                Assert.Equal(RefusalExplanation.Invalid, AuthoredCommandRules.Prepare(Line(other,
+                    operationTimeout: TimeSpan.FromSeconds(1), singleObservationRequested: true), "s",
+                    TimeSpan.FromSeconds(7), "ambient", currentPoint: false).Refusal);
+                Assert.Equal(RefusalExplanation.Invalid, AuthoredCommandRules.Prepare(Line(other,
+                    operationTimeout: TimeSpan.FromSeconds(1), match: MatchRule.Contains), "s",
+                    TimeSpan.FromSeconds(7), "ambient", currentPoint: false).Refusal);
+                Assert.Equal(RefusalExplanation.Invalid, AuthoredCommandRules.Prepare(Line(other,
+                    operationTimeout: TimeSpan.FromSeconds(1), negated: true), "s", TimeSpan.FromSeconds(7),
+                    "ambient", currentPoint: false).Refusal);
+                //◆ The defaults are admitted on every operation, so nothing ordinary is refused by this rule.
+                Assert.Equal(RefusalExplanation.None, AuthoredCommandRules.Prepare(Line(other,
+                    operationTimeout: TimeSpan.FromSeconds(1)), "s", TimeSpan.FromSeconds(7), "ambient",
+                    currentPoint: true).Refusal);
+            }
+
+            //◆ A refused line's own requested comparison still crosses into the frozen meaning, so the record
+            //◆ shows what was asked for rather than a substituted default.
+            ProtectedCommandMeaning refused = AuthoredCommandRules.Prepare(
+                Line(CommandIntent.ActivateTarget, match: MatchRule.StartsWith, negated: true), "s",
+                TimeSpan.FromSeconds(7), "ambient", currentPoint: false).Meaning;
+            Assert.Equal(MatchRule.StartsWith, refused.Match);
+            Assert.True(refused.Negated);
+            //◆ It is still not single: the request is admitted on a property verification only.
+            Assert.False(AuthoredCommandRules.Prepare(
+                Line(CommandIntent.ActivateTarget, singleObservationRequested: true), "s",
+                TimeSpan.FromSeconds(7), "ambient", currentPoint: false).Meaning.SingleObservation);
         }
 
         //◆ The verification point is an authored setting that leaves the budget alone: its line keeps the ambient

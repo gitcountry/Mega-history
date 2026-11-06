@@ -201,6 +201,116 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("0", exited.ExitCode);
         }
 
+        //◆ The PFBN verifying members are Mega's own assertions, reached the way a company script reaches them:
+        //◆ the stock runner's own binder calls them by name on this fixture object, inside one real session over
+        //◆ this case's own local page. All six comparisons answer from a real browser read; the one that does not
+        //◆ hold is a settled mismatch, which is Mega's OWN failure fact rather than a framework comparison after
+        //◆ the fact, and the record carries the failure-footage trigger that fact elects.
+        //◆ The mismatch is continuation-permitted, so the authored row after it still passes, the session ends and
+        //◆ release is confirmed: one failing assertion neither stops the script nor holds back its release.
+        //◇ Every expected value comes from this case's own fixed page: #greeting is an h1 whose text is exactly
+        //◇ "Hello Mega" and whose id is "greeting". The negated pair is checked against text that IS there, so a
+        //◇ negation applied to the verdict instead of to the read value would pass them for the wrong reason.
+        //◇ No video is claimed: this case's settings declare no FailureVideo obligation, so the trigger is the
+        //◇ recorded intent and nothing here asserts an encoded artifact.
+        [Fact]
+        public void StockRunnerScript_VerifiesExpectedValuesThroughThePfbnMembers_AndSettlesOneRealMismatch()
+        {
+            var runnerCase = new StockRunnerCase();
+            SlimRun run = runnerCase.Run(
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecution", "pv-attempt-1", "", "pv-invocation-1",
+                    "pv-runner-1", "pv-script-1", "", "", ""),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
+                    "EstablishSession", runnerCase.Page),
+                StockRunnerCase.Step("call", "HVerifyElementAttributeEquals", "#greeting", "textContent",
+                    "Hello Mega"),
+                StockRunnerCase.Step("call", "HVerifyElementAttributeEqualsIgnoreCase", "#greeting",
+                    "textContent", "hello mega"),
+                StockRunnerCase.Step("call", "HVerifyElementAttributeContains", "#greeting", "textContent",
+                    "Mega"),
+                StockRunnerCase.Step("call", "HVerifyElementAttributeStartsWith", "#greeting", "id", "greet"),
+                StockRunnerCase.Step("call", "HVerifyElementAttributeNotEquals", "#greeting", "textContent",
+                    "Goodbye Mega"),
+                StockRunnerCase.Step("call", "HVerifyElementAttributeNotContains", "#greeting", "textContent",
+                    "Goodbye"),
+                StockRunnerCase.Step("call", "HVerifyElementAttributeEquals", "#greeting", "textContent",
+                    "Not the text on this page"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "2", CourseGroup,
+                    "VerifyProperty", "#greeting\ttext\tHello Mega"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "3", CourseGroup, "EndSession", ""),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"),
+                StockRunnerCase.Step("await-host-exit", runnerCase.RuntimeImage, "20000"));
+
+            Assert.True(run.Launch.NormalCompletion, run.Describe());
+            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
+            Assert.Equal(14, run.Answers.Length);
+            Assert.Equal("0", run.RunnerExit);
+            Assert.True(run.Drained, run.Describe());
+
+            Assert.Equal(PassedRow, run.Answers[2]);
+            //◇ The stock runner's own casing for a returned boolean is not pinned by this case; which answer is
+            //◇ true and which is false is.
+            for (int at = 3; at <= 8; at++) Assert.Equal("true", run.Answers[at], ignoreCase: true);
+            Assert.Equal("false", run.Answers[9], ignoreCase: true);
+            //◆ The row after the settled mismatch is this course's healthy-progress witness.
+            Assert.Equal(PassedRow, run.Answers[10]);
+            Assert.Equal(PassedRow, run.Answers[11]);
+            //◆ Release is confirmed even though one assertion failed; a failing row never holds it back. The
+            //◆ execution's own terminal outcome is a separate claim this case does not make.
+            Assert.StartsWith("Released: ", run.Answers[12]);
+            Assert.Equal(Void, run.Answers[13]);
+
+            HostExit exited = Assert.Single(ReadHostExits(run));
+            Assert.Equal("exited", exited.Standing);
+            Assert.Equal("0", exited.ExitCode);
+
+            //◆ Mega's own record of that mismatch: the failing command's own failure-footage trigger, in this
+            //◆ execution's own reviewed rows. A framework-side comparison would leave no such fact at all.
+            Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
+            CommandRun locate = runnerCase.Command(environment, "--mega-review", "locate", "--run", "pv-runner-1",
+                "--test", "pv-script-1", "--attempt", "pv-attempt-1", "--format", "json");
+            Assert.True(locate.Launch.NormalCompletion && locate.Launch.SingleProcess, locate.Describe());
+            Assert.Equal(0, locate.Launch.ExitCode);
+            string executionId = null, activationId = null;
+            using (JsonDocument document = JsonDocument.Parse(locate.Output))
+            {
+                JsonElement items = document.RootElement.GetProperty("answer").GetProperty("items");
+                Assert.Equal(1, items.GetArrayLength());
+                foreach (JsonElement item in items.EnumerateArray())
+                {
+                    JsonElement binding = item.GetProperty("binding");
+                    executionId = binding.GetProperty("executionId").GetString();
+                    activationId = binding.GetProperty("activationId").GetString();
+                }
+            }
+            CommandRun rows = runnerCase.Command(environment, "--mega-review", "rows", "--execution", executionId,
+                "--activation", activationId, "--format", "json", "--max-items", "200", "--max-bytes", "4194304");
+            Assert.True(rows.Launch.NormalCompletion && rows.Launch.SingleProcess, rows.Describe());
+            Assert.Equal(0, rows.Launch.ExitCode);
+            using (JsonDocument document = JsonDocument.Parse(rows.Output))
+            {
+                JsonElement answer = document.RootElement.GetProperty("answer");
+                Assert.Equal("Found", answer.GetProperty("status").GetString());
+                JsonElement triggers = answer.GetProperty("triggers");
+                Assert.NotEqual(JsonValueKind.Null, triggers.ValueKind);
+                int continued = 0;
+                foreach (JsonElement trigger in triggers.EnumerateArray())
+                {
+                    if (trigger.GetProperty("class").GetString() != "ContinuedFailure") continue;
+                    continued++;
+                    //◆ The trigger names the command whose own failure elected it, so the fact is attributable
+                    //◆ rather than a loose marker.
+                    Assert.NotEqual(JsonValueKind.Null, trigger.GetProperty("command").ValueKind);
+                    //◆ No encoded artifact is claimed here: this case's settings declare no FailureVideo
+                    //◆ obligation, so the intent stands with no job of its own.
+                    Assert.Equal(0, trigger.GetProperty("jobIds").GetArrayLength());
+                }
+                Assert.Equal(1, continued);
+            }
+        }
+
         //◆ One parsed "host-exit <pid> <created> <waited> <standing> <exitCode> <reason>" SlimSteps report
         //◆  line; SlimRun's own constructor does not parse this kind. A "~" field decodes to null like any other.
         private sealed class HostExit

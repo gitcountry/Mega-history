@@ -436,6 +436,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 || line.Intent == CommandIntent.ResetOperationTimeout)
                 return Setting(prepared, arrival);
             if (line.Intent == CommandIntent.SetVerificationPoint) return Point(arrival);
+            //◆ The pure rules refuse a verification input on an operation that does not accept one. Like a
+            //◆ refused setting it is an admitted, recorded local failure: no session is needed for it, no browser
+            //◆ is called and no issuance is fabricated, so a misplaced input can never reach an act or a
+            //◆ collection verification and be performed with the input quietly dropped.
+            if (prepared.Refusal != RefusalExplanation.None)
+                return Local(ObjectiveResultKind.Failed,
+                    "this authored operation does not accept the verification inputs this line carries", arrival);
             if (line.Intent == CommandIntent.EstablishSession)
                 return Established(binding, line, reference, lineCut, arrival, cancellation);
             ObservedSession current = _state.CurrentSession;
@@ -444,8 +451,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                     arrival);
             if (line.Intent == CommandIntent.EndSession)
                 return Ended(binding, line, reference, current, lineCut, arrival, cancellation);
-            return Performed(binding, line, reference, current, lineCut, arrival,
-                prepared.Meaning.SingleObservation, cancellation);
+            return Performed(binding, line, reference, current, lineCut, arrival, prepared.Meaning, cancellation);
         }
 
         //◆ REQ-021 and the root authored-timeout ruling: a representable setting outside the accepted bounds is
@@ -534,13 +540,15 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //◆ A read-only verification or wait asks for no issuance, so its attempt stays null while it does perform
         //◆ the provider's reads and polls; a state-changing operation supplies the one attempt the browser offers to
         //◆ IEffectAuthorization, where only its own FreshIssued answer permits a dispatch.
-        //◆ singleObservation comes from this row's own frozen meaning and reaches the browser once, on the one
-        //◆ request: a row that observes once carries no poll interval, and every polling row keeps the interval
-        //◆ below. Neither changes the line cut, which stays this row's whole finite budget.
+        //◆ The single-observation rule, the comparison and its polarity all come from this row's own frozen
+        //◆ meaning and reach the browser once, on the one request: a row that observes once carries no poll
+        //◆ interval, and every polling row keeps the interval below. None of them changes the line cut, which
+        //◆ stays this row's whole finite budget, and none is read from the authored line again here.
         private LineWork Performed(ExecutionBinding binding, AuthoredLine line, CommandReference reference,
-            ObservedSession current, MonotonicCut lineCut, ClockReading arrival, bool singleObservation,
+            ObservedSession current, MonotonicCut lineCut, ClockReading arrival, ProtectedCommandMeaning meaning,
             CancellationToken cancellation)
         {
+            bool singleObservation = meaning.SingleObservation;
             bool readOnly = ReadOnly(line.Intent);
             string attemptId = readOnly ? null : Attempt(reference);
             EffectAttempt attempt = readOnly
@@ -549,7 +557,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 new SessionRef(reference.ExecutionId, current.SessionId, current.Occurrence), line.Intent,
                 line.Target, line.ProtectedValue, ExpectedValuesOf(line), attempt,
                 singleObservation ? TimeSpan.Zero : VerificationPollInterval,
-                lineCut, line.ReadSelection, singleObservation), cancellation);
+                lineCut, line.ReadSelection, singleObservation, meaning.Match, meaning.Negated), cancellation);
             if (answer == null) return Unanswered(!readOnly, arrival);
             CommandObservations observations = new CommandObservations(answer.ProviderCode,
                 Details(answer.Details), Diagnostics(answer.Diagnostics), answer.DiagnosticsCollection,

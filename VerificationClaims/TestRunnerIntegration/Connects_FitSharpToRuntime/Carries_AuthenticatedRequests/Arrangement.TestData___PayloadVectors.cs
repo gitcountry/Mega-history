@@ -60,7 +60,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         //◆ Execute: no binding; line "a", row 7, command "c", SetOperationTimeout (3), NotAWait (0),
         //◆  OperationTimeout 1500 ms (15000000 ticks), target null, protected value "", expected values empty, group
         //◆  and page null, original fields missing, collection row key null; explicit selection None, null table
-        //◆  fields, present empty Columns, null AttributeName.
+        //◆  fields, present empty Columns, null AttributeName; no requested single observation, the ordinary
+        //◆  OrdinalEquals rule and not negated.
         internal static readonly byte[] ExecuteTimeout =
         {
             0x04, 0x02,
@@ -83,6 +84,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
             0x00, 0x00, 0x00, 0x00,
             0xFF, 0xFF, 0xFF, 0xFF,
+            0x00,
+            0x00, 0x00, 0x00, 0x00,
+            0x00,
         };
 
         //◆ The same Execute with OperationTimeout absent (presence byte 0, no ticks).
@@ -108,6 +112,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
             0x00, 0x00, 0x00, 0x00,
             0xFF, 0xFF, 0xFF, 0xFF,
+            0x00,
+            0x00, 0x00, 0x00, 0x00,
+            0x00,
         };
 
         //◆ The Intent int32's offset in both Execute vectors.
@@ -116,7 +123,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         //◆ Execute: no binding; line "a", row 7, command "c", ObserveValue (12), NotAWait (0), no
         //◆  OperationTimeout, target "#t", protected value "data-x", expected values empty, group and page null,
         //◆  original fields missing, collection row key null; selection Attribute (5), null table fields, present
-        //◆  empty Columns, AttributeName "data-x". The one vector that exercises this version's own new field.
+        //◆  empty Columns, AttributeName "data-x"; no requested single observation, OrdinalEquals, not negated.
         internal static readonly byte[] ExecuteObserveAttribute =
         {
             0x04, 0x02,
@@ -139,7 +146,49 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
             0x00, 0x00, 0x00, 0x00,
             0x06, 0x00, 0x00, 0x00, 0x64, 0x00, 0x61, 0x00, 0x74, 0x00, 0x61, 0x00, 0x2D, 0x00, 0x78, 0x00,
+            0x00,
+            0x00, 0x00, 0x00, 0x00,
+            0x00,
         };
+
+        //◆ Execute: no binding; line "a", row 7, command "c", VerifyProperty (9), NotAWait (0), no
+        //◆  OperationTimeout, target "#t", protected value "value", one expected value "x", group and page null,
+        //◆  original fields missing, collection row key null; selection Attribute (5), null table fields, present
+        //◆  empty Columns, AttributeName "value"; then the three verification inputs: a requested single
+        //◆  observation, the Contains rule (1) and the negated polarity. The one vector that exercises all three
+        //◆  at nondefault values, so their exact place and order in the frame is pinned independently.
+        internal static readonly byte[] ExecuteVerifyNotContains =
+        {
+            0x04, 0x02,
+            0x00,
+            0x01,
+            0x01, 0x00, 0x00, 0x00, 0x61, 0x00,
+            0x07, 0x00, 0x00, 0x00,
+            0x01, 0x00, 0x00, 0x00, 0x63, 0x00,
+            0x09, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00,
+            0x00,
+            0x02, 0x00, 0x00, 0x00, 0x23, 0x00, 0x74, 0x00,
+            0x05, 0x00, 0x00, 0x00, 0x76, 0x00, 0x61, 0x00, 0x6C, 0x00, 0x75, 0x00, 0x65, 0x00,
+            0x01, 0x00, 0x00, 0x00,
+            0x01, 0x00, 0x00, 0x00, 0x78, 0x00,
+            0xFF, 0xFF, 0xFF, 0xFF,
+            0xFF, 0xFF, 0xFF, 0xFF,
+            0xFF, 0xFF, 0xFF, 0xFF,
+            0xFF, 0xFF, 0xFF, 0xFF,
+            0x01, 0x05, 0x00, 0x00, 0x00,
+            0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+            0x00, 0x00, 0x00, 0x00,
+            0x05, 0x00, 0x00, 0x00, 0x76, 0x00, 0x61, 0x00, 0x6C, 0x00, 0x75, 0x00, 0x65, 0x00,
+            0x01,
+            0x01, 0x00, 0x00, 0x00,
+            0x01,
+        };
+
+        //◆ The offsets of this version's three verification inputs, counted back from the end of an Execute
+        //◆  payload, so a control can cut or corrupt exactly one of them: the Negated flag is the last byte, the
+        //◆  Match int32 the four before it, and the requested flag the one before those.
+        internal const int ExecuteMatchFromEnd = 5;
 
         //◆ LineAnswer: Unestablished (8), message "m", Continuation Stop (1), no terminal, NotApplicable, no
         //◆  ObservedValue.

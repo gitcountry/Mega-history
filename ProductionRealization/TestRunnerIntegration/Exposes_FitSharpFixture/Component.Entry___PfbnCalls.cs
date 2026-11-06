@@ -17,6 +17,7 @@ namespace Mega.Automation.RunnerIntegration
     public sealed partial class Mega
     {
         private const string ObserveValueCommand = "ObserveValue";
+        private const string VerifyPropertyCommand = "VerifyProperty";
         private const string SetVerificationPointCommand = "SetVerificationPoint";
         private const string SetOperationTimeoutCommand = "SetOperationTimeout";
         private const string ResetOperationTimeoutCommand = "ResetOperationTimeout";
@@ -82,14 +83,80 @@ namespace Mega.Automation.RunnerIntegration
             return answer.Message;
         }
 
+        //◆ Verifies one named property of the one element the CSS selector resolves against one expected value.
+        //◆  The six spellings are the only comparisons offered: Equals, Contains, StartsWith and EqualsIgnoreCase
+        //◆  assert their comparison holds; NotEquals and NotContains assert the same comparison does not hold.
+        //◆  The expected value is literal text, so a caller supplies the text itself and this fixture reads no
+        //◆  pattern syntax; a runtime symbol the runner has already substituted arrives as that text.
+        //◆ Each returns true for a settled Passed row and false for a settled Failed one, and nothing else: a
+        //◆  Refused, Expired or unestablished row throws with that row's own message, so an answer Mega could not
+        //◆  establish is NEVER returned as false. EqualsIgnoreCase folds A-Z against a-z only, on every host.
+        //◆ Unlike the raw read above, these are Mega's own assertions: the mismatch is Mega's own settled failure
+        //◆  fact, which is what its failure-footage obligation is attached to. Use one of these where that capture
+        //◆  is required, and the raw read for reading a symbol or datum.
+        //◆ The property observed is the same closed alias set the raw read uses, and an attribute the element does
+        //◆  not set is observed as absent: it satisfies NEITHER polarity, so a negative check never passes on a
+        //◆  missing value. Comparing against the empty string is the one deliberate empty-value assertion.
+        public bool HVerifyElementAttributeEquals(string cssSelector, string attributeName, string expected)
+        {
+            return Verified(cssSelector, attributeName, "Equals", expected);
+        }
+
+        public bool HVerifyElementAttributeContains(string cssSelector, string attributeName, string expected)
+        {
+            return Verified(cssSelector, attributeName, "Contains", expected);
+        }
+
+        public bool HVerifyElementAttributeStartsWith(string cssSelector, string attributeName, string expected)
+        {
+            return Verified(cssSelector, attributeName, "StartsWith", expected);
+        }
+
+        public bool HVerifyElementAttributeEqualsIgnoreCase(string cssSelector, string attributeName,
+            string expected)
+        {
+            return Verified(cssSelector, attributeName, "EqualsIgnoreCase", expected);
+        }
+
+        public bool HVerifyElementAttributeNotEquals(string cssSelector, string attributeName, string expected)
+        {
+            return Verified(cssSelector, attributeName, "NotEquals", expected);
+        }
+
+        public bool HVerifyElementAttributeNotContains(string cssSelector, string attributeName, string expected)
+        {
+            return Verified(cssSelector, attributeName, "NotContains", expected);
+        }
+
+        //◆ The one submission every verifying spelling above runs: the six differ only in the Rule cell they name,
+        //◆  so there is one argument check, one row form and one answer rule for all of them rather than six.
+        //◆ An absent expected value is refused here: a comparison needs its own value, and the empty string is
+        //◆  supplied as the empty string rather than as nothing.
+        private bool Verified(string cssSelector, string attributeName, string rule, string expected)
+        {
+            if (_rowsRefused) throw new ArgumentException(RowsStopped);
+            if (string.IsNullOrEmpty(cssSelector)) throw StopRowsAndRefuse("cssSelector is empty");
+            if (string.IsNullOrEmpty(attributeName)) throw StopRowsAndRefuse("attributeName is empty");
+            if (expected == null) throw StopRowsAndRefuse("expected is absent");
+            ScriptRowAnswer answer = Submit(VerifyPropertyCommand, cssSelector, attributeName, rule, expected);
+            if (answer.Status == ScriptRowStatus.Passed) return true;
+            //◆ Only a settled failure is false. Every other status is an answer this fixture may not reduce to
+            //◆  one, so it throws the row's own message and asserts nothing.
+            if (answer.Status == ScriptRowStatus.FailedContinue || answer.Status == ScriptRowStatus.FailedStop)
+                return false;
+            throw new ArgumentException(answer.Message);
+        }
+
         //◆ One row for one PFBN call, with the cells in the vocabulary's own positional order and this fixture's
         //◆  existing row budget. The vocabulary alone owns command spelling, field arity and meaning, so a cell
         //◆  this entry composed wrongly is refused there with nothing performed.
-        private ScriptRowAnswer Submit(string command, string target, string field = null)
+        private ScriptRowAnswer Submit(string command, string target, string field = null, string rule = null,
+            string expected = null)
         {
-            ImmutableArray<string> cells = field == null
-                ? ImmutableArray.Create(command, target)
-                : ImmutableArray.Create(command, target, field);
+            ImmutableArray<string> cells = rule == null
+                ? field == null ? ImmutableArray.Create(command, target)
+                    : ImmutableArray.Create(command, target, field)
+                : ImmutableArray.Create(command, target, field, rule, expected);
             return Execution.Execute(new ScriptRowRequest(UnnumberedRow, cells, null, null, _budgets.Row),
                 CancellationToken.None);
         }
