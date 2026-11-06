@@ -2,7 +2,9 @@
 //◆ Best-known arts: real-owner integration; interposed fault at a documented bound; positive producer witnesses.
 //◇ Minimal sufficiency: one held delivery and one blocking boundary drive the whole slice without a runner child.
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -40,6 +42,9 @@ namespace Mega.Tests.CooperationGuarantees
         private static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(800);
         //◆ The pacing between retirement attempts on the one original cut; the owner joins nothing itself.
         private static readonly TimeSpan RetireStep = TimeSpan.FromMilliseconds(50);
+        //◆ One reconcile invocation's own admission, well under the overall Budget so the continuation is
+        //◆  actually driven; it bounds a call, never this execution's own lifetime.
+        private static readonly TimeSpan ReconcileAttempt = TimeSpan.FromSeconds(2);
 
         //◆ The one owed native claim of this slice, driven end to end over one execution identity.
         //◇ Root's QUIET GO owns execution: this case launches a real browser and a real encoder.
@@ -385,24 +390,40 @@ namespace Mega.Tests.CooperationGuarantees
             return rows.ToImmutable();
         }
 
-        //◆ Re-drives the real reconcile until it settles or this case's own bound passes, exactly as a worker
-        //◆  root does; the last answer either way is what the case states.
+        //◆ Re-drives the real reconcile until it settles or this case's own overall bound passes, exactly as a
+        //◆  worker root does; the last answer either way is what the case states.
+        //◆ SCHEDULING, not budget: the overall deadline is unchanged, measured on one monotonic stopwatch, and
+        //◆  each invocation is admitted for the lesser of ReconcileAttempt and what actually remains of it.
+        //◆  Giving every attempt the whole overall budget let the first one consume the loop, so the
+        //◆  continuation this method exists to drive was never exercised at all. ReconcileExecution's cut is
+        //◆  its own admission budget -- an ended cut takes no course and opens nothing, and each pass is
+        //◆  reserved and released around itself -- so a shorter invocation defers work instead of damaging it.
+        //◆  No product lifetime is reset or extended, and no oracle changes.
+        //◇ Each distinct status/reason answer is kept once, in order, beside the attempt count: one final
+        //◇ answer cannot tell a repeated tail from a transition into one.
         private static ReconcileAnswer Reconciled(CapturedFootageParticipants participants,
             ReadSelectionRecordCourse course)
         {
-            DateTime deadline = DateTime.UtcNow + Budget;
-            ReconcileAnswer answer;
-            do
+            Stopwatch overall = Stopwatch.StartNew();
+            var stated = new List<string>();
+            ReconcileAnswer answer = null;
+            int attempts = 0;
+            while (true)
             {
-                answer = participants.Recovery.ReconcileExecution(
-                    new ReconcileRequest(course.Binding, participants.Cut(Budget)), CancellationToken.None);
+                TimeSpan remaining = Budget - overall.Elapsed;
+                if (remaining <= TimeSpan.Zero) break;
+                answer = participants.Recovery.ReconcileExecution(new ReconcileRequest(course.Binding,
+                    participants.Cut(remaining < ReconcileAttempt ? remaining : ReconcileAttempt)),
+                    CancellationToken.None);
+                attempts++;
+                string said = answer == null ? "no answer" : answer.Status + "/" + answer.Reason;
+                if (stated.Count == 0 || stated[stated.Count - 1] != said) stated.Add(said);
                 if (answer != null && answer.Status == ReconcileStatus.Settled) return answer;
                 Thread.Sleep(100);
             }
-            while (DateTime.UtcNow < deadline);
-            Assert.True(answer != null && answer.Status == ReconcileStatus.Settled,
-                "the real later writer never settled this execution: "
-                + (answer == null ? "no answer" : answer.Status + "/" + answer.Reason));
+            Assert.True(false, "the real later writer never settled this execution over " + attempts
+                + " attempts in " + overall.Elapsed + "; its distinct answers, in order, were: "
+                + string.Join(" THEN ", stated.ToArray()));
             return answer;
         }
     }
