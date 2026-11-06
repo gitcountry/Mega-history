@@ -1,0 +1,528 @@
+//◆ Runs one settlement arm in a fresh contained child owning a real pinned Chrome, the cached SDK driver and
+//◆ Best-known arts: cross-process provider probe; owned containment; exact process identity.
+//◇ Minimal sufficiency: the public SDK's own Task is observed in a child whose Job proves its tree is gone.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Management;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.Playwright;
+using Mega.Tests.TestFacilities.Controls_TestProcesses;
+
+namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
+{
+    //◆ This control's own proof profile, declared here rather than taken from another arrangement: the exact
+    //◆  pinned browser image, its hash, and the staged driver image this assembly's own output carries. Nothing
+    //◆  product-owned is imported, and the product's own driver startup witness is deliberately not used.
+    //◆ PLAYWRIGHT_BROWSERS_PATH is honoured only when the run explicitly sets it, as the local route does; an
+    //◆  explicitly empty value is refused rather than replaced by the default root.
+    internal static class PinnedProof
+    {
+        private const string Leaf = @"chromium-1228\chrome-win64\chrome.exe";
+        private const string DefaultRoot = @"C:\MegaTools\ms-playwright";
+        internal const string ChromeSha256 = "b798f9e53a98d29eb7f36f8c409f905d3184780a04d2bcb56989067194784bd1";
+        internal const string DriverImageRelative = @".playwright\node\win32_x64\node.exe";
+
+        internal static string ChromeImage()
+        {
+            string root = Environment.GetEnvironmentVariable("PLAYWRIGHT_BROWSERS_PATH");
+            if (root != null && root.Length == 0) throw new InvalidOperationException("PLAYWRIGHT_BROWSERS_PATH is set but empty");
+            return Path.Combine(root ?? DefaultRoot, Leaf);
+        }
+
+        internal static string DriverImage()
+        {
+            return Path.Combine(AppContext.BaseDirectory, DriverImageRelative);
+        }
+
+        internal static string ActualSha256(string file)
+        {
+            using (var sha = new SHA256Managed())
+            using (FileStream image = File.OpenRead(file))
+            {
+                byte[] hash = sha.ComputeHash(image);
+                var text = new StringBuilder(hash.Length * 2);
+                foreach (byte value in hash) text.Append(value.ToString("x2", CultureInfo.InvariantCulture));
+                return text.ToString();
+            }
+        }
+    }
+
+    //◆ What one arm observed, written by the child as its own record and read back by the assertion. Every
+    //◆  field is an observation that child actually made; an absent line stays null and is never read as a fact.
+    internal sealed class SettlementRecord
+    {
+        private readonly Dictionary<string, string> _lines = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        internal SettlementRecord(string text)
+        {
+            foreach (string line in (text ?? "").Split('\n'))
+            {
+                int at = line.IndexOf('=');
+                if (at <= 0) continue;
+                _lines[line.Substring(0, at).Trim()] = line.Substring(at + 1).Trim();
+            }
+        }
+
+        internal string Read(string name)
+        {
+            string value;
+            return _lines.TryGetValue(name, out value) ? value : null;
+        }
+
+        internal bool Flag(string name)
+        {
+            return Read(name) == "true";
+        }
+
+        internal string Describe()
+        {
+            var text = new StringBuilder();
+            foreach (KeyValuePair<string, string> line in _lines) text.Append(line.Key).Append('=').Append(line.Value).Append(' ');
+            return text.ToString().TrimEnd();
+        }
+    }
+
+    //◆ One arm's whole result: the contained child's own Job observation and the record it wrote.
+    internal sealed class SettlementRun
+    {
+        internal SettlementRun(JobLaunchResult job, SettlementRecord record, string evidenceRoot)
+        {
+            Job = job;
+            Record = record;
+            EvidenceRoot = evidenceRoot;
+        }
+
+        internal JobLaunchResult Job { get; }
+        internal SettlementRecord Record { get; }
+        internal string EvidenceRoot { get; }
+
+        internal string Describe()
+        {
+            return "job[" + (Job == null ? "none" : Job.Describe()) + "] record[" + (Record == null ? "none" : Record.Describe())
+                + "] evidence=" + (EvidenceRoot ?? "none");
+        }
+    }
+
+    //◆ The one owner of this child's SDK instance: the arm disposes it at its own exact moment and nothing
+    //◆  disposes it twice, so a second disposal never appears in the record as a fault that did not happen.
+    internal sealed class OwnedDriver
+    {
+        private IPlaywright _playwright;
+
+        internal OwnedDriver(IPlaywright playwright)
+        {
+            _playwright = playwright;
+        }
+
+        internal bool Held
+        {
+            get { return _playwright != null; }
+        }
+
+        internal IPlaywright Instance
+        {
+            get { return _playwright; }
+        }
+
+        internal void Dispose(StringBuilder record)
+        {
+            IPlaywright held = _playwright;
+            if (held == null) return;
+            _playwright = null;
+            try
+            {
+                held.Dispose();
+                record.Append("disposeReturned=true\n");
+            }
+            catch (Exception failure)
+            {
+                record.Append("disposeFault=").Append(DriverSettlementChild.Kind(failure)).Append('\n');
+            }
+        }
+    }
+
+    //◆ The child entry and its parent-side launch. The child owns every live thing it creates: it launches the
+    //◆  pinned Chrome itself, connects the cached SDK over that browser's own loopback endpoint, keeps one public
+    //◆  page request outstanding, performs the arm's loss and disposal, and ends. The outer Job the launcher owns
+    //◆  contains the child, the SDK driver and the whole Chrome tree, so the deciding observation - never a
+    //◆  process sweep - is what says that tree is gone; a forced cleanup is a failure here and never a pass.
+    //◇ Running each arm in its own child also means a request the SDK never settles cannot outlive the arm: it
+    //◇ dies with that process, so no test host is ever left holding an inert task.
+    internal static class DriverSettlementChild
+    {
+        internal const string OwnDisposeArm = "settlement-own-dispose";
+        internal const string DriverLossArm = "settlement-driver-loss";
+        internal const string HealthyArm = "settlement-healthy";
+
+        private const string Marker = "mega-settlement-admitted";
+        private const int UsageExit = 2;
+        private const int PremiseExit = 3;
+        private const int FaultExit = 4;
+        private const int ChildBudgetMs = 180000;
+        private const int EndpointWaitMs = 40000;
+        private const int AdmissionWaitMs = 30000;
+        private const int ExitWaitMs = 30000;
+        private const int SettleWaitMs = 10000;
+        private const int PollMs = 25;
+
+        //◆ the arm runs here, in its own process, and the record is written whatever happened. A premise the
+        //◆  child could not establish ends it with its own exit code and the record names which one, so an unmet
+        //◆  premise can never be read as an observation of the SDK.
+        private static int Main(string[] args)
+        {
+            if (args.Length != 2) return UsageExit;
+            string arm = args[0];
+            if (arm != OwnDisposeArm && arm != DriverLossArm && arm != HealthyArm) return UsageExit;
+            var record = new StringBuilder();
+            int code = FaultExit;
+            try
+            {
+                code = Observe(arm, record);
+            }
+            catch (Exception failure)
+            {
+                record.Append("childFault=").Append(Kind(failure)).Append('\n');
+                record.Append("childFaultMessage=").Append(OneLine(failure.Message)).Append('\n');
+            }
+            try { File.WriteAllText(args[1], record.ToString()); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return code;
+        }
+
+        private static int Observe(string arm, StringBuilder record)
+        {
+            record.Append("arm=").Append(arm).Append('\n');
+            string chromeImage = PinnedProof.ChromeImage();
+            record.Append("chromeImage=").Append(chromeImage).Append('\n');
+            if (!File.Exists(chromeImage)) { record.Append("premise=chrome-image-absent\n"); return PremiseExit; }
+            string chromeHash = PinnedProof.ActualSha256(chromeImage);
+            record.Append("chromeSha256=").Append(chromeHash).Append('\n');
+            if (chromeHash != PinnedProof.ChromeSha256) { record.Append("premise=chrome-image-not-pinned\n"); return PremiseExit; }
+            string driverImage = PinnedProof.DriverImage();
+            record.Append("driverImage=").Append(driverImage).Append('\n');
+            if (!File.Exists(driverImage)) { record.Append("premise=driver-image-absent\n"); return PremiseExit; }
+
+            string profile = Path.Combine(Path.GetTempPath(), "mega-settlement-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(profile);
+            Process chrome = null;
+            Process driver = null;
+            OwnedDriver owned = null;
+            try
+            {
+                chrome = Process.Start(new ProcessStartInfo(chromeImage, Arguments(profile)) { UseShellExecute = false, WorkingDirectory = profile });
+                if (chrome == null) { record.Append("premise=chrome-not-started\n"); return PremiseExit; }
+                record.Append("chromePid=").Append(chrome.Id.ToString(CultureInfo.InvariantCulture)).Append('\n');
+                record.Append("chromeStarted=").Append(Stamp(chrome.StartTime)).Append('\n');
+                string endpoint = Endpoint(profile, chrome);
+                if (endpoint == null) { record.Append("premise=endpoint-unread\n"); return PremiseExit; }
+                record.Append("endpoint=").Append(endpoint).Append('\n');
+
+                owned = new OwnedDriver(Playwright.CreateAsync().GetAwaiter().GetResult());
+                driver = IdentifiedDriver(driverImage, record);
+                if (driver == null) return PremiseExit;
+
+                IBrowser browser = owned.Instance.Chromium.ConnectOverCDPAsync(endpoint).GetAwaiter().GetResult();
+                IBrowserContext context = browser.NewContextAsync().GetAwaiter().GetResult();
+                IPage page = context.NewPageAsync().GetAwaiter().GetResult();
+                page.SetContentAsync("<html><body><p id='mega'>settlement</p></body></html>").GetAwaiter().GetResult();
+
+                //◆ the admission witness is the browser's own console event for this exact text, so the
+                //◆  request is established as EXECUTED by Chrome rather than merely created here. The request is
+                //◆  the public page evaluate; 1.61 offers no options or timeout overload for it, so nothing
+                //◆  shortens it and a never-resolving promise keeps it outstanding by construction.
+                var admitted = new ManualResetEventSlim(false);
+                page.Console += (sender, message) => { if (message != null && message.Text == Marker) admitted.Set(); };
+                Task<string> request = page.EvaluateAsync<string>(Script(arm == HealthyArm));
+                bool witness = admitted.Wait(AdmissionWaitMs);
+                record.Append("admissionWitness=").Append(witness ? "true" : "false").Append('\n');
+                if (!witness) { record.Append("premise=admission-not-witnessed\n"); return PremiseExit; }
+                record.Append("statusAdmitted=").Append(request.Status.ToString()).Append('\n');
+
+                if (arm == HealthyArm) return Healthy(record, request, owned, chrome, driver);
+                if (arm == DriverLossArm) return DriverLoss(record, request, owned, chrome, driver);
+                return OwnDispose(record, request, owned, chrome, driver);
+            }
+            finally
+            {
+                Release(chrome, driver, owned, record);
+                try { Directory.Delete(profile, true); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        }
+
+        //◆ the subject: the Chrome ROOT is lost while the driver still runs, and only then does this owner
+        //◆  dispose its own driver. The driver being alive before that call is recorded positively, because a
+        //◆  driver already gone would be the other arm's route and not this one.
+        private static int OwnDispose(StringBuilder record, Task<string> request, OwnedDriver owned, Process chrome, Process driver)
+        {
+            Kill(chrome, record, "chrome");
+            record.Append("statusAfterRootLoss=").Append(request.Status.ToString()).Append('\n');
+            record.Append("driverAliveBeforeDispose=").Append(driver.HasExited ? "false" : "true").Append('\n');
+            if (driver.HasExited) { record.Append("premise=driver-already-gone\n"); return PremiseExit; }
+            owned.Dispose(record);
+            record.Append("driverExitObserved=").Append(Exited(driver) ? "true" : "false").Append('\n');
+            Settled(record, request);
+            return 0;
+        }
+
+        //◆ the route control: the driver's transport closes while this owner has disposed nothing, which is a
+        //◆  different path through the SDK and must never be read as the arm above.
+        private static int DriverLoss(StringBuilder record, Task<string> request, OwnedDriver owned, Process chrome, Process driver)
+        {
+            Kill(driver, record, "driver");
+            record.Append("driverExitObserved=").Append(driver.HasExited ? "true" : "false").Append('\n');
+            record.Append("driverAliveBeforeDispose=false\n");
+            Settled(record, request);
+            owned.Dispose(record);
+            Kill(chrome, record, "chrome");
+            return 0;
+        }
+
+        //◆ the healthy control: the same admitted request resolves by itself, so a request that never settles
+        //◆  in another arm cannot be an artefact of this arrangement.
+        private static int Healthy(StringBuilder record, Task<string> request, OwnedDriver owned, Process chrome, Process driver)
+        {
+            Settled(record, request);
+            if (request.Status == TaskStatus.RanToCompletion) record.Append("value=").Append(request.Result ?? "null").Append('\n');
+            record.Append("driverAliveBeforeDispose=").Append(driver.HasExited ? "false" : "true").Append('\n');
+            owned.Dispose(record);
+            record.Append("driverExitObserved=").Append(Exited(driver) ? "true" : "false").Append('\n');
+            Kill(chrome, record, "chrome");
+            return 0;
+        }
+
+        //◆ the task's own reported state after this arm's own bounded wait, read and never awaited: a request
+        //◆  the SDK does not settle must not block this child, and its final state is the observation. The
+        //◆  exception is read here as well, so a faulted task is observed rather than left unobserved.
+        private static void Settled(StringBuilder record, Task<string> request)
+        {
+            Stopwatch wall = Stopwatch.StartNew();
+            while (!request.IsCompleted && wall.ElapsedMilliseconds < SettleWaitMs) Thread.Sleep(PollMs);
+            wall.Stop();
+            record.Append("settleWaitMs=").Append(wall.ElapsedMilliseconds.ToString(CultureInfo.InvariantCulture)).Append('\n');
+            record.Append("statusFinal=").Append(request.Status.ToString()).Append('\n');
+            record.Append("completed=").Append(request.IsCompleted ? "true" : "false").Append('\n');
+            AggregateException failure = request.Exception;
+            record.Append("faultType=").Append(Kind(failure == null ? null : failure.GetBaseException())).Append('\n');
+        }
+
+        //◆ a fixed category for a record line, from resolved types only: this control never reads a type name
+        //◆  at runtime, and no category here decides an arm's outcome. An internal SDK exception arrives as its
+        //◆  public PlaywrightException base, which is what "playwright" names.
+        internal static string Kind(Exception failure)
+        {
+            if (failure == null) return "none";
+            if (failure is ObjectDisposedException) return "disposed";
+            if (failure is OperationCanceledException) return "cancelled";
+            if (failure is TimeoutException) return "timeout";
+            if (failure is PlaywrightException) return "playwright";
+            if (failure is IOException) return "io";
+            if (failure is InvalidOperationException) return "invalid-operation";
+            return "other";
+        }
+
+        //◆ the SDK driver this child's own SDK call started, identified positively and never guessed: a DIRECT
+        //◆  child of this process whose image is exactly this assembly's own staged node payload and whose command
+        //◆  line carries the driver bundle. Exactly one such child must exist; anything else refuses the premise.
+        //◆  The identity is then held as a retained handle with its birth, so the identifier cannot be reused.
+        //◇ The bundle is matched on cli.js, which this exact cached assembly carries; the driver's own verb is
+        //◇ not a string this control could verify in that assembly, so it is not asserted.
+        private static Process IdentifiedDriver(string driverImage, StringBuilder record)
+        {
+            var found = new List<int>();
+            string query = "SELECT ProcessId, ExecutablePath, CommandLine FROM Win32_Process WHERE ParentProcessId = "
+                + Process.GetCurrentProcess().Id.ToString(CultureInfo.InvariantCulture);
+            using (var searcher = new ManagementObjectSearcher(query))
+            using (ManagementObjectCollection children = searcher.Get())
+            {
+                foreach (ManagementBaseObject child in children)
+                {
+                    using (child)
+                    {
+                        string image = Convert.ToString(child["ExecutablePath"], CultureInfo.InvariantCulture);
+                        string command = Convert.ToString(child["CommandLine"], CultureInfo.InvariantCulture) ?? "";
+                        if (!string.Equals(image, driverImage, StringComparison.OrdinalIgnoreCase)) continue;
+                        if (command.IndexOf("cli.js", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                        found.Add(Convert.ToInt32(child["ProcessId"], CultureInfo.InvariantCulture));
+                        record.Append("driverCommandLine=").Append(OneLine(command)).Append('\n');
+                    }
+                }
+            }
+            record.Append("driverCandidates=").Append(found.Count.ToString(CultureInfo.InvariantCulture)).Append('\n');
+            if (found.Count != 1) { record.Append("premise=driver-identity-unestablished\n"); return null; }
+            try
+            {
+                Process driver = Process.GetProcessById(found[0]);
+                record.Append("driverPid=").Append(driver.Id.ToString(CultureInfo.InvariantCulture)).Append('\n');
+                record.Append("driverStarted=").Append(Stamp(driver.StartTime)).Append('\n');
+                return driver;
+            }
+            catch (ArgumentException)
+            {
+                record.Append("premise=driver-identity-unestablished\n");
+                return null;
+            }
+        }
+
+        //◆ terminates exactly the retained identity, after re-reading its own birth through that same handle,
+        //◆  and observes the exit it caused. No image name, no machine-wide search and no adoption.
+        private static void Kill(Process process, StringBuilder record, string which)
+        {
+            try
+            {
+                if (process.HasExited)
+                {
+                    record.Append(which).Append("Killed=already-exited\n");
+                    return;
+                }
+                string born = Stamp(process.StartTime);
+                process.Kill();
+                bool exited = process.WaitForExit(ExitWaitMs);
+                record.Append(which).Append("Killed=").Append(exited ? "exited" : "unconfirmed").Append('\n');
+                record.Append(which).Append("KilledBirth=").Append(born).Append('\n');
+            }
+            catch (InvalidOperationException) { record.Append(which).Append("Killed=gone\n"); }
+            catch (System.ComponentModel.Win32Exception) { record.Append(which).Append("Killed=refused\n"); }
+        }
+
+        private static bool Exited(Process process)
+        {
+            try { return process.WaitForExit(ExitWaitMs); }
+            catch (InvalidOperationException) { return true; }
+        }
+
+        //◆ this child's own cleanup, run whatever the arm did: anything of its own still alive is ended
+        //◆  through its retained handle and recorded, so the outer Job never has to force it.
+        private static void Release(Process chrome, Process driver, OwnedDriver owned, StringBuilder record)
+        {
+            if (owned != null && owned.Held)
+            {
+                record.Append("releaseDisposed=true\n");
+                owned.Dispose(record);
+            }
+            if (driver != null)
+            {
+                Kill(driver, record, "releaseDriver");
+                driver.Dispose();
+            }
+            if (chrome != null)
+            {
+                Kill(chrome, record, "releaseChrome");
+                chrome.Dispose();
+            }
+        }
+
+        //◆ the never-resolving or resolving public request, with the admission marker Chrome itself logs.
+        private static string Script(bool resolves)
+        {
+            return resolves
+                ? "() => { console.log('" + Marker + "'); return new Promise(resolve => resolve('settled-by-the-page')); }"
+                : "() => { console.log('" + Marker + "'); return new Promise(() => {}); }";
+        }
+
+        //◆ this control's own browser command line: a fresh profile, a loopback port the browser chooses and
+        //◆  publishes in that profile, headless and no first-run work. It is this arrangement's own launch and
+        //◆  carries no claim about the product's.
+        private static string Arguments(string profile)
+        {
+            return "--user-data-dir=\"" + profile + "\" --remote-debugging-port=0 --headless=new --no-first-run"
+                + " --no-default-browser-check --disable-extensions --disable-component-update about:blank";
+        }
+
+        //◆ the browser's own published endpoint, read only from the profile this child created, bounded, and
+        //◆  abandoned at once if that browser exits first.
+        private static string Endpoint(string profile, Process chrome)
+        {
+            string file = Path.Combine(profile, "DevToolsActivePort");
+            Stopwatch wall = Stopwatch.StartNew();
+            while (wall.ElapsedMilliseconds < EndpointWaitMs)
+            {
+                if (chrome.HasExited) return null;
+                try
+                {
+                    if (File.Exists(file))
+                    {
+                        string[] lines = File.ReadAllLines(file);
+                        int port;
+                        if (lines.Length >= 2 && int.TryParse(lines[0].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out port)
+                            && port > 0 && port < 65536 && lines[1].Trim().StartsWith("/devtools/browser/", StringComparison.Ordinal))
+                            return "ws://127.0.0.1:" + port.ToString(CultureInfo.InvariantCulture) + lines[1].Trim();
+                    }
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+                Thread.Sleep(PollMs);
+            }
+            return null;
+        }
+
+        private static string Stamp(DateTime local)
+        {
+            return local.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture);
+        }
+
+        private static string OneLine(string text)
+        {
+            return (text ?? "").Replace('\n', ' ').Replace('\r', ' ');
+        }
+
+        //◆ the parent side: one fresh child per arm inside the launcher's own Job, with its own evidence root
+        //◆  as that child's whole TEMP, and the child's record read back. The Job's own deciding observation is
+        //◆  what the assertion reads for containment; this method asserts nothing and retains the evidence.
+        internal static SettlementRun Run(string arm)
+        {
+            string evidence = Path.Combine(Path.GetTempPath(), "mega-settlement-run-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(evidence);
+            string record = Path.Combine(evidence, "record.txt");
+            string command = "\"" + BoundEntry() + "\" " + arm + " \"" + record + "\"";
+            JobLaunchResult job = JobLaunch.RunWithEnvironment(command, evidence, ChildEnvironment(evidence),
+                Path.Combine(evidence, "stdout.txt"), Path.Combine(evidence, "stderr.txt"), ChildBudgetMs);
+            SettlementRecord written = File.Exists(record) ? new SettlementRecord(File.ReadAllText(record)) : null;
+            return new SettlementRun(job, written, evidence);
+        }
+
+        //◆ the child's whole environment, named rather than inherited: the Windows roots it needs, this arm's
+        //◆  own TEMP and TMP, and the browsers path only when this run itself set one.
+        private static IDictionary<string, string> ChildEnvironment(string evidence)
+        {
+            var block = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                { "TEMP", evidence },
+                { "TMP", evidence }
+            };
+            string[] names =
+            {
+                "SystemRoot", "windir", "SystemDrive", "PATH", "PATHEXT", "USERPROFILE", "LOCALAPPDATA",
+                "APPDATA", "ProgramData", "ProgramFiles", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE",
+                "COMPUTERNAME", "PLAYWRIGHT_BROWSERS_PATH"
+            };
+            foreach (string name in names)
+            {
+                string value = Environment.GetEnvironmentVariable(name);
+                if (value != null && !block.ContainsKey(name)) block[name] = value;
+            }
+            return block;
+        }
+
+        //◆ this assembly's own executable, found through the bound .exe configuration of this run, as the
+        //◆  existing child arrangements find theirs.
+        private static string BoundEntry()
+        {
+            string configuration = AppDomain.CurrentDomain.SetupInformation.ConfigurationFile;
+            const string Suffix = ".exe.config";
+            if (configuration == null || !configuration.EndsWith(Suffix, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("no bound .exe configuration for this test assembly: " + configuration);
+            string entry = configuration.Substring(0, configuration.Length - ".config".Length);
+            if (!File.Exists(entry)) throw new InvalidOperationException("the bound test entry is missing: " + entry);
+            return entry;
+        }
+    }
+}

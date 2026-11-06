@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="Current" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <AssemblyName>Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver</AssemblyName>
+    <!-- Each arm runs as a fresh child of this same assembly, as the existing child arrangements do, so the
+         SDK driver and the Chrome tree live inside one owned Job and die with that child. -->
+    <OutputType>WinExe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\TestFacilities\Controls_TestProcesses\Controls_TestProcesses.Tests.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The exact cached SDK under proof. PlaywrightPlatform stays the shared default (win), because unlike the
+         production unit this assembly does start a driver and needs its staged node payload. -->
+    <PackageReference Include="Microsoft.Playwright" Version="1.61.0" />
+    <!-- Framework assembly for the one documented Windows query this control makes: the direct children of its
+         own process, with their image path and command line. Implicit framework references are disabled. -->
+    <Reference Include="System.Management" />
+  </ItemGroup>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
+</Project>
