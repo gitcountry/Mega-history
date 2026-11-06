@@ -17,15 +17,26 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
     {
         private static readonly TimeSpan WaitBound = TimeSpan.FromSeconds(10);
         private readonly UndeliveredTimerClock _clock = new UndeliveredTimerClock();
-        private readonly FrameIngressQueue _queue = new FrameIngressQueue();
+        private readonly FrameIngressQueue _queue;
         private readonly ScriptedFrameDelivery _delivery;
         private readonly ScreencastFrameStream _stream;
         private readonly RecordingFrameSink _sink = new RecordingFrameSink();
 
         public ScreencastFrameStreamUnitTest()
         {
+            _queue = new FrameIngressQueue(_clock);
             _delivery = new ScriptedFrameDelivery(_queue);
             _stream = new ScreencastFrameStream(_queue, _delivery, _clock);
+        }
+
+        //◆ one selection point of the delivery activity, which the scripted delivery deliberately does not
+        //◆  own: claim the due candidate, decode it and admit it, so this case observes the protocol only.
+        private IngressAnswer Select()
+        {
+            FrameEvent due;
+            TimeSpan untilDue;
+            Assert.True(_queue.TryClaimDue(out due, out untilDue), "no candidate was due for selection");
+            return _queue.Admit(due, EncodedFrameSample.Decoded(due.Encoded));
         }
 
         public void Dispose()
@@ -92,7 +103,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         {
             foreach (int quality in new[] { 1, 100 })
             {
-                var queue = new FrameIngressQueue();
+                var queue = new FrameIngressQueue(_clock);
                 using (var delivery = new ScriptedFrameDelivery(queue))
                 using (var sink = new RecordingFrameSink())
                 {
@@ -154,8 +165,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         {
             Started();
             Assert.True(_stream.BeginSubscription());
-            Assert.Equal(IngressAnswer.Accepted, _stream.Enqueue(FrameSamples.Frame(100)));
+            Assert.Equal(IngressAnswer.Buffered, _stream.Enqueue(FrameSamples.Frame(100)));
             Assert.Equal(1, _delivery.Wakes);
+            Assert.Equal(IngressAnswer.Accepted, Select());
             Assert.Equal(IngressAnswer.Accepted, _stream.Enqueue(FrameSamples.Degradation(FrameSamples.Reported(2, 40, 60), 105, null)));
             Assert.Equal(IngressAnswer.Oversize, _stream.Enqueue(FrameSamples.Frame(FrameSamples.Execution, FrameEventKind.Frame, 110, null, 65, 100, 100)));
             Assert.Equal(1, _delivery.Wakes);
@@ -167,6 +179,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(FrameOwedStage.Callbacks, _stream.RetireFrames(FrameSamples.Retire(5000)).Owed);
             Assert.Equal(IngressAnswer.Closed, _stream.Enqueue(FrameSamples.Frame(2000)));
             Assert.Equal(0, _delivery.Stops);
+            Assert.Equal(3, _delivery.Wakes);
 
             _delivery.StopJoined = false;
             _delivery.StopDelivered = 1;
@@ -209,10 +222,17 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
                 _delivery.ReleaseWake();
             }
             Assert.True(callback.Wait(WaitBound), "the held callback never returned");
-            Assert.Equal(IngressAnswer.Accepted, callback.Result);
+            Assert.Equal(IngressAnswer.Buffered, callback.Result);
+            Assert.Equal(0, _delivery.Stops);
+
+            FrameRetireAnswer pending = _stream.RetireFrames(FrameSamples.Retire(1000));
+            Assert.True(pending.Status == FrameRetireStatus.Owed && pending.Owed == FrameOwedStage.Delivery,
+                "a pending selection with no provider work left is owed at the delivery stage: " + pending.Status + " " + pending.Owed);
+            Assert.Equal(IngressAnswer.Accepted, Select());
+            Assert.Equal(FrameRetireStatus.Retired, _stream.RetireFrames(FrameSamples.Retire(1000)).Status);
             Assert.Equal(1, _delivery.Stops);
             Assert.Equal(0, _delivery.StopsBeforeSeal);
-            Assert.Equal(FrameRetireStatus.Retired, _stream.RetireFrames(FrameSamples.Retire(1000)).Status);
+            Assert.Equal(1, _stream.ReadAdmitted(FrameSamples.Binding()));
         }
 
         [Fact]
@@ -229,7 +249,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.True(retired.Status == FrameRetireStatus.Retired && retired.Delivered == 0 && retired.Discarded == 1 && retired.Losses.IsEmpty, retired.Status + " " + retired.Discarded);
             Assert.Equal(0, _stream.ReadAdmitted(FrameSamples.Binding()));
 
-            var queue = new FrameIngressQueue();
+            var queue = new FrameIngressQueue(_clock);
             using (var delivery = new ScriptedFrameDelivery(queue))
             {
                 delivery.StartAnswer = FrameDeliveryStart.AlreadyStarted;

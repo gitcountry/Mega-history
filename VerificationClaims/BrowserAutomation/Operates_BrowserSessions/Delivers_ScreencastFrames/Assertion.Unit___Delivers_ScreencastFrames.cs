@@ -13,8 +13,9 @@ using Xunit;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames
 {
-    //◆ Proof limit: provider callbacks are driven by the test; real Chrome source/cutoff ordering and the
-    //◆  page lifecycle's subscription are commissioning, not substituted here.
+    //◆ Proof limit: provider callbacks and the passage of the cadence are driven by the test; real Chrome
+    //◆  source/cutoff ordering, real wall-clock cadence and the page lifecycle's subscription are commissioning,
+    //◆  not substituted here.
     public sealed class Delivers_ScreencastFramesUnitTest : IDisposable
     {
         private static readonly TimeSpan WaitBound = TimeSpan.FromSeconds(10);
@@ -70,14 +71,15 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         private FrameRetireAnswer RetireUntilRetired(long cutoff) { return RetireUntil(cutoff, a => a.Status == FrameRetireStatus.Retired); }
 
         [Fact]
-        public void Stream_DeliversEveryAdmittedFrame_AndRetiresWithEmptySummaries_WhenHealthy()
+        public void Stream_DeliversOneFramePerCadencePoint_AndRetiresWithEmptySummaries_WhenHealthy()
         {
             Assert.Equal(FrameControlStatus.Started, _control.StartFrames(FrameSamples.Start(_clock), _sink, CancellationToken.None).Status);
             Assert.Equal(FrameSubscriptionStatus.Active, _subscription.Read(FrameSamples.Execution).Status);
             Assert.True(Reserve());
-            Assert.Equal(IngressAnswer.Accepted, _ingress.Enqueue(FrameSamples.Frame(100)));
+            Assert.Equal(IngressAnswer.Buffered, _ingress.Enqueue(FrameSamples.Frame(100)));
             Assert.True(_sink.AwaitOffers(1), "the first frame was not delivered");
-            Assert.Equal(IngressAnswer.Accepted, _ingress.Enqueue(FrameSamples.Held(200, 100)));
+            _clock.Advance(FrameSamples.Cadence);
+            Assert.Equal(IngressAnswer.Buffered, _ingress.Enqueue(FrameSamples.Held(200, 100)));
             Assert.True(_sink.AwaitOffers(2), "the held frame was not delivered");
             Assert.Equal(2, _control.ReadAdmitted(FrameSamples.Binding()));
 
@@ -101,20 +103,21 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         }
 
         //◇ Trailing exclusion is the consumer's window membership, so the sequence sampled after the cutoff (3000)
-        //◇ still drains inside the published mark.
+        //◇ still drains inside the published mark once it was admitted.
         [Fact]
         public void Stream_IsOwedDeliveryWhileTheSinkIsHeld_AndDrainsEveryAdmittedSequenceOfThePublishedMark()
         {
             Assert.Equal(FrameControlStatus.Started, _control.StartFrames(FrameSamples.Start(_clock), _sink, CancellationToken.None).Status);
             Assert.True(Reserve());
+            Assert.Equal(IngressAnswer.Buffered, _ingress.Enqueue(FrameSamples.Frame(500)));
+            Assert.True(_sink.AwaitOffers(1), "the first frame was not offered");
+            _clock.Advance(FrameSamples.Cadence);
             _sink.HoldNext();
             try
             {
-                Assert.Equal(IngressAnswer.Accepted, _ingress.Enqueue(FrameSamples.Frame(500)));
-                Assert.True(_sink.AwaitOffers(1), "the first frame was not offered");
-                Assert.Equal(IngressAnswer.Accepted, _ingress.Enqueue(FrameSamples.Frame(600)));
-                Assert.Equal(IngressAnswer.Accepted, _ingress.Enqueue(FrameSamples.Frame(3000)));
-                Assert.Equal(3, _control.ReadAdmitted(FrameSamples.Binding()));
+                Assert.Equal(IngressAnswer.Buffered, _ingress.Enqueue(FrameSamples.Frame(3000)));
+                Assert.True(_sink.AwaitOffers(2), "the trailing frame was not offered");
+                Assert.Equal(2, _control.ReadAdmitted(FrameSamples.Binding()));
                 EndReservation();
                 Task<FrameRetireAnswer> retiring = Task.Run(() => _control.RetireFrames(FrameSamples.Retire(1000)));
                 Assert.True(retiring.Wait(WaitBound), "RetireFrames waited for a held sink call");
@@ -126,11 +129,71 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             }
 
             FrameRetireAnswer retired = RetireUntilRetired(1000);
-            Assert.True(retired.Status == FrameRetireStatus.Retired && retired.Delivered == 3, retired.Status + " delivered " + retired.Delivered);
-            Assert.Equal(new long[] { 1, 2, 3 }, _sink.Offers.Select(o => o.Sequence).ToArray());
+            Assert.True(retired.Status == FrameRetireStatus.Retired && retired.Delivered == 2, retired.Status + " delivered " + retired.Delivered);
+            Assert.Equal(new long[] { 1, 2 }, _sink.Offers.Select(o => o.Sequence).ToArray());
             Assert.False(retired.Losses.IsDefault);
             Assert.Empty(retired.Losses);
+            Assert.Equal(2, _control.ReadAdmitted(FrameSamples.Binding()));
+        }
+
+        //◇ The discriminating difference from oversampling: while the sink holds the activity, a sample that was
+        //◇ already due for its cadence point is given up, so that point has no frame at all and the summary must
+        //◇ say so; the samples between two points still do not.
+        [Fact]
+        public void Stream_RecordsAnHonestGap_WhenASlowSinkLetsADueSelectionGoBy()
+        {
+            Assert.Equal(FrameControlStatus.Started, _control.StartFrames(FrameSamples.Start(_clock), _sink, CancellationToken.None).Status);
+            Assert.True(Reserve());
+            Assert.Equal(IngressAnswer.Buffered, _ingress.Enqueue(FrameSamples.Frame(100)));
+            Assert.True(_sink.AwaitOffers(1), "the first frame was not offered");
+            _clock.Advance(FrameSamples.Cadence);
+            _sink.HoldNext();
+            try
+            {
+                Assert.Equal(IngressAnswer.Buffered, _ingress.Enqueue(FrameSamples.Frame(200)));
+                Assert.True(_sink.AwaitOffers(2), "the second frame was not offered");
+                _clock.Advance(FrameSamples.Cadence);
+                Assert.Equal(IngressAnswer.Buffered, _ingress.Enqueue(FrameSamples.Frame(300)));
+                Assert.Equal(IngressAnswer.Buffered, _ingress.Enqueue(FrameSamples.Frame(400)));
+            }
+            finally
+            {
+                _sink.Release();
+            }
+            Assert.True(_sink.AwaitOffers(3), "the newest sample was not offered after the sink was released");
+            EndReservation();
+
+            FrameRetireAnswer retired = RetireUntilRetired(1000);
+            Assert.True(retired.Status == FrameRetireStatus.Retired && retired.Delivered == 3 && retired.Discarded == 1,
+                retired.Status + " delivered " + retired.Delivered + " discarded " + retired.Discarded);
+            Assert.Equal(new long[] { 1, 2, 3 }, _sink.Offers.Select(o => o.Sequence).ToArray());
+            Assert.Equal("Ingress|Ordinary|1|1|True|1|0|1|True|300/300|300/300|300/300|300/300|0;", FrameSamples.Describe(retired.Losses));
             Assert.Equal(3, _control.ReadAdmitted(FrameSamples.Binding()));
+        }
+
+        //◇ A page that stops repainting after the last command sends no further callback, and the evidence video's
+        //◇ last frame is the page's final state, so the cutoff must end the last interval by itself.
+        [Fact]
+        public void Stream_DeliversTheFinalRepaintAtRetirement_WhenNoFurtherCallbackArrives()
+        {
+            Assert.Equal(FrameControlStatus.Started, _control.StartFrames(FrameSamples.Start(_clock), _sink, CancellationToken.None).Status);
+            Assert.True(Reserve());
+            Assert.Equal(IngressAnswer.Buffered, _ingress.Enqueue(FrameSamples.Frame(100)));
+            Assert.True(_sink.AwaitOffers(1), "the first frame was not offered");
+            FrameEvent repaint = FrameSamples.Frame(200);
+            Assert.Equal(IngressAnswer.Buffered, _ingress.Enqueue(repaint));
+            Assert.Equal(1, _sink.Offers.Length);
+            Assert.Equal(1, _control.ReadAdmitted(FrameSamples.Binding()));
+            EndReservation();
+
+            FrameRetireAnswer retired = RetireUntilRetired(1000);
+            Assert.True(retired.Status == FrameRetireStatus.Retired && retired.Delivered == 2 && retired.Discarded == 0,
+                retired.Status + " delivered " + retired.Delivered + " discarded " + retired.Discarded);
+            Assert.Equal(2, _sink.Offers.Length);
+            Assert.Same(repaint.Source, _sink.Offers[1].Source);
+            Assert.Equal(2, _sink.Offers[1].Sequence);
+            Assert.Empty(retired.Losses);
+            Assert.Equal(2, _control.ReadAdmitted(FrameSamples.Binding()));
         }
     }
 }

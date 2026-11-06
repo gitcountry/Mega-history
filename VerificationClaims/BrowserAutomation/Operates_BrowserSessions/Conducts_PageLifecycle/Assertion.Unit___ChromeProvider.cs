@@ -518,9 +518,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(DiagnosticsCollection.Observed, navigated.Collection);
                 Assert.True(Within(() => launcher.Observations == 2));
                 FrameEvent frame = ingress.AwaitFrame();
-                Assert.Equal(0xFF, frame.Jpeg[0]);
-                Assert.Equal(0xD8, frame.Jpeg[1]);
-                Assert.True(frame.Width > 0 && frame.Height > 0 && frame.Width <= 800 && frame.Height <= 600);
+                //◆ the callback hands over the message's own base64 JPEG text and decodes nothing: "/9j/" is
+                //◆  the encoding of the FF D8 FF a JPEG starts with. Its pixel size is read where the selected
+                //◆  sample is decoded, which is this box's delivery activity and not this provider.
+                Assert.StartsWith("/9j/", frame.Encoded, StringComparison.Ordinal);
+                Assert.True(frame.Encoded.Length % 4 == 0, "a whole base64 quad length: " + frame.Encoded.Length);
                 Assert.Same(Session, frame.Session);
                 Assert.Equal("exec-1", frame.ExecutionId);
                 Assert.Equal(ScriptedHostObservation.Domain, frame.Source.ClockDomain);
@@ -614,16 +616,16 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 throw new AggregateException("held screencast cleanup at " + (launch == null ? "profile not created" : launch.ProfileRoot), failures);
         }
 
-        //◆ actual frame identity/available bytes only; this is not a JPEG qualification.
+        //◆ actual frame identity and an encoded sample this box could admit; this is not a JPEG
+        //◆  qualification, and the pixel size is not this provider's answer to give.
         private static void AssertFrameForSession(FrameEvent frame)
         {
             Assert.NotNull(frame);
             Assert.Equal(FrameEventKind.Frame, frame.Kind);
-            Assert.False(frame.Jpeg.IsDefaultOrEmpty);
+            Assert.False(string.IsNullOrEmpty(frame.Encoded));
+            Assert.Equal(0, frame.Encoded.Length % 4);
             Assert.Same(Session, frame.Session);
             Assert.Equal("exec-1", frame.ExecutionId);
-            Assert.InRange(frame.Width, 1, Bounds.MaxWidth);
-            Assert.InRange(frame.Height, 1, Bounds.MaxHeight);
         }
 
         //◇ The clock is made to throw only while the case waits on the animated page's frames, when nothing else

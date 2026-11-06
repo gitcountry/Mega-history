@@ -18,10 +18,14 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         internal const string Domain = "frames-domain";
         internal const string Execution = "execution-1";
         internal const string Activation = "activation-1";
+        //◆ the sample size of an ordinary frame: enough bytes to carry a start-of-frame marker.
+        internal const int SampleBytes = 16;
+        internal static readonly TimeSpan Cadence = TimeSpan.FromMilliseconds(100);
         internal static readonly DateTimeOffset ImageUtc = new DateTimeOffset(2026, 10, 25, 9, 0, 0, TimeSpan.Zero);
         internal static readonly SessionRef Session = new SessionRef(Execution, "session-1", 1);
+        internal static readonly SessionRef OtherSession = new SessionRef(Execution, "session-2", 2);
 
-        internal static FrameBounds Bounds() { return new FrameBounds(64, 640, 480, TimeSpan.FromMilliseconds(100), 60); }
+        internal static FrameBounds Bounds() { return new FrameBounds(64, 640, 480, Cadence, 60); }
 
         internal static ExecutionBinding Binding() { return Binding("root-1", Execution, Activation); }
 
@@ -41,11 +45,30 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             return new ObservationTime(Domain, true, tick, tick, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
         }
 
-        internal static FrameEvent Frame(long receiptTick) { return Frame(Execution, FrameEventKind.Frame, receiptTick, null, 10, 100, 100); }
+        internal static FrameEvent Frame(long receiptTick) { return Frame(Execution, FrameEventKind.Frame, receiptTick, null, SampleBytes, 100, 100); }
 
-        internal static FrameEvent Frame(string executionId, long receiptTick) { return Frame(executionId, FrameEventKind.Frame, receiptTick, null, 10, 100, 100); }
+        internal static FrameEvent Frame(string executionId, long receiptTick) { return Frame(executionId, FrameEventKind.Frame, receiptTick, null, SampleBytes, 100, 100); }
 
-        internal static FrameEvent Held(long receiptTick, long imageTick) { return Frame(Execution, FrameEventKind.HeldFrame, receiptTick, imageTick, 10, 100, 100); }
+        internal static FrameEvent Held(long receiptTick, long imageTick) { return Frame(Execution, FrameEventKind.HeldFrame, receiptTick, imageTick, SampleBytes, 100, 100); }
+
+        //◆ the same sample as Frame, taken from another provider session of the same execution.
+        internal static FrameEvent FrameOfOtherSession(long receiptTick)
+        {
+            return new FrameEvent(FrameEventKind.Frame, Execution, OtherSession, Image(SampleBytes, 100, 100), Sampled(receiptTick, null), null, null);
+        }
+
+        //◆ a sample whose encoded length is a whole base64 quad but whose characters are not base64, so its
+        //◆  byte count is known before any decode and the decode itself then fails.
+        internal static FrameEvent Unreadable(long receiptTick)
+        {
+            return new FrameEvent(FrameEventKind.Frame, Execution, Session, "!!!!", Sampled(receiptTick, null), null, null);
+        }
+
+        //◆ a sample whose encoded length is not a whole base64 quad, refused before any decode.
+        internal static FrameEvent Ragged(long receiptTick)
+        {
+            return new FrameEvent(FrameEventKind.Frame, Execution, Session, "abc", Sampled(receiptTick, null), null, null);
+        }
 
         internal static FrameEvent Frame(string executionId, FrameEventKind kind, long receiptTick, long? imageTick, int bytes, int width, int height)
         {
@@ -54,15 +77,40 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
 
         internal static FrameEvent Frame(string executionId, FrameEventKind kind, ObservationTime source, int bytes, int width, int height)
         {
-            ImmutableArray<byte> jpeg = bytes < 0 ? default(ImmutableArray<byte>) : ImmutableArray.Create(new byte[bytes]);
-            return new FrameEvent(kind, executionId, Session, jpeg, width, height, source, null, null);
+            return new FrameEvent(kind, executionId, Session, bytes < 0 ? null : Image(bytes, width, height), source, null, null);
+        }
+
+        //◆ the base64 text of a JPEG of exactly `bytes` decoded bytes whose first start-of-frame marker
+        //◆  carries `width` x `height`. Fewer than eleven bytes cannot hold that marker, so such a sample decodes to
+        //◆  an image of no pixel size; zero bytes is the empty text.
+        internal static string Image(int bytes, int width, int height)
+        {
+            var jpeg = new byte[bytes];
+            if (bytes >= 2)
+            {
+                jpeg[0] = 0xFF;
+                jpeg[1] = 0xD8;
+            }
+            if (bytes >= 11)
+            {
+                jpeg[2] = 0xFF;
+                jpeg[3] = 0xC0;
+                jpeg[4] = 0x00;
+                jpeg[5] = 0x11;
+                jpeg[6] = 0x08;
+                jpeg[7] = (byte)(height >> 8);
+                jpeg[8] = (byte)(height & 0xFF);
+                jpeg[9] = (byte)(width >> 8);
+                jpeg[10] = (byte)(width & 0xFF);
+            }
+            return Convert.ToBase64String(jpeg);
         }
 
         internal static FrameEvent Degradation(FrameLoss loss, long notifiedTick, string stage) { return Degradation(Execution, loss, notifiedTick, stage); }
 
         internal static FrameEvent Degradation(string executionId, FrameLoss loss, long notifiedTick, string stage)
         {
-            return new FrameEvent(FrameEventKind.Degradation, executionId, Session, default(ImmutableArray<byte>), 0, 0, Point(notifiedTick), stage, loss);
+            return new FrameEvent(FrameEventKind.Degradation, executionId, Session, null, Point(notifiedTick), stage, loss);
         }
 
         //◆ a provider report of `count` lost frames whose complete source extent is first..last.
