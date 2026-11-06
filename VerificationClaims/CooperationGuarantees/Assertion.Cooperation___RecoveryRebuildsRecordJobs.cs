@@ -182,7 +182,7 @@ namespace Mega.Tests.CooperationGuarantees
                     course.Cut(), CancellationToken.None));
                 Departed(course, facts);
 
-                IRecovery recovery = Spine(course, facts, null);
+                IRecovery recovery = Spine(course, facts, new UnstartedEncoder());
                 ReconcileAnswer first = Reconciled(recovery, course, ReconcileStatus.Pending);
                 Assert.Contains(ReconcilePending.FinalizationOwed, first.Pending);
                 RecordedCommand[] observed = PersistedCommands(course, facts);
@@ -312,10 +312,22 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.NotNull(ended.Terminal);
                 Assert.Equal(Cause, ended.Terminal.Basis.FactId);
 
-                //◆ Healthy retry: the accepted terminal is the idempotence fence, so a later pass re-elects
-                //◆ nothing, re-authors nothing and the prefix does not grow.
+                //◆ Healthy retry: the fence owns only the outcome, so pass 2's own new rows are inert
+                //◆  Participant observations; a third pass then converges and appends nothing further.
                 Owed(recovery, course);
-                Assert.Equal(rows.Length, PersistedCommands(course, facts).Length);
+                RecordedCommand[] retried = PersistedCommands(course, facts);
+                RecordedCommand latched = Assert.Single(Array.FindAll(retried, row => row.Terminal != null));
+                Assert.Equal(ended.Lifecycle.Identity, latched.Lifecycle.Identity);
+                Assert.Equal(Cause, latched.Terminal.Basis.FactId);
+                Assert.Equal(LifecycleFactKind.Deadline, Assert.Single(Array.FindAll(retried,
+                    row => row.Lifecycle != null && string.Equals(row.Lifecycle.Identity, Cause))).Lifecycle.Kind);
+                for (int at = rows.Length; at < retried.Length; at++)
+                {
+                    Assert.Equal(LifecycleFactKind.Participant, retried[at].Lifecycle.Kind);
+                    Assert.Null(retried[at].Terminal);
+                }
+                Owed(recovery, course);
+                Assert.Equal(retried.Length, PersistedCommands(course, facts).Length);
 
                 Assert.Equal(ReconcileStatus.Settled,
                     recovery.Retire(course.Cut(), CancellationToken.None).Status);
@@ -882,9 +894,9 @@ namespace Mega.Tests.CooperationGuarantees
                 relativePath.Replace('/', Path.DirectorySeparatorChar));
         }
 
-        //◆ The whole spine's own composition: the real record courses and reader, the real shared outcome
-        //◆ policy, the real pure union, the real shared completeness assessor and the real WorkFiles the
-        //◆ production factory builds, with this host's own identity and clock. Only the encoder is controlled.
+        //◆ The whole spine's own composition: the real record courses/reader, outcome policy, union, shared
+        //◆ completeness assessor and the real WorkFiles the production factory builds. Controlled seams: the
+        //◆ encoder, both native retirements, qualification, and this host's process/clock identity.
         private static IRecovery Spine(ReadSelectionRecordCourse course, ExecutionFactsOffer facts,
             IVideoProcessing encoder)
         {
@@ -898,7 +910,7 @@ namespace Mega.Tests.CooperationGuarantees
             //◆  root, which sweeps only frames no accepted window or retained still promises; the two global
             //◆  native retirements, which own nothing in this claim and so truthfully answer Retired; and a
             //◆  qualification surface whose own standing stays unestablished, so no still of this claim is
-            //◆  ever certified by it. Only the encoder is controlled, as before.
+            //◆  ever certified by it.
             WorkerObligationsOffer worker = ExecutionObligationsBox.CreateWorker(options, facts.Courses,
                 facts.Read, facts.Outcome, CaptureBox.CreateWindowUnion(),
                 CaptureBox.CreateCleanup(new CaptureOptions(course.Root, course.Clock)), encoder,
@@ -931,11 +943,9 @@ namespace Mega.Tests.CooperationGuarantees
             return worker.Recovery;
         }
 
-        //◆ Reaches recovery over the real record and states the one arm this composition cannot reach: it was
-        //◆ given no completeness assessor or file surface, so it folds and rebuilds truthfully and then says
-        //◆ its finalization is owed. The claim here is the rows the pass left in the real record.
-        //◆ The pass never reports Settled from this composition, so no caller could read these cases as a
-        //◆ finalized or published execution.
+        //◆ Reaches recovery over the real record and asserts the ONE outcome this pass must answer: Pending,
+        //◆  because unresolved work and retained native custody remain, not because any port was omitted.
+        //◆  The claim here is the rows the pass left in the real record; it never reports Settled.
         private static void Owed(IRecovery recovery, ReadSelectionRecordCourse course)
         {
             ReconcileAnswer owed = Reconciled(recovery, course, ReconcileStatus.Pending);

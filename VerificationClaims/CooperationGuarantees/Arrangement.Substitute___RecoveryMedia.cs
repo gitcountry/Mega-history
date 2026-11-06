@@ -162,14 +162,13 @@ namespace Mega.Tests.CooperationGuarantees
         }
     }
 
-    //◆ This host process's own identity for one scope, as the process reader would answer it. It launches,
-    //◆  adopts and retires nothing.
+    //◆ A FIXED controlled worker identity for one scope, not an actual host observation: this named pid and
+    //◆  birth, distinct from the scenario's departed host (pid 4120). No OS process is launched or probed.
     internal sealed class ControlledProcessRead : IOwnedProcessRead
     {
         public OwnedMembers ReadMembers(OwnedScope scope)
         {
-            return new OwnedMembers(new ProcessRef(
-                System.Diagnostics.Process.GetCurrentProcess().Id,
+            return new OwnedMembers(new ProcessRef(9211,
                 new DateTimeOffset(2026, 11, 1, 12, 0, 0, TimeSpan.Zero), scope),
                 ImmutableArray<ProcessRef>.Empty);
         }
