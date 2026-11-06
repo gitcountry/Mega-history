@@ -1961,6 +1961,63 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Empty(retired.Pending);
         }
 
+        //◆ An accepted activation may freeze NO capture terms: the live owner persists
+        //◆  FrozenPolicyResolution(Unavailable, null, null, None) when its own policy resolution threw, which
+        //◆  is a supported state that deliberately does not block activation, and that null Terms round-trips
+        //◆  through the record, so a later writer replays exactly it.
+        //◆ This course IS opened and its Commands exclusion IS this process's, so retirement is the one owner
+        //◆  that must end it. It does: the course is closed and its custody cleared, and the independent
+        //◆  healthy execution still sweeps exactly its own promised membership in the same pass.
+        //◆ Nothing of this execution is swept. The frozen bound is what sizes this owner's own promised
+        //◆  membership, so without it no membership is built, and an EMPTY membership must never be handed to
+        //◆  the port: the port refuses only an unestablished set and would treat an empty one as naming
+        //◆  nothing, deleting every frame file it found.
+        //◇ The answer must not be Pending: the accepted activation is immutable and a later pass replays the
+        //◇ same row, so an owed retirement would never end and ProcessExit's retirement loop would never
+        //◇ return — the same worker hang this family already removed for a never-opened course.
+        //◇ The two closing assertions carry Root's provisional duty — disclose the cleanup debt. They are the
+        //◇ one pivot of this case: R05's result argues from the capture producers that no frame of such an
+        //◇ execution can exist, which would make this Settled with nothing claimed instead. Every assertion
+        //◇ above them holds either way, and the current body fails on those first.
+        [Fact]
+        public void Retire_EndsTheCourseWhoseActivationFrozeNoCaptureTerms_WithoutSweepingOnUnknownMembership()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var cleanup = new ScriptedFrameCleanup();
+            Settling(read, ProgressRow(4, "job-1", "attempt-1", JobStanding.Completed),
+                StillRow(5, "still-1", "frame-b"));
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(), Assessed(),
+                new ScriptedWorkFiles(), cleanup, new ScriptedVideoRetirement(),
+                new ScriptedQualificationRetirement());
+
+            //◆ One execution whose accepted activation froze no capture terms, and one independent healthy
+            //◆  execution of the same worker, whose own job is terminal.
+            offers.ScriptUnresolvedPolicy(true);
+            Reached(recovery, Request(Binding("exec-01", "activation-01")));
+            offers.ScriptUnresolvedPolicy(false);
+            Reached(recovery, Request(Binding("exec-02", "activation-01")));
+            Assert.Equal(new[] { "exec-01", "exec-02" }, Executions(recovery.ReadRetainedBindings()));
+            //◆ Both courses really opened, so this is the accepted-open family: the term-less execution is
+            //◆  distinguished from a never-opened course, whose own case is separate.
+            Assert.Equal(2, offers.Created.Count);
+            Assert.Equal(1, offers.Created[0].Opens);
+            Assert.Equal(1, offers.Created[1].Opens);
+
+            ReconcileAnswer retired = recovery.Retire(Healthy(), CancellationToken.None);
+            //◆ Both courses closed exactly once, so neither record stream is left open by a course whose
+            //◆  activation froze no terms.
+            Assert.Equal(1, offers.Created[0].Closes);
+            Assert.Equal(1, offers.Created[1].Closes);
+            Assert.Empty(recovery.ReadRetainedBindings());
+            //◆ Exactly one sweep, the healthy execution's own promised membership. The term-less execution was
+            //◆  never swept, on an empty membership or any other.
+            Assert.Equal(new[] { "frame-a", "frame-b" }, Assert.Single(cleanup.Swept));
+            //◇ Root's provisional duty, and this case's one pivot.
+            Assert.Equal(ReconcileStatus.Unavailable, retired.Status);
+            Assert.Equal(new[] { ReconcilePending.CleanupOwed }, retired.Pending);
+        }
+
         [Fact]
         public void Retire_WithNoRetainedCourseDoesNotInventCleanupResidueAfterMediaFailure()
         {

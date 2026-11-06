@@ -35,6 +35,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         private TerminalBasis _acceptedTerminal;
         private FactWriteAnswer[] _progressAnswers;
         private ParticipantIdentity _activationHost;
+        private bool _policyUnresolved;
         private bool _constructNothing;
 
         internal IList<ScriptedCourse> Created { get { return _created; } }
@@ -61,6 +62,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         //◆  that replays the activation is the one the subject itself constructs.
         internal void ScriptActivationHost(ParticipantIdentity host) { _activationHost = host; }
 
+        //◆ Whether the NEXT course handed out replays an activation that froze no capture terms. A case states
+        //◆  it before the subject constructs that course and clears it before constructing an independent
+        //◆  healthy one, so one arrangement holds both.
+        internal void ScriptUnresolvedPolicy(bool unresolved) { _policyUnresolved = unresolved; }
+
         //◆ The broken-collaborator arrangement: construction hands back no course at all.
         internal void ScriptNoCourse() { _constructNothing = true; }
 
@@ -83,6 +89,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             if (_acceptedTerminal != null) course.ScriptAcceptedTerminal(_acceptedTerminal);
             if (_progressAnswers != null) course.ScriptProgressAnswers(_progressAnswers);
             if (_activationHost != null) course.ScriptActivationHost(_activationHost);
+            if (_policyUnresolved) course.ScriptUnresolvedPolicy(true);
             _created.Add(course);
             control = course;
             commands = course;
@@ -475,6 +482,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         //◆  accepted actually proposed. A finalization must name exactly it.
         private TerminalBasis _acceptedTerminal;
         private ParticipantIdentity _activationHost;
+        private bool _policyUnresolved;
         private readonly List<FactWriteAnswer> _progressAnswers = new List<FactWriteAnswer>();
         private readonly List<FinalizedFact> _finalized = new List<FinalizedFact>();
         private readonly List<PublicationFact> _publications = new List<PublicationFact>();
@@ -598,6 +606,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         //◆  writes at activation. Unscripted it stays absent, which is the honest unestablished host.
         internal void ScriptActivationHost(ParticipantIdentity host) { _activationHost = host; }
 
+        //◆ Whether this course's replayed activation froze NO capture terms, as the live owner persists a
+        //◆  resolution that threw. It is a value, not a latch, so one arrangement can state an execution with
+        //◆  unresolved policy beside an independent healthy one.
+        internal void ScriptUnresolvedPolicy(bool unresolved) { _policyUnresolved = unresolved; }
+
         //◆ An Opened script with no activation of its own is completed from the binding it was actually asked
         //◆  about, so every opened answer carries the activation and commands prefix a real open would.
         public RecordOpenAnswer Open(ExecutionBinding binding, RecordOpenPurpose purpose, MonotonicCut cut,
@@ -609,7 +622,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             if (_open != null && _open.Status == RecordOpenStatus.Opened && _open.Activation == null
                 && binding != null)
                 return new RecordOpenAnswer(RecordOpenStatus.Opened, RecordFault.None,
-                    ActivationFor(binding, _activationHost), PrefixFor(binding, RecordStream.Commands), null);
+                    ActivationFor(binding, _activationHost, _policyUnresolved),
+                    PrefixFor(binding, RecordStream.Commands), null);
             return _open;
         }
 
@@ -624,14 +638,28 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         internal static ActivationSnapshot ActivationFor(ExecutionBinding binding, ParticipantIdentity host)
         {
+            return ActivationFor(binding, host, false);
+        }
+
+        //◆ unresolved states the EXACT resolution the live owner persists when its own policy resolution threw:
+        //◆  FrozenPolicyResolution(Unavailable, null, null, None), from ExecutionLifecycle's "resolution failure
+        //◆  stays explicit and invents no default terms; it never blocks this activation". It is a SUPPORTED
+        //◆  activation state carrying no capture terms, and its null Terms round-trips through the record by
+        //◆  design, so a later writer replays precisely this rather than a value this double invented.
+        internal static ActivationSnapshot ActivationFor(ExecutionBinding binding, ParticipantIdentity host,
+            bool unresolved)
+        {
             var capture = new CaptureTerms(TimeSpan.FromMilliseconds(500), 320, 240, 70, 1048576,
                 TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), 64, 8, 512, 8388608, 0,
                 TimeSpan.FromSeconds(1), 16);
-            var policy = new FrozenPolicyResolution(FrozenPolicyKind.Resolved, "policy-digest-01",
-                new PolicyTerms("MEGA-EVIDENCE-SETTINGS-V1", ImmutableArray<EvidenceObligation>.Empty, capture,
-                    new VideoSpecification(320, 240, 5, 400000, 16777216),
-                    new AdmissionTerms(60, 85, "exec-01", TimeSpan.FromSeconds(30))),
-                InvalidSettingsReason.None);
+            FrozenPolicyResolution policy = unresolved
+                ? new FrozenPolicyResolution(FrozenPolicyKind.Unavailable, null, null,
+                    InvalidSettingsReason.None)
+                : new FrozenPolicyResolution(FrozenPolicyKind.Resolved, "policy-digest-01",
+                    new PolicyTerms("MEGA-EVIDENCE-SETTINGS-V1", ImmutableArray<EvidenceObligation>.Empty, capture,
+                        new VideoSpecification(320, 240, 5, 400000, 16777216),
+                        new AdmissionTerms(60, 85, "exec-01", TimeSpan.FromSeconds(30))),
+                    InvalidSettingsReason.None);
             return new ActivationSnapshot(binding, "invocation-01", null, null, policy, null, host, null, null, 1,
                 "meaning-digest");
         }
