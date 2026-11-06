@@ -17,6 +17,7 @@ namespace Mega.Tests.CooperationGuarantees
     //◆  observer establishes the exit after B1 releases its pin. Retirement accepts either outcome of B1's kill racing
     //◆  the provider's own connection cut; the control loss is provoked deterministically only through B1's
     //◆  Intervene, before any retirement; no death is scripted.
+    [Collection("Mega real Chrome provider")]
     public sealed class ContainedBrowserRetirementAndLossCooperationTest
     {
         private static readonly TimeSpan Budget = ContainedBrowserParticipants.Budget;

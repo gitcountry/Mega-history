@@ -278,32 +278,28 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
 
         //◆ a page with two known full-viewport colours and its own witness of each actual PAINT: on load the
-        //◆  fill is the start colour and #state becomes "start" only after two animation frames, so the witness
-        //◆  follows a real paint rather than a script's intention; a click anywhere on the fill switches it to
-        //◆  the final colour and witnesses that paint the same way. #state is kept off-screen, so the sampled
-        //◆  region (the picture reader's own middle half, never the outer margin) is the fill alone.
-        //◆ #margin is a small OUTER-MARGIN-ONLY marker (top-left 8x8, strictly inside the outer quarter on
-        //◆  each axis, never the sampled middle half): a fixed, self-clearing repaint for a few ticks, exactly
-        //◆  the SettlingPage idiom, so a cast armed at Navigate has more than one paint to find instead of only
-        //◆  the single committed start-state paint. It clears itself well inside this case's own settle window,
-        //◆  so nothing it drives can still be running when the final-state transition happens; nothing here
-        //◆  ever paints anything after that transition. It does not touch, and is never read from, the sampled
-        //◆  region, so it cannot be mistaken for evidence about either declared colour.
+        //◆  fill is the start colour and #state becomes "start" only after two animation frames. #margin is a
+        //◆  small OUTER-MARGIN-ONLY repaint (top-left 8x8, never the sampled middle half) that keeps the cast
+        //◆  fed until a real stop action (#stopMargin) clears it; a click on the fill then paints the final
+        //◆  colour and witnesses it the same way, clearing the margin too (idempotent), so no animation runs
+        //◆  after the final transition.
         private static string TwoStatePage()
         {
             string html = "<style>html,body{margin:0;height:100%;overflow:hidden}"
                 + "#fill{position:fixed;left:0;top:0;width:100%;height:100%;background:" + Rgb(StartFill) + "}"
                 + "#margin{position:fixed;left:0;top:0;width:8px;height:8px;background:#000}"
-                + "#state{position:fixed;left:-9999px;top:0}</style>"
-                + "<div id='fill'></div><div id='margin'></div><div id='state'></div><script>"
+                + "#state{position:fixed;left:-9999px;top:0}"
+                + "#stopMargin{position:fixed;left:-9999px;top:8px;width:1px;height:1px}</style>"
+                + "<div id='fill'></div><div id='margin'></div><div id='state'></div>"
+                + "<div id='stopMargin'></div><script>"
                 + "var fill=document.getElementById('fill'),margin=document.getElementById('margin'),"
-                + "state=document.getElementById('state');"
-                + "var mn=0,mh=setInterval(function(){mn++;margin.style.background=(mn%2?'#fff':'#000');"
-                + "if(mn>=8){clearInterval(mh);}},30);"
+                + "state=document.getElementById('state'),stop=document.getElementById('stopMargin');"
+                + "var mn=0,mh=setInterval(function(){mn++;margin.style.background=(mn%2?'#fff':'#000');},30);"
+                + "stop.addEventListener('click',function(){clearInterval(mh);});"
                 + "function painted(name){requestAnimationFrame(function(){requestAnimationFrame(function(){"
                 + "state.textContent=name;});});}"
-                + "fill.addEventListener('click',function(){fill.style.background='" + Rgb(FinalFill)
-                + "';painted('final');});painted('start');</script>";
+                + "fill.addEventListener('click',function(){clearInterval(mh);fill.style.background='"
+                + Rgb(FinalFill) + "';painted('final');});painted('start');</script>";
             return "data:text/html," + Uri.EscapeDataString(html);
         }
 
@@ -779,24 +775,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return last;
         }
 
-        //◆ The provider's own final-paint scope, which only a real browser can establish: AFTER source flow is
-        //◆  established and a page reaches a visual end state the page itself has witnessed, the sample the
-        //◆  cast hands over LAST must be a picture of THAT state. This is not a claim about static-page initial
-        //◆  delivery or held-frame production: those are the capture layer's own duties (PRODUCT's cadence and
-        //◆  held-frame disclosures), unrelated to what this provider case establishes. The neighbouring quiet
-        //◆  case deliberately claims less than final paint, because receiving a sample and then seeing silence
-        //◆  cannot tell a final paint from a stale repeat of an earlier one.
-        //◆ The established-flow prerequisite is a bounded, honest wait: AwaitFrame requires one real sample to
-        //◆  reach ingress before anything about the final state is measured, and fails on its own watchdog with
-        //◆  its own words if none ever arrives. That failure is a prerequisite miss, not a missed final paint,
-        //◆  and it must never be read as the latter. The margin-only animation that gives the cast more than one
-        //◆  paint to find is confined to TwoStatePage's own outer margin and never the sampled region; it is a
-        //◆  flow aid, not evidence for either declared colour, and nothing in this file forces any further paint
-        //◆  once the final-state transition has happened.
-        //◆ What AwaitFrame does NOT establish: that a silent cast means Chrome produced no event. The
-        //◆  provider's own OnCastFrame callback has one still-unexcluded silent-drop branch (an unreadable
-        //◆  message is discarded before any counter or degradation), so "no frame reached ingress" and "Chrome
-        //◆  sent nothing" remain two different, undistinguished facts here; this case names the former only.
+        //◆ The provider's own final-paint scope: AFTER source flow is established (AwaitFrame, below) and the
+        //◆  page reaches a witnessed visual end state, the cast's LAST sample must be a picture of that state.
+        //◆  Not proved here: static-page initial delivery/held-frame production (the capture layer's own duty),
+        //◆  and that a silent cast means Chrome sent nothing (OnCastFrame's unreadable-message branch stays
+        //◆  unexcluded) - AwaitFrame failing is a prerequisite miss, never a missed-final-paint claim.
         //◆ The oracle for the final state is the picture, not the bytes: byte inequality would show only that
         //◆  something changed, while here each delivered sample is decoded and classified against the two
         //◆  colours the document itself declares. A cast that stopped one paint early therefore fails - its last
@@ -827,11 +810,15 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate,
                     TwoStatePage(), null, Cut(Budget), CancellationToken.None).Status);
 
-                //◆ established flow, positively witnessed, BEFORE anything about the final state is measured:
-                //◆  a prerequisite for observing provider final-paint fidelity, not a claim about static-page
-                //◆  delivery. A cast that never hands over this one sample fails here, honestly, on AwaitFrame's
-                //◆  own watchdog message - never silently passed and never mistaken for the final-paint oracle.
+                //◆ established flow, positively witnessed before either state is measured; fails here, on
+                //◆  AwaitFrame's own watchdog message, if the cast never hands over one.
                 AssertFrameForSession(ingress.AwaitFrame());
+
+                //◆ a real stop action, not a timing guess: clears the margin marker now that flow is
+                //◆  established, so the settle-based reads below see an unchanging page as they did before
+                //◆  the margin existed.
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget,
+                    "#stopMargin", null, Cut(Budget), CancellationToken.None).Status);
 
                 //◆ the page's own witness that the start colour was really painted, and then the cast's last
                 //◆  word on that unchanging page. Both samples are taken at a settled cast rather than by
