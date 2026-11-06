@@ -686,6 +686,130 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal("exec-1", frame.ExecutionId);
         }
 
+        //◆ The owner's own retirement ending a live frame reservation when NOTHING can ever confirm the
+        //◆  context closure it requests: a real delivered frame on an active reservation, this case's own kill of
+        //◆  the browser root observed as a recorded control loss, and only then Retire — with no EndSession and
+        //◆  no Unsubscribe before it, so the whole cast end is retirement's to drive. The duty is resource
+        //◆  progress: the reservation this provider took ends exactly once, nothing is enqueued after it, and the
+        //◆  bounded course reaches Done with every owned join settled.
+        //◆ The first pass is asked on a zero cut deliberately, so the course reaches its own disconnection
+        //◆  without having awaited the close it just requested. That pass's answer is RECORDED, never asserted: a
+        //◆  cut lapsed on arrival can still truthfully answer Done when every fact it needs already settled, so
+        //◆  the subject is the bounded course that follows and not a mandatory expiry.
+        //◆ The handed-over count is frozen only AFTER that retirement is observed, because frames already
+        //◆  admitted when it began may legitimately drain while it joins. What is required across the join is the
+        //◆  single reservation end and no enqueue after it; the idempotent third ask then adds nothing at all.
+        //◇ Proof limit: the kill is what makes the unconfirmable closure positive. A zero cut alone does not
+        //◇  stop that close completing, and the held-callback case above already drives a retirement-only cast end
+        //◇  to Done while it does complete. Whether the SDK's own disconnect cascade still publishes a context
+        //◇  closure here is not established by any source this suite owns, so a green here is not a proof of the
+        //◇  branch and only a red is decisive.
+        [Fact]
+        public void ChromeProvider_EndsItsFrameReservationOnceAndRetiresDone_WhenNoContextClosureCanBeConfirmed()
+        {
+            Exception failure = null;
+            using (var launcher = new JobLaunchedChrome())
+            {
+                var ingress = new RecordingIngress();
+                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), ingress, TimeProvider.System);
+                try
+                {
+                    IProviderPage page = Opened(provider, launcher);
+                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, AnimatedPage(), null, Cut(Budget), CancellationToken.None).Status);
+                    Assert.Equal(ProviderStatus.Done, page.Subscribe(Bounds, Session, Cut(Budget), CancellationToken.None).Status);
+                    AssertFrameForSession(ingress.AwaitFrame());
+                    Assert.Equal(1, ingress.Begins);
+                    Assert.Equal(0, ingress.Ends);
+
+                    //◆ the one condition this case exists for, established before any retirement step runs:
+                    //◆  the peer that would acknowledge a context closure is gone, and this provider has recorded
+                    //◆  that loss itself, so no later confirmation of that closure is possible.
+                    launcher.KillRoot();
+                    Assert.True(launcher.RootExited);
+                    Eventually(() => provider.ReadDisconnect().Disconnected,
+                        "the control loss was never recorded, so an unconfirmable closure is not yet established");
+
+                    ProviderCloseOutcome unawaited = provider.Retire(null, null, Cut(TimeSpan.Zero), CancellationToken.None);
+                    _output.WriteLine("the zero-cut first retirement answered " + unawaited.Status.ToString()
+                        + " with callbacks still running " + unawaited.CallbacksStillRunning.ToString(CultureInfo.InvariantCulture)
+                        + "; " + ingress.Describe());
+
+                    //◆ the ordinary bounded course, each pass on its own fresh cut of the shipping pass
+                    //◆  length. Convergence is the subject; one pass sufficing is not claimed.
+                    int passes = 0;
+                    ProviderCloseOutcome retired = null;
+                    while (passes < RetirePasses)
+                    {
+                        retired = provider.Retire(null, null, Cut(PassBudget), CancellationToken.None);
+                        passes++;
+                        if (retired.Status == ProviderStatus.Done && retired.CallbacksStillRunning == 0) break;
+                        if (retired.Status == ProviderStatus.Failed || retired.Status == ProviderStatus.Closed) break;
+                        if (passes < RetirePasses) Thread.Sleep(RetirePauseMilliseconds);
+                    }
+                    _output.WriteLine("unconfirmable-closure retirement converged to " + retired.Status.ToString()
+                        + " after " + passes.ToString(CultureInfo.InvariantCulture) + " of " + RetirePasses.ToString(CultureInfo.InvariantCulture)
+                        + " passes; " + ingress.Describe() + "; driver " + provider.ReadDriverIdentity());
+                    if (retired.Status != ProviderStatus.Done || retired.CallbacksStillRunning != 0)
+                        throw new InvalidOperationException(DriverDiagnosis(provider, retired, unawaited.Status, passes) + "; " + ingress.Describe());
+                    Assert.Equal(ProviderStatus.Done, retired.Status);
+                    Assert.Equal(0, retired.CallbacksStillRunning);
+
+                    Assert.Equal(1, ingress.Begins);
+                    Assert.Equal(1, ingress.Ends);
+                    Assert.Equal(0, ingress.LateEnqueues);
+                    int handedOver = ingress.Events().Length;
+                    Assert.True(handedOver >= 1, "no frame was ever handed over, so no reservation was ever live: " + ingress.Describe());
+
+                    //◆ and the third ask changes nothing: Done again, the same one end, and not a single
+                    //◆  further event, so the release above is terminal rather than merely first.
+                    ProviderCloseOutcome again = provider.Retire(null, null, Cut(Budget), CancellationToken.None);
+                    Assert.Equal(ProviderStatus.Done, again.Status);
+                    Assert.Equal(0, again.CallbacksStillRunning);
+                    Assert.Equal(1, ingress.Ends);
+                    Assert.Equal(0, ingress.LateEnqueues);
+                    Assert.Equal(handedOver, ingress.Events().Length);
+                }
+                catch (Exception primary) { failure = primary; }
+                finally
+                {
+                    //◆ this case's owned resources are retired and accounted whatever the assertion did; the
+                    //◆  Job's own disposal still owns the native cleanup, and the profile accounting is asked only
+                    //◆  on a course that actually completed, as the shared retirement helper also does.
+                    try
+                    {
+                        Assert.Equal(RetireOwnedStatus.Retired, launcher.Retire(new RetireOwnedRequest(Scope, Cut(Budget)), CancellationToken.None).Status);
+                        if (failure == null) AccountedCleanupAfterCustody(provider, launcher);
+                    }
+                    catch (Exception cleanup)
+                    {
+                        failure = failure == null ? cleanup : new AggregateException("the retirement assertion and this case's own cleanup both failed", failure, cleanup);
+                    }
+                }
+            }
+            //◆ the same owner independently afterwards: a fresh launcher, provider and session whose cast is
+            //◆  ended the shipping way still captures a real frame and retires Done, so nothing above is a
+            //◆  precondition for the ordinary course. Asked only when the subject held, so a red names one cause.
+            if (failure == null)
+            {
+                using (var fresh = new JobLaunchedChrome())
+                {
+                    var freshIngress = new RecordingIngress();
+                    var freshProvider = new ChromeProvider(fresh, new ScriptedHostObservation(TimeProvider.System), freshIngress, TimeProvider.System);
+                    IProviderPage page = Opened(freshProvider, fresh);
+                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, AnimatedPage(), null, Cut(Budget), CancellationToken.None).Status);
+                    Assert.Equal(ProviderStatus.Done, page.Subscribe(Bounds, Session, Cut(Budget), CancellationToken.None).Status);
+                    AssertFrameForSession(freshIngress.AwaitFrame());
+                    Assert.Equal(ProviderStatus.Done, page.Unsubscribe(Cut(Budget), CancellationToken.None).Status);
+                    Assert.Equal(1, freshIngress.Begins);
+                    Assert.Equal(1, freshIngress.Ends);
+                    RetiredWithAccountedCleanup(freshProvider, fresh);
+                    Assert.Equal(1, freshIngress.Ends);
+                    Assert.Equal(0, freshIngress.LateEnqueues);
+                }
+            }
+            if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+        }
+
         //◆ The provider half of the quiet-page promise, which only a real browser can show: a page that stops
         //◆  repainting hands a real sample over to ingress, and the cast is then observed silent across its
         //◆  own settle window instead of producing further samples. Whether a still page's last sample is kept
