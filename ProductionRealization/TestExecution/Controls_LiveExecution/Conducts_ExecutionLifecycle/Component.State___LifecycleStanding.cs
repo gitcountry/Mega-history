@@ -82,8 +82,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //◆  this law forbids.
         //◆ The check, the assignment and that advance share the admission gate, so two closers can never both
         //◆  observe an unclosed phase and let the second one's reading land over the first one's.
-        //◇ Phase is monotonic and Ending has exactly one producer -- this method -- so a phase already Ending or
-        //◇ beyond means this execution's own admission closure is already the frozen one.
+        //◇ Ending has exactly one producer -- this method -- so reaching it preserves the first closure. A
+        //◇ phase already at or beyond Ending refuses a later closure either way: this method already froze
+        //◇ one, or the execution reached Released without ever closing admission -- never a claim that
+        //◇ Released proves a prior close, only that a later reading must not become this execution's cutoff.
         internal void CloseAdmission(ObservationTime observed)
         {
             lock (_runnerLossGate)
