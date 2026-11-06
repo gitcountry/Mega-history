@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecution.Settles_ExecutionObligations;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
@@ -28,6 +29,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         private const string OverFrame = "inv-pair-live-overframe";
         private const string BadVocabulary = "inv-pair-live-authoring";
         private const string Quiet = "inv-pair-live-quiet";
+        private const string ClockOutage = "inv-pair-live-clockoutage";
+        private const string AfterOutage = "inv-pair-live-afteroutage";
 
         private static ScriptActivateRequest Activation(string invocation, string durationOverride)
         {
@@ -38,9 +41,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         //◆ One launched private host per fixture, as the runner actually launches them: each owns its own real
         //◆  record course and its own real lifecycle, so a predecessor's release is read at the predecessor's
         //◆  own root and never at the successor's.
-        private static LivePairHost Host(List<LivePairHost> hosts, string name)
+        //◆ arrangeClock, when a case supplies one, wraps the host's own REAL observation; every other port stays
+        //◆  exactly what this host builds.
+        private static LivePairHost Host(List<LivePairHost> hosts, string name,
+            Func<IHostObservation, IHostObservation> arrangeClock = null)
         {
-            var host = new LivePairHost(name, ChannelPairing.SelfIdentity(), TimeProvider.System);
+            var host = new LivePairHost(name, ChannelPairing.SelfIdentity(), TimeProvider.System,
+                arrangeClock: arrangeClock);
             hosts.Add(host);
             return host;
         }
@@ -495,6 +502,105 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                         Quiet + " reported a completion failure with no authored row at all");
                     Assert.True(quietEnd.OutcomeKnown && quietEnd.Outcome == TerminalOutcome.Succeeded,
                         Quiet + " did not end Succeeded: outcome=" + quietEnd.Outcome + " " + Course(quiet));
+                });
+            }
+            catch (Exception error) { primary = error; }
+            DisposeHosts(hosts, primary);
+        }
+
+        //◆ The whole join for a completion the RUNTIME itself could not establish, over the real fixture, the real
+        //◆ authenticated pipe, the real codec and the real lifecycle. The host observation is the real one with its
+        //◆ clock reading withheld for the span of one Execute: the lifecycle then takes its own pre-line answer,
+        //◆ which states Unestablished before the row is admitted, so that row reaches no admission, no issuance,
+        //◆ no result and no uncertainty, and no runtime fact anywhere can carry its failure.
+        //◆ The execution must NOT end Succeeded. End carries this caller's witness, the real lifecycle elects
+        //◆ Failed from it, that terminal is immutable under a second End, and the row is never sent again.
+        //◆ Then a healthy successor on the same runner activates, ends Succeeded and proves the outage poisoned
+        //◆ neither the runner gate nor the next execution.
+        //◇ The withheld span is declared around the one Execute call rather than counted, and the host records
+        //◇ that it actually withheld a reading, so the case rests on the outage covering that operation and not on
+        //◇ which read it happened to be. No sleep, no production hook and no scripted runtime answer.
+        //◇ Only the clock read at the pre-line gate is reachable here: this execution activated normally, so its
+        //◇ live cut and acknowledgement are present, and nothing is pending, which is why the Unestablished answer
+        //◇ is attributable to the withheld reading alone.
+        [Fact]
+        public void EndExecution_ElectsFailedImmutably_WhenTheRuntimeCouldNotEstablishASupportedRowsCompletion()
+        {
+            var hosts = new List<LivePairHost>();
+            Exception primary = null;
+            try
+            {
+                ChannelPairings.With(pairings =>
+                {
+                    RunnerScope runner = FitSharpToRuntimeBox.CreateRunnerScope();
+
+                    HeldClockHost held = null;
+                    LivePairHost outage = Host(hosts, "clockoutage", real => held = new HeldClockHost(real));
+                    ChannelPairing outagePairing = pairings.Create(runner, outage.Served);
+                    Assert.Equal(StartRuntimeStatus.Started, outagePairing.Start().Status);
+                    AssertTheRuntimeActivated(
+                        outagePairing.Fixture.Activate(Activation(ClockOutage, null), CancellationToken.None),
+                        outage, ClockOutage);
+                    Assert.NotNull(held);
+
+                    held.Withholding = true;
+                    ScriptRowAnswer unestablished;
+                    try
+                    {
+                        unestablished = outagePairing.Fixture.Execute(
+                            Row(ImmutableArray.Create("EnterText", "#name", "Ada")), CancellationToken.None);
+                    }
+                    finally { held.Withholding = false; }
+                    Assert.True(held.WithheldReads > 0,
+                        ClockOutage + " never reached a withheld reading, so its answer proves nothing");
+                    Assert.True(unestablished.Status == ScriptRowStatus.Unestablished
+                        && !unestablished.ContinueScript, ClockOutage
+                        + " did not answer an unestablished completion: " + unestablished.Status + " "
+                        + unestablished.Message);
+                    Assert.Equal(1, outage.Served.Executes.Count);
+
+                    ScriptEndAnswer failed =
+                        outagePairing.Fixture.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
+                    Assert.True(failed.Status == ScriptEndStatus.Released, ClockOutage + " was not released: end="
+                        + failed.Status + " message=" + failed.Message + " " + Course(outage));
+                    Assert.True(outage.Served.Ends.Single().SupportedCompletionFailed,
+                        ClockOutage + " ended without reporting the completion the runtime could not establish: "
+                            + Course(outage));
+                    Assert.True(failed.OutcomeKnown && failed.Outcome == TerminalOutcome.Failed,
+                        ClockOutage + " did not end Failed: known=" + failed.OutcomeKnown + " outcome="
+                            + failed.Outcome + " " + Course(outage));
+                    //◆ The row itself stays honest: it was never admitted, issued, concluded or left uncertain,
+                    //◆ so the Failed terminal rests on the unestablished completion and on no invented effect.
+                    AssertNoOperationWasRecorded(outage, ClockOutage);
+
+                    //◆ The decided terminal is immutable against a LATER end that reports no failure at all: asked
+                    //◆ again at the real run control with the witness false, this execution still answers the
+                    //◆ Failed terminal it already elected, and still ran no operation.
+                    EndAnswer reasked = outage.Served.End(new EndRequest(outage.Binding(ClockOutage),
+                        "pair-reask-" + ClockOutage, outage.Cut(), false), CancellationToken.None);
+                    Assert.True(reasked.Terminal != null && reasked.Terminal.Outcome == TerminalOutcome.Failed,
+                        ClockOutage + " did not keep its Failed terminal on a later end reporting no failure: "
+                            + reasked.Status + "/" + (reasked.Terminal == null
+                                ? "no terminal" : reasked.Terminal.Outcome.ToString()));
+                    Assert.Equal(1, outage.Served.Executes.Count);
+                    AssertNoOperationWasRecorded(outage, ClockOutage);
+
+                    //◆ The next execution of the same runner is unaffected: it activates, authors nothing and ends
+                    //◆ Succeeded, so neither the gate nor the witness carried across the outage.
+                    LivePairHost healthy = Host(hosts, "afteroutage");
+                    ChannelPairing healthyPairing = pairings.Create(runner, healthy.Served);
+                    Assert.Equal(StartRuntimeStatus.Started, healthyPairing.Start().Status);
+                    AssertTheRuntimeActivated(
+                        healthyPairing.Fixture.Activate(Activation(AfterOutage, null), CancellationToken.None),
+                        healthy, AfterOutage);
+                    ScriptEndAnswer next =
+                        healthyPairing.Fixture.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
+                    Assert.True(next.Status == ScriptEndStatus.Released, AfterOutage + " was not released: end="
+                        + next.Status + " " + Course(healthy));
+                    Assert.False(healthy.Served.Ends.Single().SupportedCompletionFailed,
+                        AfterOutage + " inherited a completion failure from the previous execution");
+                    Assert.True(next.OutcomeKnown && next.Outcome == TerminalOutcome.Succeeded,
+                        AfterOutage + " did not end Succeeded: outcome=" + next.Outcome + " " + Course(healthy));
                 });
             }
             catch (Exception error) { primary = error; }

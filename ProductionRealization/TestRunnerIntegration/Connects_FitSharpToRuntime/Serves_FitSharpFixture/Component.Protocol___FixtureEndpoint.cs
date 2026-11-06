@@ -224,9 +224,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (refusal != null) return Stop(LineStatus.Refused, refusal);
             AuthoredLine line = FitSharpVocabulary.Translate(request);
             string id = NextId();
-            //◆ From here the row is this execution's own supported operation, so every answer that leaves its
-            //◆  completion unestablished is a supported-completion failure. Only the runtime's own typed deadline
-            //◆  answer is not: that deadline carries its own cause and terminal.
+            //◆ From here the row is this execution's own supported operation, so an answer that establishes no
+            //◆  completion for it is a supported-completion failure, as EndRequest.SupportedCompletionFailed
+            //◆  states. An answer that states the runtime's OWN deadline or withdrawal is not, whether it arrives
+            //◆  as the typed deadline notice or as a decoded line answer: those carry their own cause.
             ImmutableArray<byte> payload = _codec.EncodeExecute(new ExecuteRequest(_activated, id, line));
             if (payload.IsDefault) return StopAsCompletionFailure(LineStatus.Refused, "the line cannot be encoded within the frame bound");
             ChannelReply reply = _channel.Send(new ChannelFrame(ChannelFrameKind.Execute, id, payload), cut, cancellation);
@@ -242,9 +243,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             LineAnswer answer = _codec.DecodeLineAnswer(reply.Payload);
             if (answer == null) return StopAsCompletionFailure(LineStatus.Unestablished, "malformed line answer");
             ScriptRowAnswer row = FitSharpVocabulary.Answer(answer);
-            //◇ Kept beside the unestablished answers above because an accepted result's own append may not be
-            //◇ durable, so the runtime's accepted summary cannot be relied on to carry this failure.
-            if (row.Status == ScriptRowStatus.FailedContinue || row.Status == ScriptRowStatus.FailedStop)
+            //◆ A decoded answer reports too, for a completed failure and for a completion the runtime states it
+            //◆  did not establish. The runtime answers the second for its own reasons, including before this row
+            //◆  was ever admitted, so the row is then in no fact of its own and nothing downstream carries it.
+            //◇ A completed failure is kept here because an accepted result's own append may not be durable, so the
+            //◇ runtime's accepted summary cannot be relied on to carry it either.
+            if (row.Status == ScriptRowStatus.FailedContinue || row.Status == ScriptRowStatus.FailedStop
+                || row.Status == ScriptRowStatus.Unestablished)
                 _supportedCompletionFailed = true;
             if (!row.ContinueScript) _rowsStopped = true;
             return row;

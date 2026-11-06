@@ -3026,25 +3026,32 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.True(refused.UnsupportedFormat);
                 Assert.Null(refused.Commands);
                 Assert.Null(refused.Activation);
-                Assert.Equal(retained, File.ReadAllBytes(arrangement.CommandsPath));
+                Assert.Equal(retained, BytesAfter("the live refusal", arrangement.CommandsPath));
 
                 //◆ The exclusion that refused attempt took is released, so recovery acquires the same stream and
                 //◆ reads the activation the retained rows actually hold. A refusal that kept the handle would
                 //◆ answer Busy or Unavailable here, and one that could not read v3 rows would answer no activation.
+                //◇ An acquiring course holds the stream ReadWrite while it is open, which an ordinary whole-file
+                //◇ read may not share, so this course's own bytes are compared only after its close is observed.
                 IRecordControl recovery;
                 arrangement.Course(out recovery, out _, out _);
                 RecordOpenAnswer opened = recovery.Open(arrangement.Binding, RecordOpenPurpose.Recovery,
                     arrangement.Cut(), CancellationToken.None);
-                Assert.True(opened.Status == RecordOpenStatus.Opened, "recovery did not open the retained stream: "
-                    + opened.Status + "/" + opened.Fault);
-                Assert.False(opened.UnsupportedFormat);
-                Assert.NotNull(opened.Commands);
-                Assert.NotNull(opened.Activation);
-                Assert.Equal(activation.InvocationId, opened.Activation.InvocationId);
-                Assert.Equal(activation.MeaningDigest, opened.Activation.MeaningDigest);
-                Assert.Equal(activation.Policy.Digest, opened.Activation.Policy.Digest);
-                Assert.Equal(retained, File.ReadAllBytes(arrangement.CommandsPath));
-                Assert.True(recovery.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+                RecordCloseAnswer released;
+                try
+                {
+                    Assert.True(opened.Status == RecordOpenStatus.Opened,
+                        "recovery did not open the retained stream: " + opened.Status + "/" + opened.Fault);
+                    Assert.False(opened.UnsupportedFormat);
+                    Assert.NotNull(opened.Commands);
+                    Assert.NotNull(opened.Activation);
+                    Assert.Equal(activation.InvocationId, opened.Activation.InvocationId);
+                    Assert.Equal(activation.MeaningDigest, opened.Activation.MeaningDigest);
+                    Assert.Equal(activation.Policy.Digest, opened.Activation.Policy.Digest);
+                }
+                finally { released = recovery.Close(arrangement.Cut(), CancellationToken.None); }
+                Assert.True(released.CommandsClosed, "the recovery course did not release the retained stream");
+                Assert.Equal(retained, BytesAfter("the recovery course released it", arrangement.CommandsPath));
 
                 //◆ The discrimination: being a version this cut establishes AT ALL is why recovery could read the
                 //◆ stream above. The same stream under a version it does not establish is refused for recovery
@@ -3059,7 +3066,20 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(RecordOpenStatus.Refused, refusedRecovery.Status);
                 Assert.True(refusedRecovery.UnsupportedFormat);
                 Assert.Null(refusedRecovery.Activation);
-                Assert.Equal(unknown, File.ReadAllBytes(arrangement.CommandsPath));
+                Assert.Equal(unknown, BytesAfter("the recovery refusal", arrangement.CommandsPath));
+            }
+        }
+
+        //◆ The stream's own bytes at a named stage. A course that is open holds the stream ReadWrite, which an
+        //◆  ordinary whole-file read may not share, so a sharing failure here means a handle is still held at that
+        //◆  stage; the stage is named so that failure is attributable instead of reading as damaged bytes.
+        private static byte[] BytesAfter(string stage, string path)
+        {
+            try { return File.ReadAllBytes(path); }
+            catch (IOException error)
+            {
+                throw new IOException("the commands stream was still held after " + stage + ": " + error.Message,
+                    error);
             }
         }
 

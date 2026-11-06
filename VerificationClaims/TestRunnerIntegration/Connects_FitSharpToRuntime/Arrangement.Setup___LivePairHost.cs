@@ -36,11 +36,15 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         private readonly List<ICommandFactReader> _readers = new List<ICommandFactReader>();
         private readonly TimeProvider _time;
 
+        //◆ arrangeClock wraps the REAL host observation this host built, exactly as arrangeCapture wraps the real
+        //◆  Record capture: a case that needs an actual external outage states it on the real reading rather than
+        //◆  replacing the clock owner. The lifecycle receives the wrapper; Clock stays the real one it wraps.
         internal LivePairHost(string caseName, ProcessRef self, TimeProvider time,
             IFrameStreamControl frameLossSource = null,
             Func<IRecordCapture, IRecordCapture> arrangeCapture = null,
             Action<LifecycleFact> beforeLifecycleWrite = null,
-            Action<BoundaryObservationRequest, ObservationAnswer> observeBoundary = null)
+            Action<BoundaryObservationRequest, ObservationAnswer> observeBoundary = null,
+            Func<IHostObservation, IHostObservation> arrangeClock = null)
         {
             _time = time;
             _base = Path.Combine(Path.GetTempPath(), "mi31-live-pair", caseName + "-" + Guid.NewGuid().ToString("N"));
@@ -66,9 +70,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             }
             IRecordCommands commands = beforeLifecycleWrite == null
                 ? _facts.Commands : new HeldLifecycleWrite(_facts.Commands, beforeLifecycleWrite);
+            IHostObservation observed = arrangeClock == null ? Clock : arrangeClock(Clock);
             Served = new ObservedRunControl(LiveExecutionBox.Create(Root, time, Opens, commands, _facts.Capture, _facts.Read,
                 _facts.Outcome, Neighbours, Neighbours, Neighbours, captureControl, Handoff, Neighbours, Processes,
-                Processes, Clock), observeBoundary);
+                Processes, observed), observeBoundary);
         }
 
         internal StorageRoot Root { get; }
@@ -230,6 +235,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         internal List<RunActivationAnswer> ActivationAnswers { get; } = new List<RunActivationAnswer>();
         internal List<EndRequest> Ends { get; } = new List<EndRequest>();
         internal List<AwaitReleaseRequest> Releases { get; } = new List<AwaitReleaseRequest>();
+        //◆ Every authored line that actually reached the real run control, so a case can show that an operation
+        //◆  whose completion was never established was asked for exactly once and never replayed.
+        internal List<ExecuteRequest> Executes { get; } = new List<ExecuteRequest>();
         internal int ActivateCalls { get { lock (_gate) return Activations.Count; } }
 
         public RunActivationAnswer Activate(RunActivationRequest request, IScriptStop stop, CancellationToken cancellation)
@@ -241,7 +249,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         }
 
         public LineAnswer Execute(ExecuteRequest request, CancellationToken cancellation)
-        { return _real.Execute(request, cancellation); }
+        {
+            lock (_gate) Executes.Add(request);
+            return _real.Execute(request, cancellation);
+        }
 
         public ObservationAnswer ObserveBoundary(BoundaryObservationRequest request, CancellationToken cancellation)
         {
@@ -264,6 +275,37 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 
         public RunRetireAnswer Retire(RunRetireRequest request, CancellationToken cancellation)
         { return _real.Retire(request, cancellation); }
+    }
+
+    //◆ The real host observation, with its clock reading withheld for the span a case declares. Every member
+    //◆  forwards to the real owner; only ReadClock can answer nothing, and only while Withholding is set, which
+    //◆  is the shape the real reading already has when its context cannot be read (IHostObservation.ReadClock).
+    //◆ Withholding is a declared WINDOW, not a count: it answers nothing for every read inside the span the case
+    //◆  opened and the real reading outside it, so no case depends on which ordinal read it lands on.
+    //◇ WithheldReads is the positive witness that the outage actually reached a reading; a case asserting an
+    //◇ outage effect without it would pass even if the window never covered one.
+    internal sealed class HeldClockHost : IHostObservation
+    {
+        private readonly IHostObservation _real;
+
+        internal HeldClockHost(IHostObservation real) { _real = real; }
+
+        internal bool Withholding { get; set; }
+        internal int WithheldReads { get; private set; }
+
+        public ObserveProcessesResult ObserveProcesses(ObserveProcessesRequest request,
+            CancellationToken cancellation)
+        { return _real.ObserveProcesses(request, cancellation); }
+
+        public MachineSampleResult SampleMachine(MachineSampleRequest request, CancellationToken cancellation)
+        { return _real.SampleMachine(request, cancellation); }
+
+        public ClockReading ReadClock()
+        {
+            if (!Withholding) return _real.ReadClock();
+            WithheldReads++;
+            return null;
+        }
     }
 
     //◆ Controls when the test calls the real lifecycle writer; all writes and answers belong to Record.

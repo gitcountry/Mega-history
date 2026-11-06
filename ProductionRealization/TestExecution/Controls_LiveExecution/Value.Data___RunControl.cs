@@ -238,13 +238,17 @@ namespace Mega.TestExecution.Controls_LiveExecution
         //◆ This field's whole meaning, and the caller duty on both sides of it.
         //◆ True states that at least one operation of this execution, authored for an ALREADY ACTIVATED execution
         //◆  and accepted by the caller's supported vocabulary, either was answered as completed-failed or reached
-        //◆  no established completion at all -- its line could not be encoded within the transport frame, its send
-        //◆  was undelivered, the transport refused it, the exchange ended without an answer, or the reply did not
-        //◆  decode. A caller states it for its own execution only, once, and never withdraws it.
-        //◆ False states the absence of that witness, never that every operation succeeded. Four things leave it
-        //◆  false and a caller may not report any of them here: an authored row the caller's own vocabulary
-        //◆  refused, a row attempted with no activation, a row refused because an earlier row already stopped the
-        //◆  script, and the runtime's own typed deadline answer, which carries its own cause and terminal.
+        //◆  no established completion. Both ways that happens are included: the answer did not arrive or did not
+        //◆  decode -- the line exceeded the transport frame, the send was undelivered, the transport refused it,
+        //◆  the exchange ended without an answer, or the reply was undecodable -- OR the answer arrived and stated
+        //◆  that the completion itself was not established, which the runtime answers for its own reasons,
+        //◆  including before the operation was ever admitted.
+        //◆ A caller states it for its own execution only, once, and never withdraws it.
+        //◆ False states the absence of that witness, never that every operation succeeded. These leave it false
+        //◆  and a caller may not report any of them here: an authored row the caller's own vocabulary refused, a
+        //◆  row attempted with no activation, a row refused because an earlier row already stopped the script, and
+        //◆  an answer stating the runtime's OWN deadline or withdrawal, whether it arrives as the typed deadline
+        //◆  notice or as a decoded line answer, because each of those carries its own cause and terminal.
         //◆ Required, so an end never omits what its caller observed; a receiver may not default it.
         //◇ Needed because the caller observes answers the runtime never receives, while the runtime's accepted
         //◇ command summary is what the ending reads. Without this one bit an execution whose only supported
