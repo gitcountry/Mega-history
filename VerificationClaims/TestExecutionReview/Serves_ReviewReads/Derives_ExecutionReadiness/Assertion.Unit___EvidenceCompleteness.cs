@@ -200,8 +200,19 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 Obligation(EvidenceSourceKind.VerificationStills, requirement), At(1));
         }
 
-        //◆ A still whose own selected frame point is established; that point is the only interval coordinate a
-        //◆ still carries, because its ending belongs to its command.
+        //◆ A successful verification whose own ending observation is the supplied one. A still's span closes at
+        //◆ its own command's ending, so that ending comes from this actual CommandCoverage and nothing stands
+        //◆ in for it; null is the real unestablished shape a command with no actual observation leaves.
+        private static CommandCoverage VerifiedEndingAt(string admissionId, ObservationTime ending)
+        {
+            return new CommandCoverage(Ref(admissionId), CommandIntent.VerifyProperty, WaitIntent.NotAWait,
+                EffectiveClassification.ContinuationPermitted, CommandStage.Completed, UncertaintyKind.None,
+                ObjectiveResultKind.Succeeded, ContinuationKind.Continue, 0, DiagnosticsCollection.NotApplicable,
+                ending);
+        }
+
+        //◆ A still whose own selected frame point is established; that point opens its span, which its own
+        //◆ command's ending closes.
         private static StillFact StillAt(string stillId, string admissionId, EvidenceRequirement requirement,
             long tick)
         {
@@ -1283,19 +1294,21 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(EvidenceCompleteness.Degraded, memberBound.Completeness);
         }
 
-        //◆ Two coordinates this unit does not hold, and must not invent. A still offers only its own selected
-        //◆ point: its span runs from there to its command's ending, which no producer here establishes yet, so
-        //◆ a loss at or after that point can never be named this still's own known Missing -- while one whose
-        //◆ envelope ended before that point cannot lie in the span whatever the ending proves to be. And an
-        //◆ Unknown-kind loss carries its reports' receipt bracket rather than an observed source envelope, so
-        //◆ where that bracket happens to sit establishes nothing in either direction.
+        //◆ Two coordinates that can genuinely be missing, and must not be invented when they are. A command
+        //◆ that observed no ending of its own leaves its still's span open at the top, so a loss at or after
+        //◆ the selected point cannot be placed in it -- while one whose envelope ended before that point lies
+        //◆ outside the span whatever the ending would have been. And an Unknown-kind loss carries its reports'
+        //◆ receipt bracket rather than an observed source envelope, so where that bracket sits establishes
+        //◆ nothing in either direction.
+        //◇ A null Observed is the actual shape a command with no observation leaves, which is the only case
+        //◇ the two producers ever disagreed about; an established ending is the ordinary case and belongs to
+        //◇ the decided interval rule instead.
         [Fact]
         public void Assess_NeverPlacesAFrameLossWhereNoEndingOrObservedSourceExtentIsEstablished()
         {
             EvidenceObligation requiredStills = Obligation(EvidenceSourceKind.VerificationStills,
                 EvidenceRequirement.Required);
-            ImmutableArray<CommandCoverage> verified = ImmutableArray.Create(
-                VerifyCommand("cs", ObjectiveResultKind.Succeeded));
+            ImmutableArray<CommandCoverage> verified = ImmutableArray.Create(VerifiedEndingAt("cs", null));
             ImmutableArray<StillFact> stills = ImmutableArray.Create(
                 StillAt("s-cs", "cs", EvidenceRequirement.Required, 10));
 
@@ -1339,6 +1352,104 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(0, bracketVideo.Missing);
             Assert.Equal(1, bracketVideo.Unknown);
             Assert.Equal(CoverageStanding.Unknown, bracketVideo.Standing);
+        }
+
+        //◆ One execution whose only promised evidence is a verification still: its own command carries the
+        //◆ ending that closes the still's span, and the one supplied loss is the only thing that can move the
+        //◆ answer. A null loss is the healthy control.
+        private CoverageItem StillsUnderLoss(EvidenceRequirement requirement, ObservationTime ending, long point,
+            GapFact loss, out EvidenceCompleteness overall)
+        {
+            EvidenceObligation obligation = Obligation(EvidenceSourceKind.VerificationStills, requirement);
+            CompletenessAssessment assessment = _subject.Assess(Facts(Policy(obligation),
+                commands: ImmutableArray.Create(VerifiedEndingAt("cs", ending)),
+                stills: ImmutableArray.Create(StillAt("s-cs", "cs", requirement, point)),
+                gaps: loss == null ? ImmutableArray<GapFact>.Empty : ImmutableArray.Create(loss),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            overall = assessment.Completeness;
+            return Find(assessment, EvidenceSourceKind.VerificationStills);
+        }
+
+        //◆ A verification still's span is (its own selected frame point, its own command's ending], taken from
+        //◆ that command's actual recorded Observed. A known loss placed inside it is that still's own loss,
+        //◆ scaled by the requirement exactly as a counted shortfall is; one wholly after the ending does not
+        //◆ reach it at all; a surrounding envelope places no lost sample inside it; and only an ending that was
+        //◆ never observed leaves the span open and the relation unestablished.
+        //◆ The lower bound is open and the upper bound closed, which is the still's own rule and not the
+        //◆ window's inclusive [From, To] -- the last case compares the identical tick against a window to keep
+        //◆ the two member kinds from collapsing into one shared interval law.
+        [Fact]
+        public void Assess_ScopesAFrameSourceLossByEachStillsOwnSelectedPointAndItsCommandsEnding()
+        {
+            EvidenceObligation requiredStills = Obligation(EvidenceSourceKind.VerificationStills,
+                EvidenceRequirement.Required);
+            EvidenceCompleteness overall;
+
+            CoverageItem healthy = StillsUnderLoss(EvidenceRequirement.Required, At(20), 10, null, out overall);
+            Assert.Equal(CoverageStanding.Complete, healthy.Standing);
+            Assert.Equal(EvidenceCompleteness.Complete, overall);
+
+            CoverageItem inside = StillsUnderLoss(EvidenceRequirement.Required, At(20), 10,
+                SourceLossGap("gap-frames-inside", GapKind.Missing, At(15), At(15), requiredStills), out overall);
+            Assert.Equal(1, inside.Expected);
+            Assert.Equal(1, inside.Present);
+            Assert.Equal(CoverageStanding.Missing, inside.Standing);
+            Assert.Equal(EvidenceCompleteness.Degraded, overall);
+
+            //◆ The same placed loss against an optional promise degrades rather than blocking: reach is scaled
+            //◆ by the item's own requirement and never promotes severity.
+            CoverageItem optional = StillsUnderLoss(EvidenceRequirement.Optional, At(20), 10,
+                SourceLossGap("gap-frames-inside", GapKind.Missing, At(15), At(15),
+                    Obligation(EvidenceSourceKind.VerificationStills, EvidenceRequirement.Optional)), out overall);
+            Assert.Equal(CoverageStanding.Degraded, optional.Standing);
+            Assert.Equal(EvidenceCompleteness.Degraded, overall);
+
+            CoverageItem afterEnding = StillsUnderLoss(EvidenceRequirement.Required, At(20), 10,
+                SourceLossGap("gap-frames-after", GapKind.Missing, At(25), At(30), requiredStills), out overall);
+            Assert.Equal(1, afterEnding.Present);
+            Assert.Equal(CoverageStanding.Complete, afterEnding.Standing);
+            Assert.Equal(EvidenceCompleteness.Complete, overall);
+
+            CoverageItem surrounding = StillsUnderLoss(EvidenceRequirement.Required, At(20), 10,
+                SourceLossGap("gap-frames-around", GapKind.Missing, At(5), At(30), requiredStills), out overall);
+            Assert.Equal(CoverageStanding.Unknown, surrounding.Standing);
+            Assert.Equal(EvidenceCompleteness.Owed, overall);
+
+            //◆ The selected point itself is outside the span: that frame is the one this still kept, so losing
+            //◆ samples up to it took nothing from it.
+            CoverageItem atSelectedPoint = StillsUnderLoss(EvidenceRequirement.Required, At(20), 10,
+                SourceLossGap("gap-frames-at-point", GapKind.Missing, At(10), At(10), requiredStills), out overall);
+            Assert.Equal(CoverageStanding.Complete, atSelectedPoint.Standing);
+            Assert.Equal(EvidenceCompleteness.Complete, overall);
+
+            //◆ The ending itself is inside it: a sample lost at the ending is a sample the still's own span
+            //◆ covered.
+            CoverageItem atEnding = StillsUnderLoss(EvidenceRequirement.Required, At(20), 10,
+                SourceLossGap("gap-frames-at-end", GapKind.Missing, At(20), At(20), requiredStills), out overall);
+            Assert.Equal(CoverageStanding.Missing, atEnding.Standing);
+            Assert.Equal(EvidenceCompleteness.Degraded, overall);
+
+            //◆ The decisive pair: the identical loss and still, differing only in whether that command ever
+            //◆ observed an ending. Unestablished is Unknown, never the known Missing above.
+            CoverageItem noEnding = StillsUnderLoss(EvidenceRequirement.Required, null, 10,
+                SourceLossGap("gap-frames-inside", GapKind.Missing, At(15), At(15), requiredStills), out overall);
+            Assert.Equal(CoverageStanding.Unknown, noEnding.Standing);
+            Assert.Equal(EvidenceCompleteness.Owed, overall);
+
+            //◆ A window's own From is inclusive, so the same tick that left the still untouched is this
+            //◆ window's own lost sample.
+            EvidenceObligation blocking = Obligation(EvidenceSourceKind.FailureVideo,
+                EvidenceRequirement.Required, TriggerClass.BlockingFailure);
+            CompletenessAssessment atWindowFrom = _subject.Assess(Facts(Policy(blocking),
+                commands: ImmutableArray.Create(
+                    FailureCommand("cb", EffectiveClassification.Blocking, ObjectiveResultKind.Failed)),
+                windows: ImmutableArray.Create(new WindowCoverage("w-cb", Ref("cb"), blocking, 5, At(10), At(20),
+                    ImmutableArray.Create("job-cb"))),
+                jobProgress: ImmutableArray.Create(AcceptedEncode("job-cb")),
+                gaps: ImmutableArray.Create(
+                    SourceLossGap("gap-frames-at-from", GapKind.Missing, At(10), At(10), blocking)),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            Assert.Equal(CoverageStanding.Missing, Find(atWindowFrom, EvidenceSourceKind.FailureVideo).Standing);
         }
     }
 }
