@@ -95,7 +95,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ProviderObservation wrongElement = Read(page, BrowserReadKind.ControlValue, "#raw");
                 Assert.Equal(ProviderOperationStatus.Failed, wrongElement.Status);
                 Assert.Equal("read:control-unsupported", wrongElement.ProviderCode);
-                foreach (string target in new[] { "#unreadable", "#actualnull", "[" })
+                //◆ a node this read reached and could not read is one Unavailable observation of that node,
+                //◆  with no cell: the getter failed, the target did not.
+                foreach (string target in new[] { "#unreadable", "#actualnull" })
                 {
                     ProviderObservation unreadable = Read(page, BrowserReadKind.TextContent, target);
                     Assert.Equal(ProviderOperationStatus.CompletionUnknown, unreadable.Status);
@@ -103,6 +105,13 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Assert.Equal(Disposition.Unavailable, Assert.Single(unreadable.Details).Observation);
                     Assert.Empty(unreadable.Details[0].Cells);
                 }
+                //◆ an unparseable target is refused by the one locator before any evaluation runs, so this
+                //◆  read has the same unknown status and code and NO per-target observation to report: nothing
+                //◆  was ever asked of the page, which is not the same fact as a node that would not answer.
+                ProviderObservation unparseable = Read(page, BrowserReadKind.TextContent, "[");
+                Assert.Equal(ProviderOperationStatus.CompletionUnknown, unparseable.Status);
+                Assert.Equal("read:query-unreadable", unparseable.ProviderCode);
+                Assert.Empty(unparseable.Details);
                 Assert.Equal(raw, Actual(Read(page, BrowserReadKind.TextContent, "#raw")));
             });
         }
