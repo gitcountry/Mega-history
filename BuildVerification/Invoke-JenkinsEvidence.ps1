@@ -684,10 +684,9 @@ function Render($Model,[string]$Root) {
  #◆ those are proved separately above and do not establish a completed Jenkins build result. Render's
  #◆ only caller always supplies a bound build context, so UnboundLocalSource never reaches here.
  if(Is-Token $jenkinsResult['status'] 'UnknownUntilCompletedBuildApi'){
-  #◇ This page was written while the triggering build still ran; it never learns the eventual result and
-  #◇ is never rewritten afterward (facts.json/index.html stay one-shot). Jenkins' own build record, not a
-  #◇ second Mega-side copy, is the one authoritative and always-current place for that final result.
-  $jenkinsHtml='<p>This archived page was written before the triggering Jenkins build finished, so it cannot state and never later states a final Jenkins result. Jenkins'' own build record is the authoritative, always-current source for that result: <a href="'+(Html $Model['context']['buildUrl'])+'">the build</a> (its <a href="'+(Html $jenkinsResult['apiUrl'])+'">completed-build API</a> once finished). Assertion, Mega terminal, evidence and process standing are separate facts, recorded independently of this one.</p>'
+  #◇ Written while the build still ran and never rewritten afterward (facts.json/index.html are
+  #◇ one-shot), so this names Jenkins' own Build/API page as the current source instead of a result.
+  $jenkinsHtml='<p>Archived during the build. <a href="'+(Html $Model['context']['buildUrl'])+'">Build</a> / <a href="'+(Html $jenkinsResult['apiUrl'])+'">API</a> is the authoritative, current source for the final Jenkins result -- separate from automation, evidence and process standing.</p>'
  }else{Fail 'unrecognized-jenkins-result-status'}
  [void]$index.Append('<p>Campaign '+(Html $Model['context']['campaignId'])+'; controller '+(Html $Model['context']['controllerId'])+'; build '+(Html $Model['context']['buildNumber'])+'. '+(Html $Model['context']['provenance'])+'</p><p><a href="facts.json">Canonical facts</a> | <a href="occurrences.jsonl">Occurrence JSONL</a> | <a href="http.jsonl">HTTP facts and limits JSONL</a></p>'+$jenkinsHtml)
  [void]$index.Append('<h2>Course gates and source context</h2><p>Producer-owned course facts; an intentional failed assertion does not elect artifact or cleanup success.</p><pre>'+(Html (Json-Text $Model['course']))+'</pre>')
@@ -712,13 +711,11 @@ function Render($Model,[string]$Root) {
   [void]$body.Append('<h2>Automation, evidence and cleanup</h2><pre>'+ (Html (Json-Text ([ordered]@{fitSharp=$occurrence['fitSharp'];overview=$occurrence['overview'];process=$occurrence['process'];artifactLimits=$occurrence['artifactLimits']})))+'</pre><h2>Evidence</h2><ul>')
   foreach($item in $occurrence['evidence']){
    if($item['status'] -ceq 'Available'){
-    #◇ The SHA256/length here are the already-recorded, already byte-checked reference (Report's own
-    #◇ qualification above), never a hash freshly computed by this rendering step. For MP4 that identity
-    #◇ is not a moov/decode claim: container/decode correctness is the live producer's separate fact
-    #◇ (MediaFoundationEncoder), unobserved from this static page, so the note below never asserts it.
+    #◇ Length is the already-recorded reference (Report's own qualification above), never a fresh
+    #◇ hash. The note makes no decode/container claim, so it owes no moov/internals explanation.
     $mp4Note=''
     if([IO.Path]::GetExtension($item['path']) -ceq '.mp4'){
-     $mp4Note=' ('+(Html $item['reference']['length'])+' bytes recorded); download and open with a standard local player -- this page never attempts in-browser playback, since Jenkins'' own default content-security-policy can block it. The SHA256/length above identify exactly which checked bytes are linked; they do not mean this page independently verified MP4 container or decode correctness.'
+     $mp4Note=', '+(Html $item['reference']['length'])+' bytes. Download video; if Jenkins blocks playback, save it and open locally. Not a decode/container check.'
     }
     [void]$body.Append('<li><a href="../../'+(Html $item['path'])+'">'+(Html $item['role'])+'</a> SHA256 '+(Html $item['reference']['sha256'])+$mp4Note+'</li>')
    }else{[void]$body.Append('<li>'+ (Html $item['role']) +': '+(Html $item['status'])+' - '+(Html $item['reason'])+'</li>')}

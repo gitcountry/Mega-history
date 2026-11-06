@@ -187,10 +187,10 @@ namespace Mega.Tests.ProductGoals
             }, "unsupported-public-export");
         }
 
-        //◆ A bound build context renders the index's own recorded jenkinsResult standing with a direct,
-        //◆ HTML-escaped link to the build and its completed-build API, never a claim that this static page
-        //◆ itself later learns or states the final result; the canonical facts' jenkinsResult field itself
-        //◆ is untouched by rendering, and no sibling verdict file/link is introduced.
+        //◆ A bound build context renders the index's own recorded jenkinsResult standing as one concise,
+        //◆ HTML-escaped Build/API link, never a claim that this static page later learns or states the
+        //◆ final result; the canonical facts' jenkinsResult field itself is untouched by rendering, and
+        //◆ no sibling verdict file/link is introduced.
         [Fact]
         public void JenkinsFinalResult_LinksTheAuthoritativeBuildRecord_AndNeverClaimsItsOwnFinalResult()
         {
@@ -221,15 +221,14 @@ namespace Mega.Tests.ProductGoals
                 //◇ Never the old permanent-pending wording, and never a claim that a final result is known now.
                 Assert.DoesNotContain("pending its completed build API", indexHtml);
                 Assert.DoesNotContain("unknown until the completed build API confirms it", indexHtml);
+                Assert.Contains("Archived during the build", indexHtml);
                 Assert.Contains(
-                    "cannot state and never later states a final Jenkins result", indexHtml);
+                    "is the authoritative, current source for the final Jenkins result", indexHtml);
+                Assert.Contains("separate from automation, evidence and process standing", indexHtml);
                 Assert.Contains(
-                    "Jenkins' own build record is the authoritative, always-current source", indexHtml);
+                    "<a href=\"" + System.Net.WebUtility.HtmlEncode(buildUrl) + "\">Build</a>", indexHtml);
                 Assert.Contains(
-                    "<a href=\"" + System.Net.WebUtility.HtmlEncode(buildUrl) + "\">the build</a>", indexHtml);
-                Assert.Contains(
-                    "<a href=\"" + System.Net.WebUtility.HtmlEncode(apiUrl) + "\">completed-build API</a>",
-                    indexHtml);
+                    "<a href=\"" + System.Net.WebUtility.HtmlEncode(apiUrl) + "\">API</a>", indexHtml);
                 Assert.Contains("job&amp;real", indexHtml);
                 Assert.DoesNotContain("job&real/", indexHtml);
                 //◇ No new sibling verdict file/link: this run's own output tree carries nothing else new.
@@ -238,9 +237,9 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ An Available MP4 evidence item shows the already-recorded, byte-checked reference digest/length
-        //◆ (never a hash freshly computed by rendering) plus CSP-safe download/open guidance, and the text
-        //◆ never claims independent moov/decode media qualification merely from extension, role, Available
-        //◆ status or a hash -- that remains the live producer's own separate, unobserved-from-here fact.
+        //◆ (never a hash freshly computed by rendering) plus a compact download/open note, and the text
+        //◆ never claims independent decode/container media qualification merely from extension, role,
+        //◆ Available status or a hash -- that remains the live producer's own separate, unobserved fact.
         [Fact]
         public void Mp4Evidence_ShowsRecordedDigestAndLength_WithCspSafeGuidance_NeverClaimingDecodeQualification()
         {
@@ -325,12 +324,10 @@ namespace Mega.Tests.ProductGoals
                 string dossierPath = Path.Combine(outDir, "run", "run-mp4-1", "occurrences", "occ-mp4", "index.html");
                 string dossierHtml = File.ReadAllText(dossierPath);
                 Assert.Contains("SHA256 " + sha256, dossierHtml);
-                Assert.Contains("(" + length + " bytes recorded)", dossierHtml);
-                Assert.Contains("download and open with a standard local player", dossierHtml);
-                Assert.Contains("Jenkins' own default content-security-policy can block it", dossierHtml);
+                Assert.Contains(", " + length + " bytes.", dossierHtml);
                 Assert.Contains(
-                    "do not mean this page independently verified MP4 container or decode correctness",
-                    dossierHtml);
+                    "Download video; if Jenkins blocks playback, save it and open locally.", dossierHtml);
+                Assert.Contains("Not a decode/container check.", dossierHtml);
                 //◇ Never a bare, unqualified decode/verification claim for this role/extension/status/hash alone.
                 Assert.DoesNotContain("has been verified for playback", dossierHtml);
             });

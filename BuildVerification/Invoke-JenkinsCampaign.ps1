@@ -207,7 +207,7 @@ if($Course -eq 'LocalHttp'){
   $note=''
   if($AbsolutePath -and (Test-Path -LiteralPath $AbsolutePath -PathType Leaf)){
    $length=(Get-Item -LiteralPath $AbsolutePath).Length
-   $note=' SHA256 '+(HtmlText (Sha $AbsolutePath))+'; '+$length+' bytes, recorded at archiving time. Download and open with a standard local player -- this page never attempts in-browser playback, since Jenkins'' own default content-security-policy can block it. This digest/length identify exactly which archived bytes are linked; they do not mean MP4 container or decode correctness was verified.'
+   $note=' SHA256 '+(HtmlText (Sha $AbsolutePath))+', '+$length+' bytes. Download video; if Jenkins blocks playback, save it and open locally. Not a decode/container check.'
   }
   '<li><a href="'+(HtmlText $Relative)+'">'+(HtmlText $Label)+'</a>'+$note+'</li>'
  }
