@@ -359,6 +359,7 @@ namespace Mega.Tests.CooperationGuarantees
         private readonly IFrameStreamControl _real;
         private readonly ManualResetEventSlim _held = new ManualResetEventSlim(false);
         private readonly ManualResetEventSlim _release = new ManualResetEventSlim(false);
+        private int _armed;
         private int _taken;
         private long _forwarded;
 
@@ -383,6 +384,12 @@ namespace Mega.Tests.CooperationGuarantees
 
         public FrameRetireAnswer RetireFrames(RetireFramesRequest request) { return _real.RetireFrames(request); }
 
+        //◆ Arms the hold, so the delivery that is held is the first one AFTER this call. Until then every real
+        //◆  offer is forwarded at once and retained as ordinary accepted footage.
+        //◇ A caller arms this once its own window is protected, so the frames the queue then refuses fall
+        //◇ inside that window's extent by construction rather than by relying on the lead-in to cover them.
+        internal void ArmHold() { Interlocked.Exchange(ref _armed, 1); }
+
         //◆ True once a real delivery is actually being held, so a case never assumes its own fault landed.
         internal bool AwaitHeldDelivery(TimeSpan bound) { return _held.Wait(bound); }
 
@@ -403,7 +410,8 @@ namespace Mega.Tests.CooperationGuarantees
 
             public SinkAnswer Offer(FrameOffer offer)
             {
-                if (Interlocked.CompareExchange(ref _owner._taken, 1, 0) == 0)
+                if (Volatile.Read(ref _owner._armed) == 1
+                    && Interlocked.CompareExchange(ref _owner._taken, 1, 0) == 0)
                 {
                     _owner.HeldAt = offer.Source;
                     _owner._held.Set();

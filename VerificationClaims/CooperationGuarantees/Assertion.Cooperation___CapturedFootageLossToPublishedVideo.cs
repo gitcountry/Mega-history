@@ -30,6 +30,9 @@ namespace Mega.Tests.CooperationGuarantees
         //◆ Long enough for the 200 ms cadence to overrun two slots several times over, and bounded so a held
         //◆  delivery can never outlive the case.
         private static readonly TimeSpan Hold = TimeSpan.FromSeconds(3);
+        //◆ Real footage is let through inside the protected extent before the fault, so accepted frames come
+        //◆  from the active span by construction rather than from whatever the lead-in happened to retain.
+        private static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(800);
 
         //◆ The one owed native claim of this slice, driven end to end over one execution identity.
         //◇ Root's QUIET GO owns execution: this case launches a real browser and a real encoder.
@@ -47,25 +50,38 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(FactWriteStatus.Committed, participants.Records.Commands
                     .Activate(activation, c.Cut(), CancellationToken.None).Status);
 
-                SessionAnswer session = participants.Browser.Sessions.EstablishSession(
-                    new EstablishSessionRequest(c.Binding, participants.Scope,
-                        CapturedFootageParticipants.ChangingPage(), participants.Attempt("establish", 1L),
-                        participants.Cut(Budget)), CancellationToken.None);
-                Assert.Equal(SessionStatus.Established, session.Status);
-                Assert.Equal(CaptureAttachment.Attached, session.Capture);
-
+                //◆ Capture starts BEFORE the session, which is the shipping order: ExecutionLifecycle starts
+                //◆  capture when it acknowledges the activation, and EstablishSession is an authored line that
+                //◆  runs afterwards. PageLifecycle reads the frame subscription only after opening the page and
+                //◆  attaches solely on Active bounds, so a session established before the stream was bound can
+                //◆  only answer NotConfigured.
                 CaptureClosure closure;
+                SessionAnswer session;
+                bool captureRetired = false;
                 try
                 {
                     Assert.Equal(CaptureStanding.Started, participants.Capture.Control
                         .StartCapture(activation, participants.Cut(Budget), participants.Cut(Budget),
                             CancellationToken.None).Standing);
+
+                    session = participants.Browser.Sessions.EstablishSession(
+                        new EstablishSessionRequest(c.Binding, participants.Scope,
+                            CapturedFootageParticipants.ChangingPage(), participants.Attempt("establish", 1L),
+                            participants.Cut(Budget)), CancellationToken.None);
+                    Assert.Equal(SessionStatus.Established, session.Status);
+                    Assert.Equal(CaptureAttachment.Attached, session.Capture);
+
                     var failure = new CommandReference(c.Binding.ExecutionId, "failure-command", 1L);
                     Assert.Equal(CaptureStanding.Protected, participants.Capture.Control
                         .RecordCommandBoundary(failure, BoundaryPhase.Start, null, false,
                             TimeSpan.FromSeconds(3), participants.Now(), participants.Cut(Budget),
                             CancellationToken.None).Standing);
 
+                    //◆ Armed only after real footage has been let through inside the protected extent, so the
+                    //◆  accepted frames and the refused ones both belong to this window by construction. Every
+                    //◆  offer before this point was forwarded at once.
+                    Thread.Sleep(Settle);
+                    participants.Stream.ArmHold();
                     //◆ The fault, positively witnessed: a real delivery is actually being held before the hold
                     //◆  is timed at all, so the case never assumes its own intervention landed.
                     Assert.True(participants.Stream.AwaitHeldDelivery(Budget),
@@ -86,11 +102,21 @@ namespace Mega.Tests.CooperationGuarantees
                         Ending(c.Binding.ExecutionId, participants.Now()), participants.Now(),
                         participants.Cut(Budget), CancellationToken.None);
                     Assert.Equal(CaptureStanding.Retired, retired.Standing);
+                    captureRetired = true;
                     closure = retired.Closure;
                 }
                 finally
                 {
+                    //◆ Capture is now started before the session, so a failed session leaves this lifecycle
+                    //◆  holding. Release the held delivery first, then stop and retire it on every path.
                     participants.Stream.Release();
+                    if (!captureRetired)
+                    {
+                        participants.Capture.Control.StopCaptureSources(participants.Now());
+                        participants.Capture.Control.RetireCapture(
+                            Ending(c.Binding.ExecutionId, participants.Now()), participants.Now(),
+                            participants.Cut(Budget), CancellationToken.None);
+                    }
                 }
 
                 RecordCloseAnswer closed = participants.Records.Control.Close(c.Cut(), CancellationToken.None);
