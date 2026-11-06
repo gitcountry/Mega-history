@@ -84,6 +84,7 @@ namespace Mega.Tests.ProductGoals
                                 int id = 0;
                                 string clockDomain = null;
                                 List<SlimMember> observed = null;
+                                var table = new List<List<string>>();
                                 foreach (string step in steps)
                                 {
                                     string[] parts = step.Split(' ');
@@ -171,6 +172,21 @@ namespace Mega.Tests.ProductGoals
                                         continue;
                                     }
                                     if (parts[0] == "next-release-after-runner") continue;
+                                    //◆ One row of the table the next call-table sends; nothing crosses yet. A cell
+                                    //◆  is any text but null, because Slim carries no null cell and substituting
+                                    //◆  empty text would hide which cell the author meant.
+                                    if (parts[0] == "table-row")
+                                    {
+                                        var cells = new List<string>();
+                                        for (int i = 1; i < parts.Length; i++)
+                                        {
+                                            string cell = ChildText.Decode(parts[i]);
+                                            if (cell == null) throw new InvalidDataException("a table cell cannot be null");
+                                            cells.Add(cell);
+                                        }
+                                        table.Add(cells);
+                                        continue;
+                                    }
                                     var instruction = new List<string> { "i" + Number(++id) };
                                     if (parts[0] == "make") instruction.AddRange(new[] { "make", Instance, FixtureType });
                                     else if (parts[0] == "make-as")
@@ -178,6 +194,20 @@ namespace Mega.Tests.ProductGoals
                                         if (parts.Length != 2) throw new InvalidDataException("make-as needs one ordinary Slim instance name");
                                         instruction.AddRange(new[] { "make", ChildText.Decode(parts[1]), FixtureType });
                                         report.Add("next-make " + parts[1]);
+                                    }
+                                    //◆ One call whose single argument is the accumulated table, sent as a real
+                                    //◆  nested Slim list: a list item whose own text is a list IS that nested list
+                                    //◆  (stock Document.Read recurses on the item text), so the same List encoder
+                                    //◆  serves both levels and no cell text is reinterpreted on the way out. The
+                                    //◆  rows are consumed, so a later call-table sends its own table only.
+                                    else if (parts[0] == "call-table")
+                                    {
+                                        if (parts.Length != 3) throw new InvalidDataException("call-table needs one instance and one method");
+                                        var rows = new List<string>();
+                                        foreach (List<string> row in table) rows.Add(List(row));
+                                        table.Clear();
+                                        instruction.AddRange(new[] { "call", ChildText.Decode(parts[1]), ChildText.Decode(parts[2]), List(rows) });
+                                        report.Add("next-call " + parts[1] + " " + parts[2]);
                                     }
                                     else if (parts[0] == "call-as")
                                     {
@@ -348,7 +378,9 @@ namespace Mega.Tests.ProductGoals
             return text.Append(']').ToString();
         }
 
-        private static List<string> Parse(string list)
+        //◆ The one reader of that grammar, shared so a composed nested answer is read level by level here
+        //◆  rather than by a second parser.
+        internal static List<string> Parse(string list)
         {
             if (list.Length < 9 || list[0] != '[' || list[7] != ':' || list[list.Length - 1] != ']') throw new InvalidDataException("not a Slim list: " + list);
             int count = int.Parse(list.Substring(1, 6), NumberStyles.None, CultureInfo.InvariantCulture);
