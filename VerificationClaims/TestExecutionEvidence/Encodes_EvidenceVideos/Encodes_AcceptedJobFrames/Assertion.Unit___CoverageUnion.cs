@@ -73,10 +73,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             //◇ membership changed while the chosen image did not
             Assert.True(starts[1]);
             Assert.False(starts[2]);
-            Assert.False(FrameDisclosure.For(actual[1], windows, starts[1]).MissingBand);
-            Assert.True(FrameDisclosure.For(actual[2], windows, starts[2]).MissingBand);
-            Assert.False(FrameDisclosure.For(actual[3], windows, starts[3]).MissingBand);
-            Assert.Equal(DisclosureBoundary.Window, FrameDisclosure.For(actual[1], windows, starts[1]).Boundary);
+            ImmutableArray<MissingExtent> noLosses = ImmutableArray<MissingExtent>.Empty;
+            Assert.False(FrameDisclosure.For(actual[1], windows, noLosses, starts[1]).MissingBand);
+            Assert.True(FrameDisclosure.For(actual[2], windows, noLosses, starts[2]).MissingBand);
+            Assert.False(FrameDisclosure.For(actual[3], windows, noLosses, starts[3]).MissingBand);
+            Assert.Equal(DisclosureBoundary.Window, FrameDisclosure.For(actual[1], windows, noLosses, starts[1]).Boundary);
             Assert.Same(second, windows[1]);
             Assert.True(windows[1].Clamped);
             Assert.Same(gap, windows[1].Missing[0]);
@@ -95,7 +96,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(new[] { 0, 1 }, actual[1].Contributors.Select(c => c.Frame));
             Assert.True(actual[1].UnestablishedSelection);
             Assert.False(actual[1].UnestablishedBoundary);
-            Assert.True(FrameDisclosure.For(actual[1], ImmutableArray.Create(window), false).UnestablishedSelection);
+            Assert.True(FrameDisclosure.For(actual[1], ImmutableArray.Create(window),
+                ImmutableArray<MissingExtent>.Empty, false).UnestablishedSelection);
             Assert.Equal(earlier.Content.Sha256, later.Content.Sha256);
             Assert.NotEqual(earlier.Identity, later.Identity);
             Assert.Same(earlier, window.Frames[actual[1].Contributors[0].Frame]);

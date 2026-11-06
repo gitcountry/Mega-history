@@ -263,12 +263,13 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return true;
         }
 
-        //◆ An extent whose own coordinates this window establishes, so a boundary may be split there; any
-        //◆  other extent discloses the whole window instead (FrameDisclosure).
+        //◆ An extent whose own ReceiptTick coordinates this window can compare at all, so a boundary may be
+        //◆  split there; ReceiptTick is this process's own received time and is meaningful independently of
+        //◆  SourceKnown, so SourceKnown is never consulted here. Any other extent discloses the whole window
+        //◆  instead (FrameDisclosure).
         private static bool Established(MissingExtent extent, string domain)
         {
             if (extent == null || extent.From == null || extent.To == null) return false;
-            if (!extent.From.SourceKnown || !extent.To.SourceKnown) return false;
             return string.Equals(extent.From.ClockDomain, domain) && string.Equals(extent.To.ClockDomain, domain);
         }
 

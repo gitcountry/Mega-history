@@ -1675,15 +1675,15 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             private enum Composed { Done, Transient, Failed, Unavailable }
 
             //◆ Fills `pixels` (the managed top-down BGRA staging buffer, later converted into the native
-            //◆  NV12 sample) for one interval with the image or card and the bands FrameDisclosure decides; it decides
-            //◆  none of them itself.
+            //◆  NV12 sample) for one interval with the image or card and the bands FrameDisclosure decides from
+            //◆  Job.Windows AND this attempt's own frozen Job.Losses; it decides none of them itself.
             private Composed Compose(TimelineInterval interval, byte[] pixels, MonotonicCut cut, CancellationToken cancellation, out string failure)
             {
                 failure = null;
                 VideoSpecification video = Job.Specification;
                 int width = video.Width, height = video.Height;
                 WindowFact window = Job.Windows[interval.Window];
-                Disclosures shown = FrameDisclosure.For(interval, Job.Windows, _firstOf[_written]);
+                Disclosures shown = FrameDisclosure.For(interval, Job.Windows, Job.Losses, _firstOf[_written]);
                 if (shown.Card == DisclosureCard.Between) Fill(pixels, width, height, 0x14);
                 else if (shown.Card == DisclosureCard.Gap) Card(pixels, width, height);
                 else

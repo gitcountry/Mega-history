@@ -119,7 +119,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(-1, represented[3].Contributors[1].Frame);
             Assert.Empty(overlapping[1].Missing);
             Assert.Empty(overlapping[2].Missing);
-            Assert.False(FrameDisclosure.For(represented[3], overlapping, false).MissingBand);
+            Assert.False(FrameDisclosure.For(represented[3], overlapping, ImmutableArray<MissingExtent>.Empty, false).MissingBand);
             long duration = 0;
             foreach (TimelineInterval interval in represented) duration += interval.End - interval.Start;
             Assert.Equal(110, duration);
@@ -134,7 +134,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(2, nearEndTimeline[3].Contributors[1].Window);
             Assert.Equal(-1, nearEndTimeline[3].Contributors[0].Frame);
             Assert.Equal(-1, nearEndTimeline[3].Contributors[1].Frame);
-            Assert.False(FrameDisclosure.For(nearEndTimeline[3], nearEnd, false).MissingBand);
+            Assert.False(FrameDisclosure.For(nearEndTimeline[3], nearEnd, ImmutableArray<MissingExtent>.Empty, false).MissingBand);
             AssertIntervals(nearEndTimeline,
                 G(0, "a", 0, 10), B(2, "c", 10, 20), G(2, "c", 20, 100), G(1, "b", 100, 101), GU(1, "b", 101, 110));
         }
@@ -185,6 +185,26 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             WindowFact window = Window("w1", 0, 1000, Frame(300, false), Frame(300, true));
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(window)),
                 G(0, "w1", 0, 300), F(0, "w1", 1, 300, 1000, true));
+        }
+
+        //◆ root-gap-final-15 ("Fix both source-shaped media extent predicates"): an extent's own From/To
+        //◆  ReceiptTick is always this process's received time, meaningful regardless of SourceKnown, so a
+        //◆  same-domain extent whose SOURCE coordinate is unestablished must still split the window at its own
+        //◆  established receipt boundary, exactly as the source-known extent in
+        //◆  Assertion.Unit___CoverageUnion.cs's Represented_UnselectedWindowKeepsItsMissingClampedAndMembershipFacts
+        //◆  already splits [250,500) at 260 and 271.
+        [Fact]
+        public void Represented_AnExtentWithUnestablishedSourceButAnEstablishedSameDomainReceiptSpan_StillSplitsTheWindowAtItsOwnBoundary()
+        {
+            var extent = new MissingExtent(PointUnknownSource(300), PointUnknownSource(601), "receipt-established extent");
+            var window = new WindowFact("w1", new CommandReference("exec-1", "admission", 1), TriggerClass.BlockingFailure,
+                new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure),
+                "profile-test", Point(Domain, 0), Point(Domain, 1000), false, Point(Domain, 0),
+                ImmutableArray<FrameReference>.Empty, ImmutableArray.Create(extent));
+            //◇ To=601 is the inclusive last missing tick, so the resumed split sits at its exclusive
+            //◇  successor 602, the same closed-to-exclusive rule the CoverageUnion case named above shows.
+            AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(window)),
+                G(0, "w1", 0, 300), G(0, "w1", 300, 602), G(0, "w1", 602, 1000));
         }
 
         [Fact]
@@ -380,6 +400,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         private static ObservationTime Point(string domain, long tick, long precision = 1)
         {
             return new ObservationTime(domain, true, tick + 33, tick, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(precision));
+        }
+
+        //◇ SourceKnown is false; ReceiptTick is still an ordinary established value in this domain.
+        private static ObservationTime PointUnknownSource(long tick)
+        {
+            return new ObservationTime(Domain, false, tick + 33, tick, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
         }
     }
 }

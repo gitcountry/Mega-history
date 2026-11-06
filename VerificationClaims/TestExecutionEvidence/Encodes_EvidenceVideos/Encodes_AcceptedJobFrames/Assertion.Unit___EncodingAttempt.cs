@@ -216,8 +216,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Scratch, cut),
                 Request(binding, job, ImmutableArray.Create(Window("w-1", 10000000, 0)), specification, capture, terms,
                     "attempt-1", Scratch, cut),
-                //◇ An unestablished loss array cannot say whether any source loss was observed, so this encode
-                //◇ never starts. The empty array beside it is an established answer and runs healthy below.
+                //◇ An unestablished loss array belongs in this list of unusable request shapes; the isolated
+                //◇ default-versus-empty pair is its own case above.
                 Request(binding, job, windows, specification, capture, terms, "attempt-1", Scratch, cut,
                     default(ImmutableArray<MissingExtent>))
             };
@@ -273,6 +273,59 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         files[i], cut), CancellationToken.None).Status);
                 Assert.Equal(directories[i], host.SampledRoot);
             }
+        }
+
+        //◆ root-gap-final-15 ("require a present (possibly empty) losses array"): the loss array's own
+        //◆  refusal, isolated. Both calls below carry the IDENTICAL otherwise-valid request - the same
+        //◆  identified binding, job and attempt, the same absolute scratch locator, the same representable
+        //◆  windows, specification, capture terms and live cut - and differ only in the losses array, so
+        //◆  neither answer can be another unusable input's consequence.
+        //◆ The refusal is proved positively: nothing was observed, decided, acquired, prepared, begun or
+        //◆  decoded, and the one slot stayed free. This port also refuses every unscripted member, so a route
+        //◆  that submitted an encode here would throw rather than quietly pass.
+        [Fact]
+        public void ProcessVideo_AnUnestablishedLossArrayIsRefusedWithNoNativeWork_WhileTheObservedEmptyAnswerProgresses()
+        {
+            var port = new EncoderPort();
+            var admission = new AdmissionPort();
+            var host = new HostObservationPort();
+            var slot = new EncodeJobSlot();
+            var subject = new EncodingAttempt(port, admission, host, slot, new ManualClock());
+            MonotonicCut cut = Live();
+
+            ProcessVideoRequest unestablished = Request(Binding(Execution), Job("job-1"), Windows(),
+                Specification(), Capture(), Terms(), "attempt-1", Scratch, cut,
+                default(ImmutableArray<MissingExtent>));
+            //◇ Established before the call: the ONLY unusable thing about this request is its loss array, and
+            //◇  its windows really are representable, so the refusal below cannot come from the window set.
+            Assert.True(unestablished.Losses.IsDefault);
+            Assert.False(EncodeTimeline.Represented(unestablished.Windows).IsDefault);
+
+            Assert.Equal(VideoProcessingStatus.Refused,
+                subject.ProcessVideo(unestablished, CancellationToken.None).Status);
+            Assert.Equal(0, host.SampleCalls);
+            Assert.Equal(0, admission.DecideCalls);
+            Assert.Equal(0, admission.AcquireCalls);
+            Assert.Equal(0, port.BeginCalls);
+            Assert.Equal(0, port.PrepareCalls);
+            Assert.Equal(0, port.DecodeCalls);
+            Assert.Equal(0, port.CleanupCalls);
+            Assert.Null(slot.ReadActive());
+            Assert.False(slot.InCall);
+
+            //◆ The same request whose losses say "none observed" actually runs to a verified candidate on
+            //◆  these very collaborators, and the frozen empty array reaches the encoder's own job.
+            var session = new EncoderSessionPort();
+            WillRunHealthy(port, admission, host, session, new ContentBinding(4096, Digest), Hold());
+            ProcessVideoRequest established = Request(Binding(Execution), Job("job-1"), Windows(),
+                Specification(), Capture(), Terms(), "attempt-1", Scratch, cut,
+                ImmutableArray<MissingExtent>.Empty);
+            Assert.True(established.Losses.IsEmpty);
+            Assert.Equal(VideoProcessingStatus.Verified,
+                subject.ProcessVideo(established, CancellationToken.None).Status);
+            Assert.Equal(1, port.BeginCalls);
+            Assert.False(port.BegunJob.Losses.IsDefault);
+            Assert.True(port.BegunJob.Losses.IsEmpty);
         }
 
         //◆ Expired and withdrawn calls submit no new native work; an independent healthy request can progress.
