@@ -102,29 +102,14 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆ One producing clock context, one Record offer, one owned-process ledger and one host observation per
         //◆  root: every owner below receives those same instances, so no second clock domain, process ledger or
         //◆  record course can exist in this process.
-        //◆ A kick-only root's terms: ExecutionObligationsBox.CreateLive reads exactly LaunchBudget and Time, so
-        //◆  the other fields carry this root's own truthful values where it has one and no duration at all for
-        //◆  the idle bound, which belongs to the shared worker's dispatch loop and has no meaning here. It is
-        //◆  deliberately not borrowed from another budget, which would claim an idle policy this root lacks.
-        private static WorkerOptions KickTerms(RuntimeDeployment deployment, TimeProvider time)
+        //◆ The shared worker's own terms: the fields ExecutionObligationsBox.CreateWorker's dispatch and recovery
+        //◆  owners actually read, this root's own truthful values throughout. The idle bound those owners act on
+        //◆  is CreateWorker's own received parameter, passed straight to WorkerCourse below rather than carried
+        //◆  through here, because neither of CreateWorker's constructed owners reads it from WorkerOptions.
+        private static WorkerOptions WorkerTerms(RuntimeDeployment deployment, TimeProvider time)
         {
             return new WorkerOptions(deployment.DataRoot, deployment.WorkerExclusionDirectory,
-                deployment.WorkerLaunchBudget, deployment.Resources.DispatchWindowItems, TimeSpan.Zero,
-                deployment.PublicationRoot, time);
-        }
-
-        //◆ The shared worker's own terms. Two fields carry no duration on purpose, each because this course
-        //◆  configures none: LaunchBudget belongs to the kick, which CreateWorker never constructs and
-        //◆  SharedWorker never configures; and IdleBound is this process's own frozen kick value, passed in from
-        //◆  the command line rather than taken from a setting (COMMAND-LINE.md IDLE_MS). Neither is borrowed from
-        //◆  another budget, which would claim a policy this root does not have.
-        //◇ IdleBound reaches no owner below either: Dispatches_OwedWork.UnitFactory.CreateDispatch states that
-        //◇ the dispatcher never waits, so the idle timing is the runtime caller's. It is carried truthfully
-        //◇ because it is this root's real bound, and RunWorker is the one owner that acts on it.
-        private static WorkerOptions WorkerTerms(RuntimeDeployment deployment, TimeSpan idleBound, TimeProvider time)
-        {
-            return new WorkerOptions(deployment.DataRoot, deployment.WorkerExclusionDirectory, TimeSpan.Zero,
-                deployment.Resources.DispatchWindowItems, idleBound, deployment.PublicationRoot, time);
+                deployment.Resources.DispatchWindowItems, deployment.PublicationRoot, time);
         }
 
         //◆ The live host: a run control over the one record course, the browser and capture it drives, and the
@@ -150,8 +135,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 facts.Commands);
             CaptureOffer capture = CaptureBox.Create(new CaptureOptions(deployment.DataRoot, time), facts.Capture,
                 browser.Frames, observation, own.Read, EvidenceBytesBox.CreateJpegRules());
-            LiveObligationsOffer obligations = ExecutionObligationsBox.CreateLive(KickTerms(deployment, time),
-                facts.Read, observation, own.Independent);
+            LiveObligationsOffer obligations = ExecutionObligationsBox.CreateLive(deployment.WorkerLaunchBudget,
+                time, facts.Read, observation, own.Independent);
             //◆ The lifecycle's Evidence append port is facts.Capture: the very same IRecordCapture this root
             //◆  already gave CaptureBox, from this one Record offer. Taking it from anywhere else would make a
             //◆  second, undeclared writer to the same record course (Lifecycle09's declared reason for the
@@ -198,7 +183,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             EvidenceVideosOffer videos = EvidenceVideosBox.Create(new EvidenceVideosOptions(deployment.DataRoot,
                 deployment.DataRootPath, deployment.EncoderExclusionDirectory, time), observation, jpeg);
             WorkerObligationsOffer obligations = ExecutionObligationsBox.CreateWorker(
-                WorkerTerms(deployment, idleBound, time), facts.Courses, facts.Read, facts.Outcome,
+                WorkerTerms(deployment, time), facts.Courses, facts.Read, facts.Outcome,
                 CaptureBox.CreateWindowUnion(), CaptureBox.CreateCleanup(new CaptureOptions(deployment.DataRoot,
                     time)), videos.Processing, videos.Retirement, bytes.Qualification, bytes.Retirement,
                 ReviewReadsBox.CreateCompleteness(), own.Read, observation);
@@ -227,8 +212,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             ExecutionFactsOffer facts = ExecutionFactsBox.Create(time, deployment.Resources.MaximumRowBytes);
             OwnedProcessesOffer own = OwnedProcessesBox.Create(new OwnedProcessesOptions(time,
                 deployment.RuntimeExecutable));
-            LiveObligationsOffer obligations = ExecutionObligationsBox.CreateLive(KickTerms(deployment, time),
-                facts.Read, observation, own.Independent);
+            LiveObligationsOffer obligations = ExecutionObligationsBox.CreateLive(deployment.WorkerLaunchBudget,
+                time, facts.Read, observation, own.Independent);
             IProcessExit exit = new ProcessExit(null, null, facts.Control, null, null, null,
                 obligations.KickRetirement, null, null, own.Retirement, null, null, null, null, null,
                 CreateStartupPaths(time), time, deployment.RetirementBudget);

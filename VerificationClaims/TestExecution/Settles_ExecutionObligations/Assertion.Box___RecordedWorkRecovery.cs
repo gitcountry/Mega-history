@@ -202,8 +202,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         private static IRecovery Worker(StorageRoot root, string rootPath)
         {
             ExecutionFactsOffer facts = ExecutionFactsBox.Create(TimeProvider.System, MaximumRowBytes);
-            var options = new WorkerOptions(root, rootPath, TimeSpan.FromSeconds(30), 16, TimeSpan.FromSeconds(1),
-                null, TimeProvider.System);
+            var options = new WorkerOptions(root, rootPath, 16, null, TimeProvider.System);
             WorkerObligationsOffer worker = ExecutionObligationsBox.CreateWorker(options, facts.Courses, facts.Read,
                 facts.Outcome, CaptureBox.CreateWindowUnion(),
                 CaptureBox.CreateCleanup(new CaptureOptions(root, TimeProvider.System)), new UnstartedEncoder(),

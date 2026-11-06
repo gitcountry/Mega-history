@@ -28,10 +28,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
         //◆  retirement owner, so the same real Run/Waiter handles and the same real folder observation stay
         //◆  behind one owner, and the retirement closes the very handles the dispatcher's passes acquired and
         //◆  keeps holding between them.
-        //◇ idleBound reaches no owner here: the dispatcher never waits, so the idle budget stays the runtime
-        //◇ caller's own pacing and exit timing (WorkerOptions.IdleBound), and no owner below claims it.
+        //◇ No idle argument is taken here: the dispatcher never waits, so the idle budget stays the runtime
+        //◇ caller's own pacing and exit timing, and no owner below claims it.
         public static void CreateDispatch(StorageRoot root, IRecovery recovery, IRecordRead record,
-            string exclusionDirectory, int pageItems, TimeSpan idleBound, TimeProvider time,
+            string exclusionDirectory, int pageItems, TimeProvider time,
             out IWorkDispatch dispatch, out IWorkDispatchRetirement retirement)
         {
             var files = new DispatchFiles(exclusionDirectory, time);
