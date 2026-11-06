@@ -1005,14 +1005,9 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("Verified", local.GetProperty("standing").GetString());
             JsonElement host = body.GetProperty("activation").GetProperty("host");
 
-            CommandRun rows = arm.Case.Command(arm.Read, "--mega-review", "rows", "--execution", arm.Execution,
-                "--activation", arm.Activation, "--format", "json", "--max-items", "200",
-                "--max-bytes", "1048576");
-            Assert.True(rows.Launch.NormalCompletion && rows.Launch.SingleProcess, rows.Describe());
-            Assert.Equal(0, rows.Launch.ExitCode);
-            JsonDocument rowsDocument = JsonDocument.Parse(rows.Output);
-            JsonElement rowsAnswer = rowsDocument.RootElement.GetProperty("answer");
-            CompletePage(rowsAnswer);
+            JsonDocument rowsDocument;
+            JsonElement rowsAnswer = ReadAllRows(arm.Case, arm.Read, arm.Execution, arm.Activation,
+                out rowsDocument);
 
             int pageCount;
             SampleSummary samples = ReadAllSamples(arm.Case, arm.Read, arm.Execution, arm.Activation, host,
@@ -1021,6 +1016,165 @@ namespace Mega.Tests.ProductGoals
             //◆  generic multi-page walk a long course needs must not narrow this discriminating oracle.
             Assert.Equal(1, pageCount);
             return new CommonRead(overviewDocument, overviewAnswer, rowsDocument, rowsAnswer, samples);
+        }
+
+        //◆ Walks the published Rows view across however many admitted pages a real course produces, following
+        //◆  --after until it answers Found with fault None, so a dense corpus's full row set is read with no
+        //◆  hidden truncation; a short arm's Rows view still completes in its own single page. Per the contract
+        //◆  (ReviewRetrieval's own Build): status Partial with fault None, carrying a continuation, is a lawful
+        //◆  intermediate page here -- at least one of the five row groups (timeline/index/jobs/triggers/gaps)
+        //◆  is genuinely unestablished on that page (its own named reason: the Commands or Evidence source was
+        //◆  not fully read within this page's bound), never a fault. The terminal page (after == null) must be
+        //◆  Found with fault None and zero unestablished groups. No entry's own identity may repeat across pages
+        //◆  and the one bound source must stay identical throughout; every established entry from every page is
+        //◆  joined, in page order, into one merged answer so downstream jobs/index/timeline/trigger/gap readers
+        //◆  see the whole course exactly as if it had fit in one page.
+        //◇ MaxRowsPages is this test's own runaway guard, never a production page-count promise. Each per-page
+        //◇  JsonDocument is disposed once its entries are copied into the merged writer; only the final merged
+        //◇  document is returned, kept alive exactly as the prior single-page RowsDocument always was.
+        private static JsonElement ReadAllRows(StockRunnerCase runnerCase, Dictionary<string, string> read,
+            string execution, string activation, out JsonDocument document)
+        {
+            const int MaxRowsPages = 50;
+            var pages = new List<JsonDocument>();
+            try
+            {
+                var timeline = new List<JsonElement>();
+                var index = new List<JsonElement>();
+                var jobs = new List<JsonElement>();
+                var triggers = new List<JsonElement>();
+                var gaps = new List<JsonElement>();
+                var seen = new HashSet<string>();
+                long unknownExcluded = 0;
+                JsonElement source = default(JsonElement);
+                JsonElement applied = default(JsonElement);
+                string sourceText = null;
+                string after = null;
+                var cursors = new List<string>();
+                int page = 0;
+                while (true)
+                {
+                    page++;
+                    Assert.True(page <= MaxRowsPages, "the rows view did not complete within " + MaxRowsPages
+                        + " pages");
+                    var arguments = new List<string> { "--mega-review", "rows", "--execution", execution,
+                        "--activation", activation, "--format", "json", "--max-items", "200",
+                        "--max-bytes", "1048576" };
+                    if (after != null) { arguments.Add("--after"); arguments.Add(after); }
+                    CommandRun run = runnerCase.Command(read, arguments.ToArray());
+                    Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
+                    Assert.Equal(0, run.Launch.ExitCode);
+                    JsonDocument pageDocument = JsonDocument.Parse(run.Output);
+                    pages.Add(pageDocument);
+                    JsonElement answer = pageDocument.RootElement.GetProperty("answer");
+
+                    Assert.Equal("None", answer.GetProperty("fault").GetString());
+                    string status = answer.GetProperty("status").GetString();
+                    JsonElement pageSource = answer.GetProperty("source");
+                    string pageSourceText = pageSource.GetRawText();
+                    if (sourceText == null)
+                    {
+                        sourceText = pageSourceText;
+                        source = pageSource;
+                        applied = answer.GetProperty("applied");
+                    }
+                    else Assert.Equal(sourceText, pageSourceText);
+
+                    int unestablished = MergeGroup(answer, "timeline", timeline, seen, TimelinePositionKey)
+                        + MergeGroup(answer, "index", index, seen, IdentityKey)
+                        + MergeGroup(answer, "jobs", jobs, seen, JobIdKey)
+                        + MergeGroup(answer, "triggers", triggers, seen, IdentityKey)
+                        + MergeGroup(answer, "gaps", gaps, seen, IdentityKey);
+                    if (status == "Found") Assert.Equal(0, unestablished);
+                    else { Assert.Equal("Partial", status); Assert.True(unestablished > 0, answer.GetRawText()); }
+                    unknownExcluded += answer.GetProperty("unknownExcluded").GetInt64();
+
+                    JsonElement continuation = answer.GetProperty("after");
+                    if (continuation.ValueKind == JsonValueKind.Null)
+                    {
+                        Assert.Equal("Found", status);
+                        break;
+                    }
+                    string next = continuation.GetString();
+                    Assert.False(string.IsNullOrEmpty(next), answer.GetRawText());
+                    Assert.DoesNotContain(next, cursors);
+                    cursors.Add(next);
+                    after = next;
+                }
+
+                using (var stream = new MemoryStream())
+                {
+                    using (var writer = new Utf8JsonWriter(stream))
+                    {
+                        //◆ Wrapped in the same "{"answer":...}" envelope every real page already carries, so
+                        //◆  this merged document hands back a genuine top-level "answer" property exactly like
+                        //◆  a real page's RootElement does, with no second parse and no second owned document.
+                        writer.WriteStartObject();
+                        writer.WritePropertyName("answer");
+                        writer.WriteStartObject();
+                        writer.WriteString("status", "Found");
+                        writer.WriteString("fault", "None");
+                        writer.WriteNull("reason");
+                        writer.WritePropertyName("source"); source.WriteTo(writer);
+                        writer.WritePropertyName("applied"); applied.WriteTo(writer);
+                        WriteGroup(writer, "timeline", timeline);
+                        WriteGroup(writer, "index", index);
+                        WriteGroup(writer, "jobs", jobs);
+                        WriteGroup(writer, "triggers", triggers);
+                        WriteGroup(writer, "gaps", gaps);
+                        writer.WriteString("unknownExcluded",
+                            unknownExcluded.ToString(CultureInfo.InvariantCulture));
+                        writer.WriteNull("after");
+                        writer.WriteEndObject();
+                        writer.WriteEndObject();
+                    }
+                    document = JsonDocument.Parse(stream.ToArray());
+                }
+                return document.RootElement.GetProperty("answer");
+            }
+            finally
+            {
+                foreach (JsonDocument pageDocument in pages) pageDocument.Dispose();
+            }
+        }
+
+        private static void WriteGroup(Utf8JsonWriter writer, string name, List<JsonElement> entries)
+        {
+            writer.WritePropertyName(name);
+            writer.WriteStartArray();
+            foreach (JsonElement entry in entries) entry.WriteTo(writer);
+            writer.WriteEndArray();
+        }
+
+        //◆ One row group, taken whole into the running merge when this page established it (an array), with
+        //◆  no action when this page left it unestablished (null, counted by the caller instead); any other
+        //◆  shape is a decode defect, never silently accepted. Returns 1 if this page left the group
+        //◆  unestablished, 0 if it merged entries from it, so the caller's own Found/Partial check sums the
+        //◆  same five calls the production reason text itself enumerates.
+        private static int MergeGroup(JsonElement answer, string name, List<JsonElement> into,
+            HashSet<string> seen, Func<JsonElement, string> keyOf)
+        {
+            JsonElement group = answer.GetProperty(name);
+            if (group.ValueKind == JsonValueKind.Null) return 1;
+            Assert.Equal(JsonValueKind.Array, group.ValueKind);
+            foreach (JsonElement entry in group.EnumerateArray())
+            {
+                string key = name + ":" + keyOf(entry);
+                Assert.True(seen.Add(key), "a duplicate " + name + " entry crossed pages: " + key);
+                into.Add(entry);
+            }
+            return 0;
+        }
+
+        private static string IdentityKey(JsonElement entry) { return entry.GetProperty("identity").GetString(); }
+        private static string JobIdKey(JsonElement entry)
+        {
+            return entry.GetProperty("job").GetProperty("jobId").GetString();
+        }
+        private static string TimelinePositionKey(JsonElement entry)
+        {
+            return entry.GetProperty("stream").GetString() + "#"
+                + entry.GetProperty("position").GetInt64().ToString(CultureInfo.InvariantCulture);
         }
 
         //◆ Walks the published series across however many admitted pages a real course produces, following
