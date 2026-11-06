@@ -269,10 +269,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
 
         //◆ The resolution's own duties, in one session on one page: zero matches wait inside this call's
-        //◆  own cut; many matches refuse before any effect; one allows exactly one strict act; a target that
-        //◆  left the DOM answers the settled negative again with no second effect; a withdrawal with nothing
-        //◆  dispatched is unknown completion and never a negative about the page; and the session stays healthy
-        //◆  after every negative. #clicks is the effect witness throughout: a refusal leaves it unchanged.
+        //◆  own cut and, if that cut lapses first, answer Expired with nothing dispatched; many matches refuse
+        //◆  before any effect, which is the one settled negative this resolution can establish; one allows
+        //◆  exactly one strict act; a withdrawal with nothing dispatched is unknown completion and never a
+        //◆  negative about the page; and the session stays healthy after every one of those. #clicks is the
+        //◆  effect witness throughout: every refusal and lapse leaves it unchanged.
         //◆ Limits this case does NOT claim: the interleaving between the count and the dispatch is not
         //◆  forced, because no seam for that exists here and none is added — the no-double-effect fact is taken
         //◆  at the real boundary of one ask and one record. A count establishes nothing about the DOM staying
@@ -308,21 +309,22 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Assert.Equal("read:target-duplicate", duplicate.ProviderCode);
 
                     //◆ one allows one act, once: #once leaves the DOM as its own effect, so a replay or a
-                    //◆  second dispatch would be visible as a second record, and the next ask of the same
-                    //◆  selector has a real settled negative to answer.
+                    //◆  second dispatch would be visible as a second record.
                     Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget, "#once", null, Cut(Budget), CancellationToken.None).Status);
                     Assert.Equal("late;once;", Actual(Read(page, BrowserReadKind.TextContent, "#clicks")));
-                    ProviderOperationOutcome gone = page.Execute(CommandIntent.ActivateTarget, "#once", null, Cut(NeverActionableBudget), CancellationToken.None);
-                    Assert.Equal(ProviderOperationStatus.Failed, gone.Status);
-                    Assert.Equal("target-missing", gone.ProviderCode);
-                    Assert.False(gone.DeliveryObserved);
-                    Assert.Equal("late;once;", Actual(Read(page, BrowserReadKind.TextContent, "#clicks")));
 
-                    //◆ a target that is never present answers that same negative inside its own short cut.
-                    ProviderOperationOutcome never = page.Execute(CommandIntent.ActivateTarget, "#never", null, Cut(NeverActionableBudget), CancellationToken.None);
-                    Assert.Equal(ProviderOperationStatus.Failed, never.Status);
-                    Assert.Equal("target-missing", never.ProviderCode);
-                    Assert.Equal("late;once;", Actual(Read(page, BrowserReadKind.TextContent, "#clicks")));
+                    //◆ and a target that is not there is waited for, never declared absent: the wait ends
+                    //◆  at this call's OWN cut and answers Expired with nothing dispatched, because a lapsed
+                    //◆  budget is not the page's settled negative however many times zero was observed inside
+                    //◆  it. The selector that left the DOM and the one that never existed answer alike.
+                    foreach (string absent in new[] { "#once", "#never" })
+                    {
+                        ProviderOperationOutcome waited = page.Execute(CommandIntent.ActivateTarget, absent, null, Cut(NeverActionableBudget), CancellationToken.None);
+                        Assert.Equal(ProviderOperationStatus.Expired, waited.Status);
+                        Assert.Equal("target-missing-at-lapse", waited.ProviderCode);
+                        Assert.False(waited.DeliveryObserved);
+                        Assert.Equal("late;once;", Actual(Read(page, BrowserReadKind.TextContent, "#clicks")));
+                    }
 
                     //◆ a withdrawal while nothing has been dispatched: unknown completion, no effect, and no
                     //◆  claim about which of this call's waits observed it.
@@ -1914,9 +1916,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◆ Three branches, each positively reached: Failed is the settled negative (resolved to no node
-        //◆  before dispatch); CompletionUnknown is an unresolved target (selector unparseable, establishing
-        //◆  neither presence nor absence); Expired is this call's own cut lapsing while its SDK wait is still
+        //◆ Three branches, each positively reached: Failed is the settled negative this resolution can
+        //◆  establish itself, which is an ambiguity refused before any dispatch (an absent target is NOT this
+        //◆  branch — it is waited for and answers this call's own cut, as the third branch does);
+        //◆  CompletionUnknown is an unresolved target (selector unparseable, establishing neither presence nor
+        //◆  absence); Expired is this call's own cut lapsing while its SDK wait is still
         //◆  open. The SDK's own timeout can race this call's cut either way, so the hidden leg runs on a
         //◆  HookedSystemClock: the test jumps that clock, inside the provider's own await, past the hidden
         //◆  target's cut, deterministically producing Expired instead of depending on which side wins.
@@ -1930,11 +1934,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 IProviderPage page = Opened(provider, launcher);
                 Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, HiddenTargetPage(), null, Cut(Budget), CancellationToken.None).Status);
 
-                //◆ settled negative: resolved to no node before anything was dispatched.
-                ProviderOperationOutcome missing = page.Execute(CommandIntent.ActivateTarget, "#absent", null, Cut(Budget), CancellationToken.None);
-                Assert.Equal(ProviderOperationStatus.Failed, missing.Status);
-                Assert.Equal("target-missing", missing.ProviderCode);
-                Assert.False(missing.DeliveryObserved);
+                //◆ settled negative: "div" resolves to two nodes on this page, so the ambiguity is refused
+                //◆  inside an open cut with nothing dispatched, and that refusal is this provider's own answer.
+                ProviderOperationOutcome ambiguous = page.Execute(CommandIntent.ActivateTarget, "div", null, Cut(Budget), CancellationToken.None);
+                Assert.Equal(ProviderOperationStatus.Failed, ambiguous.Status);
+                Assert.Equal("target-duplicate", ambiguous.ProviderCode);
+                Assert.False(ambiguous.DeliveryObserved);
 
                 //◆ unresolved while the cut is still open: neither presence nor absence was established.
                 ProviderOperationOutcome unresolved = page.Execute(CommandIntent.ActivateTarget, "[", null, Cut(Budget), CancellationToken.None);
