@@ -1860,6 +1860,67 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Empty(cleanup.Swept);
         }
 
+        //◆ Retain precedes Open, so a course whose own Open was refused — or answered nothing at all — is a
+        //◆  real retained native course that nothing but this retirement will ever end. It is CLOSED here and
+        //◆  its custody cleared, exactly as an opened course's is.
+        //◆ No frame of such a course is swept: with no accepted open there is no established activation and no
+        //◆  readable promised membership, so the deletion is withheld and disclosed as this retirement's own
+        //◆  residue rather than performed on an unknown membership. Nor is its evidence read at all.
+        //◇ Why it cannot be left owed instead: retirement closed admission first, so no later pass can ever
+        //◇ accept this course's open. A Pending answer waiting for one would never end, and the record streams
+        //◇ this worker holds would never close.
+        //◆ One such course never stops another's: the execution whose open WAS accepted sweeps exactly its own
+        //◆  promised membership in the same pass and closes too.
+        [Fact]
+        public void Retire_ClosesTheCourseAndWithholdsSweepWhenItsOpenWasNeverAccepted()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var cleanup = new ScriptedFrameCleanup();
+            Settling(read, ProgressRow(4, "job-1", "attempt-1", JobStanding.Completed),
+                StillRow(5, "still-1", "frame-b"));
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(), Assessed(),
+                new ScriptedWorkFiles(), cleanup, new ScriptedVideoRetirement(),
+                new ScriptedQualificationRetirement());
+
+            //◆ The course's own refusal to open, reported as itself over the course it already retained.
+            offers.ScriptOpen(ScriptedCourse.Unopened(RecordOpenStatus.Busy, RecordFault.Busy));
+            ReconcileAnswer refused = recovery.ReconcileExecution(Request(Binding("exec-01", "activation-01")),
+                CancellationToken.None);
+            Assert.Equal(ReconcileStatus.Busy, refused.Status);
+            Assert.True(refused.NativeCustodyOwed);
+            //◆ A course that answered its open with nothing at all: no standing is accepted from a null reply
+            //◆  either, and that course is retained on the same terms.
+            offers.ScriptOpen(null);
+            ReconcileAnswer unanswered = recovery.ReconcileExecution(Request(Binding("exec-02", "activation-01")),
+                CancellationToken.None);
+            Assert.Equal(ReconcileStatus.Unavailable, unanswered.Status);
+            Assert.True(unanswered.NativeCustodyOwed);
+            //◆ And one healthy course of this same worker, whose open was accepted and whose job is terminal.
+            offers.ScriptOpen(ScriptedCourse.Opened());
+            Reached(recovery, Request(Binding("exec-03", "activation-01")));
+            Assert.Equal(new[] { "exec-01", "exec-02", "exec-03" },
+                Executions(recovery.ReadRetainedBindings()));
+
+            ReconcileAnswer retired = recovery.Retire(Healthy(), CancellationToken.None);
+            //◆ The withheld deletion is disclosed as cleanup residue, not as still-owed native custody.
+            Assert.Equal(ReconcileStatus.Unavailable, retired.Status);
+            Assert.False(retired.NativeCustodyOwed);
+            Assert.Equal(new[] { ReconcilePending.CleanupOwed }, retired.Pending);
+            //◆ Every course closed exactly once, so no record stream is left open by an unaccepted open.
+            Assert.Equal(3, offers.Created.Count);
+            Assert.Equal(1, offers.Created[0].Closes);
+            Assert.Equal(1, offers.Created[1].Closes);
+            Assert.Equal(1, offers.Created[2].Closes);
+            Assert.Empty(recovery.ReadRetainedBindings());
+            //◆ Exactly one sweep, the opened execution's own promised membership; neither unopened course's
+            //◆  frames were deleted.
+            Assert.Equal(new[] { "frame-a", "frame-b" }, Assert.Single(cleanup.Swept));
+            //◆ Two evidence cursors only: the opened execution's own pass fold and its retirement walk. An
+            //◆  unaccepted open reads nothing, so no membership of it was ever part-built.
+            Assert.Equal(2, read.Opened.Count);
+        }
+
         [Fact]
         public void Retire_WithNoRetainedCourseDoesNotInventCleanupResidueAfterMediaFailure()
         {
