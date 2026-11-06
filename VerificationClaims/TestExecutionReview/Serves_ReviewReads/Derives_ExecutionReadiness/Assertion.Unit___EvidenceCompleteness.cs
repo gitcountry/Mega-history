@@ -165,6 +165,59 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 new EvidenceObligation(source, requirement, triggerClass), At(1));
         }
 
+        //◆ One actually observed browser-frame source loss, in the exact shape CaptureLifecycle's own
+        //◆ FrameLossGap writes today: the typed BrowserFrames origin, no Command and no WindowId, and the
+        //◆ observed envelope of the lost samples as its extent. Its Obligation is whichever frame-consuming
+        //◆ rule that producer happened to name first, which is an association, never the scope of the loss.
+        private static GapFact SourceLossGap(string identity, GapKind kind, ObservationTime from, ObservationTime to,
+            EvidenceObligation namedObligation)
+        {
+            return new GapFact(identity, nameof(EvidenceSourceKind.BrowserFrames), EvidenceSourceKind.BrowserFrames,
+                kind, "the retire stage reported dropped frames", null, null,
+                new MissingExtent(from, to,
+                    "the observed envelope of this cause's lost frames, not an exact missing interval"),
+                namedObligation, At(1));
+        }
+
+        //◆ A loss read back from a stream that recorded no origin: null is honestly unestablished, never a
+        //◆ particular source and never an absence of observation. Unassigned is what the old shape left -- no
+        //◆ Command and no WindowId -- so nothing here scopes it to one member. A null namedObligation is the
+        //◆ normalized disclosure of a refused frame loss, which carries neither coordinate.
+        private static GapFact UnestablishedOriginGap(string identity, EvidenceObligation namedObligation)
+        {
+            return new GapFact(identity, "producer-opaque-text", null, GapKind.Missing, "reason", null, null,
+                new MissingExtent(At(15), At(25), "reason"), namedObligation, At(1));
+        }
+
+        //◆ The same unestablished origin, but a loss the old shape did bind to one member: StillLossGap's own
+        //◆ actual Command. That member scope is established and stays exactly its own.
+        private static GapFact MemberBoundStillLossGap(string identity, string admissionId,
+            EvidenceRequirement requirement)
+        {
+            return new GapFact(identity, nameof(EvidenceSourceKind.VerificationStills), null, GapKind.Missing,
+                "this verification still was not recordable", Ref(admissionId), null,
+                new MissingExtent(At(15), At(15),
+                    "the one frame this verification still named, which no record holds"),
+                Obligation(EvidenceSourceKind.VerificationStills, requirement), At(1));
+        }
+
+        //◆ A reading of another producing clock: its ticks are never comparable with the Test domain's.
+        private static ObservationTime Foreign(long tick)
+        {
+            DateTimeOffset epoch = new DateTimeOffset(1970, 1, 1, 0, 0, 0, TimeSpan.Zero);
+            return new ObservationTime("OtherDomain", true, tick, tick, Disposition.Observed, epoch, epoch,
+                TimeShape.Point, TimeSpan.Zero);
+        }
+
+        //◆ One accepted encode, so every window below could complete on its own terms and the answers differ
+        //◆ only by the source loss each case arranges.
+        private static JobProgress AcceptedEncode(string jobId)
+        {
+            return new JobProgress(jobId, "attempt-1", JobStanding.Completed, null, null, null,
+                new QualifiedArtifact("art-" + jobId, jobId, null, "video", "rule", jobId + ".mp4", null,
+                    "digest-" + jobId, At(2)), At(2));
+        }
+
         private static CoverageItem Find(CompletenessAssessment assessment, EvidenceSourceKind source)
         {
             foreach (CoverageItem item in assessment.Items)
@@ -1013,6 +1066,217 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             CompletenessAssessment resolvedNoTermsCase = _subject.Assess(Facts(resolvedNoTerms,
                 resourceSamples: 3, captureClosed: true, sourcesComplete: true));
             Assert.Equal(EvidenceCompleteness.Owed, resolvedNoTermsCase.Completeness);
+        }
+
+        //◆ A browser-frame source loss is not one member's own missing evidence: it is scoped by where its
+        //◆ observed extent actually falls against each frame consumer's own recorded extent, and the obligation
+        //◆ its producer happened to name first is no part of that judgment. An accepted encode whose window the
+        //◆ loss demonstrably reaches cannot be Complete; an envelope that only surrounds that window proves a
+        //◆ possible overlap, which is Unknown and never a known Missing; and two incomparable clocks establish
+        //◆ no overlap at all, which is also Unknown rather than either certainty.
+        //◆ Distinguishing: every case shares one policy shape, one deadline cause, one referenced window and
+        //◆ one accepted encode, and differs only in the loss envelope -- so an answer that followed the named
+        //◆ obligation, or ignored the extent, shows here.
+        //◇ Each reading carries the same source and receipt tick, so no case silently pins which of the two
+        //◇ coordinates the comparison is made on; that remains the owner's choice.
+        [Fact]
+        public void Assess_ScopesAFrameSourceLossByItsActualOverlapWithEachWindowsOwnExtent()
+        {
+            EvidenceObligation namedFirst = Obligation(EvidenceSourceKind.FailureVideo,
+                EvidenceRequirement.Optional, TriggerClass.BlockingFailure);
+            EvidenceObligation requiredTimeout = Obligation(EvidenceSourceKind.FailureVideo,
+                EvidenceRequirement.Required, TriggerClass.ExecutionTimeout);
+            //◆ The reached consumer is deliberately NOT the rule the loss names: that is the ordinary mixed
+            //◆ policy in which the first-named association is simply the wrong scope.
+            WindowCoverage timeoutWindow = new WindowCoverage("w-dl", null, requiredTimeout, 5, At(10), At(20),
+                ImmutableArray.Create("job-dl"), "lc-deadline");
+
+            CompletenessAssessment knownOverlap = _subject.Assess(Facts(Policy(namedFirst, requiredTimeout),
+                lifecycle: ImmutableArray.Create(Deadline()), windows: ImmutableArray.Create(timeoutWindow),
+                jobProgress: ImmutableArray.Create(AcceptedEncode("job-dl")),
+                gaps: ImmutableArray.Create(
+                    SourceLossGap("gap-frames-retire-1", GapKind.Missing, At(15), At(25), namedFirst)),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            CoverageItem knownItem = Find(knownOverlap, EvidenceSourceKind.FailureVideo);
+            Assert.NotNull(knownItem);
+            Assert.Equal(1, knownItem.Expected);
+            Assert.Equal(0, knownItem.Present);
+            Assert.Equal(1, knownItem.Missing);
+            Assert.Equal(CoverageStanding.Missing, knownItem.Standing);
+            Assert.Equal(EvidenceCompleteness.Degraded, knownOverlap.Completeness);
+
+            //◆ The envelope surrounds the whole window without an endpoint inside it: lost samples certainly
+            //◆ fell in that span, but whether any fell inside this window is exactly what is unestablished.
+            CompletenessAssessment possibleOverlap = _subject.Assess(Facts(Policy(namedFirst, requiredTimeout),
+                lifecycle: ImmutableArray.Create(Deadline()), windows: ImmutableArray.Create(timeoutWindow),
+                jobProgress: ImmutableArray.Create(AcceptedEncode("job-dl")),
+                gaps: ImmutableArray.Create(
+                    SourceLossGap("gap-frames-retire-2", GapKind.Missing, At(5), At(30), namedFirst)),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            CoverageItem possibleItem = Find(possibleOverlap, EvidenceSourceKind.FailureVideo);
+            Assert.Equal(1, possibleItem.Expected);
+            Assert.Equal(0, possibleItem.Present);
+            Assert.Equal(0, possibleItem.Missing);
+            Assert.Equal(1, possibleItem.Unknown);
+            Assert.Equal(CoverageStanding.Unknown, possibleItem.Standing);
+            Assert.Equal(EvidenceCompleteness.Owed, possibleOverlap.Completeness);
+
+            //◆ The same endpoint-inside arithmetic, read on another clock domain: the ticks are incomparable,
+            //◆ so no overlap is established in either direction and the honest answer stays Unknown.
+            CompletenessAssessment foreignDomain = _subject.Assess(Facts(Policy(namedFirst, requiredTimeout),
+                lifecycle: ImmutableArray.Create(Deadline()), windows: ImmutableArray.Create(timeoutWindow),
+                jobProgress: ImmutableArray.Create(AcceptedEncode("job-dl")),
+                gaps: ImmutableArray.Create(
+                    SourceLossGap("gap-frames-retire-3", GapKind.Missing, Foreign(15), Foreign(25), namedFirst)),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            CoverageItem foreignItem = Find(foreignDomain, EvidenceSourceKind.FailureVideo);
+            Assert.Equal(0, foreignItem.Missing);
+            Assert.Equal(1, foreignItem.Unknown);
+            Assert.Equal(CoverageStanding.Unknown, foreignItem.Standing);
+
+            //◆ A reached OPTIONAL consumer is scaled by its own requirement, exactly as a counted shortfall is:
+            //◆ the same known overlap degrades rather than blocking, so reach does not promote severity either.
+            EvidenceObligation namedRequiredFirst = Obligation(EvidenceSourceKind.FailureVideo,
+                EvidenceRequirement.Required, TriggerClass.BlockingFailure);
+            EvidenceObligation optionalTimeout = Obligation(EvidenceSourceKind.FailureVideo,
+                EvidenceRequirement.Optional, TriggerClass.ExecutionTimeout);
+            WindowCoverage optionalWindow = new WindowCoverage("w-opt", null, optionalTimeout, 5, At(10), At(20),
+                ImmutableArray.Create("job-opt"), "lc-deadline");
+            CompletenessAssessment optionalReach = _subject.Assess(Facts(
+                Policy(namedRequiredFirst, optionalTimeout),
+                lifecycle: ImmutableArray.Create(Deadline()), windows: ImmutableArray.Create(optionalWindow),
+                jobProgress: ImmutableArray.Create(AcceptedEncode("job-opt")),
+                gaps: ImmutableArray.Create(
+                    SourceLossGap("gap-frames-retire-4", GapKind.Missing, At(15), At(25), namedRequiredFirst)),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            CoverageItem optionalItem = Find(optionalReach, EvidenceSourceKind.FailureVideo);
+            Assert.Equal(1, optionalItem.Missing);
+            Assert.Equal(CoverageStanding.Degraded, optionalItem.Standing);
+        }
+
+        //◆ The other direction of the same rule, and the one this slice must not break: a loss that did not
+        //◆ reach a consumer leaves it exactly as it was. An ordinary idle span outside the window demotes
+        //◆ nothing even when the loss names that very window's own obligation, and a loss observed at an
+        //◆ unrelated source demotes nothing even when its extent overlaps -- it lands on its own item instead,
+        //◆ which separates "correctly ignored here" from "silently misrouted".
+        [Fact]
+        public void Assess_NeverDemotesAConsumerAFrameSourceLossDidNotActuallyReach()
+        {
+            EvidenceObligation blocking = Obligation(EvidenceSourceKind.FailureVideo,
+                EvidenceRequirement.Required, TriggerClass.BlockingFailure);
+            ImmutableArray<CommandCoverage> blockingFailure = ImmutableArray.Create(
+                FailureCommand("cb", EffectiveClassification.Blocking, ObjectiveResultKind.Failed));
+            ImmutableArray<WindowCoverage> coveredWindow = ImmutableArray.Create(
+                new WindowCoverage("w-cb", Ref("cb"), blocking, 5, At(10), At(20),
+                    ImmutableArray.Create("job-cb")));
+            ImmutableArray<JobProgress> accepted = ImmutableArray.Create(AcceptedEncode("job-cb"));
+
+            CompletenessAssessment healthy = _subject.Assess(Facts(Policy(blocking), commands: blockingFailure,
+                windows: coveredWindow, jobProgress: accepted,
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            Assert.Equal(CoverageStanding.Complete, Find(healthy, EvidenceSourceKind.FailureVideo).Standing);
+            Assert.Equal(EvidenceCompleteness.Complete, healthy.Completeness);
+
+            //◆ Frames were lost wholly after this window ended, which is the ordinary idle case: the window's
+            //◆ own footage is untouched, and the obligation the loss names is not grounds to demote it.
+            CompletenessAssessment outsideLoss = _subject.Assess(Facts(Policy(blocking), commands: blockingFailure,
+                windows: coveredWindow, jobProgress: accepted,
+                gaps: ImmutableArray.Create(
+                    SourceLossGap("gap-frames-retire-5", GapKind.Missing, At(30), At(40), blocking)),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            CoverageItem outsideItem = Find(outsideLoss, EvidenceSourceKind.FailureVideo);
+            Assert.Equal(1, outsideItem.Expected);
+            Assert.Equal(1, outsideItem.Present);
+            Assert.Equal(CoverageStanding.Complete, outsideItem.Standing);
+            Assert.Equal(EvidenceCompleteness.Complete, outsideLoss.Completeness);
+
+            //◆ An overlapping loss observed at the resource series: the window is a frame consumer and this
+            //◆ loss is not a frame loss, so reach by extent alone must not touch it. The series item carries
+            //◆ the demotion, which is where that producer's own observation belongs.
+            CompletenessAssessment unrelatedSource = _subject.Assess(Facts(Policy(blocking),
+                commands: blockingFailure, windows: coveredWindow, jobProgress: accepted,
+                gaps: ImmutableArray.Create(new GapFact("gap-series-1", "producer-opaque-text",
+                    EvidenceSourceKind.ResourceSeries, GapKind.Missing, "reason", null, null,
+                    new MissingExtent(At(15), At(25), "reason"),
+                    Obligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required), At(1))),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            Assert.Equal(CoverageStanding.Complete, Find(unrelatedSource, EvidenceSourceKind.FailureVideo).Standing);
+            Assert.Equal(CoverageStanding.Missing, Find(unrelatedSource, EvidenceSourceKind.ResourceSeries).Standing);
+        }
+
+        //◆ When the origin of a frame loss is unestablished, no extent arithmetic can place it: the loss may
+        //◆ have fed EVERY frame consumer, so each of them is Unknown. Never Missing or Degraded -- nothing was
+        //◆ observed against any one of them -- and never confined to the single obligation the old producer
+        //◆ happened to name, which under a mixed policy can be the optional video while the same frames fed
+        //◆ the required stills. The normalized disclosure of a refused loss carries neither an origin nor an
+        //◆ obligation, and must not read as nothing observed at all.
+        //◇ The accepted cost is a false Unknown for some old unassigned rows; that is preferred to a false
+        //◇ Complete, and the only alternative is classifying on the opaque Source text.
+        [Fact]
+        public void Assess_ReachesEveryFrameConsumerConservativelyWhenAFrameLossOriginIsUnestablished()
+        {
+            EvidenceObligation optionalVideo = Obligation(EvidenceSourceKind.FailureVideo,
+                EvidenceRequirement.Optional, TriggerClass.BlockingFailure);
+            EvidenceObligation requiredStills = Obligation(EvidenceSourceKind.VerificationStills,
+                EvidenceRequirement.Required);
+            FrozenPolicyResolution mixedPolicy = Policy(optionalVideo, requiredStills);
+            ImmutableArray<CommandCoverage> commands = ImmutableArray.Create(
+                FailureCommand("cv", EffectiveClassification.Blocking, ObjectiveResultKind.Failed),
+                VerifyCommand("cs", ObjectiveResultKind.Succeeded));
+            ImmutableArray<WindowCoverage> windows = ImmutableArray.Create(
+                new WindowCoverage("w-cv", Ref("cv"), optionalVideo, 5, At(10), At(20),
+                    ImmutableArray.Create("job-cv")));
+            ImmutableArray<StillFact> stills = ImmutableArray.Create(
+                new StillFact("s-cs", Ref("cs"), requiredStills, null));
+            ImmutableArray<JobProgress> accepted = ImmutableArray.Create(AcceptedEncode("job-cv"));
+
+            //◆ The healthy control: both frame consumers are genuinely satisfied, so each answer below is the
+            //◆ loss's own effect and not a shortfall this arrangement already had.
+            CompletenessAssessment healthy = _subject.Assess(Facts(mixedPolicy, commands: commands,
+                windows: windows, stills: stills, jobProgress: accepted,
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            Assert.Equal(CoverageStanding.Complete, Find(healthy, EvidenceSourceKind.FailureVideo).Standing);
+            Assert.Equal(CoverageStanding.Complete, Find(healthy, EvidenceSourceKind.VerificationStills).Standing);
+            Assert.Equal(EvidenceCompleteness.Complete, healthy.Completeness);
+
+            //◆ One unassigned loss with no origin, naming only the optional video. The required stills it may
+            //◆ equally have fed cannot stay Complete on that arbitrary association.
+            CompletenessAssessment unassigned = _subject.Assess(Facts(mixedPolicy, commands: commands,
+                windows: windows, stills: stills, jobProgress: accepted,
+                gaps: ImmutableArray.Create(UnestablishedOriginGap("gap-legacy-1", optionalVideo)),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            CoverageItem unassignedVideo = Find(unassigned, EvidenceSourceKind.FailureVideo);
+            Assert.Equal(CoverageStanding.Unknown, unassignedVideo.Standing);
+            CoverageItem unassignedStills = Find(unassigned, EvidenceSourceKind.VerificationStills);
+            Assert.Equal(1, unassignedStills.Expected);
+            Assert.Equal(1, unassignedStills.Present);
+            Assert.Equal(CoverageStanding.Unknown, unassignedStills.Standing);
+            Assert.Equal(EvidenceCompleteness.Owed, unassigned.Completeness);
+
+            //◆ The disclosure of a refused frame loss: no origin and no obligation either. It is still an
+            //◆ observed loss, so it reaches both consumers on the same conservative terms.
+            CompletenessAssessment disclosure = _subject.Assess(Facts(mixedPolicy, commands: commands,
+                windows: windows, stills: stills, jobProgress: accepted,
+                gaps: ImmutableArray.Create(UnestablishedOriginGap("gap-legacy-2", null)),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            Assert.Equal(CoverageStanding.Unknown, Find(disclosure, EvidenceSourceKind.FailureVideo).Standing);
+            Assert.Equal(CoverageStanding.Unknown,
+                Find(disclosure, EvidenceSourceKind.VerificationStills).Standing);
+            Assert.Equal(EvidenceCompleteness.Owed, disclosure.Completeness);
+
+            //◆ The member-bound counterpart, which must keep its own exact meaning: the same missing origin,
+            //◆ but a still loss that named its actual command. Its scope is established, so that still is
+            //◆ Missing and the unrelated video stays Complete -- the conservative rule above is for genuinely
+            //◆ unscoped rows only.
+            CompletenessAssessment memberBound = _subject.Assess(Facts(mixedPolicy, commands: commands,
+                windows: windows, stills: stills, jobProgress: accepted,
+                gaps: ImmutableArray.Create(
+                    MemberBoundStillLossGap("gap-still-cs", "cs", EvidenceRequirement.Required)),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+            Assert.Equal(CoverageStanding.Missing,
+                Find(memberBound, EvidenceSourceKind.VerificationStills).Standing);
+            Assert.Equal(CoverageStanding.Complete, Find(memberBound, EvidenceSourceKind.FailureVideo).Standing);
+            Assert.Equal(EvidenceCompleteness.Degraded, memberBound.Completeness);
         }
     }
 }
