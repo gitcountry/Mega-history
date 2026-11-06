@@ -19,10 +19,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆  claims a temporal boundary. No text and no fabricated image.
         //◆ `losses` is this attempt's own frozen ProcessVideoRequest.Losses: the observed envelopes of known
         //◆  BrowserFrames frame losses, retained with the job and not filtered to any window. An envelope WARNS,
-        //◆  on every represented interval its own receipt span reaches and on no other, that this displayed span's
-        //◆  coverage is not established as complete over footage that remains visible. It never asserts the footage
-        //◆  shown is absent - that is the Gap card - nor that every time in the interval was lost, so the whole
-        //◆  reached interval is the envelope's own granularity and no narrower claim is withheld.
+        //◆  on every represented interval its own receipt span reaches, that this displayed span's coverage is
+        //◆  not established as complete over footage that remains visible. It never asserts the footage shown is
+        //◆  absent - that is the Gap card - nor that every time in the interval was lost, so the whole reached
+        //◆  interval is the envelope's own granularity and no narrower claim is withheld. An envelope this
+        //◆  comparison cannot make at all warns conservatively instead, as below.
         //◆ A default `losses` is unestablished and conservatively Missing on every interval of a covering
         //◆  window, exactly like a default window.Missing; empty is an observed "none of those" and warns nothing.
         internal static Disclosures For(TimelineInterval interval, ImmutableArray<WindowFact> windows,

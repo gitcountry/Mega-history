@@ -104,7 +104,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             ImmutableArray<WindowFact> windows = ImmutableArray.Create(Window(ImmutableArray<MissingExtent>.Empty));
             ImmutableArray<MissingExtent> losses = ImmutableArray.Create(Gap(400, 600, true));
             Assert.False(FrameDisclosure.For(Interval(TimelineSegment.Frame, 0, 400, false, false), windows, losses, false).MissingBand,
-                "the envelope [400,600] ends after interval [0,400) closes, so this interval is honestly clear");
+                "the envelope begins at 400, which is interval [0,400)'s own exclusive end, so it reaches no "
+                + "part of that interval and the interval is honestly clear");
             Assert.True(FrameDisclosure.For(Interval(TimelineSegment.Frame, 400, 700, false, false), windows, losses, false).MissingBand,
                 "a loss covering only [400,600] of the represented [400,700) interval still discloses Missing "
                 + "for the whole interval; no partial-interval precision is invented from the envelope");

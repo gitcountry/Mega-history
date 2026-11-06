@@ -515,9 +515,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         EncodeJobsTestData.Window("w9", "exec-a", 56000 * Unit, 57800 * Unit,
                             EncodeJobsTestData.Frame(56000 * Unit, FrameName, frameBytes.Length, digest))
                     };
-                    ImmutableArray<WindowFact> windows = ImmutableArray.Create(accepted);
-                    ImmutableArray<TimelineInterval> represented = EncodeTimeline.Represented(windows);
-
                     //◇ The arrangement is established against the retained row BEFORE anything is encoded, so
                     //◇  a wrong layout fails here by index instead of being measured as if it were the row.
                     //◇  Which disclosure each interval carries is the policy component's own answer, proved in
@@ -531,16 +528,45 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     bool[] windowEdge = DisclosureObservationsTestData.WindowBoundary();
                     bool[] unestablished = DisclosureObservationsTestData.UnestablishedBoundary();
                     Assert.Equal(Rows, durations.Length);
-                    Assert.Equal(Rows, represented.Length);
 
-                    //◆ The job this encode will actually compose from, built before the expected disclosures
-                    //◆  are derived, so this case reads the very windows AND the very attempt-level loss array
-                    //◆  production is given, instead of an assumed empty one that merely agrees today.
+                    //◆ The job this encode will actually compose from, built before the represented timeline
+                    //◆  and the expected disclosures, so BOTH are derived from the very windows and the very
+                    //◆  attempt-level loss array production is given rather than from a parallel copy.
                     string scratch = roots.ScratchLocator("attempt-disclosures.mp4");
                     EncodeJob job = EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-1",
                         "attempt-1", scratch, video, capture, accepted);
-                    Assert.Equal(windows, job.Windows);
 
+                    //◆ The frozen job really carries THIS arrangement, established on the values the timeline
+                    //◆  and the disclosures actually read: the window count, each window's own identity in
+                    //◆  order, both of its receipt bounds, and its own frame occurrences and extent count. A
+                    //◆  dropped, reordered or re-bounded window fails here by index.
+                    //◇ Nothing here compares the arrays themselves: an ImmutableArray answers equality by its
+                    //◇  own backing store, so two snapshots holding the very same windows answer unequal. That
+                    //◇  is a property of the snapshot, never a fact about what the job carries.
+                    Assert.Equal(accepted.Length, job.Windows.Length);
+                    for (int i = 0; i < accepted.Length; i++)
+                    {
+                        WindowFact arranged = accepted[i];
+                        WindowFact frozen = job.Windows[i];
+                        string carried = "frozen window " + i;
+                        Assert.Equal(arranged.WindowId, frozen.WindowId);
+                        Assert.True(arranged.From.ReceiptTick == frozen.From.ReceiptTick
+                            && arranged.To.ReceiptTick == frozen.To.ReceiptTick, carried + " is bounded "
+                            + frozen.From.ReceiptTick + ".." + frozen.To.ReceiptTick + " instead of the "
+                            + "arranged " + arranged.From.ReceiptTick + ".." + arranged.To.ReceiptTick);
+                        Assert.Equal(arranged.Frames.Length, frozen.Frames.Length);
+                        for (int f = 0; f < arranged.Frames.Length; f++)
+                            Assert.Equal(arranged.Frames[f].Identity, frozen.Frames[f].Identity);
+                        Assert.Equal(arranged.Missing.Length, frozen.Missing.Length);
+                    }
+                    //◇ An ordinary encode job states the observed "none of those" for attempt-level loss,
+                    //◇  which is what the retained row's own Missing flags were recorded against; the
+                    //◇  verification route is the one handed no loss input at all.
+                    Assert.False(job.Losses.IsDefault);
+                    Assert.True(job.Losses.IsEmpty);
+
+                    ImmutableArray<TimelineInterval> represented = EncodeTimeline.Represented(job.Windows);
+                    Assert.Equal(Rows, represented.Length);
                     ImmutableArray<bool> firstOf = FrameDisclosure.FirstOfWindow(represented);
                     var shown = new Disclosures[Rows];
                     for (int i = 0; i < Rows; i++)
@@ -847,7 +873,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
                     //◆ Every sample measured in the same retained regions and thresholds the fifteen-sample row
                     //◆  uses, in BOTH directions: the band exactly where the envelope reaches and nowhere else,
-                    //◆  and the accepted image at the centre of all three - the warned sample included.
+                    //◆  and footage rather than a card at the centre of all three - the warned sample included.
+                    //◇ The centre reading separates footage from the no-footage and unrequested cards by their
+                    //◇  own recorded brightness levels. It does not establish that the decoded picture is the
+                    //◇  source image; identity of the held bytes is the source-binding cases' own claim.
                     for (int i = 0; i < represented.Length; i++)
                     {
                         byte[] frame = planes.Frames[i];
@@ -865,9 +894,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                             DisclosureObservationsTestData.CentreXTo, DisclosureObservationsTestData.CentreYFrom,
                             DisclosureObservationsTestData.CentreYTo);
                         Assert.True(centre >= DisclosureObservationsTestData.GapYBelow, at + " shows centre "
-                            + "luma " + centre + " where the accepted image must still be at or above "
-                            + DisclosureObservationsTestData.GapYBelow + ": a warned span's footage stays "
-                            + "visible and is never replaced by a card");
+                            + "luma " + centre + " where shown footage must be at or above "
+                            + DisclosureObservationsTestData.GapYBelow + ": a warned span still displays "
+                            + "footage and is never replaced by a card");
                     }
 
                     Assert.Equal(EncoderRetirementStatus.Retired,
