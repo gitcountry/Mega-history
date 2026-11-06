@@ -742,28 +742,55 @@ try { Assert-ShippingFixtureSurface $fixtureSource } catch { Fail $_.Exception.M
 $fixtureNames = @{}
 foreach ($l in $fixtureSource) { if ($l -match 'const string (\w+) = "(MEGA_\w+)"') { $fixtureNames[$matches[2]] = $matches[1] } }
 $fixtureSettings = @(Get-FixtureSettings $fixtureSource $fixtureNames)
-# The internal profile the 24 retired settings became. These are the values that actually ship now, so they
-# are read from source and checked as values, not restated as a list: every one must be a positive finite
-# invariant decimal, and the one relation the review read depends on must hold. A profile constant that
-# disappears, turns non-positive or breaks that relation is real drift and stops the stage.
-$profile = [ordered]@{}
-foreach ($l in $deploySource) {
-  if ($l -match '^\s*internal (?:const|static readonly) \S+ (Profile\w+)\s*=\s*([^;]+);') {
-    $profile[$matches[1]] = $matches[2].Trim()
+# The internal profile the 24 retired settings became. It does NOT all live in one owner, and an earlier
+# version of this check assumed it did: it read RuntimeDeployment alone, found 18 and refused the stage as
+# incomplete. The real disposition is 18 here, the 5 fixture transport budgets at the fixture entry, and the
+# one wire bound at the channel box = 24, each at the owner that actually selects it. So each owner is read
+# for its own values and none is compared against the whole increment's total.
+# They are checked as VALUES, not restated as a list: every one must be a positive finite invariant decimal
+# in the one grammar source uses for them, no declared value may be unused, and the one relation the review
+# read depends on must hold. A value that disappears, turns non-positive, becomes unreadable to this gate,
+# goes unused or breaks that relation is real drift and stops the stage.
+function Get-ProfileValues([string[]]$Lines, [string]$Owner, [hashtable]$Known) {
+  $found = [ordered]@{}
+  foreach ($l in $Lines) {
+    if ($l -match '^\s*internal (?:const|static readonly) \S+ (Profile\w+)\s*=\s*([^;]+);') {
+      $found[$matches[1]] = $matches[2].Trim()
+    }
+  }
+  if (-not $found.Count) { throw "$Owner declares no Profile value at all; the internal profile is incomplete" }
+  $numbers = [ordered]@{}
+  foreach ($k in $found.Keys) {
+    $raw = $found[$k]
+    $number = [long]0
+    #   The three forms source actually uses, and no others: a decimal literal, a whole-millisecond TimeSpan,
+    #   and one profile value named as another's definition. Anything else is unreadable rather than guessed.
+    if ($raw -match '^\d+$') { $number = [long]$raw }
+    elseif ($raw -match '^TimeSpan\.FromMilliseconds\((\d+)\)$') { $number = [long]$matches[1] }
+    elseif ($numbers.Contains($raw)) { $number = $numbers[$raw] }
+    elseif ($Known.ContainsKey($raw)) { $number = $Known[$raw] }
+    else { throw "$Owner's $k is '$raw', which is not a positive finite invariant decimal this gate can read" }
+    if ($number -le 0) { throw "$Owner's $k is $number, which is not positive" }
+    $numbers[$k] = $number
+  }
+  return $numbers
+}
+#   A declared value nobody carries or constructs from is dead configuration, which this refuses rather than
+#   printing into the receiving operator's table as if it shipped.
+function Assert-ProfileValuesUsed([string[]]$Lines, [object]$Numbers, [string]$Owner) {
+  $body = @($Lines | Where-Object { $_ -notmatch '^\s*//' -and $_ -notmatch '^\s*internal (?:const|static readonly) \S+ Profile\w+\s*=' }) -join ' '
+  foreach ($k in $Numbers.Keys) {
+    if ($body -notmatch ('\b' + [regex]::Escape($k) + '\b')) { throw "$Owner declares $k but nothing uses it" }
   }
 }
-if ($profile.Count -lt 20) { Fail "RuntimeDeployment declares only $($profile.Count) Profile values; the internal profile the retired settings became is incomplete" }
 $profileNumbers = @{}
-foreach ($k in $profile.Keys) {
-  $raw = $profile[$k]
-  $number = [long]0
-  if ($raw -match '^TimeSpan\.FromMilliseconds\((\d+)\)$') { $number = [long]$matches[1] }
-  elseif ($raw -match '^\d+$') { $number = [long]$raw }
-  elseif ($profile.Contains($raw)) { $number = $profileNumbers[$raw] }
-  else { Fail "RuntimeDeployment's $k is '$raw', which is not a positive finite invariant decimal this gate can read" }
-  if ($number -le 0) { Fail "RuntimeDeployment's $k is $number, which is not positive" }
-  $profileNumbers[$k] = $number
+try {
+  $profileNumbers = Get-ProfileValues $deploySource 'RuntimeDeployment' @{}
+  Assert-ProfileValuesUsed $deploySource $profileNumbers 'RuntimeDeployment'
+  $fixtureProfile = Get-ProfileValues $fixtureSource 'the fixture entry' @{}
+  Assert-ProfileValuesUsed $fixtureSource $fixtureProfile 'the fixture entry'
 }
+catch { Fail $_.Exception.Message }
 # A review source page that cannot hold one stored row stops with Capacity and is never retried wider, so any
 # row the Record legally admits must fit one source page. Source expresses this as a dependency; this is the
 # independent check that it still holds whatever the two values become.
@@ -855,9 +882,13 @@ Line "Two locations are DERIVED from this stage's own layout and named by no val
 Line ""
 Line "Every other finite value is INTERNAL: selected with the supported setup at ``RuntimeDeployment`` and at the fixture entry, no longer read from any environment variable. Removing that exposure removed no bound. The values that actually ship, read from source for this stage:"
 Line ""
-Line "| internal value | setting |"
-Line "|---|---|"
-foreach ($k in $profile.Keys) { Line ("| ``$k`` | $($profileNumbers[$k]) |") }
+Line "| owner | internal value | setting |"
+Line "|---|---|---|"
+foreach ($k in $profileNumbers.Keys) { Line ("| RuntimeDeployment | ``$k`` | $($profileNumbers[$k]) |") }
+foreach ($k in $fixtureProfile.Keys) { Line ("| FitSharp fixture entry | ``$k`` | $($fixtureProfile[$k]) |") }
+Line ("| Connects_FitSharpToRuntime | ``ChannelFraming.MaximumFrameBytes`` | $wireBound |")
+Line ""
+Line "That is $($profileNumbers.Count) + $($fixtureProfile.Count) + 1 = $($profileNumbers.Count + $fixtureProfile.Count + 1) internal values, each at the owner that selects it. The count is a consequence of the disposition, not a promise this tool enforces; what it enforces is that every declared value is a positive finite invariant decimal, is actually used, and satisfies the source-page relation."
 Line ""
 Line "The 24 retired names, together with the already retired ``MEGA_WORKER_WAITER_TIMEOUT_MS``, are read by no mode. An external environment may still set any of them; every one is ignored, never aliased, translated or repurposed, and there is no legacy override, hidden profile menu, expert route or compatibility alias by which one can reach a reader again."
 Line ""

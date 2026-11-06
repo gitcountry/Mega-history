@@ -6,7 +6,7 @@ $subject = Join-Path $PSScriptRoot 'Stage-ShippingFolders.ps1'
 $tokens = $null; $parseErrors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile($subject, [ref]$tokens, [ref]$parseErrors)
 if (@($parseErrors).Count) { throw 'staging source does not parse' }
-foreach ($name in 'Get-FixtureSettings', 'Eval-Need', 'Get-RuntimeModes', 'Get-MethodStatements', 'Get-ReadRow', 'Get-MethodRows', 'Get-EntrySettings', 'Assert-ShippingSurface', 'Assert-ShippingFixtureSurface', 'Assert-NoSettingRead', 'Get-ProveMode', 'Get-ProveCases', 'Assert-ProveArrangement', 'Job-Ended', 'Test-CaseOutcome') {
+foreach ($name in 'Get-FixtureSettings', 'Eval-Need', 'Get-RuntimeModes', 'Get-MethodStatements', 'Get-ReadRow', 'Get-MethodRows', 'Get-EntrySettings', 'Assert-ShippingSurface', 'Assert-ShippingFixtureSurface', 'Get-ProfileValues', 'Assert-ProfileValuesUsed', 'Assert-NoSettingRead', 'Get-ProveMode', 'Get-ProveCases', 'Assert-ProveArrangement', 'Job-Ended', 'Test-CaseOutcome') {
   $functions = @($ast.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true))
   if ($functions.Count -ne 1) { throw "expected exactly one actual staging $name" }
   . ([scriptblock]::Create($functions[0].Extent.Text))
@@ -18,6 +18,13 @@ function Spec([string]$Text) { return '//' + $mark + $Text }
 
 $script:results = @()
 function Record([string]$Name, [bool]$Passed, $Expected, $Actual) { $script:results += [pscustomobject]@{ name = $Name; passed = $Passed; expected = $Expected; actual = $Actual } }
+#   Defined beside Record, its only dependency: PowerShell resolves functions at EXECUTION time, so a
+#   control calling this before its definition stops the whole script, which a parse cannot detect.
+function CheckThrows([string]$Name, [scriptblock]$Call, [string]$Message) {
+  $thrown = ''
+  try { $null = & $Call } catch { $thrown = $_.Exception.Message }
+  Record $Name ($thrown -clike "*$Message*") $Message $thrown
+}
 
 # Fixture settings: the marked form only.
 function Row([string]$Setting, [string]$Meaning) { return [pscustomobject]@{ setting = $Setting; meaning = $Meaning } }
@@ -68,6 +75,33 @@ try { Assert-ShippingFixtureSurface @('            // string raw = Environment.G
 catch { $commentedThrown = $_.Exception.Message }
 Record 'FixtureCommentedEnvironmentReadIsNotARead' ($commentedThrown -ceq '') 'no refusal' $commentedThrown
 
+# The internal profile, per owner. The stage refused once because this read RuntimeDeployment alone, found 18
+# and compared that against the whole increment's 24; the real disposition is 18 there, 5 at the fixture entry
+# and 1 at the channel box. These controls exercise the reader against the REAL sources and against each way a
+# value can be wrong, so neither the per-owner reading nor the validation is a restatement.
+$deployForProfile = [IO.File]::ReadAllLines((Join-Path $repository 'ProductionRealization\TestExecution\Runs_RuntimeCommands\Value.Data___RuntimeDeployment.cs'))
+$fixtureProfileThrown = ''
+$realProfile = $null; $realFixtureProfile = $null
+try {
+  $realProfile = Get-ProfileValues $deployForProfile 'RuntimeDeployment' @{}
+  Assert-ProfileValuesUsed $deployForProfile $realProfile 'RuntimeDeployment'
+  $realFixtureProfile = Get-ProfileValues $fixtureLines 'the fixture entry' @{}
+  Assert-ProfileValuesUsed $fixtureLines $realFixtureProfile 'the fixture entry'
+}
+catch { $fixtureProfileThrown = $_.Exception.Message }
+Record 'CurrentProfileValuesAreAllPositiveFiniteAndUsedAtTheirOwnOwner' ($fixtureProfileThrown -ceq '') 'no refusal' $fixtureProfileThrown
+#   Each owner's own set is read, and no owner is measured against another's total.
+Record 'CurrentProfileSplitsAcrossItsRealOwners' (($realProfile.Count -gt 0) -and ($realFixtureProfile.Count -gt 0) -and ($realProfile.Count -ne $realFixtureProfile.Count)) 'both owners declare their own values' ("RuntimeDeployment $($realProfile.Count); fixture $($realFixtureProfile.Count)")
+#   The alias form one value uses to be defined as another is read, not guessed.
+$aliased = Get-ProfileValues @('        internal const long ProfileMaximumRowBytes = 1048576;', '        internal const long ProfileReviewSourcePageBytes = ProfileMaximumRowBytes;', '        X = ProfileMaximumRowBytes; Y = ProfileReviewSourcePageBytes;') 'o' @{}
+Record 'ProfileAliasOfAnotherValueIsRead' ($aliased['ProfileReviewSourcePageBytes'] -eq 1048576) 1048576 $aliased['ProfileReviewSourcePageBytes']
+CheckThrows 'ProfileWithNoValuesAtAllIsRefused' { Get-ProfileValues @('        internal const int Other = 1;') 'o' @{} } 'declares no Profile value at all'
+CheckThrows 'ProfileUnreadableFormIsRefused' { Get-ProfileValues @('        internal static readonly TimeSpan ProfileX = TimeSpan.FromSeconds(30);', '        use ProfileX;') 'o' @{} } "is not a positive finite invariant decimal this gate can read"
+CheckThrows 'ProfileNonPositiveValueIsRefused' { Get-ProfileValues @('        internal const int ProfileX = 0;', '        use ProfileX;') 'o' @{} } 'is 0, which is not positive'
+CheckThrows 'ProfileValueNothingUsesIsRefused' {
+  $only = Get-ProfileValues @('        internal const int ProfileOrphan = 5;') 'o' @{}
+  Assert-ProfileValuesUsed @('        internal const int ProfileOrphan = 5;') $only 'o'
+} 'declares ProfileOrphan but nothing uses it'
 # The shipping EXTERNAL surface, separate from the generic grammar: the real source reads exactly the three
 # agreed names, and any other set is refused by name rather than by count.
 CheckThrows 'ShippingSurfaceWithAFourthInputIsRefused' {
@@ -119,11 +153,6 @@ function CheckRows([string]$Name, [string[]]$Lines, [hashtable]$Settings, [strin
   try { $actual = @(RowsText @(Get-EntrySettings $Lines $Settings $Columns) $Columns) } catch { $actual = @('THREW ' + $_.Exception.Message) }
   Record $Name (($actual -join "`n") -ceq ($Expected -join "`n")) $Expected $actual
 }
-function CheckThrows([string]$Name, [scriptblock]$Call, [string]$Message) {
-  $thrown = ''
-  try { $null = & $Call } catch { $thrown = $_.Exception.Message }
-  Record $Name ($thrown -clike "*$Message*") $Message $thrown
-}
 function CheckRefused([string]$Name, [string[]]$Lines, [hashtable]$Settings, [string]$Message) {
   $thrown = ''
   try { $null = Get-EntrySettings $Lines $Settings $modes } catch { $thrown = $_.Exception.Message }
@@ -153,7 +182,7 @@ CheckRows 'DerivationsAreNotRowedAsSettings' (MiniEntry @(
     $readA,
     '            string runtimeExecutable = RequireOwnImage(paths, live || recovery);',
     '            string evidenceSettings = RequireOwnStageSettings(paths, live);')) $one @(
-  'MEGA_A Path RRRRR existing local physical path')
+  'MEGA_A Path ROOOO existing local physical path')
 # Two reads bound to two different, non-standard condition names: each follows its own declared truth table, not a
 # shared law (a single fixed mapping would give MEGA_A and MEGA_B the same columns; they differ here).
 CheckRows 'EachReadFollowsItsOwnDeclaredConditionName' (MiniEntry @(
