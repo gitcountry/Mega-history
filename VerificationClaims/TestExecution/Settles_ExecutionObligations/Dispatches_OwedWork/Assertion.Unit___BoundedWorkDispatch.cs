@@ -243,7 +243,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             var storage = new StorageRoot(_root.Sub("root-cut"));
             var ports = new ScriptedDispatchFiles();
             var record = new ScriptedRecordRead();
-            var clock = new CountedLapseClock();
+            var clock = new AdvanceableDispatchClock();
             var recovery = new CutHonoringRecovery(clock);
             record.Validates("alpha", new ExecutionBinding(storage, "alpha", "activation-alpha"));
             record.Validates("beta", new ExecutionBinding(storage, "beta", "activation-beta"));
@@ -256,7 +256,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             //◆  reads, and fires exactly once for this one pass.
             recovery.BeforeCutReading = executionId =>
             {
-                if (executionId == "beta") clock.Advance(TimeSpan.FromDays(1));
+                if (executionId == "alpha") clock.Advance(TimeSpan.FromTicks(1));
+                else if (executionId == "beta") clock.Advance(TimeSpan.FromDays(1));
             };
             var cut1 = new MonotonicCut(clock.GetTimestamp(), Long);
             ports.Pages(ImmutableArray.Create("alpha", "beta"), null, true, false);

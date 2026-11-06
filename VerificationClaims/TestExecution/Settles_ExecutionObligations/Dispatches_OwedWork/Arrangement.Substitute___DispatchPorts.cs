@@ -247,7 +247,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
     //◇ Minimal sufficiency: one neutral reading plus one explicit advance; reimplemented locally rather than
     //◇ referenced from this root's other existing stepping clocks, so this unit imports no other unit's test
     //◇ fixture just for a clock.
-    internal sealed class CountedLapseClock : TimeProvider
+    internal sealed class AdvanceableDispatchClock : TimeProvider
     {
         private readonly object _gate = new object();
         private long _now = 1_000_000_000L;
