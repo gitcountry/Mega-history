@@ -100,8 +100,8 @@ namespace Mega.Tests.ProductGoals
                 bool framesOn = label.StartsWith("on", StringComparison.Ordinal);
                 ArmResult arm = RunCadenceArm(label, framesOn);
                 if (summaryPath == null) summaryPath = arm.Case.NewFile("frame-evidence-cadence-summary.json");
-                measured.Add(MeasureSelection(label, 1, framesOn, arm.Case, arm.Execution, ReadCommon(arm),
-                    arm.ElapsedMs, arm.SettingsDigest));
+                measured.Add(MeasureSelection(label, 1, framesOn, arm.Case.DataRoot, arm.Execution,
+                    ReadCommon(arm), arm.ElapsedMs, arm.SettingsDigest));
             }
             WriteCadenceSummary(summaryPath, measured);
         }
@@ -148,8 +148,8 @@ namespace Mega.Tests.ProductGoals
                     var arm = new ArmResult(label + "-r" + index.ToString(CultureInfo.InvariantCulture),
                         runnerCase, read, execution, Activation(runnerCase, read, execution),
                         budget.ElapsedMilliseconds, digests[index]);
-                    measured.Add(MeasureSelection(arm.Label, ConcurrentRunners, framesOn, runnerCase, execution,
-                        ReadCommon(arm), arm.ElapsedMs, digests[index]));
+                    measured.Add(MeasureSelection(arm.Label, ConcurrentRunners, framesOn,
+                        campaign.SharedDataRoot, execution, ReadCommon(arm), arm.ElapsedMs, digests[index]));
                 }
             }
             WriteCadenceSummary(summaryPath, measured);
@@ -1587,14 +1587,17 @@ namespace Mega.Tests.ProductGoals
         //◆  is window ticks, not a frame age; the resource rows carry process private bytes, which are the
         //◆  process footprint including native and are neither managed retained bytes nor cumulative
         //◆  allocations; and Discarded is never differenced against Losses to invent an oversampling count.
+        //◆ dataRoot is the root this execution's own record was actually written under - the case's own root for
+        //◆  one runner, the campaign's shared root under contention - so the OFF arm's frame-folder check looks
+        //◆  where frames would really have landed rather than at an unused folder that is empty by construction.
         private static FrameSelection MeasureSelection(string label, int runners, bool framesOn,
-            StockRunnerCase runnerCase, string execution, CommonRead common, long elapsedMs,
+            string dataRoot, string execution, CommonRead common, long elapsedMs,
             string settingsDigest)
         {
             List<JsonElement> inputs = Roles(common.RowsAnswer, "VideoInput");
             JsonElement completeness = common.OverviewAnswer.GetProperty("readiness")
                 .GetProperty("completeness");
-            string frameFolder = Path.Combine(runnerCase.DataRoot, execution.ToLowerInvariant(), "frames");
+            string frameFolder = Path.Combine(dataRoot, execution.ToLowerInvariant(), "frames");
             if (!framesOn)
             {
                 Assert.Empty(inputs);
