@@ -252,6 +252,38 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(new[] { "C:\\published\\.staging-exec-01" }, offers.Created[0].Stages);
         }
 
+        //◆ The coverage this recovery hands the shared assessor states an unestablished command observation as
+        //◆  unestablished. An admission-only command carries no observation of its own, and its admission START
+        //◆  is not one: handing that over would state a command observed at the instant it was admitted, which
+        //◆  no observer recorded, and a consumer comparing an interval against it cannot tell the difference.
+        //◇ Review's own read of this same carrier already answers null for this exact input
+        //◇ (ReviewRetrieval.CoverageOf), so the two producers of one assessed value agree only this way.
+        [Fact]
+        public void ReconcileExecution_StatesAnUnobservedCommandAsUnestablished_InTheCoverageItAssesses()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var completeness = new ScriptedCompleteness();
+            ObservationTime started = Finding(5500000L);
+            Finished(read);
+            //◆ The one command this prefix holds was admitted and never observed again — no result and no
+            //◆  observations — and its admission start IS recorded, so a substitution has a real value
+            //◆  available to make and this case fails if the coverage carries it.
+            read.ScriptCommandRows(CommandRows(
+                CommandRow(1, AdmittedOnly("admission-1", 1, started)),
+                LifecycleRow(2, "cause-1", null, Latched("term-1", "cause-1"))), RecordReadStatus.End);
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
+                new ScriptedOutcomePolicy(), completeness, new ScriptedVideo(), new ScriptedWorkFiles());
+            Reached(recovery, Request(Binding("exec-01", "activation-01")));
+
+            Assert.True(completeness.Asked.Count == 1, "the shared assessor was asked "
+                + completeness.Asked.Count + " times, so this case never reached the coverage it is about");
+            CommandCoverage covered = Assert.Single(Assert.Single(completeness.Asked).Commands);
+            Assert.Equal("admission-1", covered.Command.AdmissionId);
+            Assert.Equal(CommandStage.Admitted, covered.Stage);
+            Assert.Null(covered.Observed);
+        }
+
         //◆ The closure this settlement authors carries the EXACT accepted terminal basis the facts already
         //◆ elected, this worker's own single reading, and an identity deterministic from the execution alone.
         //◇ No live normal end, no exit instant and no process claim: one logical closure of a recording whose
@@ -3207,6 +3239,17 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 stage, null,
                 result.HasValue ? new ObjectiveResult(result.Value, observations) : null,
                 UncertaintyKind.None, observations, ContinuationKind.Continue, 0, 1);
+        }
+
+        //◆ One command this execution's prefix admitted and never observed again: no result and no
+        //◆  observations, and the admission's own recorded start, which is what an unobserved command's
+        //◆  coverage must NOT be timed from.
+        private static CommandFact AdmittedOnly(string admissionId, long sequence, ObservationTime started)
+        {
+            return new CommandFact(
+                new CommandAdmission(Reference(admissionId, sequence), Meaning(CommandIntent.EnterText),
+                    EffectiveClassification.Blocking, started, 1),
+                CommandStage.Admitted, null, null, UncertaintyKind.None, null, ContinuationKind.Continue, 0, 1);
         }
 
         private static CommandReference Reference(string admissionId, long sequence)

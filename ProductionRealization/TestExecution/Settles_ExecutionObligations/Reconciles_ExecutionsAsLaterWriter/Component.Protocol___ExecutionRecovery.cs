@@ -1088,8 +1088,13 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         }
 
         //◆ This command's own completeness coverage, taken from the exact accepted fact: a completed command's
-        //◆  observations come with its result, an uncertain one's from its own retained observations, and an
-        //◆  admitted one has only its admission time with its diagnostics NOT collected.
+        //◆  observations come with its result, and an uncertain one's from its own retained observations. A
+        //◆  fact holding neither leaves its observation UNESTABLISHED, with its diagnostics not collected.
+        //◆ The admission's own start is NOT that command's observation: timing an unobserved command's
+        //◆  coverage from it would state one observed at the instant it was admitted, which no observer
+        //◆  recorded and which a consumer comparing an interval against cannot tell from a real reading.
+        //◇ Review's own read of this same carrier answers null for exactly this input (ReviewRetrieval's
+        //◇ CoverageOf), so the two producers of one assessed value state it the same way.
         private static CommandCoverage Coverage(CommandFact fact)
         {
             CommandObservations observations = fact.Result != null ? fact.Result.Observations : fact.Observations;
@@ -1098,7 +1103,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 fact.Result != null ? fact.Result.Kind : (ObjectiveResultKind?)null, fact.Continuation,
                 fact.SoftFailureCount,
                 observations != null ? observations.DiagnosticsCollection : DiagnosticsCollection.NotCollected,
-                observations != null ? observations.Observed : fact.Admission.Started);
+                observations == null ? null : observations.Observed);
         }
 
         //◆ Settle what this execution's own two accepted prefixes still owe, in the only order their contracts
