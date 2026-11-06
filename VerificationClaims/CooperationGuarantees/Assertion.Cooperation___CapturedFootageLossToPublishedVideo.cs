@@ -7,6 +7,8 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Settles_ExecutionObligations;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
@@ -33,6 +35,8 @@ namespace Mega.Tests.CooperationGuarantees
         //◆ Real footage is let through inside the protected extent before the fault, so accepted frames come
         //◆  from the active span by construction rather than from whatever the lead-in happened to retain.
         private static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(800);
+        //◆ The pacing between retirement attempts on the one original cut; the owner joins nothing itself.
+        private static readonly TimeSpan RetireStep = TimeSpan.FromMilliseconds(50);
 
         //◆ The one owed native claim of this slice, driven end to end over one execution identity.
         //◇ Root's QUIET GO owns execution: this case launches a real browser and a real encoder.
@@ -57,6 +61,8 @@ namespace Mega.Tests.CooperationGuarantees
                 //◆  only answer NotConfigured.
                 CaptureClosure closure;
                 SessionAnswer session;
+                ObservationTime cutoff = null;
+                TerminalSnapshot ending = null;
                 bool captureRetired = false;
                 try
                 {
@@ -94,27 +100,25 @@ namespace Mega.Tests.CooperationGuarantees
                         .RecordCommandBoundary(failure, BoundaryPhase.EndFailed, TriggerClass.BlockingFailure,
                             false, TimeSpan.FromSeconds(3), participants.Now(), participants.Cut(Budget),
                             CancellationToken.None).Standing);
-                    //◆ The original cutoff and the original drain: sources are stopped at one observed cutoff
-                    //◆  and retirement joins them, so the losses the record holds are this execution's final ones.
+                    //◆ One observed cutoff and one frozen ending serve the stop, the whole retirement
+                    //◆  continuation and any cleanup attempt, so the losses the record holds are final.
+                    cutoff = participants.Now();
+                    ending = Ending(cutoff);
                     Assert.Equal(CaptureStanding.StopRequested,
-                        participants.Capture.Control.StopCaptureSources(participants.Now()).Standing);
-                    CaptureAnswer retired = participants.Capture.Control.RetireCapture(
-                        Ending(c.Binding.ExecutionId, participants.Now()), participants.Now(),
-                        participants.Cut(Budget), CancellationToken.None);
-                    Assert.Equal(CaptureStanding.Retired, retired.Standing);
+                        participants.Capture.Control.StopCaptureSources(cutoff).Standing);
+                    closure = Retired(participants, ending, cutoff);
                     captureRetired = true;
-                    closure = retired.Closure;
                 }
                 finally
                 {
-                    //◆ Capture is now started before the session, so a failed session leaves this lifecycle
-                    //◆  holding. Release the held delivery first, then stop and retire it on every path.
+                    //◆ Capture starts before the session, so a failed session leaves this lifecycle holding.
+                    //◆  Release the held delivery first, then stop and retire on every path, on the same ending.
                     participants.Stream.Release();
                     if (!captureRetired)
                     {
-                        participants.Capture.Control.StopCaptureSources(participants.Now());
-                        participants.Capture.Control.RetireCapture(
-                            Ending(c.Binding.ExecutionId, participants.Now()), participants.Now(),
+                        ObservationTime last = cutoff ?? participants.Now();
+                        participants.Capture.Control.StopCaptureSources(last);
+                        participants.Capture.Control.RetireCapture(ending ?? Ending(last), last,
                             participants.Cut(Budget), CancellationToken.None);
                     }
                 }
@@ -213,11 +217,47 @@ namespace Mega.Tests.CooperationGuarantees
         }
 
         //◆ This execution's own terminal proposal at an observed ending.
-        private static TerminalSnapshot Ending(string executionId, Mega.SharedPrimitives
-            .Derives_ObservationTiming.ObservationTime observed)
+        private static TerminalSnapshot Ending(ObservationTime observed)
         {
             return new TerminalSnapshot("captured-footage-terminal", TerminalOutcome.Failed, 1L, 1L, observed,
                 new TerminalBasis(BasisKind.Lifecycle, "captured-footage-close"));
+        }
+
+        //◆ The caller duty RetireCapture's own contract names: "Retry on the existing pass with the same
+        //◆ terminal." Owed is this owner's honest conditional retirement while its already-owned join, boundary
+        //◆ submission or unsettled membership finishes; it joins and waits for nothing, so continuing is the
+        //◆ caller's, exactly as ExecutionLifecycle re-drives its own retirement pass.
+        //◆ ONE original cut bounds the whole continuation and is never renewed, so an attempt made after it has
+        //◆ ended reports that end rather than buying more time. Only Owed may precede Retired: any other
+        //◆ standing is this case's failure and is never retried through.
+        private static CaptureClosure Retired(CapturedFootageParticipants participants, TerminalSnapshot ending,
+            ObservationTime cutoff)
+        {
+            MonotonicCut retirement = participants.Cut(Budget);
+            DateTime bound = DateTime.UtcNow + Budget;
+            CaptureAnswer answer;
+            int attempts = 0;
+            while (true)
+            {
+                answer = participants.Capture.Control.RetireCapture(ending, cutoff, retirement,
+                    CancellationToken.None);
+                attempts++;
+                Assert.NotNull(answer);
+                if (answer.Standing == CaptureStanding.Retired) break;
+                Assert.True(answer.Standing == CaptureStanding.Owed, "retirement answered " + answer.Standing
+                    + "/" + answer.Fault + " on attempt " + attempts + ": " + answer.Reason);
+                Assert.True(DateTime.UtcNow < bound, "retirement stayed Owed for its whole original cut over "
+                    + attempts + " attempts: " + answer.Fault + "/" + answer.Reason);
+                Thread.Sleep(RetireStep);
+            }
+            Assert.NotNull(answer.Closure);
+            //◆ A settled retirement is reported, not redone: the same cut answers Retired again with the same
+            //◆ frozen closure, so the continuation above re-joined and re-appended nothing.
+            CaptureAnswer repeated = participants.Capture.Control.RetireCapture(ending, cutoff, retirement,
+                CancellationToken.None);
+            Assert.Equal(CaptureStanding.Retired, repeated.Standing);
+            Assert.Equal(answer.Closure.Identity, repeated.Closure.Identity);
+            return answer.Closure;
         }
 
         //◆ The one window and the one browser-frame loss this execution durably recorded, read forward through
