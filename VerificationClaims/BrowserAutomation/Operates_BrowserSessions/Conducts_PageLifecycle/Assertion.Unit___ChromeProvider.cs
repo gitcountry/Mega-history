@@ -277,6 +277,49 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return "data:text/html," + Uri.EscapeDataString(html);
         }
 
+        //◆ a page with two known full-viewport colours and its own witness of each actual PAINT: on load the
+        //◆  fill is the start colour and #state becomes "start" only after two animation frames, so the witness
+        //◆  follows a real paint rather than a script's intention; a click anywhere on the fill switches it to
+        //◆  the final colour and witnesses that paint the same way. Nothing else in the document ever repaints,
+        //◆  and #state is kept off-screen, so the picture is the fill alone.
+        private static string TwoStatePage()
+        {
+            string html = "<style>html,body{margin:0;height:100%;overflow:hidden}"
+                + "#fill{position:fixed;left:0;top:0;width:100%;height:100%;background:" + Rgb(StartFill) + "}"
+                + "#state{position:fixed;left:-9999px;top:0}</style>"
+                + "<div id='fill'></div><div id='state'></div><script>"
+                + "var fill=document.getElementById('fill'),state=document.getElementById('state');"
+                + "function painted(name){requestAnimationFrame(function(){requestAnimationFrame(function(){"
+                + "state.textContent=name;});});}"
+                + "fill.addEventListener('click',function(){fill.style.background='" + Rgb(FinalFill)
+                + "';painted('final');});painted('start');</script>";
+            return "data:text/html," + Uri.EscapeDataString(html);
+        }
+
+        //◆ the picture reader: this page hands exactly the delivered base64 text to the BROWSER'S OWN image
+        //◆  decoder, draws the picture at its natural size and publishes that size and the mean colour of its
+        //◆  middle half as text. A mean over a region, never one pixel, so lossy JPEG noise cannot decide the
+        //◆  answer; the middle half, so no edge reaches it. A decode or canvas failure publishes its own text
+        //◆  instead of a colour, so it fails the reading caller rather than passing as a zero.
+        //◇ The base64 is appended unescaped between two escaped halves: its alphabet (A-Z a-z 0-9 + / =) needs
+        //◇  no percent-encoding inside a data URL, and the framework's own escape refuses an input this long.
+        private static string PictureReaderPage(string encoded)
+        {
+            const string head = "<style>html,body{margin:0;background:#000}</style><img id='picture'>"
+                + "<div id='probe'></div><script>var i=document.getElementById('picture'),"
+                + "out=document.getElementById('probe');i.onload=function(){try{"
+                + "var c=document.createElement('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;"
+                + "var x=c.getContext('2d');x.drawImage(i,0,0);var w=c.width,h=c.height,"
+                + "sx=Math.floor(w/4),sy=Math.floor(h/4),sw=Math.max(1,Math.floor(w/2)),"
+                + "sh=Math.max(1,Math.floor(h/2));var d=x.getImageData(sx,sy,sw,sh).data,r=0,g=0,b=0,"
+                + "n=d.length/4;for(var k=0;k<d.length;k+=4){r+=d[k];g+=d[k+1];b+=d[k+2];}"
+                + "out.textContent=w+','+h+','+Math.round(r/n)+','+Math.round(g/n)+','+Math.round(b/n);}"
+                + "catch(e){out.textContent='read-failed:'+e.message;}};"
+                + "i.onerror=function(){out.textContent='decode-failed';};i.src='data:image/jpeg;base64,";
+            const string tail = "';</script>";
+            return "data:text/html," + Uri.EscapeDataString(head) + encoded + Uri.EscapeDataString(tail);
+        }
+
         //◆ a page whose load is held by a busy script for about 2.5 s; #act records a click in #result.
         private static string BusyPage()
         {
@@ -723,6 +766,185 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 if (each.Kind == FrameEventKind.Frame) last = each;
             Assert.NotNull(last);
             return last;
+        }
+
+        //◆ The provider's own final-paint scope, which only a real browser can establish: when a page reaches a
+        //◆  visual end state the page itself has witnessed, the sample the cast hands over LAST must be a
+        //◆  picture of THAT state. The neighbouring quiet case deliberately claims less, because receiving a
+        //◆  sample and then seeing silence cannot tell a final paint from a stale repeat of an earlier one.
+        //◆ The oracle is the picture, not the bytes: byte inequality would show only that something changed,
+        //◆  while here each delivered sample is decoded and classified against the two colours the document
+        //◆  itself declares. A cast that stopped one paint early therefore fails - its last picture would still
+        //◆  classify as the start state while the page had already painted and witnessed the final one.
+        //◆ Classification is relative and carries no invented bar: the mean colour of the picture's middle half
+        //◆  is nearer to one of the document's own two colours than to the other. A lossy JPEG moves that mean
+        //◆  a little; it cannot move red to blue. Geometry is asserted only as the document's own frame bound
+        //◆  allows and as identical across the two samples: the exact scale is the browser's choice, not a
+        //◆  product promise.
+        //◇ The decoder is the browser's own, reached through the ordinary Navigate and read affordances, with no
+        //◇  new dependency, capability, managed imaging route or product seam. Its one limit is stated rather
+        //◇  than hidden: an encoder and a decoder of a single engine that agreed on the same wrong colour would
+        //◇  satisfy this, which is a different defect from the one this case exists for.
+        //◇ Every custody and quiet claim is made BEFORE the two reader navigations, because those re-point this
+        //◇  page while the cast is still live: nothing asserted after them depends on the cast staying silent.
+        [Fact]
+        public void ChromeProvider_HandsOverAPictureOfThePagesOwnFinalState_WhenItStopsAtAWitnessedEndState()
+        {
+            using (var launcher = new JobLaunchedChrome())
+            {
+                var ingress = new RecordingIngress();
+                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System),
+                    ingress, TimeProvider.System);
+                IProviderPage page = Opened(provider, launcher);
+                Assert.Equal(ProviderStatus.Done,
+                    page.Subscribe(Bounds, Session, Cut(Budget), CancellationToken.None).Status);
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate,
+                    TwoStatePage(), null, Cut(Budget), CancellationToken.None).Status);
+
+                //◆ the page's own witness that the start colour was really painted, and then the cast's last
+                //◆  word on that unchanging page. Both samples are taken at a settled cast rather than by
+                //◆  waiting for a further one: this document paints only when it changes, so demanding a new
+                //◆  sample after a witness would wait on a frame the browser has no reason to produce.
+                Assert.True(Within(() =>
+                    Actual(Read(page, BrowserReadKind.TextContent, "#state")) == "start"), ingress.Describe());
+                int atStart = SettledCount(ingress);
+                FrameEvent startSample = LastFrameHandedOver(ingress);
+
+                //◆ a real click on the fill, handled by the page, which then witnesses its own final paint.
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget,
+                    "#fill", null, Cut(Budget), CancellationToken.None).Status);
+                Assert.True(Within(() =>
+                    Actual(Read(page, BrowserReadKind.TextContent, "#state")) == "final"), ingress.Describe());
+                //◆ the cast settles again, so the sample below is its last word on the witnessed end state. A
+                //◆  cast that produced nothing at all after that paint leaves the start picture as its last
+                //◆  word, and the classification below then fails on the picture rather than on a timeout -
+                //◆  which is exactly the defect this case exists to show, not a flake to retry.
+                int atFinal = SettledCount(ingress);
+                FrameEvent finalSample = LastFrameHandedOver(ingress);
+
+                AssertFrameForSession(startSample);
+                AssertFrameForSession(finalSample);
+                //◆ both samples carry their own observed receipt in the host's own clock domain and no claimed
+                //◆  source tick: a raw receipt, never a generation time this provider cannot know.
+                Assert.Equal(ScriptedHostObservation.Domain, startSample.Source.ClockDomain);
+                Assert.Equal(ScriptedHostObservation.Domain, finalSample.Source.ClockDomain);
+                Assert.False(startSample.Source.SourceKnown);
+                Assert.False(finalSample.Source.SourceKnown);
+                Assert.DoesNotContain(ingress.Events(), each => each.Kind == FrameEventKind.Degradation);
+                Assert.Equal(0, ingress.LateEnqueues);
+                _output.WriteLine("samples handed over: " + atStart.ToString(CultureInfo.InvariantCulture)
+                    + " by the settled start state and "
+                    + (atFinal - atStart).ToString(CultureInfo.InvariantCulture)
+                    + " more after the page witnessed its final paint");
+
+                DeliveredPicture start = ReadPicture(page, startSample.Encoded);
+                DeliveredPicture final = ReadPicture(page, finalSample.Encoded);
+                Assert.InRange(final.Width, 1, Bounds.MaxWidth);
+                Assert.InRange(final.Height, 1, Bounds.MaxHeight);
+                Assert.Equal(start.Width, final.Width);
+                Assert.Equal(start.Height, final.Height);
+                //◆ the decisive pair: the earlier sample is a picture of the start state and the cast's last
+                //◆  word is a picture of the final state. The second assertion is the one a missed final paint
+                //◆  fails; the first establishes that this classification really does discriminate here.
+                Assert.True(Nearer(start.Mean, StartFill, FinalFill),
+                    "the sample handed over at the start state is not a picture of it: " + PictureText(start));
+                Assert.True(Nearer(final.Mean, FinalFill, StartFill),
+                    "the cast's last sample is not a picture of the page's witnessed final state: "
+                    + PictureText(final));
+
+                RetiredWithAccountedCleanup(provider, launcher);
+                Assert.Equal(0, ingress.LateEnqueues);
+            }
+        }
+
+        //◆ waits until the handed-over count has stood still for one settle window and answers it: the cast's
+        //◆  last word on a page that is no longer changing. A page that never stops exhausts the watchdog and
+        //◆  fails rather than being waited out. The neighbouring quiet case keeps its own inline observation,
+        //◆  which is accepted as it stands and is deliberately not disturbed here.
+        private static int SettledCount(RecordingIngress ingress)
+        {
+            int settled = 0;
+            Assert.True(Within(() =>
+            {
+                int seen = FramesHandedOver(ingress);
+                if (seen == settled && seen > 0) return true;
+                settled = seen;
+                Thread.Sleep(SettleQuietMs);
+                return false;
+            }), "the page never stopped handing over samples within the watchdog: " + ingress.Describe());
+            return settled;
+        }
+
+        //◆ the two full-viewport colours this case's own document declares, written once and used both to build
+        //◆  that page and to classify what came back, so the oracle cannot drift from the document.
+        private static readonly int[] StartFill = { 255, 0, 0 };
+        private static readonly int[] FinalFill = { 0, 0, 255 };
+
+        private static string Rgb(int[] colour)
+        {
+            return "rgb(" + colour[0].ToString(CultureInfo.InvariantCulture) + ","
+                + colour[1].ToString(CultureInfo.InvariantCulture) + ","
+                + colour[2].ToString(CultureInfo.InvariantCulture) + ")";
+        }
+
+        //◆ what the browser's own decoder made of one delivered sample.
+        private sealed class DeliveredPicture
+        {
+            internal DeliveredPicture(int width, int height, int[] mean)
+            {
+                Width = width;
+                Height = height;
+                Mean = mean;
+            }
+            internal int Width { get; }
+            internal int Height { get; }
+            internal int[] Mean { get; }
+        }
+
+        //◆ re-points this page at the reader above and answers what the browser decoded, waiting for the
+        //◆  page's own publication instead of a pause. The reader's own failure texts reach the parse below and
+        //◆  fail the case with their message, so a decode that never happened cannot read as a colour.
+        private DeliveredPicture ReadPicture(IProviderPage page, string encoded)
+        {
+            Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate,
+                PictureReaderPage(encoded), null, Cut(Budget), CancellationToken.None).Status);
+            string published = null;
+            Assert.True(Within(() =>
+            {
+                published = Actual(Read(page, BrowserReadKind.TextContent, "#probe"));
+                return published.Length > 0;
+            }), "the picture reader published nothing for a sample of "
+                + encoded.Length.ToString(CultureInfo.InvariantCulture) + " base64 characters");
+            string[] parts = published.Split(',');
+            Assert.True(parts.Length == 5, "the picture reader answered " + published);
+            var read = new int[5];
+            for (int at = 0; at < 5; at++)
+                Assert.True(int.TryParse(parts[at], NumberStyles.None, CultureInfo.InvariantCulture,
+                    out read[at]), "the picture reader answered " + published);
+            _output.WriteLine("delivered picture " + published + " from "
+                + encoded.Length.ToString(CultureInfo.InvariantCulture) + " base64 characters");
+            return new DeliveredPicture(read[0], read[1], new[] { read[2], read[3], read[4] });
+        }
+
+        //◆ nearer to one declared colour than to the other, by squared channel distance: enough to decide
+        //◆  which state a picture shows, with no tolerance for anyone to choose.
+        private static bool Nearer(int[] mean, int[] colour, int[] other)
+        {
+            return Distance(mean, colour) < Distance(mean, other);
+        }
+
+        private static int Distance(int[] left, int[] right)
+        {
+            int total = 0;
+            for (int at = 0; at < 3; at++) total += (left[at] - right[at]) * (left[at] - right[at]);
+            return total;
+        }
+
+        private static string PictureText(DeliveredPicture picture)
+        {
+            return picture.Width.ToString(CultureInfo.InvariantCulture) + "x"
+                + picture.Height.ToString(CultureInfo.InvariantCulture) + " mean " + Rgb(picture.Mean)
+                + ", start " + Rgb(StartFill) + ", final " + Rgb(FinalFill);
         }
 
         //◇ The clock is made to throw only while the case waits on the animated page's frames, when nothing else
