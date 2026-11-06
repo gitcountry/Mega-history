@@ -1088,8 +1088,13 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         }
 
         //◆ This command's own completeness coverage, taken from the exact accepted fact: a completed command's
-        //◆  observations come with its result, an uncertain one's from its own retained observations, and an
-        //◆  admitted one has only its admission time with its diagnostics NOT collected.
+        //◆  observations come with its result, and an uncertain one's from its own retained observations. A
+        //◆  fact holding neither leaves its observation UNESTABLISHED, with its diagnostics not collected.
+        //◆ The admission's own start is NOT that command's observation: timing an unobserved command's
+        //◆  coverage from it would state one observed at the instant it was admitted, which no observer
+        //◆  recorded and which a consumer comparing an interval against cannot tell from a real reading.
+        //◇ Review's own read of this same carrier answers null for exactly this input (ReviewRetrieval's
+        //◇ CoverageOf), so the two producers of one assessed value state it the same way.
         private static CommandCoverage Coverage(CommandFact fact)
         {
             CommandObservations observations = fact.Result != null ? fact.Result.Observations : fact.Observations;
@@ -1098,7 +1103,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 fact.Result != null ? fact.Result.Kind : (ObjectiveResultKind?)null, fact.Continuation,
                 fact.SoftFailureCount,
                 observations != null ? observations.DiagnosticsCollection : DiagnosticsCollection.NotCollected,
-                observations != null ? observations.Observed : fact.Admission.Started);
+                observations == null ? null : observations.Observed);
         }
 
         //◆ Settle what this execution's own two accepted prefixes still owe, in the only order their contracts
@@ -2671,6 +2676,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆ Outcomes: Settled means no retained course remains. Pending with NativeCustodyOwed discloses that at
         //◆  least one course is still held; a lapsed cut or a withdrawn caller never converts that into Settled,
         //◆  and a later Retire answers Settled once those closes actually end.
+        //◆ Unavailable with CleanupOwed is the opposite disclosure: every course did close, and a frame sweep
+        //◆  this process can never safely establish was withheld on at least one of them. It is this
+        //◆  retirement's own residue, never owed native custody, and no later Retire turns it into Settled.
         //◆ The global encoder and qualifier retirements ARE asked here, first, and an unretired answer from
         //◆  either keeps this retirement owed. Settled therefore states that both of those owners answered
         //◆  Retired and that no record course, owed read cursor or held media attempt remains.
@@ -2757,12 +2765,27 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆  in retirement and nowhere else, to build its promised membership locally and hand it to the cleanup
         //◆  port. The set is built, used and dropped inside this call. Nothing is kept for another binding,
         //◆  another pass or another retirement, and no catalog or reservation of membership exists.
-        //◆ Every prerequisite must hold or NOTHING is removed and this binding stays owed: both dependent
-        //◆  native owners already answered Retired (the caller's own gate), this course's own pass slot is
-        //◆  claimable so no pass, cursor or media attempt of it is in flight, its accepted activation is known,
-        //◆  its source pair reads, its Evidence prefix exists, the walk reaches its accepted END, and that walk
-        //◆  actually observed a capture closure. Closed admission alone is NOT one of these: it stops new
-        //◆  passes and does not end a pass already running, which is why the slot is claimed here too.
+        //◆ Every prerequisite must hold or NOTHING is removed: both dependent native owners already answered
+        //◆  Retired (the caller's own gate), this course's own pass slot is claimable so no pass, cursor or
+        //◆  media attempt of it is in flight, its accepted activation is known and froze a usable frame
+        //◆  bound, its source pair reads, its Evidence prefix exists, the walk reaches its accepted END, and
+        //◆  that walk actually observed a capture closure. Closed admission alone is NOT one of these: it
+        //◆  stops new passes and does not end a pass already running, which is why the slot is claimed here
+        //◆  too.
+        //◆ A missing prerequisite takes one of THREE answers, decided by two questions: could a later
+        //◆  retirement still establish it, and is the sweep this process's own obligation at all.
+        //◆   Still establishable stays OWED and is asked again: an unreturned cursor close, a Busy read or
+        //◆    fault, a lapsed cut, a slot another pass of this course holds, a walk that stopped short with
+        //◆    nothing unsafe established.
+        //◆   Never establishable AND this owner's own WITHHOLDS the deletion and discloses CleanupOwed, while
+        //◆    the course still takes its own Close: an unsafe or changed accepted source, an opened course
+        //◆    that established no activation or froze no usable frame bound, and a walk whose own standing,
+        //◆    fault or overflowed membership leaves the promised set unsafe or incomplete. Holding one for a
+        //◆    prerequisite that cannot arrive would keep its record streams open for ever.
+        //◆   No obligation of this process at all sweeps nothing and claims nothing, so its Close proceeds
+        //◆    with no debt disclosed: a course it never opened, a source read answering NoActivation or
+        //◆    Absent, a Read pair whose Evidence is stated missing, and a walk that reached its accepted END
+        //◆    having observed no capture closure. Every OTHER unread or absent pair stays owed above.
         //◆ An incomplete walk is never an empty membership. The promised set is every frame of every accepted
         //◆  window plus every frame a retained still names, so a frame this prefix promises anywhere survives.
         //◆ The port owns what it deletes and never an execution folder; this caller owns only the exact set.
@@ -2783,8 +2806,29 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             try
             {
                 RecordOpenAnswer opened;
-                if (!_custody.TryReadAcceptedOpen(binding, control, out opened) || opened.Activation == null)
-                    return false;
+                //◆ Never opened. Retain precedes Open, so this course's own Open was refused or answered
+                //◆  nothing, and no activation, promised membership or media work of that execution was ever
+                //◆  this process's. There is no obligation here to owe or to withhold: its own Close proceeds
+                //◆  and nothing is claimed for it. A refusal is the routine answer while another writer is
+                //◆  still live, and that writer owns its frames; whichever pass does open the course sweeps
+                //◆  them.
+                if (!_custody.TryReadAcceptedOpen(binding, control, out opened))
+                    return true;
+                //◆ Opened, yet the course established no activation. This is NOT the case above: the record
+                //◆  takes the Commands exclusion before answering, so this process holds that course and no
+                //◆  other writer can sweep that execution, while without the activation neither the frozen
+                //◆  frame bound nor the port's own subject exists. The sweep is this owner's and it cannot be
+                //◆  established, so that debt is real and is disclosed rather than dropped.
+                //◇ Reachable from the real record, not a fail-closed guard: its Open answers with whatever
+                //◇ its Commands scan found, including no activation row at all.
+                //◇ Untested: this unit's own course double completes an Opened answer's activation from the
+                //◇ binding it was asked about, so no case drives this arm. It stays conservative for that
+                //◇ reason rather than being relaxed to match the arm above.
+                if (opened.Activation == null)
+                {
+                    _custody.CleanupIsWithheld(binding, control, true);
+                    return true;
+                }
                 if (End(cut, cancellation) != CutEnd.None) return false;
                 RecordPrefix prefix = _custody.KeepCleanupPrefix(binding, control, null);
                 if (prefix == null)
@@ -2810,10 +2854,18 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 }
                 //◆ The membership is bounded by this execution's OWN frozen maximum number of frames, which is
                 //◆  the only established bound on how many frames its prefix can promise. A row count is not
-                //◆  that bound: one window promises as many frames as it names. Without the frozen term there
-                //◆  is no bound, so nothing is swept.
+                //◆  that bound: one window promises as many frames as it names.
+                //◆ Without a usable frozen bound nothing is swept, and that is PERMANENT: the accepted
+                //◆  activation is immutable and every later pass replays the same row, so this is never owed.
+                //◆  The sweep is this owner's — the course is opened and its exclusion held — so the debt is
+                //◆  disclosed and this course's own handles still close. No bound is invented, and no frame is
+                //◆  declared absent from an activation that merely froze no terms.
                 CaptureTerms frozen = Capture(opened.Activation);
-                if (frozen == null || frozen.MaxExecutionFrames < 1) return false;
+                if (frozen == null || frozen.MaxExecutionFrames < 1)
+                {
+                    _custody.CleanupIsWithheld(binding, control, true);
+                    return true;
+                }
                 var promised = new FrameReference[frozen.MaxExecutionFrames];
                 int held = 0;
                 bool closed = false;

@@ -252,6 +252,38 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(new[] { "C:\\published\\.staging-exec-01" }, offers.Created[0].Stages);
         }
 
+        //◆ The coverage this recovery hands the shared assessor states an unestablished command observation as
+        //◆  unestablished. An admission-only command carries no observation of its own, and its admission START
+        //◆  is not one: handing that over would state a command observed at the instant it was admitted, which
+        //◆  no observer recorded, and a consumer comparing an interval against it cannot tell the difference.
+        //◇ Review's own read of this same carrier already answers null for this exact input
+        //◇ (ReviewRetrieval.CoverageOf), so the two producers of one assessed value agree only this way.
+        [Fact]
+        public void ReconcileExecution_StatesAnUnobservedCommandAsUnestablished_InTheCoverageItAssesses()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var completeness = new ScriptedCompleteness();
+            ObservationTime started = Finding(5500000L);
+            Finished(read);
+            //◆ The one command this prefix holds was admitted and never observed again — no result and no
+            //◆  observations — and its admission start IS recorded, so a substitution has a real value
+            //◆  available to make and this case fails if the coverage carries it.
+            read.ScriptCommandRows(CommandRows(
+                CommandRow(1, AdmittedOnly("admission-1", 1, started)),
+                LifecycleRow(2, "cause-1", null, Latched("term-1", "cause-1"))), RecordReadStatus.End);
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
+                new ScriptedOutcomePolicy(), completeness, new ScriptedVideo(), new ScriptedWorkFiles());
+            Reached(recovery, Request(Binding("exec-01", "activation-01")));
+
+            Assert.True(completeness.Asked.Count == 1, "the shared assessor was asked "
+                + completeness.Asked.Count + " times, so this case never reached the coverage it is about");
+            CommandCoverage covered = Assert.Single(Assert.Single(completeness.Asked).Commands);
+            Assert.Equal("admission-1", covered.Command.AdmissionId);
+            Assert.Equal(CommandStage.Admitted, covered.Stage);
+            Assert.Null(covered.Observed);
+        }
+
         //◆ The closure this settlement authors carries the EXACT accepted terminal basis the facts already
         //◆ elected, this worker's own single reading, and an identity deterministic from the execution alone.
         //◇ No live normal end, no exit instant and no process claim: one logical closure of a recording whose
@@ -1860,6 +1892,132 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Empty(cleanup.Swept);
         }
 
+        //◆ Retain precedes Open, so a never-opened course — one whose Open was refused, or answered nothing at
+        //◆  all — is a real retained native course that nothing but this retirement will ever end. It is
+        //◆  CLOSED here and its custody cleared, exactly as an opened course's is.
+        //◆ Nothing of it is read and no frame of it is swept: with no accepted open this process established
+        //◆  no activation, so neither the frozen frame bound nor the port's own subject exists and no promised
+        //◆  membership can be built.
+        //◆ And NO cleanup debt is reported for it. Having established no activation, this process also
+        //◆  acquired no promised membership and did no media work on that execution, so it holds no residue of
+        //◆  it to disclose. A refused Open is the routine answer while another writer is still live, and that
+        //◆  writer owns its own frames; a later pass of whoever does open the course sweeps them.
+        //◇ Why neither of the other two answers is available: closed admission means no later pass can accept
+        //◇ this course's open, so an owed Pending would never end — and this worker's own exit reads an
+        //◇ Unavailable + CleanupOwed retirement as a retirement FAILURE, so a fabricated residue is not a
+        //◇ harmless over-disclosure.
+        //◆ A genuine withhold is unaffected, and is proved where it is real: an unsafe source read or a changed
+        //◆  bound prefix, both AFTER an accepted open, still withhold and disclose CleanupOwed.
+        //◆ One such course never stops another's: the execution whose open WAS accepted sweeps exactly its own
+        //◆  promised membership in the same pass and closes too.
+        [Fact]
+        public void Retire_ClosesTheNeverOpenedCourse_WithNoSweepAndNoCleanupDebt()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var cleanup = new ScriptedFrameCleanup();
+            Settling(read, ProgressRow(4, "job-1", "attempt-1", JobStanding.Completed),
+                StillRow(5, "still-1", "frame-b"));
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(), Assessed(),
+                new ScriptedWorkFiles(), cleanup, new ScriptedVideoRetirement(),
+                new ScriptedQualificationRetirement());
+
+            //◆ The course's own refusal to open, reported as itself over the course it already retained.
+            offers.ScriptOpen(ScriptedCourse.Unopened(RecordOpenStatus.Busy, RecordFault.Busy));
+            ReconcileAnswer refused = recovery.ReconcileExecution(Request(Binding("exec-01", "activation-01")),
+                CancellationToken.None);
+            Assert.Equal(ReconcileStatus.Busy, refused.Status);
+            Assert.True(refused.NativeCustodyOwed);
+            //◆ A course that answered its open with nothing at all: no standing is accepted from a null reply
+            //◆  either, and that course is retained on the same terms.
+            offers.ScriptOpen(null);
+            ReconcileAnswer unanswered = recovery.ReconcileExecution(Request(Binding("exec-02", "activation-01")),
+                CancellationToken.None);
+            Assert.Equal(ReconcileStatus.Unavailable, unanswered.Status);
+            Assert.True(unanswered.NativeCustodyOwed);
+            //◆ And one healthy course of this same worker, whose open was accepted and whose job is terminal.
+            offers.ScriptOpen(ScriptedCourse.Opened());
+            Reached(recovery, Request(Binding("exec-03", "activation-01")));
+            Assert.Equal(new[] { "exec-01", "exec-02", "exec-03" },
+                Executions(recovery.ReadRetainedBindings()));
+
+            ReconcileAnswer retired = recovery.Retire(Healthy(), CancellationToken.None);
+            //◆ Every course closed exactly once, so no record stream is left open by a never-opened course.
+            Assert.Equal(3, offers.Created.Count);
+            Assert.Equal(1, offers.Created[0].Closes);
+            Assert.Equal(1, offers.Created[1].Closes);
+            Assert.Equal(1, offers.Created[2].Closes);
+            Assert.Empty(recovery.ReadRetainedBindings());
+            //◆ Exactly one sweep, the opened execution's own promised membership; neither never-opened course's
+            //◆  frames were touched.
+            Assert.Equal(new[] { "frame-a", "frame-b" }, Assert.Single(cleanup.Swept));
+            //◆ Two evidence cursors only: the opened execution's own pass fold and its retirement walk. A
+            //◆  never-opened course reads nothing, so no membership of it is ever part-built.
+            Assert.Equal(2, read.Opened.Count);
+            //◆ This retirement really ended, with no debt invented from executions it never opened: no record
+            //◆  course remains, so there is nothing owed and nothing to disclose.
+            Assert.Equal(ReconcileStatus.Settled, retired.Status);
+            Assert.False(retired.NativeCustodyOwed);
+            Assert.Empty(retired.Pending);
+        }
+
+        //◆ An accepted activation may freeze NO capture terms: the live owner persists
+        //◆  FrozenPolicyResolution(Unavailable, null, null, None) when its own policy resolution threw, which
+        //◆  is a supported state that deliberately does not block activation, and that null Terms round-trips
+        //◆  through the record, so a later writer replays exactly it.
+        //◆ This course IS opened and its Commands exclusion IS this process's, so retirement is the one owner
+        //◆  that must end it. It does: the course is closed and its custody cleared, and the independent
+        //◆  healthy execution still sweeps exactly its own promised membership in the same pass.
+        //◆ Nothing of this execution is swept. The frozen bound is what sizes this owner's own promised
+        //◆  membership, so without it no membership is built, and an EMPTY membership must never be handed to
+        //◆  the port: the port refuses only an unestablished set and would treat an empty one as naming
+        //◆  nothing, deleting every frame file it found.
+        //◇ The answer must not be Pending: the accepted activation is immutable and a later pass replays the
+        //◇ same row, so an owed retirement would never end and ProcessExit's retirement loop would never
+        //◇ return — the same worker hang this family already removed for a never-opened course.
+        //◇ The two closing assertions carry Root's provisional duty — disclose the cleanup debt. They are the
+        //◇ one pivot of this case: R05's result argues from the capture producers that no frame of such an
+        //◇ execution can exist, which would make this Settled with nothing claimed instead. Every assertion
+        //◇ above them holds either way, and the current body fails on those first.
+        [Fact]
+        public void Retire_EndsTheCourseWhoseActivationFrozeNoCaptureTerms_WithoutSweepingOnUnknownMembership()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var cleanup = new ScriptedFrameCleanup();
+            Settling(read, ProgressRow(4, "job-1", "attempt-1", JobStanding.Completed),
+                StillRow(5, "still-1", "frame-b"));
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(), Assessed(),
+                new ScriptedWorkFiles(), cleanup, new ScriptedVideoRetirement(),
+                new ScriptedQualificationRetirement());
+
+            //◆ One execution whose accepted activation froze no capture terms, and one independent healthy
+            //◆  execution of the same worker, whose own job is terminal.
+            offers.ScriptUnresolvedPolicy(true);
+            Reached(recovery, Request(Binding("exec-01", "activation-01")));
+            offers.ScriptUnresolvedPolicy(false);
+            Reached(recovery, Request(Binding("exec-02", "activation-01")));
+            Assert.Equal(new[] { "exec-01", "exec-02" }, Executions(recovery.ReadRetainedBindings()));
+            //◆ Both courses really opened, so this is the accepted-open family: the term-less execution is
+            //◆  distinguished from a never-opened course, whose own case is separate.
+            Assert.Equal(2, offers.Created.Count);
+            Assert.Equal(1, offers.Created[0].Opens);
+            Assert.Equal(1, offers.Created[1].Opens);
+
+            ReconcileAnswer retired = recovery.Retire(Healthy(), CancellationToken.None);
+            //◆ Both courses closed exactly once, so neither record stream is left open by a course whose
+            //◆  activation froze no terms.
+            Assert.Equal(1, offers.Created[0].Closes);
+            Assert.Equal(1, offers.Created[1].Closes);
+            Assert.Empty(recovery.ReadRetainedBindings());
+            //◆ Exactly one sweep, the healthy execution's own promised membership. The term-less execution was
+            //◆  never swept, on an empty membership or any other.
+            Assert.Equal(new[] { "frame-a", "frame-b" }, Assert.Single(cleanup.Swept));
+            //◇ Root's provisional duty, and this case's one pivot.
+            Assert.Equal(ReconcileStatus.Unavailable, retired.Status);
+            Assert.Equal(new[] { ReconcilePending.CleanupOwed }, retired.Pending);
+        }
+
         [Fact]
         public void Retire_WithNoRetainedCourseDoesNotInventCleanupResidueAfterMediaFailure()
         {
@@ -3146,6 +3304,17 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 stage, null,
                 result.HasValue ? new ObjectiveResult(result.Value, observations) : null,
                 UncertaintyKind.None, observations, ContinuationKind.Continue, 0, 1);
+        }
+
+        //◆ One command this execution's prefix admitted and never observed again: no result and no
+        //◆  observations, and the admission's own recorded start, which is what an unobserved command's
+        //◆  coverage must NOT be timed from.
+        private static CommandFact AdmittedOnly(string admissionId, long sequence, ObservationTime started)
+        {
+            return new CommandFact(
+                new CommandAdmission(Reference(admissionId, sequence), Meaning(CommandIntent.EnterText),
+                    EffectiveClassification.Blocking, started, 1),
+                CommandStage.Admitted, null, null, UncertaintyKind.None, null, ContinuationKind.Continue, 0, 1);
         }
 
         private static CommandReference Reference(string admissionId, long sequence)
