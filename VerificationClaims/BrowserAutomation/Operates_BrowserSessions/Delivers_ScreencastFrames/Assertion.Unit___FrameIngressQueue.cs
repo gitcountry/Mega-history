@@ -150,6 +150,92 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal("Ingress|Ordinary|1|2|True|2|0|2|True|120/120|150/150|120/120|150/150|0", FrameSamples.Describe(loss));
         }
 
+        //◇ One cadence point has one owed place and one sample can hold it, so while delivery lags the
+        //◇ repaints that supersede each other inside that one overdue interval are oversampling: a charge per
+        //◇ superseded sample would publish lost evidence that scales with the repaint rate (Chrome paints far
+        //◇ faster than the cadence) where one promised frame was owed. The clock stands still inside the
+        //◇ interval here, so the count cannot come from elapsed time.
+        [Fact]
+        public void Supersede_ChargesTheOverdueCadencePointOnce_WhateverTheRepaintRate()
+        {
+            Bind();
+            Assert.Equal(IngressAnswer.Accepted, Deliver(FrameSamples.Frame(100)));
+            Assert.Equal(1, Taken().Sequence);
+            _clock.Advance(FrameSamples.Cadence);
+
+            FrameEvent owed = FrameSamples.Frame(200);
+            FrameEvent newest = FrameSamples.Frame(230);
+            Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(owed));
+            Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(210)));
+            Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(220)));
+            Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(newest));
+            Assert.Equal(3, _queue.Discarded);
+
+            const string onePoint = "Ingress|Ordinary|1|1|True|1|0|1|True|200/200|200/200|200/200|200/200|0";
+            Assert.Equal(onePoint, FrameSamples.Describe(Assert.Single(_queue.Losses())));
+
+            Assert.Equal(IngressAnswer.Accepted, Select());
+            QueuedFrame served = Taken();
+            Assert.True(served.Sequence == 2 && ReferenceEquals(served.Frame, newest) && served.Frame.Source.ReceiptTick == 230,
+                "the interval's newest sample serves the overdue point with its own receipt");
+            Assert.Equal(2, _queue.AdmittedFor(FrameSamples.Binding()));
+            Assert.Equal(onePoint, FrameSamples.Describe(Assert.Single(_queue.Losses())));
+        }
+
+        //◇ A lag that outlasts a whole further cadence point loses that point too, so the charge grows with
+        //◇ the points the schedule actually passed, not with the arrivals: two points here, whatever the three
+        //◇ supersedes. Each charge keeps a really dropped sample's own represented point, so the envelope stays
+        //◇ an observation rather than arithmetic.
+        [Fact]
+        public void Supersede_ChargesEachFurtherOverdueCadencePointOnce_WhenTheLagSpansMoreThanOne()
+        {
+            Bind();
+            Assert.Equal(IngressAnswer.Accepted, Deliver(FrameSamples.Frame(100)));
+            Assert.Equal(1, Taken().Sequence);
+            _clock.Advance(FrameSamples.Cadence);
+            Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(200)));
+            Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(210)));
+            _clock.Advance(FrameSamples.Cadence);
+            Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(300)));
+            Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(310)));
+            Assert.Equal(3, _queue.Discarded);
+
+            const string twoPoints = "Ingress|Ordinary|1|2|True|2|0|2|True|200/200|210/210|200/200|210/210|0";
+            Assert.Equal(twoPoints, FrameSamples.Describe(Assert.Single(_queue.Losses())));
+
+            Assert.Equal(IngressAnswer.Accepted, Select());
+            Assert.Equal(2, Taken().Sequence);
+            Assert.Equal(twoPoints, FrameSamples.Describe(Assert.Single(_queue.Losses())));
+        }
+
+        //◇ The companion that keeps the correction honest in the other direction: each selection serves its
+        //◇ point and starts a new interval, so a later lag is a new missed point and must be charged again. A
+        //◇ fix that only remembered "already charged once" would hide this second gap, and this case passes
+        //◇ before the correction as well as after it.
+        [Fact]
+        public void Supersede_ChargesAgainAfterASelection_WhenTheLagReturnsInALaterInterval()
+        {
+            Bind();
+            Assert.Equal(IngressAnswer.Accepted, Deliver(FrameSamples.Frame(100)));
+            Assert.Equal(1, Taken().Sequence);
+            _clock.Advance(FrameSamples.Cadence);
+            Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(200)));
+            Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(210)));
+            Assert.Equal(IngressAnswer.Accepted, Select());
+            Assert.Equal(2, Taken().Sequence);
+
+            _clock.Advance(FrameSamples.Cadence);
+            Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(400)));
+            Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(410)));
+            Assert.Equal(IngressAnswer.Accepted, Select());
+            Assert.Equal(3, Taken().Sequence);
+
+            Assert.Equal(2, _queue.Discarded);
+            Assert.Equal(3, _queue.AdmittedFor(FrameSamples.Binding()));
+            Assert.Equal("Ingress|Ordinary|1|2|True|2|0|2|True|200/200|400/400|200/200|400/400|0",
+                FrameSamples.Describe(Assert.Single(_queue.Losses())));
+        }
+
         [Fact]
         public void TryClaimDue_ReportsTheTimeLeftUntilTheNextSelectionPoint_AndClaimsNothingBeforeIt()
         {
