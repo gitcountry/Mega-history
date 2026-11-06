@@ -105,7 +105,22 @@ namespace Mega.Tests.ProductGoals
                 if (!StagedHostPackages.TryGetValue(source, out staged))
                 {
                     staged = Path.Combine(Path.GetTempPath(), "mega-sh-" + Guid.NewGuid().ToString("N"));
-                    CopyPackage(source, Path.Combine(staged, HostPackage));
+                    string destination = Path.Combine(staged, HostPackage);
+                    //◆ Native path admission is a property of the supported deployment, not an incidental detail:
+                    //◆  a root too long for the package's deepest file refuses here, naming both lengths, instead of
+                    //◆  failing mid-copy.
+                    int longest = 0;
+                    foreach (string file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+                        longest = Math.Max(longest, file.Length - source.Length);
+                    if (destination.Length + longest > 259)
+                        throw new IOException("staging " + source + " under " + destination + " needs "
+                            + (destination.Length + longest) + " characters");
+                    CopyPackage(source, destination);
+                    //◆ A partial or absent package fails here, before any child runs, rather than looking like a
+                    //◆  fixture derivation fault.
+                    string copiedImage = Path.Combine(destination, Path.GetFileName(hostImage));
+                    if (!File.Exists(copiedImage))
+                        throw new InvalidOperationException("staging " + source + " did not produce " + copiedImage);
                     StagedHostPackages.Add(source, staged);
                 }
                 return staged;

@@ -245,7 +245,7 @@ namespace Mega.Tests.ProductGoals
                     Assert.Equal(Refusal, run.Steps[1].ExceptionType);
                     Assert.Equal("Mega begin refused: no contract carries " + names[i], run.Steps[1].Message);
                     Assert.Equal("false", run.Steps[2].Value);
-                    Assert.StartsWith(NotStarted, run.Steps[3].Message);
+                    Assert.Equal(NotStarted + "Failed", run.Steps[3].Message);
                 }
             }
             using (var entry = new FixtureEntryCase())
@@ -274,7 +274,7 @@ namespace Mega.Tests.ProductGoals
                 AssertRan(run, 6);
                 AssertTheOneStartLaunchedAHostThatEnded(run);
                 Assert.Equal("Mega begin refused: no contract carries decisionProvenance", run.Steps[1].Message);
-                Assert.StartsWith(NotStarted, run.Steps[2].Message);
+                Assert.Equal(NotStarted + "Failed", run.Steps[2].Message);
                 Assert.Equal("Mega already started a runtime for this fixture; one start per fixture.", run.Steps[3].Message);
                 Assert.Equal("Mega already started a runtime for this fixture; one start per fixture.", run.Steps[4].Message);
                 Assert.Equal("false", run.Steps[5].Value);
@@ -304,7 +304,7 @@ namespace Mega.Tests.ProductGoals
                 AssertRan(run, 5);
                 Assert.True(run.Launch.TotalProcesses >= 2, run.Describe());
                 Assert.Equal(0, run.Launch.LiveMembers);
-                Assert.StartsWith(NotStarted, run.Steps[1].Message);
+                Assert.Equal(NotStarted + "Failed", run.Steps[1].Message);
                 Assert.Equal("Mega already started a runtime for this fixture; one start per fixture.", run.Steps[2].Message);
                 Assert.Equal("false", run.Steps[3].Value);
                 Assert.True(run.Steps[4].Returned, run.Describe());
@@ -489,7 +489,7 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("observe"),
                 StockRunnerCase.Step("call", "Dispose"));
             AssertSlimRan(run, 4);
-            Assert.StartsWith(NotStarted, Thrown(run.Answers[1]));
+            Assert.Equal(NotStarted + "Failed", Thrown(run.Answers[1]));
             Assert.Equal("Mega already started a runtime for this fixture; one start per fixture.",
                 Thrown(run.Answers[2]));
             Assert.True(run.Answers[3] != null && !run.Answers[3].StartsWith(SlimException, StringComparison.Ordinal),

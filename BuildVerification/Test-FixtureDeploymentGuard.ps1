@@ -23,10 +23,17 @@ $framework = 'C:/Program Files (x86)/Reference Assemblies/Microsoft/Framework/.N
 foreach ($tool in $dotnet, $csc) { if (-not (Test-Path -LiteralPath $tool -PathType Leaf)) { throw "no pinned tool at $tool" } }
 $references = @('mscorlib.dll', 'System.dll', 'System.Core.dll') | ForEach-Object { Join-Path $framework $_ }
 
-# The real site: assembly name, namespace, type name, file marker and folder depth of the authored Mechanism.
+# The real site: assembly name, namespace and the pinned folder BoundaryGuard requires for this exact
+# assembly name (PinnedFixtureAssembly -> PinnedFixtureFolder, ComponentGuard.cs:43-45). Every production case
+# below is placed there, with the one owning *.Entry.csproj the placement check looks for when the compiled
+# assembly name is this exact pinned name; the test case mirrors the same folder under the test root with the
+# non-Entry csproj its own TestBox placement expects.
 $siteAssembly = 'Mega.Automation.RunnerIntegration'
 $siteNamespace = 'Mega.Automation.RunnerIntegration'
-$siteFolder = 'Automation/RunnerIntegration'
+$siteFolder = 'TestRunnerIntegration/Exposes_FitSharpFixture'
+$entryCsproj = 'Exposes_FitSharpFixture.Entry.csproj'
+$mirrorCsproj = 'Exposes_FitSharpFixture.csproj'
+$testAssembly = 'Mega.Tests.TestRunnerIntegration.Exposes_FitSharpFixture'
 $admitted = 'global::System.Reflection.Assembly.GetExecutingAssembly().Location'
 
 # Body: one statement returning text, so every case differs by that statement alone.
@@ -52,16 +59,25 @@ $cases = @(
   @{ Name = 'role.composition'; Body = "return $admitted;"; Marker = 'Wiring.Composition' }
   @{ Name = 'role.state'; Body = "return $admitted;"; Marker = 'Component.State' }
   @{ Name = 'role.lifetime'; Body = "return $admitted;"; Marker = 'Component.Lifetime' }
-  @{ Name = 'kind.test'; Body = "return $admitted;"; Marker = 'Assertion.Unit'; Test = $true }
-  @{ Name = 'project.other-assembly'; Body = "return $admitted;"; Assembly = 'Mega.Other.RunnerIntegration' }
+  @{ Name = 'kind.test'; Body = "return $admitted;"; Marker = 'Assertion.Unit'; Test = $true; Assembly = $testAssembly }
+  # Deliberately placed at the one pinned production folder under a DIFFERENT compiled assembly name: the
+  # placement check's own expected-name comparison (BoundaryGuard AssemblyNameOf) then co-fires MEGA005
+  # alongside MEGA012 from OwnPackageAnchor's own assembly-name check. That second diagnostic is the intentional,
+  # narrowly-named structural consequence of this one case's wrong-assembly premise, not an incidental C# error
+  # and not a reason to relax the single-MEGA012 bar every other case keeps.
+  @{ Name = 'project.other-assembly'; Body = "return $admitted;"; Assembly = 'Mega.Other.RunnerIntegration'; Diagnostics = @('MEGA005', 'MEGA012') }
   @{ Name = 'source.lookalike'; Body = "return fake::System.Reflection.Assembly.GetExecutingAssembly().Location;"; Fake = $true }
 )
 
 # A same-named source type is no authority: the lookalike resolves to this fixture, not the pinned corlib.
+# This same-full-name collision against the referenced mscorlib's real System.Reflection.Assembly is exactly
+# what makes it a lookalike, and csc expects it: CS0436 names the resolution (the locally declared type wins)
+# rather than failing to compile. -nowarn:0436 only on this one fixture's own compile accepts that expected,
+# intentional conflict; it does not relax -warnaserror+ for any guarded case below.
 $fakeSource = Join-Path $Workspace 'Lookalike.cs'
 $fakeDll = Join-Path $Workspace 'Lookalike.dll'
 [IO.File]::WriteAllText($fakeSource, 'namespace System.Reflection { public class Assembly { public string Location { get { return string.Empty; } } public static Assembly GetExecutingAssembly() { return new Assembly(); } } }')
-$fakeArgs = @('-noconfig', '-nologo', '-nostdlib+', '-langversion:7.3', '-target:library', '-warnaserror+', ('-out:' + $fakeDll)) +
+$fakeArgs = @('-noconfig', '-nologo', '-nostdlib+', '-langversion:7.3', '-target:library', '-warnaserror+', '-nowarn:0436', ('-out:' + $fakeDll)) +
   @($references | ForEach-Object { '-reference:' + $_ }) + @($fakeSource)
 & $dotnet exec $csc @fakeArgs 2>&1 | Set-Content -LiteralPath (Join-Path $Workspace 'lookalike.log')
 if ($LASTEXITCODE -ne 0) { throw 'the lookalike fixture did not compile' }
@@ -81,11 +97,24 @@ for ($index = 0; $index -lt $cases.Count; $index++) {
   New-Item -ItemType Directory -Path $directory -Force | Out-Null
   New-Item -ItemType Directory -Path $sourceRoot -Force | Out-Null
   New-Item -ItemType Directory -Path $testRoot -Force | Out-Null
-  $file = Join-Path $directory ($marker + '___' + $type + '.cs')
-  $header = '//◆ Names this package''s own deployed location.' + "`n"
-  if ($marker.StartsWith('Component.') -or $marker.StartsWith('Wiring.')) {
-    $header += '//◆ Best-known arts: platform adapter; least authority.' + "`n" + '//◇ Minimal sufficiency: one own-location answer.' + "`n"
+  # The owning project the placement check looks for, same folder, the opposite root from the probe source so
+  # it is never itself compiled. A test case mirrors a TestBox over this real production Box (no Entry suffix,
+  # Identify's Role.TestBox branch); every other case is this exact pinned Entry (its own name match requires
+  # the one *.Entry.csproj recursively under the folder). The deliberately wrong-assembly case gets neither, so
+  # its own expected MEGA005 comes from the plain name mismatch, not from an entry/non-entry project conflict.
+  if ($case.Test) {
+    $productionMirror = Join-Path $sourceRoot $siteFolder
+    New-Item -ItemType Directory -Path $productionMirror -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $productionMirror $mirrorCsproj), '<Project />')
+  } elseif ($case.Name -ne 'project.other-assembly') {
+    [IO.File]::WriteAllText((Join-Path $directory $entryCsproj), '<Project />')
   }
+  $file = Join-Path $directory ($marker + '___' + $type + '.cs')
+  # Every marker here resolves to a known kind (Mechanism/Entry/Composition/State/Lifetime) or an assertion
+  # marker, so BoundaryGuard's HeaderFor requires the full three-line Engineering header for all of them alike
+  # (CommentGrammar.cs:36-48); there is no PurposeOnly-only marker among these cases.
+  $header = '//◆ Names this package''s own deployed location.' + "`n" +
+    '//◆ Best-known arts: platform adapter; least authority.' + "`n" + '//◇ Minimal sufficiency: one own-location answer.' + "`n"
   $extra = if ($case.Extra) { ' ' + $case.Extra } else { '' }
   $code = $header + $(if ($case.Fake) { 'extern alias fake;' + "`n" } else { '' }) +
     'namespace ' + $siteNamespace + ' { internal sealed class ' + $type + ' {' + $extra +
@@ -108,16 +137,19 @@ for ($index = 0; $index -lt $cases.Count; $index++) {
     $ids = @($guarded | ForEach-Object { if ($_ -match '\berror (MEGA\d+|CS\d+|AD\d+):') { $Matches[1] } } | Sort-Object -Unique)
     $observed[$analyzer.Label] = [ordered]@{ exit = $guardedExit; diagnostics = $ids }
   }
-  # Admitted: refused by the prior guard and allowed by the current one. Refused: MEGA012 from both, and the
-  # unguarded compile must have succeeded in every case, so no verdict rests on a C# error.
-  $refusedBy = { param($seen) $seen.exit -ne 0 -and $seen.diagnostics.Count -eq 1 -and $seen.diagnostics[0] -eq 'MEGA012' }
+  # Admitted: refused by the prior guard and allowed by the current one. Refused: the case's expected
+  # diagnostic set from both, and the unguarded compile must have succeeded in every case, so no verdict rests
+  # on a C# error. Every case keeps exactly MEGA012 alone except the one deliberately wrong-assembly case,
+  # whose second, narrowly named diagnostic is declared above, not accepted by a loosened general predicate.
+  $expectedDiagnostics = @($(if ($case.Diagnostics) { $case.Diagnostics } else { @('MEGA012') }) | Sort-Object)
+  $refusedBy = { param($seen) $seen.exit -ne 0 -and @(@($seen.diagnostics | Sort-Object) -join ',') -eq ($expectedDiagnostics -join ',') }
   $pass = $plainExit -eq 0 -and $(if ($case.Admitted) {
       $observed['current'].exit -eq 0 -and (& $refusedBy $observed['prior'])
     } else {
       (& $refusedBy $observed['current']) -and (& $refusedBy $observed['prior'])
     })
   if (-not $pass) { $wrong++ }
-  $results += [ordered]@{ name = $case.Name; expected = $(if ($case.Admitted) { 'AdmittedNowRefusedBefore' } else { 'MEGA012Always' });
+  $results += [ordered]@{ name = $case.Name; expected = $(if ($case.Admitted) { 'AdmittedNowRefusedBefore' } else { 'Refused:' + ($expectedDiagnostics -join ',') });
     plainExit = $plainExit; current = $observed['current']; prior = $observed['prior']; pass = $pass;
     marker = $marker; type = $type; assembly = $assembly; test = [bool]$case.Test;
     sourceSha256 = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant(); folder = $root }
