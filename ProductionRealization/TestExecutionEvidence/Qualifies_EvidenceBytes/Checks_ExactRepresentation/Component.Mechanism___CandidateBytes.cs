@@ -1,8 +1,7 @@
 //◆ Owns one bounded candidate snapshot and its handle until the actual read returns.
 //◆ Best-known arts: bounded streaming; exact resource ownership.
-//◇ Minimal sufficiency: local or inline bytes only; no handle crosses the port.
+//◇ Minimal sufficiency: one rooted local file only; no handle crosses the port.
 using System;
-using System.Collections.Immutable;
 using System.IO;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -25,7 +24,6 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
     //◇  while the handle is held, opening for write (which truncation and a writable mapped view need), delete and
     //◇  rename are refused, and a writable mapped view made before the read makes the open answer Changed; other
     //◇  file systems and redirectors are unobserved.
-    //◆ inline bytes are copied in the same steps; a missing (default) array is Unavailable, never empty.
     internal sealed class CandidateBytes : ICandidateBytes
     {
         internal const int StepBytes = 64 * 1024;
@@ -41,30 +39,10 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             _time = time;
         }
 
-        public CandidateRead Read(CandidateSource source, long byteCeiling, MonotonicCut cut, CancellationToken cancellation)
+        public CandidateRead Read(string locator, long byteCeiling, MonotonicCut cut, CancellationToken cancellation)
         {
-            if (source == null || byteCeiling < 0) return Answer(CandidateReadStatus.Unavailable);
-            if (source.Kind == CandidateSourceKind.InlineBytes) return Inline(source.InlineBytes, byteCeiling, cut, cancellation);
-            if (source.Kind == CandidateSourceKind.Locator) return Located(source.Locator, byteCeiling, cut, cancellation);
-            return Answer(CandidateReadStatus.Unavailable);
-        }
-
-        private CandidateRead Inline(ImmutableArray<byte> inline, long ceiling, MonotonicCut cut, CancellationToken cancellation)
-        {
-            if (inline.IsDefault) return Answer(CandidateReadStatus.Unavailable);
-            if (inline.Length > ceiling) return Answer(CandidateReadStatus.OverBound);
-            byte[] copy = new byte[inline.Length];
-            int at = 0;
-            do
-            {
-                CandidateRead stop = Admit(cut, cancellation);
-                if (stop != null) return stop;
-                int step = Math.Min(StepBytes, copy.Length - at);
-                inline.CopyTo(at, copy, at, step);
-                at += step;
-            }
-            while (at < copy.Length);
-            return new CandidateRead(CandidateReadStatus.Read, copy, copy.Length);
+            if (byteCeiling < 0) return Answer(CandidateReadStatus.Unavailable);
+            return Located(locator, byteCeiling, cut, cancellation);
         }
 
         private CandidateRead Located(string locator, long ceiling, MonotonicCut cut, CancellationToken cancellation)

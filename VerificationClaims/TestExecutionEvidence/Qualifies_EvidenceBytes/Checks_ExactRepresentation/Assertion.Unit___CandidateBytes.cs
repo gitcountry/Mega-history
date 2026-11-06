@@ -3,7 +3,6 @@
 //◇ Minimal sufficiency: one owned candidate root; no whole-store simulation.
 using System;
 using System.Collections.Generic;
-using System.Collections.Immutable;
 using System.IO;
 using System.IO.MemoryMappedFiles;
 using System.Threading;
@@ -31,7 +30,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 byte[] content = Pattern(Large);
                 string file = root.Write("candidate.bin", content);
                 var clock = new ReadingClock(ReadingClock.Never);
-                CandidateRead read = new CandidateBytes(root.Path, clock).Read(Locator(file), Large, Cut, CancellationToken.None);
+                CandidateRead read = new CandidateBytes(root.Path, clock).Read(file, Large, Cut, CancellationToken.None);
                 Assert.Equal(CandidateReadStatus.Read, read.Status);
                 Assert.Equal(Large, read.Length);
                 Assert.Equal(content, read.Bytes);
@@ -46,7 +45,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             using (var root = new OwnedCandidateRoot())
             {
                 string file = root.Write("empty.bin", new byte[0]);
-                CandidateRead read = new CandidateBytes(root.Path, new ReadingClock(ReadingClock.Never)).Read(Locator(file), 0, Cut, CancellationToken.None);
+                CandidateRead read = new CandidateBytes(root.Path, new ReadingClock(ReadingClock.Never)).Read(file, 0, Cut, CancellationToken.None);
                 Assert.Equal(CandidateReadStatus.Read, read.Status);
                 Assert.Empty(read.Bytes);
             }
@@ -59,12 +58,12 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             {
                 string file = root.Write("candidate.bin", Pattern(Large));
                 var clock = new ReadingClock(ReadingClock.Never);
-                CandidateRead over = new CandidateBytes(root.Path, clock).Read(Locator(file), Large - 1, Cut, CancellationToken.None);
+                CandidateRead over = new CandidateBytes(root.Path, clock).Read(file, Large - 1, Cut, CancellationToken.None);
                 Assert.Equal(CandidateReadStatus.OverBound, over.Status);
                 Assert.Null(over.Bytes);
                 Assert.Equal(1, clock.Readings);
                 root.RequireExclusiveOpen(file);
-                Assert.Equal(CandidateReadStatus.Read, new CandidateBytes(root.Path, new ReadingClock(ReadingClock.Never)).Read(Locator(file), Large, Cut, CancellationToken.None).Status);
+                Assert.Equal(CandidateReadStatus.Read, new CandidateBytes(root.Path, new ReadingClock(ReadingClock.Never)).Read(file, Large, Cut, CancellationToken.None).Status);
             }
         }
 
@@ -78,7 +77,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 using (var holder = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
                     holder.Lock(0, Large);
-                    read = new CandidateBytes(root.Path, new ReadingClock(ReadingClock.Never)).Read(Locator(file), Large, Cut, CancellationToken.None);
+                    read = new CandidateBytes(root.Path, new ReadingClock(ReadingClock.Never)).Read(file, Large, Cut, CancellationToken.None);
                     holder.Unlock(0, Large);
                 }
                 Assert.Equal(CandidateReadStatus.Unavailable, read.Status);
@@ -112,14 +111,14 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 var reader = new CandidateBytes(root.Path, new ReadingClock(ReadingClock.Never));
                 foreach (string locator in refused)
                 {
-                    CandidateRead read = reader.Read(Locator(locator), 1024, Cut, CancellationToken.None);
+                    CandidateRead read = reader.Read(locator, 1024, Cut, CancellationToken.None);
                     Assert.True(read.Status == CandidateReadStatus.Unavailable && read.Bytes == null, "locator " + (locator ?? "null") + " answered " + read.Status);
                 }
-                Assert.Equal(CandidateReadStatus.Read, reader.Read(Locator(inside), 1024, Cut, CancellationToken.None).Status);
-                Assert.Equal(CandidateReadStatus.Read, reader.Read(Locator(inside.Replace('\\', '/')), 1024, Cut, CancellationToken.None).Status);
-                Assert.Equal(CandidateReadStatus.Unavailable, new CandidateBytes(null, new ReadingClock(ReadingClock.Never)).Read(Locator(inside), 1024, Cut, CancellationToken.None).Status);
+                Assert.Equal(CandidateReadStatus.Read, reader.Read(inside, 1024, Cut, CancellationToken.None).Status);
+                Assert.Equal(CandidateReadStatus.Read, reader.Read(inside.Replace('\\', '/'), 1024, Cut, CancellationToken.None).Status);
+                Assert.Equal(CandidateReadStatus.Unavailable, new CandidateBytes(null, new ReadingClock(ReadingClock.Never)).Read(inside, 1024, Cut, CancellationToken.None).Status);
                 Assert.Equal(CandidateReadStatus.Unavailable, reader.Read(null, 1024, Cut, CancellationToken.None).Status);
-                Assert.Equal(CandidateReadStatus.Unavailable, reader.Read(Locator(inside), -1, Cut, CancellationToken.None).Status);
+                Assert.Equal(CandidateReadStatus.Unavailable, reader.Read(inside, -1, Cut, CancellationToken.None).Status);
             }
         }
 
@@ -133,7 +132,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 var reader = new CandidateBytes(root.Path, new ReadingClock(ReadingClock.Never));
                 using (new FileStream(file, FileMode.Open, FileAccess.Write, FileShare.ReadWrite))
                 {
-                    CandidateRead held = reader.Read(Locator(file), 1024, Cut, CancellationToken.None);
+                    CandidateRead held = reader.Read(file, 1024, Cut, CancellationToken.None);
                     Assert.Equal(CandidateReadStatus.Changed, held.Status);
                     Assert.Null(held.Bytes);
                 }
@@ -142,13 +141,13 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 using (map.CreateViewAccessor())
                 {
                     mapped.Dispose();
-                    CandidateRead view = reader.Read(Locator(file), 1024, Cut, CancellationToken.None);
+                    CandidateRead view = reader.Read(file, 1024, Cut, CancellationToken.None);
                     Assert.Equal(CandidateReadStatus.Changed, view.Status);
                     Assert.Null(view.Bytes);
                 }
                 using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
                 {
-                    CandidateRead beside = reader.Read(Locator(file), 1024, Cut, CancellationToken.None);
+                    CandidateRead beside = reader.Read(file, 1024, Cut, CancellationToken.None);
                     Assert.Equal(CandidateReadStatus.Read, beside.Status);
                     Assert.Equal(content, beside.Bytes);
                 }
@@ -183,7 +182,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                     attempt("delete", () => File.Delete(file));
                     attempt("rename", () => File.Move(file, renamed));
                 });
-                CandidateRead read = new CandidateBytes(root.Path, clock).Read(Locator(file), Large, Cut, CancellationToken.None);
+                CandidateRead read = new CandidateBytes(root.Path, clock).Read(file, Large, Cut, CancellationToken.None);
                 Assert.Equal(new[] { "write", "truncate", "map", "delete", "rename" }, refused.ToArray());
                 Assert.Empty(allowed);
                 Assert.Equal(CandidateReadStatus.Read, read.Status);
@@ -203,8 +202,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 string file = root.Write("candidate.bin", Pattern(64));
                 using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
                 {
-                    Assert.Equal(CandidateReadStatus.Expired, new CandidateBytes(root.Path, new ReadingClock(0)).Read(Locator(file), 1024, Cut, CancellationToken.None).Status);
-                    Assert.Equal(CandidateReadStatus.Changed, new CandidateBytes(root.Path, new ReadingClock(ReadingClock.Never)).Read(Locator(file), 1024, Cut, CancellationToken.None).Status);
+                    Assert.Equal(CandidateReadStatus.Expired, new CandidateBytes(root.Path, new ReadingClock(0)).Read(file, 1024, Cut, CancellationToken.None).Status);
+                    Assert.Equal(CandidateReadStatus.Changed, new CandidateBytes(root.Path, new ReadingClock(ReadingClock.Never)).Read(file, 1024, Cut, CancellationToken.None).Status);
                 }
             }
         }
@@ -218,11 +217,11 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 string file = root.Write("candidate.bin", Pattern(Large));
                 for (long lapseAfter = 1; lapseAfter < LargeReadings; lapseAfter++)
                 {
-                    CandidateRead read = new CandidateBytes(root.Path, new ReadingClock(lapseAfter)).Read(Locator(file), Large, Cut, CancellationToken.None);
+                    CandidateRead read = new CandidateBytes(root.Path, new ReadingClock(lapseAfter)).Read(file, Large, Cut, CancellationToken.None);
                     Assert.True(read.Status == CandidateReadStatus.Expired && read.Bytes == null, "lapse after reading " + lapseAfter + " answered " + read.Status);
                     root.RequireExclusiveOpen(file);
                 }
-                Assert.Equal(CandidateReadStatus.Read, new CandidateBytes(root.Path, new ReadingClock(LargeReadings)).Read(Locator(file), Large, Cut, CancellationToken.None).Status);
+                Assert.Equal(CandidateReadStatus.Read, new CandidateBytes(root.Path, new ReadingClock(LargeReadings)).Read(file, Large, Cut, CancellationToken.None).Status);
             }
         }
 
@@ -235,13 +234,13 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 using (var cancelled = new CancellationTokenSource())
                 {
                     cancelled.Cancel();
-                    Assert.Equal(CandidateReadStatus.Unavailable, new CandidateBytes(root.Path, new ReadingClock(ReadingClock.Never)).Read(Locator(file), Large, Cut, cancelled.Token).Status);
-                    Assert.Equal(CandidateReadStatus.Expired, new CandidateBytes(root.Path, new ReadingClock(0)).Read(Locator(file), Large, Cut, cancelled.Token).Status);
+                    Assert.Equal(CandidateReadStatus.Unavailable, new CandidateBytes(root.Path, new ReadingClock(ReadingClock.Never)).Read(file, Large, Cut, cancelled.Token).Status);
+                    Assert.Equal(CandidateReadStatus.Expired, new CandidateBytes(root.Path, new ReadingClock(0)).Read(file, Large, Cut, cancelled.Token).Status);
                 }
                 using (var midway = new CancellationTokenSource())
                 {
                     var clock = new ReadingClock(ReadingClock.Never, 3, () => midway.Cancel());
-                    CandidateRead read = new CandidateBytes(root.Path, clock).Read(Locator(file), Large, Cut, midway.Token);
+                    CandidateRead read = new CandidateBytes(root.Path, clock).Read(file, Large, Cut, midway.Token);
                     Assert.Equal(CandidateReadStatus.Unavailable, read.Status);
                     Assert.Null(read.Bytes);
                     root.RequireExclusiveOpen(file);
@@ -249,54 +248,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        [Fact]
-        public void Read_CopiesInlineBytes_WithinTheCeiling()
-        {
-            byte[] content = Pattern(Large);
-            var clock = new ReadingClock(ReadingClock.Never);
-            var reader = new CandidateBytes(null, clock);
-            CandidateRead read = reader.Read(Inline(content), Large, Cut, CancellationToken.None);
-            Assert.Equal(CandidateReadStatus.Read, read.Status);
-            Assert.Equal(content, read.Bytes);
-            Assert.Equal(4, clock.Readings);
-            CandidateRead empty = reader.Read(Inline(new byte[0]), 0, Cut, CancellationToken.None);
-            Assert.Equal(CandidateReadStatus.Read, empty.Status);
-            Assert.Empty(empty.Bytes);
-        }
-
-        [Fact]
-        public void Read_RefusesInlineBytes_AboveTheCeilingOrMissing()
-        {
-            var clock = new ReadingClock(ReadingClock.Never);
-            var reader = new CandidateBytes(null, clock);
-            Assert.Equal(CandidateReadStatus.OverBound, reader.Read(Inline(Pattern(10)), 9, Cut, CancellationToken.None).Status);
-            Assert.Equal(0, clock.Readings);
-            Assert.Equal(CandidateReadStatus.Read, reader.Read(Inline(Pattern(10)), 10, Cut, CancellationToken.None).Status);
-            CandidateRead missing = reader.Read(new CandidateSource(CandidateSourceKind.InlineBytes, default(ImmutableArray<byte>), null), 10, Cut, CancellationToken.None);
-            Assert.Equal(CandidateReadStatus.Unavailable, missing.Status);
-            Assert.Null(missing.Bytes);
-        }
-
-        [Fact]
-        public void Read_AnswersExpired_WhenTheCutLapsesDuringAnInlineCopy()
-        {
-            for (long lapseAfter = 0; lapseAfter < 4; lapseAfter++)
-            {
-                CandidateRead read = new CandidateBytes(null, new ReadingClock(lapseAfter)).Read(Inline(Pattern(Large)), Large, Cut, CancellationToken.None);
-                Assert.True(read.Status == CandidateReadStatus.Expired && read.Bytes == null, "lapse after reading " + lapseAfter + " answered " + read.Status);
-            }
-            Assert.Equal(CandidateReadStatus.Read, new CandidateBytes(null, new ReadingClock(4)).Read(Inline(Pattern(Large)), Large, Cut, CancellationToken.None).Status);
-        }
-
-        private static CandidateSource Locator(string locator)
-        {
-            return new CandidateSource(CandidateSourceKind.Locator, default(ImmutableArray<byte>), locator);
-        }
-
-        private static CandidateSource Inline(byte[] bytes)
-        {
-            return new CandidateSource(CandidateSourceKind.InlineBytes, ImmutableArray.Create(bytes), null);
-        }
 
         private static byte[] Pattern(int length)
         {
@@ -330,9 +281,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 var clock = new ReadingClock(ReadingClock.Never);
                 var reader = new CandidateBytes(root.Path, clock);
                 MonotonicCut cut = new MonotonicCut(0, TimeSpan.FromSeconds(5));
-                Assert.Equal(CandidateReadStatus.OverBound, reader.Read(new CandidateSource(CandidateSourceKind.Locator, default(ImmutableArray<byte>), file), 1024, cut, CancellationToken.None).Status);
+                Assert.Equal(CandidateReadStatus.OverBound, reader.Read(file, 1024, cut, CancellationToken.None).Status);
                 long before = AppDomain.CurrentDomain.MonitoringTotalAllocatedMemorySize;
-                CandidateRead read = reader.Read(new CandidateSource(CandidateSourceKind.Locator, default(ImmutableArray<byte>), file), 1024, cut, CancellationToken.None);
+                CandidateRead read = reader.Read(file, 1024, cut, CancellationToken.None);
                 long allocated = AppDomain.CurrentDomain.MonitoringTotalAllocatedMemorySize - before;
                 Assert.Equal(CandidateReadStatus.OverBound, read.Status);
                 Assert.Null(read.Bytes);

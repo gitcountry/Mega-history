@@ -1950,7 +1950,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 artifact = durable != null
                     ? durable
                     : new QualifiedArtifact(artifactId, job.JobId, null, "Mp4",
-                        RepresentationRules.Mp4V1RuleId, published.RelativePath, delivered, inputs, stamp);
+                        VideoRules.Mp4V1RuleId, published.RelativePath, delivered, inputs, stamp);
                 completion = new JobProgress(job.JobId, attemptId, JobStanding.Completed, null, null, null,
                     artifact, durable != null ? durable.Observed : stamp);
                 _custody.RememberPending(binding, control, job.JobId, artifact, completion);
@@ -2002,9 +2002,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 return Answer(before == CutEnd.Expired ? ReconcileStatus.Expired : ReconcileStatus.Cancelled,
                     true, "this execution's stills were not qualified: the cut ended first");
             QualificationResult result = _qualifier.QualifyRepresentation(new QualificationRequest(
-                new CandidateSource(CandidateSourceKind.Locator, default(ImmutableArray<byte>), locator),
-                RepresentationKind.Jpeg, RepresentationRules.JpegV1Version, RepresentationRules.JpegV1RuleId,
-                still.Frame.Content, new RepresentationBounds(frozen.MaxJpegBytes, frozen.FrameWidth,
+                locator, still.Frame.Content, new RepresentationBounds(frozen.MaxJpegBytes, frozen.FrameWidth,
                     frozen.FrameHeight), cut), cancellation);
             if (result == null)
             {
@@ -2507,7 +2505,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             if (refusal == QualificationRefusal.Malformed) return "Refused: malformed layout";
             if (refusal == QualificationRefusal.Truncated) return "Refused: truncated bytes";
             if (refusal == QualificationRefusal.UnsupportedLayout) return "Refused: unsupported layout";
-            if (refusal == QualificationRefusal.UnsupportedRule) return "Refused: unsupported rule";
             if (refusal == QualificationRefusal.Changed) return "Changed while it was being read";
             return "Refused";
         }

@@ -9,6 +9,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 using Xunit;
 
@@ -201,7 +202,7 @@ namespace Mega.Tests.ProductGoals
                 JsonElement encoded = outputs[0].GetProperty("artifact");
                 Assert.NotEqual(JsonValueKind.Null, encoded.ValueKind);
                 Assert.Equal(jobId, encoded.GetProperty("jobId").GetString());
-                Assert.Equal(RepresentationRules.Mp4V1RuleId,
+                Assert.Equal(VideoRules.Mp4V1RuleId,
                     encoded.GetProperty("qualificationRule").GetString());
                 Assert.Equal(output.GetProperty("artifactId").GetString(),
                     encoded.GetProperty("artifactId").GetString());
