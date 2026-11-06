@@ -1456,6 +1456,52 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.NotEqual("profile-digest", recorded.SourceDigest);
         }
 
+        //◆ Of this prefix's own four distinct gap shapes, the encoder's loss input selects exactly the one
+        //◆  BrowserFrames-origin, Missing-kind extent, by that gap's own reference: never a reconstructed
+        //◆  value, so no implementation that merely copies or recomputes coordinates could pass undetected.
+        //◆ BrowserFrames+Unknown, FailureVideo+Missing and an unestablished (null) origin at Missing are each
+        //◆  a real, independently named gap, and NONE of their extents reaches the request: an
+        //◆  always-empty, an include-everything and a wrong-origin selection are each a distinct failure here,
+        //◆  not one combined chance.
+        //◆ The null-origin row models a genuinely unestablished origin — a v3 row or an unassigned
+        //◆  disclosure — never a second historical codec donor; it is still Missing and still excluded, on
+        //◆  the same honest-uncertainty terms GapFact's own contract states.
+        //◇ This selection is Recovery's own claim at its one real seam, the encoder port: it changes nothing
+        //◇ about what a gap row IS. All four rows remain exactly themselves for public assessment; nothing
+        //◇ here converts a non-frame or merely-unknown row into a known loss, and no status or story is
+        //◇ parsed from Reason text.
+        [Fact]
+        public void ReconcileExecution_SelectsOnlyTheBrowserFramesMissingExtentAsTheEncodersLossInput()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var video = new ScriptedVideo();
+            var files = new ScriptedWorkFiles();
+            video.ScriptEncode(ScriptedVideo.Verified("C:\\data\\exec-01\\.video-scratch\\job-1-a.mp4",
+                new ContentBinding(2048, "sha-256-of-the-encoded-output")));
+            MissingExtent included = Extent("the one extent this encode must actually receive");
+            Settling(read,
+                GapRow(4, Gap("gap-browserframes-missing", EvidenceSourceKind.BrowserFrames, GapKind.Missing,
+                    included)),
+                GapRow(5, Gap("gap-browserframes-unknown", EvidenceSourceKind.BrowserFrames, GapKind.Unknown,
+                    Extent("an always-empty selection cannot be told from this exclusion alone"))),
+                GapRow(6, Gap("gap-failurevideo-missing", EvidenceSourceKind.FailureVideo, GapKind.Missing,
+                    Extent("an include-everything selection would smuggle this one in"))),
+                GapRow(7, Gap("gap-nullorigin-missing", null, GapKind.Missing,
+                    Extent("an unestablished origin is conservative, never a substitute BrowserFrames"))));
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
+                new ScriptedOutcomePolicy(), Assessed(), video, files);
+            Reached(recovery, Request(Binding("exec-01", "activation-01")));
+            //◆ Healthy progress reached beside the narrowed selection: the job still encoded and published.
+            ProcessVideoRequest asked = Assert.Single(video.Encodes);
+            Assert.Equal("job-1", asked.Job.JobId);
+            Assert.Equal(new[] { "artifact:videos/job-1-" + asked.AttemptId + ".mp4",
+                "progress:job-1/Completed" }, offers.Created[0].Appends);
+            //◆ The one pivot of this case: exactly the BrowserFrames/Missing extent, by its own reference.
+            Assert.False(asked.Losses.IsDefault);
+            Assert.Same(included, Assert.Single(asked.Losses));
+        }
+
         //◆ An attempt whose own native tail is still pending keeps its key and its scratch: a later pass hands
         //◆  the encoder the SAME attempt and the SAME scratch, so it resumes that one attempt instead of
         //◆  starting a second, and nothing at all is appended for the deferral.
@@ -2983,6 +3029,27 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 ImmutableArray<string>.Empty, ImmutableArray<string>.Empty);
             return new RecordedEvidence(sequence, EvidenceFactKind.CaptureClosed, closed, null, null, null, null,
                 null, null, null, null, null);
+        }
+
+        private static RecordedEvidence GapRow(long sequence, GapFact gap)
+        {
+            return new RecordedEvidence(sequence, EvidenceFactKind.Gap, null, null, null, null, gap, null,
+                null, null, null, null);
+        }
+
+        //◆ One real gap row of its own named shape, independent of any encoder selection: no field this case
+        //◆  does not name is read by the claim under test.
+        private static GapFact Gap(string identity, EvidenceSourceKind? origin, GapKind kind, MissingExtent extent)
+        {
+            return new GapFact(identity, "degradation-text", origin, kind, "reason-text", null, null, extent,
+                null, null);
+        }
+
+        //◆ Its own distinct object, never reused across rows, so the claim under test is this exact reference
+        //◆  reaching (or not reaching) the encoder's loss input — not a coincidentally equal value.
+        private static MissingExtent Extent(string marker)
+        {
+            return new MissingExtent(null, null, marker);
         }
 
         private static RecordedEvidence JobRow(long sequence, string jobId)
