@@ -241,36 +241,24 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         }
     }
 
-    //◆ A neutral clock whose reading jumps a full day past any real cut's bound once a chosen read is reached,
-    //◆  so a case can place an actual elapsed-time lapse at one named collaborator call without any sleep.
-    //◇ Minimal sufficiency: one counted rendezvous (LapseAtRead), the same shape as this root's own existing
-    //◇ stepping clocks elsewhere; reimplemented locally rather than referenced, so this unit imports no other
-    //◇ unit's test fixture just for a clock.
+    //◆ A neutral clock: GetTimestamp only ever reads its current reading, and the one other thing a case may
+    //◆  do to it is Advance, an explicit jump stated in real elapsed time. It schedules no lapse at any read
+    //◆  ordinal itself, so an incidental extra read anywhere can never move a fault to the wrong step.
+    //◇ Minimal sufficiency: one neutral reading plus one explicit advance; reimplemented locally rather than
+    //◇ referenced from this root's other existing stepping clocks, so this unit imports no other unit's test
+    //◇ fixture just for a clock.
     internal sealed class CountedLapseClock : TimeProvider
     {
-        private static readonly long LapseTicks = TimeSpan.FromDays(1).Ticks;
         private readonly object _gate = new object();
-        private long _reads;
         private long _now = 1_000_000_000L;
-        private long _lapseAtRead = long.MaxValue;
-
-        internal long Reads { get { lock (_gate) return _reads; } }
-
-        //◆ From this read onward (inclusive), every reading already carries the lapse: a real elapsed-time
-        //◆  measurement against any cut stamped before it, never a scripted status.
-        internal void LapseAtRead(long read) { lock (_gate) _lapseAtRead = read; }
 
         public override long TimestampFrequency { get { return TimeSpan.TicksPerSecond; } }
 
-        public override long GetTimestamp()
-        {
-            lock (_gate)
-            {
-                _reads++;
-                if (_reads == _lapseAtRead) _now += LapseTicks;
-                return _now;
-            }
-        }
+        public override long GetTimestamp() { lock (_gate) return _now; }
+
+        //◆ Jumps this reading forward by a real amount of elapsed time, named here rather than counted: the
+        //◆  caller states WHEN it means by calling this, never by which numbered read happens to occur.
+        internal void Advance(TimeSpan by) { lock (_gate) _now += by.Ticks; }
 
         public override DateTimeOffset GetUtcNow() { return new DateTimeOffset(2026, 11, 6, 0, 0, 0, TimeSpan.Zero); }
 
@@ -282,6 +270,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
     //◆  lapsed against the one clock it was given, and answers Expired only when that real measurement says
     //◆  so -- never a canned Expired under a cut this clock can still show healthy. Every asked cut is
     //◆  recorded, so a case can verify the SAME cut WorkDispatch received is what reached this port.
+    //◇ BeforeCutReading is the one narrow hook a case uses to place its own scenario knowledge (which named
+    //◇ execution, if any, is where a real lapse belongs) immediately before this port measures the cut; the
+    //◇ measurement itself and the Expired/Settled answer it produces remain this substitute's own, genuine
+    //◇ and unscripted.
     internal sealed class CutHonoringRecovery : IRecovery
     {
         private readonly object _gate = new object();
@@ -294,6 +286,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
 
         internal IReadOnlyList<MonotonicCut> Asked { get { lock (_gate) return _asked.ToArray(); } }
 
+        //◆ Invoked with the execution id this call is actually about, before this port reads the clock at all.
+        internal Action<string> BeforeCutReading { get; set; }
+
         internal void Answers(string executionId, ReconcileStatus status)
         {
             lock (_gate)
@@ -304,6 +299,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         public ReconcileAnswer ReconcileExecution(ReconcileRequest request, CancellationToken cancellation)
         {
             lock (_gate) _asked.Add(request.Cut);
+            Action<string> before = BeforeCutReading;
+            if (before != null) before(request.Binding.ExecutionId);
             CutEnd end = request.Cut.End(_clock.GetElapsedTime(request.Cut.EntryTimestamp),
                 cancellation.IsCancellationRequested);
             if (end != CutEnd.None)

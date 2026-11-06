@@ -226,12 +226,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Null(ports.Cursors[3]);
         }
 
-        //◆ The pass-cut law itself, not a collaborator's say-so: a neutral counted-read clock stamps one real
-        //◆  cut, healthy throughout alpha, then genuinely lapses before the SAME cut is asked about beta -- the
-        //◆  honoring recovery below measures that cut against this clock itself and answers Expired only
-        //◆  because it actually has, never because a case told it to. The pass stops there, settles nothing
-        //◆  further, and leaves its continuation exactly where it was.
-        //◇ The control is a FRESH cut, stamped after the lapse, so it reads healthy throughout its own pass:
+        //◆ The pass-cut law itself, not a collaborator's say-so: one real cut is stamped healthy, this case's
+        //◆  own scenario knowledge places a real elapsed-time advance immediately before the already-observed
+        //◆  reconcile of beta (never a counted read, so an innocuous extra read anywhere cannot move this to
+        //◆  the wrong step), and the honoring recovery below measures the SAME cut against the SAME clock and
+        //◆  answers Expired only because it actually has, never because a case told it to. The pass stops
+        //◆  there, settles nothing further, and leaves its continuation exactly where it was.
+        //◇ The control is a FRESH cut, stamped after the advance, so it reads healthy throughout its own pass:
         //◇ the identical page served again, the same unadvanced cursor recorded twice, and this time every
         //◇ name settles, completing the traversal. Every cut the recovery substitute was asked about is
         //◇ recorded, so this proves the SAME cut reached it across both calls of one pass, and a materially
@@ -250,11 +251,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             recovery.Answers("beta", ReconcileStatus.Settled);
             var dispatch = new WorkDispatch(storage, recovery, record, ports, ports, 10, clock);
 
-            //◆ Reads so far: 1 (this stamp). WorkDispatch's own top-of-pass check is read 2; the honoring
-            //◆  recovery's own check of alpha is read 3; its check of beta is read 4 -- the chosen lapse, so
-            //◆  beta is where this real cut is actually, measurably gone, not merely reported so.
+            //◆ This case's own scenario knowledge, not the substitute's: the real lapse belongs immediately
+            //◆  before beta is actually reconciled, named by its own execution id rather than by counting
+            //◆  reads, and fires exactly once for this one pass.
+            recovery.BeforeCutReading = executionId =>
+            {
+                if (executionId == "beta") clock.Advance(TimeSpan.FromDays(1));
+            };
             var cut1 = new MonotonicCut(clock.GetTimestamp(), Long);
-            clock.LapseAtRead(4);
             ports.Pages(ImmutableArray.Create("alpha", "beta"), null, true, false);
             DispatchSummary exhausted = dispatch.RunDispatch(new RunDispatchRequest(null, cut1),
                 CancellationToken.None);
@@ -269,8 +273,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(cut1.EntryTimestamp, recovery.Asked[0].EntryTimestamp);
             Assert.Equal(cut1.EntryTimestamp, recovery.Asked[1].EntryTimestamp);
 
-            //◆ Stamped after the lapse above, so it carries the clock's now-advanced reading and reads healthy
-            //◆  against itself for the whole of this second pass: no further LapseAtRead is armed.
+            //◆ Disarmed before this second pass, so its own reconcile of beta reads this clock, genuinely
+            //◆  healthy, and never advances it again; the cut below is stamped after the one real advance
+            //◆  above, so it carries the clock's now-advanced reading and reads healthy against itself
+            //◆  throughout this whole pass.
+            recovery.BeforeCutReading = null;
             var cut2 = new MonotonicCut(clock.GetTimestamp(), Long);
             Assert.NotEqual(cut1.EntryTimestamp, cut2.EntryTimestamp);
             ports.Pages(ImmutableArray.Create("alpha", "beta"), null, true, false);
