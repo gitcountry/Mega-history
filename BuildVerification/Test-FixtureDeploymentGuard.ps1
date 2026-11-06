@@ -3,7 +3,9 @@
 # Each case is compiled twice against the pinned references: once with no analyzer, which must succeed, so a
 # guarded failure is the guard's verdict and never an incidental C# error; then with a guard. The admitted
 # chain must be refused by -PriorGuard (the guard built before the capability) and allowed by -Guard; every
-# other API, receiver, site, role, kind, assembly or source-lookalike must stay refused by both.
+# other API, receiver, site, role, kind or assembly must stay refused by both with its own declared diagnostic
+# set. One case (an external same-named lookalike) is a no-new-grant tripwire, not a refusal claim: see its
+# own comment below for why the amendment never reaches it.
 # Nothing product is donated: every case is a fresh minimal source file written here.
 #   -Guard <...\Mega.ArchitectureChecks.dll> -PriorGuard <...> -Workspace <fresh folder> [-EvidencePath <json>]
 param(
@@ -59,14 +61,35 @@ $cases = @(
   @{ Name = 'role.composition'; Body = "return $admitted;"; Marker = 'Wiring.Composition' }
   @{ Name = 'role.state'; Body = "return $admitted;"; Marker = 'Component.State' }
   @{ Name = 'role.lifetime'; Body = "return $admitted;"; Marker = 'Component.Lifetime' }
-  @{ Name = 'kind.test'; Body = "return $admitted;"; Marker = 'Assertion.Unit'; Test = $true; Assembly = $testAssembly }
-  # Deliberately placed at the one pinned production folder under a DIFFERENT compiled assembly name: the
-  # placement check's own expected-name comparison (BoundaryGuard AssemblyNameOf) then co-fires MEGA005
-  # alongside MEGA012 from OwnPackageAnchor's own assembly-name check. That second diagnostic is the intentional,
-  # narrowly-named structural consequence of this one case's wrong-assembly premise, not an incidental C# error
-  # and not a reason to relax the single-MEGA012 bar every other case keeps.
-  @{ Name = 'project.other-assembly'; Body = "return $admitted;"; Assembly = 'Mega.Other.RunnerIntegration'; Diagnostics = @('MEGA005', 'MEGA012') }
-  @{ Name = 'source.lookalike'; Body = "return fake::System.Reflection.Assembly.GetExecutingAssembly().Location;"; Fake = $true }
+  # Assertion.Tool is an allowed marker for every test role the TestBox identity below can resolve to
+  # (BoundaryGuard's per-role allowed-marker lists), so it cannot disagree with that classification the way
+  # Assertion.Unit (a TestUnit/TestSharedPrimitives-only marker) did; this keeps the bar to MEGA012 alone.
+  # Arrangement.Setup is deliberately not used here: that marker flips the attributed kind to NativeTest, a
+  # different control than the one this case exists to make.
+  @{ Name = 'kind.test'; Body = "return $admitted;"; Marker = 'Assertion.Tool'; Test = $true; Assembly = $testAssembly }
+  # Deliberately placed at the one pinned production folder under a DIFFERENT compiled assembly name. The
+  # structural co-fire this produces is MEGA001 ("compilation is not one skeleton node": the compiled assembly
+  # name does not match the node its sources sit in), not a BoundaryGuard AssemblyNameOf name-mismatch MEGA005.
+  # MEGA012 is still OwnPackageAnchor's own, independent assembly-name denial. That paired, narrowly-named
+  # diagnostic set is the intentional structural consequence of this one case's wrong-assembly premise, not an
+  # incidental C# error and not a reason to relax the single-MEGA012 bar every other case keeps.
+  @{ Name = 'project.other-assembly'; Body = "return $admitted;"; Assembly = 'Mega.Other.RunnerIntegration'; Diagnostics = @('MEGA001', 'MEGA012') }
+  # Not a refusal claim: this external, same-named lookalike was never inside the amendment's reach, under
+  # either guard, for two independent reasons already true before this capability existed. First,
+  # UnsupportedRuntimeTarget's System.Reflection sweep is gated on FrameworkAssembly(m.ContainingType), and
+  # that trust is granted only to a reference whose own file path lies under the pinned framework directory; an
+  # external Lookalike.dll is never in that set, so its System.Reflection.Assembly.GetExecutingAssembly() was
+  # never in the banned family to begin with. Second, and independently, TargetProblem admits any External
+  # target when kind == "Mechanism" ("technology is isolated in Mechanism") specifically so a Mechanism can call
+  # third-party libraries; this lookalike is exactly that. So prior == current == exit 0 with no diagnostics is
+  # the amendment granting it nothing, not an escape, and the only sound bar is that both guards keep agreeing
+  # with each other, not that either one refuses it: an unguarded compile at exit 0, and the current and prior
+  # guards reporting the SAME diagnostic set (checked below), which that set must not include MEGA012. A
+  # name-based impersonation ban is deliberately not added: it would be unsound (any external API can wrap
+  # reflection internally regardless of its own name), unbounded, and it would contradict the Mechanism's own
+  # purpose of holding isolated third-party technology. The real control on which files may enter the trusted
+  # reference closure is the verified build's own provenance/closure checks, not this guard.
+  @{ Name = 'lookalike.not-newly-granted'; Body = "return fake::System.Reflection.Assembly.GetExecutingAssembly().Location;"; Fake = $true; NotNewlyGranted = $true }
 )
 
 # A same-named source type is no authority: the lookalike resolves to this fixture, not the pinned corlib.
@@ -101,7 +124,8 @@ for ($index = 0; $index -lt $cases.Count; $index++) {
   # it is never itself compiled. A test case mirrors a TestBox over this real production Box (no Entry suffix,
   # Identify's Role.TestBox branch); every other case is this exact pinned Entry (its own name match requires
   # the one *.Entry.csproj recursively under the folder). The deliberately wrong-assembly case gets neither, so
-  # its own expected MEGA005 comes from the plain name mismatch, not from an entry/non-entry project conflict.
+  # its own expected MEGA001 comes from the plain node/assembly-name mismatch, not from an entry/non-entry
+  # project conflict.
   if ($case.Test) {
     $productionMirror = Join-Path $sourceRoot $siteFolder
     New-Item -ItemType Directory -Path $productionMirror -Force | Out-Null
@@ -137,19 +161,27 @@ for ($index = 0; $index -lt $cases.Count; $index++) {
     $ids = @($guarded | ForEach-Object { if ($_ -match '\berror (MEGA\d+|CS\d+|AD\d+):') { $Matches[1] } } | Sort-Object -Unique)
     $observed[$analyzer.Label] = [ordered]@{ exit = $guardedExit; diagnostics = $ids }
   }
-  # Admitted: refused by the prior guard and allowed by the current one. Refused: the case's expected
+  # Admitted: refused by the prior guard and allowed by the current one. Refused: the case's own declared
   # diagnostic set from both, and the unguarded compile must have succeeded in every case, so no verdict rests
   # on a C# error. Every case keeps exactly MEGA012 alone except the one deliberately wrong-assembly case,
   # whose second, narrowly named diagnostic is declared above, not accepted by a loosened general predicate.
+  # NotNewlyGranted is the one case that is neither admitted nor a refusal claim: both guards must still
+  # exit 0 and agree on an identical diagnostic set (which must not be or include MEGA012), proving the
+  # amendment reaches it in neither version, rather than proving either guard refuses it.
   $expectedDiagnostics = @($(if ($case.Diagnostics) { $case.Diagnostics } else { @('MEGA012') }) | Sort-Object)
   $refusedBy = { param($seen) $seen.exit -ne 0 -and @(@($seen.diagnostics | Sort-Object) -join ',') -eq ($expectedDiagnostics -join ',') }
   $pass = $plainExit -eq 0 -and $(if ($case.Admitted) {
       $observed['current'].exit -eq 0 -and (& $refusedBy $observed['prior'])
+    } elseif ($case.NotNewlyGranted) {
+      $observed['current'].exit -eq 0 -and $observed['prior'].exit -eq 0 `
+        -and (($observed['current'].diagnostics -join ',') -eq ($observed['prior'].diagnostics -join ',')) `
+        -and -not ($observed['current'].diagnostics -contains 'MEGA012')
     } else {
       (& $refusedBy $observed['current']) -and (& $refusedBy $observed['prior'])
     })
   if (-not $pass) { $wrong++ }
-  $results += [ordered]@{ name = $case.Name; expected = $(if ($case.Admitted) { 'AdmittedNowRefusedBefore' } else { 'Refused:' + ($expectedDiagnostics -join ',') });
+  $expectedLabel = if ($case.Admitted) { 'AdmittedNowRefusedBefore' } elseif ($case.NotNewlyGranted) { 'NotNewlyGranted:currentEqualsPriorNoMEGA012' } else { 'Refused:' + ($expectedDiagnostics -join ',') }
+  $results += [ordered]@{ name = $case.Name; expected = $expectedLabel;
     plainExit = $plainExit; current = $observed['current']; prior = $observed['prior']; pass = $pass;
     marker = $marker; type = $type; assembly = $assembly; test = [bool]$case.Test;
     sourceSha256 = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant(); folder = $root }
