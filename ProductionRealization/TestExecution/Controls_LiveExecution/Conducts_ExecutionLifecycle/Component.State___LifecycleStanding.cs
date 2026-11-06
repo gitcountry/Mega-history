@@ -411,7 +411,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         {
             if (pending.Decision != null && pending.Decision.NextCommands != null)
                 _commands = pending.Decision.NextCommands;
-            //◆ The record latches the first terminal; an accepted immutable terminal is never overwritten here.
             if (acknowledgedTerminal != null)
                 Interlocked.CompareExchange(ref _acceptedTerminal, acknowledgedTerminal, null);
         }
