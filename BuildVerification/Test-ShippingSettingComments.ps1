@@ -6,7 +6,7 @@ $subject = Join-Path $PSScriptRoot 'Stage-ShippingFolders.ps1'
 $tokens = $null; $parseErrors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile($subject, [ref]$tokens, [ref]$parseErrors)
 if (@($parseErrors).Count) { throw 'staging source does not parse' }
-foreach ($name in 'Get-FixtureSettings', 'Eval-Need', 'Get-RuntimeModes', 'Get-MethodStatements', 'Get-ReadRow', 'Get-MethodRows', 'Get-EntrySettings', 'Assert-ShippingSurface', 'Assert-ShippingFixtureSurface', 'Get-ProfileValues', 'Assert-ProfileValuesUsed', 'Assert-NoSettingRead', 'Get-ProveMode', 'Get-ProveCases', 'Assert-ProveArrangement', 'Job-Ended', 'Test-CaseOutcome') {
+foreach ($name in 'Get-FixtureSettings', 'Eval-Need', 'Get-RuntimeModes', 'Get-MethodStatements', 'Get-ReadRow', 'Get-MethodRows', 'Get-EntrySettings', 'Assert-ShippingSurface', 'Assert-ShippingFixtureSurface', 'Get-ProfileValues', 'Assert-ProfileValuesUsed', 'Assert-NoSettingRead', 'Get-ProveMode', 'Get-ProveCases', 'Assert-ProveArrangement', 'Job-Ended', 'Test-CaseOutcome', 'Copy-SettingsIfAbsent') {
   $functions = @($ast.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true))
   if ($functions.Count -ne 1) { throw "expected exactly one actual staging $name" }
   . ([scriptblock]::Create($functions[0].Extent.Text))
@@ -353,6 +353,32 @@ try {
 }
 finally { if ([IO.File]::Exists($outcomeReport)) { [IO.File]::Delete($outcomeReport) } }
 
+# Copy-SettingsIfAbsent: the actual no-overwrite primitive the active evidence-settings sibling uses, exercised
+# directly against real files under a fresh, owned, short TEMP folder - no staging, no build, no real profile.
+$copyScratch = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N'))
+try {
+  New-Item -ItemType Directory -Path $copyScratch | Out-Null
+  $copySource = Join-Path $copyScratch 'source.default'
+  [IO.File]::WriteAllText($copySource, 'the shipped default bytes', [Text.UTF8Encoding]::new($false))
+  # A: the active file is absent -> copied, and its bytes are exactly the source's.
+  $destA = Join-Path $copyScratch 'absent.evidence.settings'
+  $copiedA = Copy-SettingsIfAbsent $copySource $destA
+  Record 'CopyIfAbsent_WhenDestinationIsAbsent_CopiesExactBytes' ($copiedA -eq $true -and [IO.File]::ReadAllText($destA) -ceq 'the shipped default bytes') $true ($copiedA.ToString() + '; ' + [IO.File]::ReadAllText($destA))
+  # B: the active file already holds different, real (operator-edited) bytes -> left untouched byte-for-byte.
+  $destB = Join-Path $copyScratch 'preexisting.evidence.settings'
+  [IO.File]::WriteAllText($destB, 'an operator already edited this', [Text.UTF8Encoding]::new($false))
+  $copiedB = Copy-SettingsIfAbsent $copySource $destB
+  Record 'CopyIfAbsent_WhenDestinationAlreadyExists_PreservesItsExistingBytesByteForByte' ($copiedB -eq $false -and [IO.File]::ReadAllText($destB) -ceq 'an operator already edited this') $false ($copiedB.ToString() + '; ' + [IO.File]::ReadAllText($destB))
+  # A second call at the now-populated destA (idempotent re-run) behaves exactly like case B: left untouched.
+  $copiedA2 = Copy-SettingsIfAbsent $copySource $destA
+  Record 'CopyIfAbsent_CalledAgainAtAnAlreadyPopulatedDestination_LeavesItUntouched' ($copiedA2 -eq $false -and [IO.File]::ReadAllText($destA) -ceq 'the shipped default bytes') $false $copiedA2
+  # C: a genuine other failure (the destination's own parent folder does not exist) is rethrown, never
+  # mistaken for "already there" - the bar against silently swallowing a real problem.
+  $destC = Join-Path $copyScratch 'no-such-folder\active.evidence.settings'
+  CheckThrows 'CopyIfAbsent_WhenCopyFailsForAnyOtherReason_Rethrows' { Copy-SettingsIfAbsent $copySource $destC } 'Could not find a part of the path'
+}
+finally { if (Test-Path -LiteralPath $copyScratch) { Remove-Item -LiteralPath $copyScratch -Recurse -Force } }
+
 $failed = @($results | Where-Object { -not $_.passed })
 $expectedCases = $results.Count
 $record = [ordered]@{
@@ -361,7 +387,7 @@ $record = [ordered]@{
   control = $PSCommandPath; controlSha256 = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant()
   fixture = $fixture; fixtureSha256 = (Get-FileHash -LiteralPath $fixture -Algorithm SHA256).Hash.ToLowerInvariant()
   powershell = $PSVersionTable.PSVersion.ToString(); expected = $expectedCases; executed = $results.Count; failed = $failed.Count; results = $results
-  scope = 'Actual local parser function ASTs only, over synthetic sources and the current source text. Full staging/prove/verify and source initializers were not invoked; no child subject, install or environment mutation.'
+  scope = 'Actual local parser function ASTs only, over synthetic sources and the current source text, plus Copy-SettingsIfAbsent exercised against real files under one fresh, owned, short TEMP folder removed at the end. Full staging/prove/verify and source initializers were not invoked; no child subject, install, real profile or environment mutation.'
 }
 if ($EvidencePath) {
   if (Test-Path -LiteralPath $EvidencePath) { throw 'control evidence already exists' }

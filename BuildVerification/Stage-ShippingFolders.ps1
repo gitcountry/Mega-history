@@ -26,6 +26,10 @@ $ProgressPreference = 'SilentlyContinue'
 $ManifestName = 'stage-manifest.json'
 $TransferName = 'TRANSFER.md'
 $ScriptName = 'Stage-ShippingFolders.ps1'
+# ".evidence.settings" literally, matching RuntimeDeployment.EvidenceSettingsSuffix verbatim (not imported;
+# that constant lives in production source this script does not reference as code).
+$EvidenceSettingsSuffix = '.evidence.settings'
+$EvidenceSettingsDefaultName = 'evidence.settings.default'
 $MaxStageRootLength = 40
 $HashModuleManifest = Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Utility\Microsoft.PowerShell.Utility.psd1'
 Import-Module -Name $HashModuleManifest -ErrorAction Stop
@@ -96,6 +100,20 @@ function Copy-Whole([string]$From, [string]$To) {
     if ($a[$i].Path -ne $b[$i].Path -or $a[$i].Sha256 -ne $b[$i].Sha256) { Fail ("copy of $From differs at " + $a[$i].Path) }
   }
   return $b
+}
+# Copies Source to Destination only when Destination is absent, returning whether it copied. File.Copy's own
+# overwrite:$false is the actual no-overwrite primitive (atomic fail-if-exists at the OS level) rather than a
+# separate Test-Path then Copy-Item, which is a race a concurrent or repeated attempt at the same Destination
+# could win and silently overwrite - Copy-Item itself would overwrite an existing file even without -Force.
+# Destination already existing (any bytes) is the one outcome this swallows; any other failure - including
+# Destination still missing afterwards, which means the IOException was not actually about it existing -
+# rethrows, so the caller fails honestly rather than mistaking a real problem for "already there".
+function Copy-SettingsIfAbsent([string]$Source, [string]$Destination) {
+  try { [IO.File]::Copy($Source, $Destination, $false); return $true }
+  catch [IO.IOException] {
+    if (Test-Path -LiteralPath $Destination -PathType Leaf) { return $false }
+    throw
+  }
 }
 
 # Observations of THIS host, read only; a Media Foundation DLL's presence is not an encoder outcome.
@@ -811,6 +829,28 @@ $startupPathsFile = Join-Path $root 'ProductionRealization\TestExecution\Runs_Ru
 if (-not (Test-Path -LiteralPath $startupPathsFile)) { Fail 'StartupPaths source is missing; the generator needs review' }
 $startupPathsSha256 = Get-Sha $startupPathsFile
 
+# The one shipped evidence-settings default: staged INSIDE this stage (hashed below like every other loose
+# file; a tampered copy fails -Verify through that same standard check, with no special-case exclusion), and
+# the source the active sibling below is populated from. Exact bytes of SETTINGS-FILE-V1.md's own documented
+# Example - an initial supported desktop profile, not a measured guarantee for any particular host.
+$evidenceDefaultSource = Join-Path $PSScriptRoot $EvidenceSettingsDefaultName
+if (-not (Test-Path -LiteralPath $evidenceDefaultSource -PathType Leaf)) { Fail "no $EvidenceSettingsDefaultName beside $ScriptName; the shipped evidence-settings default is missing" }
+$evidenceDefaultStaged = Join-Path $StageRoot $EvidenceSettingsDefaultName
+Copy-Item -LiteralPath $evidenceDefaultSource -Destination $evidenceDefaultStaged
+$evidenceDefaultSha256 = Get-Sha $evidenceDefaultStaged
+
+# The active policy file, OUTSIDE this stage: this stage's own path plus the fixed suffix, exactly the
+# arithmetic StartupPaths.AdmitOwnStageSettings uses (this stage's own full path IS the package's parent in
+# the staged layout), so it sits beside the immutable stage and is never one of its hashed files. Copied from
+# the default ONLY when absent, with File.Copy's own atomic fail-if-exists semantics - not a separate
+# Test-Path then Copy-Item, which is a race a concurrent or repeated stage attempt at the same path could win
+# and silently overwrite. Existing bytes, however they got there, are never touched; any other copy failure
+# stops the stage rather than leaving a half-written active file (no backup, lock or deployment framework).
+$activeSettingsPath = $StageRoot + $EvidenceSettingsSuffix
+$activeSettingsCopied = $false
+try { $activeSettingsCopied = Copy-SettingsIfAbsent $evidenceDefaultStaged $activeSettingsPath }
+catch { Fail "could not create the active evidence-settings file at ${activeSettingsPath}: $($_.Exception.Message)" }
+
 # host evidence (read-only observations of this machine, recorded as the STAGING host; not a capability proof)
 $host_ = Get-HostEvidence $ChromeImage
 $chrome = $host_.chrome; $mfInfo = $host_.mediaFoundation
@@ -880,6 +920,9 @@ foreach ($s in $settings) { Line ("| ``$($s.setting)`` | " + (($modes | ForEach-
 Line ""
 Line "Two locations are DERIVED from this stage's own layout and named by no value, so none can point at another stage's build: the image a worker runs (this program's own file in its own package) and the one active evidence policy, ``<stage>.evidence.settings`` beside this immutable stage. The Entry never creates the policy file, never repairs it and never falls back; in Live an absent file refuses exactly as a missing configured file did."
 Line ""
+Line ("- This stage ships one immutable default for that active file, inside the stage and hash-verified like every other staged file: ``$EvidenceSettingsDefaultName`` (sha256 ``$evidenceDefaultSha256``), the exact bytes of the Example in ``SETTINGS-FILE-V1.md`` - an initial supported desktop profile, not a measured guarantee for this or any particular host. Staging copies it to the active sibling path, ``$activeSettingsPath``, ONLY when that file is absent, and never overwrites bytes already there. Edit the active file freely between executions (close it before the next run starts); a run reads whatever is there at the time, an ongoing or recovered execution keeps the policy its own activation already froze, and this default is never a runtime fallback.")
+Line ("- This run: " + $(if ($activeSettingsCopied) { "the active file did not exist and was created from the shipped default." } else { "the active file already existed and was left untouched." }))
+Line ""
 Line "Every other finite value is INTERNAL: selected with the supported setup at ``RuntimeDeployment`` and at the fixture entry, no longer read from any environment variable. Removing that exposure removed no bound. The values that actually ship, read from source for this stage:"
 Line ""
 Line "| owner | internal value | setting |"
@@ -924,7 +967,8 @@ Copy-Item -LiteralPath $PSCommandPath -Destination (Join-Path $StageRoot $Script
 
 $loose = @(
   [pscustomobject]@{ path = $TransferName; sha256 = (Get-Sha $transferPath) },
-  [pscustomobject]@{ path = $ScriptName; sha256 = (Get-Sha (Join-Path $StageRoot $ScriptName)) }
+  [pscustomobject]@{ path = $ScriptName; sha256 = (Get-Sha (Join-Path $StageRoot $ScriptName)) },
+  [pscustomobject]@{ path = $EvidenceSettingsDefaultName; sha256 = $evidenceDefaultSha256 }
 )
 $manifest = [ordered]@{
   schema = 1
@@ -957,4 +1001,7 @@ if ($EvidenceDir) {
 $productFiles = ($folders | ForEach-Object { $_.files.Count } | Measure-Object -Sum).Sum
 Write-Output ("PASS staged $productFiles product files in " + $folders.Count + " folders plus $($runnerCopied.Count) runner files into $StageRoot for commit $commit; $ManifestName and $TransferName written; longest staged path $longest")
 Write-Output "manifest sha256 $manifestSha  (carry this apart from the stage; -Verify -ExpectedManifestSha256 binds the manifest to it)"
+# One-time action receipt for the active sibling file, outside the stage and outside the manifest by
+# construction (loose[]'s evidence.settings.default entry above already hashes the shipped source).
+Write-Output $(if ($activeSettingsCopied) { "PASS active evidence-settings file created at $activeSettingsPath from the shipped default (sha256 $evidenceDefaultSha256)" } else { "NOTE active evidence-settings file already existed at $activeSettingsPath; left untouched (never overwritten)" })
 exit 0
