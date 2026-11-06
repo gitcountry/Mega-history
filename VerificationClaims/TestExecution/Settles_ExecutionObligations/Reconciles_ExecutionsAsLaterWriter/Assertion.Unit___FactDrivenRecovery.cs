@@ -965,7 +965,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(0, union.Merges);
             Assert.Equal(0, offers.Created[0].DefinedJobs.Count);
             Assert.Equal(1, Assert.Single(read.Opened).Closes);
-            Assert.Equal(ReconcileStatus.Settled, recovery.Retire(Healthy(), CancellationToken.None).Status);
+            //◆ Root's oracle: an Incomplete fold cannot certify cleanup membership, so retirement withholds.
+            ReconcileAnswer retirement = recovery.Retire(Healthy(), CancellationToken.None);
+            Assert.Equal(ReconcileStatus.Unavailable, retirement.Status);
+            Assert.False(retirement.NativeCustodyOwed);
+            Assert.Equal(new[] { ReconcilePending.CleanupOwed }, retirement.Pending);
         }
 
         //◆ A cursor whose own close is not observed Retired keeps its course retained however the streams
@@ -1056,8 +1060,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Reached(recovery, Request(binding));
             ScriptedCourse course = Assert.Single(offers.Created);
             int opensBefore = course.Opens;
-            int sourceReadsBefore = read.SourceReads;
             Assert.Equal(ReconcileStatus.Pending, recovery.Retire(Healthy(), CancellationToken.None).Status);
+            //◆ Baselined after retirement's own one cleanup read, not before it.
+            int sourceReadsBefore = read.SourceReads;
             Assert.Equal(new[] { "exec-01" }, Executions(recovery.ReadRetainedBindings()));
             //◆ Even with evidence now established, nothing native is started after shutdown.
             read.ScriptRows(Rows(WindowRow(1, "window-a"),
@@ -1125,7 +1130,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.True(damaged.NativeCustodyOwed);
             Assert.Equal(0, offers.Created[0].DefinedJobs.Count);
             //◆ A pair bound to another execution is refused rather than folded.
-            read.ScriptSources(new SourceRead(RecordReadStatus.Read, RecordFault.None,
+            read.ScriptSources(new SourceRead(RecordReadStatus.Read, RecordFault.Missing,
                 ScriptedCourse.PrefixFor(Binding("exec-99", "activation-01"), RecordStream.Commands), null,
                 null, null));
             Assert.Equal(ReconcileStatus.Refused,
@@ -1165,6 +1170,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             //◆ The owed cursor is preserved exactly, and only its own observed Retired close releases it.
             Assert.Equal(new[] { "exec-01" }, Executions(recovery.ReadRetainedBindings()));
             owed.NextClose = ScriptedEvidenceCursor.Retired();
+            //◆ Retirement opens its own fresh cursor for cleanup; its default close is this reader's own Retired.
+            read.ScriptClose(ScriptedEvidenceCursor.Retired());
             Assert.Equal(ReconcileStatus.Settled, recovery.Retire(Healthy(), CancellationToken.None).Status);
             Assert.Empty(recovery.ReadRetainedBindings());
         }
