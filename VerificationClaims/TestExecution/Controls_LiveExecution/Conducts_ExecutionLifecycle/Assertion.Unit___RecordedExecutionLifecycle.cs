@@ -83,6 +83,102 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
+        //◆ The admission closure freezes on its FIRST closer, including a closer that established no observation
+        //◆ at all: the phase that same closure advances is what makes "closed with nothing established"
+        //◆ distinguishable from "never closed", so a later closer carrying a real reading is refused the slot.
+        //◇ Driven at this owner's own state, because the gate and the monotonic phase that carry this law are its
+        //◇ own; the End course below proves the same freeze through the public operation a caller actually drives.
+        //◇ A bare standing is its whole subject here: this law needs no activation, record port or ending pass,
+        //◇ and the phase starts before Admitting, so the first closure is the first phase advance.
+        [Fact]
+        public void CloseAdmission_FreezesItsFirstClosureIncludingAnUnestablishedOne()
+        {
+            //◆ The unestablished first closure. Reaching Ending is what states that a closure happened at all,
+            //◆ and the later real reading must not become this execution's source cutoff.
+            LifecycleStanding unknownFirst = new LifecycleStanding();
+            unknownFirst.CloseAdmission(null);
+            Assert.Equal(LifecyclePhase.Ending, unknownFirst.ReadPhase());
+            Assert.Null(unknownFirst.ReadAdmissionClosure());
+            unknownFirst.CloseAdmission(LifecycleValues.At(70000000L));
+            Assert.Null(unknownFirst.ReadAdmissionClosure());
+            Assert.Equal(LifecyclePhase.Ending, unknownFirst.ReadPhase());
+
+            //◆ The same law in the other direction: an established first closure is replaced neither by a later
+            //◆ different reading nor by a later unestablished one.
+            ObservationTime established = LifecycleValues.At(50000000L);
+            LifecycleStanding knownFirst = new LifecycleStanding();
+            knownFirst.CloseAdmission(established);
+            Assert.Same(established, knownFirst.ReadAdmissionClosure());
+            knownFirst.CloseAdmission(LifecycleValues.At(70000000L));
+            Assert.Same(established, knownFirst.ReadAdmissionClosure());
+            knownFirst.CloseAdmission(null);
+            Assert.Same(established, knownFirst.ReadAdmissionClosure());
+            Assert.Equal(LifecyclePhase.Ending, knownFirst.ReadPhase());
+        }
+
+        //◆ The first End's own clock read establishes nothing, so it carries that honest absence two ways:
+        //◆ Capture's stop request receives an unestablished cutoff rather than a fabricated one, AND no
+        //◆ terminal can be elected at all, because EnsureEndingCause needs its own real reading to retain an
+        //◆ ending cause in the first place -- so TerminalOwed is the honest answer, never TerminalReported.
+        //◆ That frozen null admission closure is this execution's own for good: a later, legitimate retry of
+        //◆ the same End whose clock now answers for real must still request Capture's stop with that SAME
+        //◆ frozen null, never the later reading, even though THAT same later reading is what finally lets a
+        //◆ terminal be elected and this execution reach a healthy, joined retirement.
+        //◇ End unconditionally requests every source stop ahead of any fallible record I/O, on every call, so
+        //◇ a second End is the same admission latch this owner's own deadline-wake path shares, driven
+        //◇ through the actual public End operation rather than a private method or a timer guess. The ending
+        //◇ cause itself is a separate latch from the admission closure: nothing freezes it on the first,
+        //◇ clock-unavailable call, so the second call's own real reading is what first establishes it -- that
+        //◇ is healthy progress, not an overwrite of a frozen value.
+        [Fact]
+        public void End_HonestlyOwesTerminalOnAnUnknownFirstCutoff_ThenReportsItOnceTheClockAnswers()
+        {
+            using (LifecycleUnderTest arranged = new LifecycleUnderTest())
+            {
+                Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
+                arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                    LifecycleValues.Summary(0, false, 0),
+                    LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 800, BasisKind.Lifecycle, "end"));
+
+                //◆ The honest first answer: no clock reading means no ending cause can be retained, so the
+                //◆ terminal stays unelected and TerminalOwed names exactly why -- never a fabricated success.
+                arranged.Host.ClockUnavailable = true;
+                EndAnswer first = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
+                Assert.Equal(EndStatus.Owed, first.Status);
+                Assert.Null(first.Terminal);
+                Assert.Contains(ReleaseBlocker.TerminalOwed, first.Blockers);
+                //◆ The admission-closure commitment is unconditional and happens before that election gate:
+                //◆ Capture's stop already carries the unestablished cutoff even though the whole pass answers
+                //◆ Owed for the separate, honest reason above.
+                Assert.Single(arranged.Cleanup.CaptureStopRequests);
+                Assert.Null(arranged.Cleanup.CaptureStopRequests[0]);
+
+                //◆ Proof the clock can now answer for real, independent of anything End does with it, so the
+                //◆ frozen null below is conclusively the latch's own doing and not a clock still unavailable.
+                arranged.Host.ClockUnavailable = false;
+                Assert.NotNull(arranged.Host.ReadClock());
+
+                EndAnswer second = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
+                Assert.Equal(EndStatus.TerminalReported, second.Status);
+                Assert.NotNull(second.Terminal);
+                Assert.DoesNotContain(ReleaseBlocker.TerminalOwed, second.Blockers);
+                //◆ The meaningful bad-latch challenge: a later, now-available reading must still never reach
+                //◆ Capture's stop request. Had the admission closure re-read instead of staying frozen, this
+                //◆ second entry would be non-null, exactly like the proof just taken above.
+                Assert.Equal(2, arranged.Cleanup.CaptureStopRequests.Count);
+                Assert.Null(arranged.Cleanup.CaptureStopRequests[1]);
+
+                //◆ Healthy progress, not an always-Owed trap: this execution reaches a real joined retirement
+                //◆ once the clock answers, exactly as a normal healthy ending would.
+                arranged.Subject.AdvanceLifecycle();
+                RunRetireAnswer retired = arranged.Subject.Retire(new RunRetireRequest(
+                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                Assert.Equal(RunRetireStatus.Retired, retired.Status);
+            }
+        }
+
         [Fact]
         public void ObserveBoundary_RetainsTheExactExitUntilAcknowledgedWithoutAnotherCaptureCause()
         {

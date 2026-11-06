@@ -74,12 +74,26 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         { Interlocked.Exchange(ref _commitSlot, Free); }
         internal void EndAttempt()
         { Interlocked.Exchange(ref _attemptSlot, Free); }
+        //◆ The first closure's own observation is the admission-closure instant and the source cutoff, and an
+        //◆  UNESTABLISHED observation is still that closure: a later closer never restamps it, so a delayed
+        //◆  deadline wake cannot move the cut it already closed on, whether or not a clock answered the first one.
+        //◆ The phase this same step advances is what separates "closed with no established reading" from "never
+        //◆  closed". A null-sentinel exchange cannot express that difference, so it admitted exactly the restamp
+        //◆  this law forbids.
+        //◆ The check, the assignment and that advance share the admission gate, so two closers can never both
+        //◆  observe an unclosed phase and let the second one's reading land over the first one's.
+        //◇ Ending has exactly one producer -- this method -- so reaching it preserves the first closure. A
+        //◇ phase already at or beyond Ending refuses a later closure either way: this method already froze
+        //◇ one, or the execution reached Released without ever closing admission -- never a claim that
+        //◇ Released proves a prior close, only that a later reading must not become this execution's cutoff.
         internal void CloseAdmission(ObservationTime observed)
         {
-            //◆ The first closure's own observation is the admission-closure instant and the source cutoff; a later
-            //◆ closer never restamps it, so a delayed deadline wake cannot move the cut it already closed on.
-            Interlocked.CompareExchange(ref _admissionClosure, observed, null);
-            AdvancePhase(LifecyclePhase.Ending);
+            lock (_runnerLossGate)
+            {
+                if (ReadPhase() >= LifecyclePhase.Ending) return;
+                _admissionClosure = observed;
+                AdvancePhase(LifecyclePhase.Ending);
+            }
         }
         internal LifecyclePhase ReadPhase()
         { return (LifecyclePhase)_phase; }
@@ -327,9 +341,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //◆ command is never offered as a command's own previous state, and it is no per-line history cache.
         internal OutcomeCommand ReadLastAcceptedCommand()
         { return _lastAcceptedCommand; }
-        //◆ The latched closure instant, available before any ending cause fact exists.
+        //◆ The latched closure instant, available before any ending cause fact exists, and unestablished when
+        //◆  that first closure itself established none. Read under the same admission gate that assigns it, so a
+        //◆  reader never sees a stale closure beside the phase that already froze it.
         internal ObservationTime ReadAdmissionClosure()
-        { return _admissionClosure; }
+        { lock (_runnerLossGate) return _admissionClosure; }
         //◆ Only an actually observed foreground release enters Released; a requested cleanup never does.
         internal void EnterReleased()
         { AdvancePhase(LifecyclePhase.Released); }

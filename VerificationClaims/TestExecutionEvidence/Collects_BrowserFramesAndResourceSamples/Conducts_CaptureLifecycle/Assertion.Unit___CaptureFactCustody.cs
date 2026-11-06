@@ -1078,6 +1078,13 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Empty(saturated.Record.Gaps);
                 Assert.Equal(new ProtectionStanding[] { ProtectionStanding.Released },
                     saturated.Pool.Endings.ToArray());
+                //◆ The failed-Owe group: an Optional ask acquires exactly one temporary claim before the owed
+                //◆ bound is read full, and that claim -- never any other -- is what the refusal releases once.
+                //◆ A Required ask claims nothing here at all, so neither count moves for it.
+                Assert.Equal(requirement == EvidenceRequirement.Optional ? 1 : 0,
+                    saturated.Journal.Count("pool.claim-optional"));
+                Assert.Equal(requirement == EvidenceRequirement.Optional ? 1 : 0,
+                    saturated.Journal.Count("pool.release-optional"));
 
                 //◆ The owned original was not displaced to fund it: that exact sample instance, under its own
                 //◆  original cut, is what the next admission resubmits, and only once it settles does the
@@ -1168,6 +1175,65 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(ProtectionStanding.Selected, reused.Pool.Endings[2]);
                 Assert.Equal(requirement == EvidenceRequirement.Optional ? 1 : 0,
                     reused.Journal.Count("pool.release-optional"));
+            });
+        }
+
+        //◆ The companion to the refused-claim leg above: here the pool admits every claim, so a reused
+        //◆ identity's own newer claim is released because the identity is already owed, never because the
+        //◆ pool declined it. The original's own occurrence is the only one still holding until it settles,
+        //◆ and its own promise precedes its own final release.
+        //◇ Both claims succeed, so this exercises exactly the branch RefuseOptional short-circuits in the leg
+        //◇ above: ClaimOptionalFrames returning null (admitted) while OweWindow still refuses the duplicate.
+        [Fact]
+        public void OptionalWindow_SuccessfulReusedIdentityClaimIsReleasedAtOnce_AndTheOriginalSettlesLast()
+        {
+            var reused = new CaptureLifecycleArrangement("owed-identity-reused-claims");
+            reused.Run(() =>
+            {
+                ICaptureControl control = reused.Capture();
+                WindowDecision requested = reused.Window(1000L, 5000L, false);
+                reused.Rules.AnswerOnStart(reused.Protection(1000L, 100000L));
+                reused.Rules.AnswerOnEnd(requested);
+                reused.Pool.AnswerSelect(Borrowed(reused, 1L));
+                reused.Record.ScriptWindow(FactWriteStatus.Uncertain, FactWriteStatus.Uncertain,
+                    FactWriteStatus.Existing);
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(reused.Activation(64,
+                    CaptureLifecycleArrangement.Video(TriggerClass.BlockingFailure,
+                        EvidenceRequirement.Optional)), reused.Cut(), reused.Cut(),
+                    CancellationToken.None).Standing);
+                CommandReference command = reused.Command("adm-1", 1L);
+                Boundary(control, reused, command, BoundaryPhase.Start, null, false, 1500L);
+                MonotonicCut originalCut = reused.Cut();
+                Assert.Equal(CaptureStanding.Owed, Boundary(control, reused, command, BoundaryPhase.EndFailed,
+                    TriggerClass.BlockingFailure, false, 5000L, originalCut).Standing);
+                //◆ The original's own first, successful claim. Nothing is owed to release yet.
+                Assert.Equal(1, reused.Journal.Count("pool.claim-optional"));
+                Assert.Equal(0, reused.Journal.Count("pool.release-optional"));
+
+                //◆ The newer instance's own claim is admitted too -- the pool refuses nothing here -- and is
+                //◆ released at once because this window's identity is already owed, before the original ever
+                //◆ settles: 2 claims, 1 release, and the original's own occurrence is the one still standing.
+                CaptureAnswer again = Boundary(control, reused, command, BoundaryPhase.EndFailed,
+                    TriggerClass.BlockingFailure, false, 5000L, reused.Cut());
+                Assert.Equal(CaptureStanding.Owed, again.Standing);
+                Assert.Contains("identity is already owed", again.Reason);
+                Assert.Equal(2, reused.Journal.Count("pool.claim-optional"));
+                Assert.Equal(1, reused.Journal.Count("pool.release-optional"));
+                Assert.Empty(reused.Pool.Promised);
+
+                //◆ Healthy progress: the original settles, is promised once, and only then releases its own
+                //◆ occurrence -- the second and last release, with its own promise before it, never a third
+                //◆ claim and never a second promise.
+                Assert.Equal(SampleAdmissionStanding.Written, reused.Series.Admission.Admit(
+                    reused.UnknownSample("tick-1", 6000L), reused.Cut(), CancellationToken.None).Standing);
+                Assert.Single(reused.Pool.Promised);
+                Assert.Equal(2, reused.Journal.Count("pool.claim-optional"));
+                Assert.Equal(2, reused.Journal.Count("pool.release-optional"));
+                string[] entries = reused.Journal.Entries;
+                int firstPromise = Array.IndexOf(entries, "pool.promise");
+                int lastRelease = Array.LastIndexOf(entries, "pool.release-optional");
+                Assert.True(firstPromise >= 0 && firstPromise < lastRelease,
+                    "the original's own promise must precede its own final release");
             });
         }
 
