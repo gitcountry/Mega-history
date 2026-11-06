@@ -84,8 +84,8 @@ namespace Mega.Automation.RunnerIntegration
         //◆ Relies on the stock runner's AppDomain being process-wide, so this one root is shared by every
         //◆  fixture of that runner process. Externally observable as one frozen deployment for the runner's
         //◆  whole life: a discriminating case running two executions in one stock runner process observes both
-        //◆  deriving the same host image, never a second derivation; it does not observe Acquire itself, which
-        //◆  is private and leaves no external trace but that answer.
+        //◆  deriving the same host image. It does not observe Acquire itself, which is private and leaves no
+        //◆  external trace but that answer.
         private static readonly Lazy<RootOrRefusal> Root = new Lazy<RootOrRefusal>(Acquire);
 
         //◆ selects the runner process's one clock, TimeProvider.System, for every participant, and the one
