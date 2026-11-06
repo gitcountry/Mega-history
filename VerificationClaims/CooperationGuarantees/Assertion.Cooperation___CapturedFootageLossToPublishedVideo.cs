@@ -9,6 +9,7 @@ using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Settles_ExecutionObligations;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
@@ -106,7 +107,7 @@ namespace Mega.Tests.CooperationGuarantees
                     ending = Ending(cutoff);
                     Assert.Equal(CaptureStanding.StopRequested,
                         participants.Capture.Control.StopCaptureSources(cutoff).Standing);
-                    closure = Retired(participants, ending, cutoff);
+                    closure = Retired(participants, c.Binding, ending, cutoff);
                     captureRetired = true;
                 }
                 finally
@@ -223,19 +224,26 @@ namespace Mega.Tests.CooperationGuarantees
                 new TerminalBasis(BasisKind.Lifecycle, "captured-footage-close"));
         }
 
-        //◆ The caller duty RetireCapture's own contract names: "Retry on the existing pass with the same
-        //◆ terminal." Owed is this owner's honest conditional retirement while its already-owned join, boundary
-        //◆ submission or unsettled membership finishes; it joins and waits for nothing, so continuing is the
-        //◆ caller's, exactly as ExecutionLifecycle re-drives its own retirement pass.
-        //◆ ONE original cut bounds the whole continuation and is never renewed, so an attempt made after it has
-        //◆ ended reports that end rather than buying more time. Only Owed may precede Retired: any other
-        //◆ standing is this case's failure and is never retried through.
-        private static CaptureClosure Retired(CapturedFootageParticipants participants, TerminalSnapshot ending,
-            ObservationTime cutoff)
+        //◆ The retirement pass this capture's own contract requires: "Retry on the existing pass with the same
+        //◆ terminal", and it retires the BROWSER in that same pass. The frame delivery cannot end while the
+        //◆ provider's own screencast reservation stands -- RetireFrames closes the queue, finds it unsealed and
+        //◆ answers Owed at the Callbacks stage, so JoinSources reports that delivery has not ended and this
+        //◆ capture stays Owed permanently, not transiently. Its contract names the resolving actor: a stream
+        //◆ whose provider RetireBrowser already ended reaches Retired from that actual end. ExecutionLifecycle's
+        //◆ own pass does exactly this -- capture, then browser, then re-drive.
+        //◆ ONE original cut bounds the whole pass and is never renewed, so an attempt made after it has ended
+        //◆ reports that end rather than buying more time. Only Owed may precede Retired.
+        //◇ The first and last Owed answers and the browser's own last status are retained for the failure
+        //◇ message, because an Expired answer carries none of the preceding reasons.
+        private static CaptureClosure Retired(CapturedFootageParticipants participants, ExecutionBinding binding,
+            TerminalSnapshot ending, ObservationTime cutoff)
         {
             MonotonicCut retirement = participants.Cut(Budget);
             DateTime bound = DateTime.UtcNow + Budget;
             CaptureAnswer answer;
+            string first = null;
+            string last = null;
+            string browser = "never attempted";
             int attempts = 0;
             while (true)
             {
@@ -244,10 +252,19 @@ namespace Mega.Tests.CooperationGuarantees
                 attempts++;
                 Assert.NotNull(answer);
                 if (answer.Standing == CaptureStanding.Retired) break;
-                Assert.True(answer.Standing == CaptureStanding.Owed, "retirement answered " + answer.Standing
-                    + "/" + answer.Fault + " on attempt " + attempts + ": " + answer.Reason);
+                string owed = answer.Standing + "/" + answer.Fault + ": " + answer.Reason;
+                if (first == null) first = owed;
+                last = owed;
+                Assert.True(answer.Standing == CaptureStanding.Owed, "retirement answered " + owed
+                    + " on attempt " + attempts + "; first owed " + first + "; browser " + browser);
+                BrowserRetireAnswer retiring = participants.Browser.Sessions.RetireBrowser(
+                    new RetireBrowserRequest(binding, participants.Scope, retirement), CancellationToken.None);
+                browser = retiring == null ? "no answer"
+                    : retiring.Status + (retiring.CurrentPrerequisite == null ? ""
+                        : "/firstUnmet=" + retiring.CurrentPrerequisite.FirstUnmet);
                 Assert.True(DateTime.UtcNow < bound, "retirement stayed Owed for its whole original cut over "
-                    + attempts + " attempts: " + answer.Fault + "/" + answer.Reason);
+                    + attempts + " attempts; first owed " + first + "; last owed " + last + "; browser "
+                    + browser);
                 Thread.Sleep(RetireStep);
             }
             Assert.NotNull(answer.Closure);
