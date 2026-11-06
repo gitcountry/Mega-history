@@ -40,14 +40,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         private readonly TimeProvider _time;
 
         //◆ Precondition: every collaborator the single shipping composition actually supplies is required
-        //◆  here, because no truthful answer exists without it and that composition never omits one.
-        //◆ The frame cleanup alone stays retained but NOT required. It is the one collaborator whose own
-        //◆  presence changes RETIREMENT's reachable shape, not merely a pass's own disclosed arm: an owner
-        //◆  supplied none of it still retires every course exactly as before, closing it directly once its
-        //◆  dependent native owners retire, rather than reaching for a sweep it was never asked to perform.
-        //◆  It is reached from retirement only, where a prior native retirement of both dependent owners is
-        //◆  actually established, and its promised membership is built and dropped inside that one call. No
-        //◆  membership is kept for a later pass or retirement.
+        //◆  here, because no truthful answer exists without it and that composition never omits one. The frame
+        //◆  cleanup is one of them: RuntimeHostComposition.CreateWorker always passes CaptureBox.CreateCleanup,
+        //◆  no shipping route omits it, and test convenience is not a supported omission.
+        //◆ The cleanup is reached from retirement only, where a prior native retirement of both dependent
+        //◆  owners is actually established, and its promised membership is built and dropped inside that one
+        //◆  call. No membership is kept for a later pass or retirement.
         //◆ The configured publication destination is retained but NOT required: an unconfigured destination
         //◆  is this execution's own real omitted capability, not a construction doubt, exactly as a mode that
         //◆  never publishes to a namespace never acquires one.
@@ -69,6 +67,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             if (read == null) throw new ArgumentNullException("read");
             if (outcomes == null) throw new ArgumentNullException("outcomes");
             if (union == null) throw new ArgumentNullException("union");
+            if (cleanup == null) throw new ArgumentNullException("cleanup");
             if (video == null) throw new ArgumentNullException("video");
             if (videoRetirement == null) throw new ArgumentNullException("videoRetirement");
             if (qualifier == null) throw new ArgumentNullException("qualifier");
@@ -2713,7 +2712,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 IRecordWork work;
                 if (!_custody.TryRead(retained[i], out control, out commands, out work)) continue;
                 if (!mediaFailed && !retiredOwners) continue;
-                if (retiredOwners && _cleanup != null && !Cleaned(retained[i], cut, cancellation))
+                if (retiredOwners && !Cleaned(retained[i], cut, cancellation))
                 {
                     owed = true;
                     continue;

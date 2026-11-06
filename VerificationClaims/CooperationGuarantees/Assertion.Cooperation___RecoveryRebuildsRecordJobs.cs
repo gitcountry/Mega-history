@@ -27,9 +27,13 @@ namespace Mega.Tests.CooperationGuarantees
     //◆ record persists here are the ones that policy actually derives. These cases state only what any correct
     //◆ union must give for their own windows — overlapping windows of one domain form one job covering both —
     //◆ and assert nothing about how it merges, splits or separates domains beyond that.
-    //◆ The first three cases supply no completeness assessor and no media surface, so each pass folds and
-    //◆ rebuilds truthfully and then answers Pending naming the arm it could not reach. None of them is a settled
-    //◆ Reconcile, and none of them claims one.
+    //◆ The first three cases START no media work and configure no publication destination, so each pass folds
+    //◆ and rebuilds truthfully and then answers Pending naming the arm it could not finish. None of them is a
+    //◆ settled Reconcile, and none of them claims one.
+    //◇ Their encoder and qualifier are present but answer their own UNESTABLISHED standing, because the
+    //◇ composed recovery now requires every collaborator the shipping composition supplies. That is the same
+    //◇ disclosure these cases always made, reached through a real unestablished answer instead of an absent
+    //◇ surface; nothing is encoded, certified or published by them.
     //◆ The last case does supply them, and is the one full-spine claim here: real record, real shared assessor,
     //◆ real WorkFiles publication, real union — with the ENCODER controlled. It writes known bytes to the
     //◆ scratch the real WorkFiles itself named, instead of encoding frames. So the no-replace publication, the
@@ -889,23 +893,40 @@ namespace Mega.Tests.CooperationGuarantees
             //◆  short and separate.
             var options = new WorkerOptions(course.Root, course.RootPath, TimeSpan.FromSeconds(30), 16,
                 TimeSpan.FromSeconds(1), course.PublicationRoot, course.Clock);
+            //◆ Every collaborator the shipping composition supplies is now required at construction, so this
+            //◆  spine states each one as what it actually is HERE: the real frame cleanup over this case's own
+            //◆  root, which sweeps only frames no accepted window or retained still promises; the two global
+            //◆  native retirements, which own nothing in this claim and so truthfully answer Retired; and a
+            //◆  qualification surface whose own standing stays unestablished, so no still of this claim is
+            //◆  ever certified by it. Only the encoder is controlled, as before.
             WorkerObligationsOffer worker = ExecutionObligationsBox.CreateWorker(options, facts.Courses,
-                facts.Read, facts.Outcome, CaptureBox.CreateWindowUnion(), null, encoder, null, null, null,
+                facts.Read, facts.Outcome, CaptureBox.CreateWindowUnion(),
+                CaptureBox.CreateCleanup(new CaptureOptions(course.Root, course.Clock)), encoder,
+                new ControlledVideoRetirement(), new UnstartedQualification(),
+                new ControlledQualificationRetirement(),
                 ReviewReadsBox.CreateCompleteness(), new ControlledProcessRead(),
                 new ControlledHostClock(course.Activation().Host));
             Assert.NotNull(worker.Recovery);
             return worker.Recovery;
         }
 
-        //◆ and reader, with the real shared pure window union. The owners later phases reach are not supplied,
-        //◆ because no body here calls them.
+        //◆ and reader, with the real shared pure window union. The media this composition never starts is still
+        //◆ not its subject: construction now requires every collaborator the shipping composition supplies, so
+        //◆ each is stated as what it actually is here — the real cleanup over this case's own root, the two
+        //◆ global retirements that own nothing and truthfully answer Retired, the real shared assessor, this
+        //◆ host's own identity and clock, and an encoder and qualifier whose own standings stay UNESTABLISHED,
+        //◆ so this pass still folds and rebuilds truthfully and then answers Pending naming the arm it could
+        //◆ not finish. Nothing here is encoded, certified, published or swept into a success.
         private static IRecovery Worker(ReadSelectionRecordCourse course, ExecutionFactsOffer facts)
         {
             var options = new WorkerOptions(course.Root, course.RootPath, TimeSpan.FromSeconds(30), 16,
                 TimeSpan.FromSeconds(1), null, course.Clock);
             WorkerObligationsOffer worker = ExecutionObligationsBox.CreateWorker(options, facts.Courses,
-                facts.Read, facts.Outcome, CaptureBox.CreateWindowUnion(), null, null, null, null, null, null,
-                null, null);
+                facts.Read, facts.Outcome, CaptureBox.CreateWindowUnion(),
+                CaptureBox.CreateCleanup(new CaptureOptions(course.Root, course.Clock)), new UnstartedEncoder(),
+                new ControlledVideoRetirement(), new UnstartedQualification(),
+                new ControlledQualificationRetirement(), ReviewReadsBox.CreateCompleteness(),
+                new ControlledProcessRead(), new ControlledHostClock(course.Activation().Host));
             Assert.NotNull(worker.Recovery);
             return worker.Recovery;
         }

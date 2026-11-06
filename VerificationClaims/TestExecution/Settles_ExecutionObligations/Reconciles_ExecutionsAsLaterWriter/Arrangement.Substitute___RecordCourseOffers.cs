@@ -176,7 +176,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                     null, null);
             }
             if (_sources != null) return _sources;
-            return new SourceRead(RecordReadStatus.Read, RecordFault.None,
+            //◆ The real record's own two shapes, and only those: a usable Commands prefix with Evidence present
+            //◆  is Read/None/evidence, and one with Evidence ABSENT is Read/MISSING/null — lazy absence as the
+            //◆  truthful absence of a source. Read/None/null is not a shape ExecutionFactRecord.ReadSources can
+            //◆  ever answer, so this double must not invent it; a case that needs damage or unavailability
+            //◆  scripts its own answer through ScriptSources.
+            return new SourceRead(RecordReadStatus.Read,
+                _evidenceEstablished ? RecordFault.None : RecordFault.Missing,
                 ScriptedCourse.PrefixFor(binding, RecordStream.Commands),
                 _evidenceEstablished ? ScriptedCourse.PrefixFor(binding, RecordStream.Evidence) : null,
                 _finalized,

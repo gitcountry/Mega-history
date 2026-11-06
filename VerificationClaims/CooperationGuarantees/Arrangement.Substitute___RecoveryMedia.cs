@@ -7,11 +7,14 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Threading;
 using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
+using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
+using Mega.TestExecutionReview.Serves_ReviewReads;
 
 namespace Mega.Tests.CooperationGuarantees
 {
@@ -90,6 +93,72 @@ namespace Mega.Tests.CooperationGuarantees
             if (!Lapsed && _input != null && !File.Exists(_input)) Lapsed = true;
             long now = TimeProvider.System.GetTimestamp();
             return Lapsed ? now + 180L * TimestampFrequency : now;
+        }
+    }
+
+    //◆ The two global native retirements this unit's own Retire ALWAYS asks, whatever a case's bodies reached:
+    //◆  with no encoder session and no decode ever started here, Retired is the truthful standing of both, and
+    //◆  the counts are the only claim. Neither ends anything, because neither owns anything in this claim.
+    internal sealed class ControlledVideoRetirement : IVideoRetirement
+    {
+        internal int Retirements { get; private set; }
+
+        public VideoRetirement Retire(MonotonicCut cut, CancellationToken cancellation)
+        {
+            this.Retirements++;
+            return new VideoRetirement(VideoRetirementStatus.Retired, null, null, null);
+        }
+    }
+
+    internal sealed class ControlledQualificationRetirement : IQualificationRetirement
+    {
+        internal int Retirements { get; private set; }
+
+        public QualificationRetirement Retire(MonotonicCut cut, CancellationToken cancellation)
+        {
+            this.Retirements++;
+            return QualificationRetirement.Retired;
+        }
+    }
+
+    //◆ The media surfaces a case composes without starting any of their native work. Construction requires
+    //◆  them because the shipping composition always supplies them, and these cases still claim that the pass
+    //◆  folds truthfully and then answers Pending naming the arm it could not finish.
+    //◆ So each answers its own UNESTABLISHED standing: never Verified, never Qualified, nothing written,
+    //◆  nothing published and no native session started. An unestablished answer cannot make any arm succeed,
+    //◆  so it can carry no false green — and it is the same standing a real surface gives when it cannot act.
+    //◇ Deliberately NOT a loud refusal: these surfaces ARE reached here. The course's own activation freezes
+    //◇ resolved policy terms, so a rebuilt job really does reach the encode request, and a port that threw
+    //◇ would fail a claim this composition legitimately makes rather than disclosing anything.
+    internal sealed class UnstartedEncoder : IVideoProcessing
+    {
+        internal int Requests { get; private set; }
+
+        public VideoProcessingAnswer ProcessVideo(ProcessVideoRequest request, CancellationToken cancellation)
+        {
+            this.Requests++;
+            return new VideoProcessingAnswer(VideoProcessingStatus.Unavailable, null, VideoPendingReason.Unknown,
+                null, null);
+        }
+
+        public VideoProcessingAnswer VerifyExisting(VideoVerificationRequest request,
+            CancellationToken cancellation)
+        {
+            this.Requests++;
+            return new VideoProcessingAnswer(VideoProcessingStatus.Unavailable, null, VideoPendingReason.Unknown,
+                null, null);
+        }
+    }
+
+    internal sealed class UnstartedQualification : IRepresentationQualification
+    {
+        internal int Requests { get; private set; }
+
+        public QualificationResult QualifyRepresentation(QualificationRequest request,
+            CancellationToken cancellation)
+        {
+            this.Requests++;
+            return new QualificationResult(QualificationStatus.Unavailable, null, QualificationRefusal.None);
         }
     }
 

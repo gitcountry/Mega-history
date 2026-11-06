@@ -2929,11 +2929,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         //◆ The outcome policy is a required collaborator, so every case supplies one. A case whose claim is the
         //◆  fold's own selection passes its own, reads what it was asked, and asserts nothing about the decision.
-        //◆ Every other required collaborator is its own real substitute at its own honest absence, never a
+        //◆ Every required collaborator is its own real substitute at its own honest absence, never a
         //◆  construction null: no self process identity and no clock reading, exactly as Worker/Stamp already
-        //◆  answer when nothing is established. Cleanup and the publication destination stay the two this
-        //◆  recovery was genuinely not given, which a case about custody or the command fold alone never
-        //◆  reaches far enough to need.
+        //◆  answer when nothing is established, and a frame cleanup that is asked for no sweep because a
+        //◆  prefix with no Evidence of its own owes none. The publication destination stays the one capability
+        //◆  this recovery was genuinely not given.
         private static IRecovery Recovery(RecordCourseOffers offers, RecoveryCustody custody,
             ScriptedRecordRead read, ScriptedWindowUnion union, ScriptedOutcomePolicy outcomes)
         {
@@ -2942,7 +2942,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             processRead.ScriptNoSelf();
             var observation = new ScriptedHostObservation();
             observation.ScriptNoReading();
-            return new ExecutionRecovery(Root, offers, read, outcomes, union, null, new ScriptedVideo(),
+            return new ExecutionRecovery(Root, offers, read, outcomes, union, new ScriptedFrameCleanup(),
+                new ScriptedVideo(),
                 new ScriptedVideoRetirement(), new ScriptedQualifier(), new ScriptedQualificationRetirement(),
                 new ScriptedCompleteness(), processRead, observation, new ScriptedWorkFiles(), custody, null,
                 TimeProvider.System);
@@ -2967,7 +2968,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             ScriptedQualifier qualifier, ScriptedProcessRead processes, ScriptedHostObservation host)
         {
             Wired(offers, read);
-            return new ExecutionRecovery(Root, offers, read, outcomes, union, null, video,
+            return new ExecutionRecovery(Root, offers, read, outcomes, union, new ScriptedFrameCleanup(), video,
                 new ScriptedVideoRetirement(), qualifier, new ScriptedQualificationRetirement(), completeness,
                 processes, host, files, custody, Destination, TimeProvider.System);
         }
