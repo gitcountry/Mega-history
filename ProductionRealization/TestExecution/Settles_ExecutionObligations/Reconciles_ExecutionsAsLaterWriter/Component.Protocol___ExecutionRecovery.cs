@@ -2767,10 +2767,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆  another pass or another retirement, and no catalog or reservation of membership exists.
         //◆ Every prerequisite must hold or NOTHING is removed: both dependent native owners already answered
         //◆  Retired (the caller's own gate), this course's own pass slot is claimable so no pass, cursor or
-        //◆  media attempt of it is in flight, its accepted activation is known, its source pair reads, its
-        //◆  Evidence prefix exists, the walk reaches its accepted END, and that walk actually observed a
-        //◆  capture closure. Closed admission alone is NOT one of these: it stops new passes and does not end
-        //◆  a pass already running, which is why the slot is claimed here too.
+        //◆  media attempt of it is in flight, its accepted activation is known and froze a usable frame
+        //◆  bound, its source pair reads, its Evidence prefix exists, the walk reaches its accepted END, and
+        //◆  that walk actually observed a capture closure. Closed admission alone is NOT one of these: it
+        //◆  stops new passes and does not end a pass already running, which is why the slot is claimed here
+        //◆  too.
         //◆ A missing prerequisite takes one of THREE answers, decided by two questions: could a later
         //◆  retirement still establish it, and is the sweep this process's own obligation at all.
         //◆   Still establishable stays OWED and is asked again: an unreturned cursor close, a Busy read or
@@ -2778,9 +2779,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆    nothing unsafe established.
         //◆   Never establishable AND this owner's own WITHHOLDS the deletion and discloses CleanupOwed, while
         //◆    the course still takes its own Close: an unsafe or changed accepted source, an opened course
-        //◆    that established no activation, and a walk whose own standing, fault or overflowed membership
-        //◆    leaves the promised set unsafe or incomplete. Holding one for a prerequisite that cannot arrive
-        //◆    would keep its record streams open for ever.
+        //◆    that established no activation or froze no usable frame bound, and a walk whose own standing,
+        //◆    fault or overflowed membership leaves the promised set unsafe or incomplete. Holding one for a
+        //◆    prerequisite that cannot arrive would keep its record streams open for ever.
         //◆   No obligation of this process at all sweeps nothing and claims nothing, so its Close proceeds
         //◆    with no debt disclosed: a course it never opened, a source read answering NoActivation or
         //◆    Absent, a Read pair whose Evidence is stated missing, and a walk that reached its accepted END
@@ -2853,10 +2854,18 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 }
                 //◆ The membership is bounded by this execution's OWN frozen maximum number of frames, which is
                 //◆  the only established bound on how many frames its prefix can promise. A row count is not
-                //◆  that bound: one window promises as many frames as it names. Without the frozen term there
-                //◆  is no bound, so nothing is swept.
+                //◆  that bound: one window promises as many frames as it names.
+                //◆ Without a usable frozen bound nothing is swept, and that is PERMANENT: the accepted
+                //◆  activation is immutable and every later pass replays the same row, so this is never owed.
+                //◆  The sweep is this owner's — the course is opened and its exclusion held — so the debt is
+                //◆  disclosed and this course's own handles still close. No bound is invented, and no frame is
+                //◆  declared absent from an activation that merely froze no terms.
                 CaptureTerms frozen = Capture(opened.Activation);
-                if (frozen == null || frozen.MaxExecutionFrames < 1) return false;
+                if (frozen == null || frozen.MaxExecutionFrames < 1)
+                {
+                    _custody.CleanupIsWithheld(binding, control, true);
+                    return true;
+                }
                 var promised = new FrameReference[frozen.MaxExecutionFrames];
                 int held = 0;
                 bool closed = false;
