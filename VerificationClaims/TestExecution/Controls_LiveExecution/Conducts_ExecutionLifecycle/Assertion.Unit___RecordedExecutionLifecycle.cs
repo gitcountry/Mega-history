@@ -83,6 +83,46 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
+        //◆ The first ending's own clock read establishes nothing, so the Capture stop it requests carries an
+        //◆ unestablished cutoff rather than a fabricated one -- and that frozen null is this execution's own
+        //◆ admission closure for good: a later, legitimate retry of the same End whose clock now answers for
+        //◆ real must still request Capture's stop with that SAME frozen null, never the later reading.
+        //◇ End unconditionally requests every source stop ahead of any fallible record I/O, on every call, so
+        //◇ a second End is the same latch this owner's own deadline-wake path shares, driven through the
+        //◇ actual public End operation rather than a private method or a timer guess.
+        [Fact]
+        public void End_FreezesTheFirstUnknownCutoff_AndALaterAvailableClockNeverOverwritesIt()
+        {
+            using (LifecycleUnderTest arranged = new LifecycleUnderTest())
+            {
+                Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
+                arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                    LifecycleValues.Summary(0, false, 0),
+                    LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 800, BasisKind.Lifecycle, "end"));
+
+                arranged.Host.ClockUnavailable = true;
+                EndAnswer first = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
+                Assert.Equal(EndStatus.TerminalReported, first.Status);
+                Assert.Single(arranged.Cleanup.CaptureStopRequests);
+                Assert.Null(arranged.Cleanup.CaptureStopRequests[0]);
+
+                arranged.Host.ClockUnavailable = false;
+                EndAnswer second = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
+                Assert.Equal(EndStatus.TerminalReported, second.Status);
+                Assert.Equal(2, arranged.Cleanup.CaptureStopRequests.Count);
+                Assert.Null(arranged.Cleanup.CaptureStopRequests[1]);
+
+                //◆ Healthy progress, not an always-Owed trap: this execution still reaches a real joined
+                //◆ retirement after the frozen null, exactly as a normal healthy ending would.
+                arranged.Subject.AdvanceLifecycle();
+                RunRetireAnswer retired = arranged.Subject.Retire(new RunRetireRequest(
+                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                Assert.Equal(RunRetireStatus.Retired, retired.Status);
+            }
+        }
+
         [Fact]
         public void ObserveBoundary_RetainsTheExactExitUntilAcknowledgedWithoutAnotherCaptureCause()
         {
