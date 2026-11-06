@@ -686,12 +686,17 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal("exec-1", frame.ExecutionId);
         }
 
-        //◆ The owner's own retirement ending a live frame reservation when NOTHING can ever confirm the
-        //◆  context closure it requests: a real delivered frame on an active reservation, this case's own kill of
-        //◆  the browser root observed as a recorded control loss, and only then Retire — with no EndSession and
-        //◆  no Unsubscribe before it, so the whole cast end is retirement's to drive. The duty is resource
-        //◆  progress: the reservation this provider took ends exactly once, nothing is enqueued after it, and the
-        //◆  bounded course reaches Done with every owned join settled.
+        //◆ The owner's own retirement ending a live frame reservation after its browser root has exited: a
+        //◆  real delivered frame on an active reservation, this case's own kill of that root observed as a
+        //◆  recorded control loss, and only then Retire — with no EndSession and no Unsubscribe before it, so the
+        //◆  whole cast end is retirement's to drive. The duty is resource progress: the reservation this provider
+        //◆  took ends exactly once, nothing is enqueued after it, and the bounded course reaches Done with every
+        //◆  owned join settled.
+        //◆ What the kill establishes is exactly that and no more: the root exited, and this provider recorded
+        //◆  the control loss, before any retirement step ran. The exited peer cannot itself acknowledge the
+        //◆  context closure retirement then requests. Whether the SDK still publishes a context closure of its
+        //◆  own while tearing that connection down is NOT established by this arrangement or by any source this
+        //◆  suite owns, so nothing here claims that no closure witness can arrive.
         //◆ The first pass is asked on a zero cut deliberately, so the course reaches its own disconnection
         //◆  without having awaited the close it just requested. That pass's answer is RECORDED, never asserted: a
         //◆  cut lapsed on arrival can still truthfully answer Done when every fact it needs already settled, so
@@ -699,13 +704,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◆ The handed-over count is frozen only AFTER that retirement is observed, because frames already
         //◆  admitted when it began may legitimately drain while it joins. What is required across the join is the
         //◆  single reservation end and no enqueue after it; the idempotent third ask then adds nothing at all.
-        //◇ Proof limit: the kill is what makes the unconfirmable closure positive. A zero cut alone does not
-        //◇  stop that close completing, and the held-callback case above already drives a retirement-only cast end
-        //◇  to Done while it does complete. Whether the SDK's own disconnect cascade still publishes a context
-        //◇  closure here is not established by any source this suite owns, so a green here is not a proof of the
-        //◇  branch and only a red is decisive.
+        //◇ Proof limit: a zero cut alone would stage a race, not a condition — the held-callback case above
+        //◇  already drives a retirement-only cast end to Done while that close does complete. The exited root is
+        //◇  this case's own positive arrangement for the same course. A green here is therefore not a proof of
+        //◇  the retirement branch: it is also what a published closure of the SDK's own would produce.
         [Fact]
-        public void ChromeProvider_EndsItsFrameReservationOnceAndRetiresDone_WhenNoContextClosureCanBeConfirmed()
+        public void ChromeProvider_EndsItsFrameReservationOnceAndRetiresDone_WhenItsBrowserRootExitedBeforeRetirement()
         {
             Exception failure = null;
             using (var launcher = new JobLaunchedChrome())
@@ -721,13 +725,13 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Assert.Equal(1, ingress.Begins);
                     Assert.Equal(0, ingress.Ends);
 
-                    //◆ the one condition this case exists for, established before any retirement step runs:
-                    //◆  the peer that would acknowledge a context closure is gone, and this provider has recorded
-                    //◆  that loss itself, so no later confirmation of that closure is possible.
+                    //◆ this case's own arrangement, established before any retirement step runs: that root
+                    //◆  has exited and this provider has recorded the control loss itself. Read for what it is —
+                    //◆  an exited peer — and never for a witness nothing here observed.
                     launcher.KillRoot();
                     Assert.True(launcher.RootExited);
                     Eventually(() => provider.ReadDisconnect().Disconnected,
-                        "the control loss was never recorded, so an unconfirmable closure is not yet established");
+                        "the control loss was never recorded, so this case's own arrangement is not established");
 
                     ProviderCloseOutcome unawaited = provider.Retire(null, null, Cut(TimeSpan.Zero), CancellationToken.None);
                     _output.WriteLine("the zero-cut first retirement answered " + unawaited.Status.ToString()
@@ -746,7 +750,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                         if (retired.Status == ProviderStatus.Failed || retired.Status == ProviderStatus.Closed) break;
                         if (passes < RetirePasses) Thread.Sleep(RetirePauseMilliseconds);
                     }
-                    _output.WriteLine("unconfirmable-closure retirement converged to " + retired.Status.ToString()
+                    _output.WriteLine("post-exit retirement converged to " + retired.Status.ToString()
                         + " after " + passes.ToString(CultureInfo.InvariantCulture) + " of " + RetirePasses.ToString(CultureInfo.InvariantCulture)
                         + " passes; " + ingress.Describe() + "; driver " + provider.ReadDriverIdentity());
                     if (retired.Status != ProviderStatus.Done || retired.CallbacksStillRunning != 0)
