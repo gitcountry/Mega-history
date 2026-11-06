@@ -24,17 +24,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
         //◆ `losses` is this attempt's own frozen ProcessVideoRequest.Losses: the observed envelopes of known
         //◆  BrowserFrames losses (GapKind.Missing, so counted and sourced), retained with the job and not filtered
-        //◆  to any window. An envelope discloses the Missing band on every represented interval its own receipt
-        //◆  span reaches. The band WARNS that this displayed span's coverage is not established as complete; it
-        //◆  never asserts that the footage shown is absent, and it never asserts that every time in the interval
-        //◆  was lost. Unlike a window's own Missing extent, a loss envelope inserts no boundary into the
-        //◆  represented timeline (EncodeTimeline.Represented takes windows only), so a partially overlapping
-        //◆  envelope warns across the whole interval it reaches: that is the envelope's own granularity, not a
-        //◆  narrower claim withheld. A default `losses` is unestablished and conservatively Missing everywhere,
-        //◆  exactly like a default window.Missing; empty is an observed "none of those" and discloses nothing.
-        //◇ Not split because the verification route recomputes this same represented timeline from windows
-        //◇  alone and compares its length with the decoded sample count; a losses-driven split would have to
-        //◇  reach that route too, not just these three call sites.
+        //◆  to any window. An envelope WARNS, on every represented interval its own receipt span reaches and on no
+        //◆  other, that this displayed span's coverage is not established as complete. It never asserts that the
+        //◆  footage shown is absent - that is the Gap card - nor that every time in the interval was lost, so the
+        //◆  envelope's own granularity is the whole interval it reaches, and no narrower claim is withheld.
+        //◆ A default `losses` is unestablished and conservatively Missing everywhere, exactly like a default
+        //◆  window.Missing; empty is an observed "none of those" and discloses nothing.
         internal static Disclosures For(TimelineInterval interval, WindowFact window, ImmutableArray<MissingExtent> losses, bool firstOfWindow)
         {
             return Shown(interval, Missing(interval, window, losses), firstOfWindow);

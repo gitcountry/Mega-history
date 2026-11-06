@@ -69,9 +69,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 + "own established receipt span actually covers");
         }
 
-        //◆ root-gap-final-15 / V5-M-design01: an attempt's own authored Losses discloses the Missing
-        //◆  WARNING band on a covering interval even while that window's own Missing stays empty; coverage of
-        //◆  that span is not established as complete, which is distinct from asserting the footage is absent.
+        //◆ root-gap-final-15: an attempt's own authored Losses discloses the Missing WARNING band on a
+        //◆  covering interval even while that window's own Missing stays empty; coverage of that span is not
+        //◆  established as complete, which is distinct from asserting the footage is absent.
         [Fact]
         public void For_AJobLevelLoss_DisclosesMissingOnTheOverlappingIntervalEvenWithEmptyWindowMissing()
         {
@@ -85,13 +85,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 + "it covers, even though window.Missing is empty");
         }
 
-        //◆ root-gap-final-15 / V5-M-design01: a job-level loss that only partially overlaps one represented
-        //◆  interval WARNS across the WHOLE interval, never just the actual overlap; this is the envelope's
-        //◆  own granularity, not a narrower claim withheld, and it never asserts the shown footage is absent.
-        //◇ Unlike a window's own Missing extent, a loss inserts no boundary into the represented timeline
-        //◇  (EncodeTimeline.Represented takes windows only): the verification route recomputes that same
-        //◇  timeline from windows alone and compares its length with the decoded sample count, so a
-        //◇  losses-driven split would have to reach that route too, not just these three call sites.
+        //◆ root-gap-final-15: a job-level loss that only partially overlaps one represented interval WARNS
+        //◆  across the WHOLE interval, never just the actual overlap; this is the envelope's own granularity,
+        //◆  not a narrower claim withheld, and it never asserts the shown footage is absent.
         [Fact]
         public void For_AJobLevelLossThatOnlyPartiallyOverlapsOneInterval_DisclosesMissingForTheWholeIntervalNotJustTheOverlap()
         {
