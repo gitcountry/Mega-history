@@ -29,6 +29,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             return new ChannelFrame(ChannelFrameKind.Execute, "r1", ImmutableArray.Create<byte>(0xAA, 0x00, 0xFF));
         }
 
+        //◆ The same Execute frame and the same 2-unit id, with a payload of exactly this many bytes.
+        private static ChannelFrame Payloaded(int payloadBytes)
+        {
+            return new ChannelFrame(ChannelFrameKind.Execute, "r1",
+                ImmutableArray.CreateRange(Enumerable.Range(0, payloadBytes).Select(at => (byte)(at % 251))));
+        }
+
         private static RuntimeChannelClient Connected(ScriptedTransport transport, int maxFrameBytes = 4096)
         {
             var client = new RuntimeChannelClient(transport, maxFrameBytes);
@@ -206,6 +213,33 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(ChannelReplyStatus.OverBound, busy.Status);
             Assert.Equal("r1", busy.RequestId);
             Assert.Empty(busy.Payload);
+            transport.QueueRead(TransportStatus.Done, AnsweredR1);
+            Assert.Equal(ChannelReplyStatus.Answered, client.Send(ExecuteR1(), Cut, CancellationToken.None).Status);
+            Assert.Equal(2, transport.Written.Length);
+        }
+
+        //◆ A request frame whose id is 2 units carries a 13-byte envelope, so 65,523 payload bytes fill the
+        //◆  published bound exactly and 65,524 pass it by one byte. At the bound the frame is written whole and
+        //◆  answered; one byte past it the send answers OverBound with nothing written and no further read, and
+        //◆  this pre-write refusal does not end the channel, so the next send still works.
+        [Fact]
+        public void Send_WritesAFrameFillingThePublishedBound_AndRefusesOneByteMoreWithoutWritingOrReading()
+        {
+            const int bound = 65536;
+            const int envelopeOfATwoUnitId = 9 + 2 * 2;
+            Assert.Equal(bound, ChannelFraming.MaximumFrameBytes);
+            var transport = new ScriptedTransport();
+            RuntimeChannelClient client = Connected(transport, ChannelFraming.MaximumFrameBytes);
+            transport.QueueRead(TransportStatus.Done, AnsweredR1);
+            Assert.Equal(ChannelReplyStatus.Answered, client.Send(Payloaded(bound - envelopeOfATwoUnitId), Cut, CancellationToken.None).Status);
+            Assert.Single(transport.Written);
+            Assert.Equal(bound, transport.Written[0].Length);
+            Assert.Equal(1, transport.ReadCalls);
+            ChannelReply over = client.Send(Payloaded(bound - envelopeOfATwoUnitId + 1), Cut, CancellationToken.None);
+            Assert.Equal(ChannelReplyStatus.OverBound, over.Status);
+            Assert.Equal("r1", over.RequestId);
+            Assert.Single(transport.Written);
+            Assert.Equal(1, transport.ReadCalls);
             transport.QueueRead(TransportStatus.Done, AnsweredR1);
             Assert.Equal(ChannelReplyStatus.Answered, client.Send(ExecuteR1(), Cut, CancellationToken.None).Status);
             Assert.Equal(2, transport.Written.Length);

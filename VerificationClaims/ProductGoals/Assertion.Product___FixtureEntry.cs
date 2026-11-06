@@ -538,9 +538,71 @@ namespace Mega.Tests.ProductGoals
                     .GetProperty("terminal").GetProperty("outcome").GetString());
         }
 
+        //◆ One near-bound authored row actually crosses both real processes; one past the bound is refused by
+        //◆  the codec's own payload ceiling before any write - never a host-side oversize or reply-bound fact.
+        //◆  The script then stops, End still runs, and a fresh fixture of the same runner makes healthy
+        //◆  progress without the stop ever being reset.
+        //◆ Size, from raw UTF-16 and the published framing alone: 32,000 code units give AT LEAST
+        //◆  4 + 2 x 32,000 + 9 + 2 = 64,015 of the published 65,536 bytes - a conservative lower bound, never
+        //◆  exactly the bound.
+        //◇ Every row is a pure SetOperationTimeout inside the accepted range, so this needs no browser, no URL
+        //◇  and no credential.
+        [Fact]
+        public void FixtureEntryRow_CarriesANearBoundRequestFrameThroughTheLiveHost_AndRefusesOneBeyondTheBoundBeforeDispatch()
+        {
+            const string group = "Frame bound";
+            const string small = "Bound rows";
+            string near = Units(32000);
+            string over = Units(33000);
+            Assert.Equal(32000, near.Length);
+            Assert.Equal(33000, over.Length);
+            var runner = new StockRunnerCase();
+            SlimRun run = runner.Run(
+                StockRunnerCase.Step("make-as", "one"),
+                StockRunnerCase.Step("call-as", "one", "BeginExecution", "bound-attempt-1", "",
+                    "bound-invocation-1", "bound-run", "bound-test-1", "", "", ""),
+                StockRunnerCase.Step("call-as", "one", "ExecuteAuthoredRow", small, "1", group,
+                    "SetOperationTimeout", "\t10000"),
+                StockRunnerCase.Step("call-as", "one", "ExecuteAuthoredRow", near, "2", group,
+                    "SetOperationTimeout", "\t10000"),
+                StockRunnerCase.Step("call-as", "one", "ExecuteAuthoredRow", over, "3", group,
+                    "SetOperationTimeout", "\t10000"),
+                StockRunnerCase.Step("call-as", "one", "ExecuteAuthoredRow", small, "4", group,
+                    "SetOperationTimeout", "\t10000"),
+                StockRunnerCase.Step("call-as", "one", "EndExecution"),
+                StockRunnerCase.Step("call-as", "one", "Dispose"),
+                StockRunnerCase.Step("make-as", "two"),
+                StockRunnerCase.Step("call-as", "two", "BeginExecution", "bound-attempt-2", "",
+                    "bound-invocation-2", "bound-run", "bound-test-2", "", "", ""),
+                StockRunnerCase.Step("call-as", "two", "ExecuteAuthoredRow", small, "1", group,
+                    "SetOperationTimeout", "\t10000"),
+                StockRunnerCase.Step("call-as", "two", "EndExecution"),
+                StockRunnerCase.Step("call-as", "two", "Dispose"));
+
+            AssertSlimRan(run, 13);
+            Assert.StartsWith("Passed: ", run.Answers[2]);
+            Assert.StartsWith("Passed: ", run.Answers[3]);
+            Assert.Equal("Refused: the line cannot be encoded within the frame bound", Thrown(run.Answers[4]));
+            Assert.Equal("Refused: an earlier row stopped the script; nothing was sent", Thrown(run.Answers[5]));
+            Assert.Contains(run.Answers[6], new[] { "Released: Failed", "Released: outcome unknown" });
+            Assert.Equal(Void, run.Answers[7]);
+            Assert.StartsWith("Passed: ", run.Answers[10]);
+            Assert.Contains(run.Answers[11], new[] { "Released: Succeeded", "Released: outcome unknown" });
+            Assert.Equal(Void, run.Answers[12]);
+        }
+
         private const string Void = "/__VOID__/";
         private const string SlimException = "__EXCEPTION__:";
         private const string IdleMs = "22000";
+
+        //◆ Exactly this many UTF-16 code units, in groups of four: one ASCII, one non-ASCII BMP and one
+        //◆  astral character, so the text's code-unit count is known exactly here while its character count is
+        //◆  smaller and its UTF-8 byte count larger. Only multiples of four are asked for.
+        private static string Units(int codeUnits)
+        {
+            const string group = "pé\U0001D11E";
+            return string.Concat(Enumerable.Repeat(group, codeUnits / group.Length));
+        }
 
         //◆ The row answer's leading LineStatus name: a returned Message, or the one an exception carries
         //◆  ("<status>: " follows the exception's type text).

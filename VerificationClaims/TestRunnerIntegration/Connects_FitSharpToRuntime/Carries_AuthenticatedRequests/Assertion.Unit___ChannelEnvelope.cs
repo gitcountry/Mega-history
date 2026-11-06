@@ -3,6 +3,8 @@
 //◇ Minimal sufficiency: payloads stay opaque; no payload-codec duplication.
 using System.Collections.Immutable;
 using System.Linq;
+using System.Text;
+using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests;
 using Xunit;
 
@@ -86,6 +88,33 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(new byte[] { 0x01, 0x02 }, reply.Payload.ToArray());
             Assert.Null(ChannelEnvelope.DecodeReply(new byte[] { 0x06, 0x01, 0x00, 0x00, 0x00, 0x78, 0x00, 0x00, 0x00, 0x00, 0x00 }));
             Assert.Null(ChannelEnvelope.DecodeReply(new byte[] { 0x00, 0x01, 0x00, 0x00, 0x00, 0x78, 0x00, 0x01, 0x00, 0x00, 0x00 }));
+        }
+
+        //◆ The published whole-frame bound at its exact value, with this envelope's arithmetic written out
+        //◆  here independently of the product's own: 9 head bytes, then 2 bytes for every UTF-16 code unit of the
+        //◆  request id, then the payload's bytes unchanged. The id is one ASCII, one non-ASCII BMP and one astral
+        //◆  character, so its 4 code units are 3 characters and 7 UTF-8 bytes: the frame is counted in none of
+        //◆  those three. The id costs units and the payload costs bytes, and the bound is over their sum.
+        [Fact]
+        public void EncodeRequest_FillsThePublishedFrameBoundExactly_CountingTheIdInUtf16UnitsAndThePayloadInBytes()
+        {
+            const int bound = 65536;
+            const int head = 9;
+            Assert.Equal(bound, ChannelFraming.MaximumFrameBytes);
+            const string id = "ré\U0001D11E";
+            Assert.Equal(4, id.Length);
+            Assert.True(char.IsHighSurrogate(id[2]) && char.IsLowSurrogate(id[3]));
+            Assert.Equal(7, Encoding.UTF8.GetByteCount(id));
+            int payloadBytes = bound - head - 2 * id.Length;
+            Assert.Equal(65519, payloadBytes);
+            ImmutableArray<byte> payload = ImmutableArray.CreateRange(Enumerable.Range(0, payloadBytes).Select(at => (byte)(at % 251)));
+            ImmutableArray<byte> encoded = ChannelEnvelope.EncodeRequest(new ChannelFrame(ChannelFrameKind.Execute, id, payload));
+            Assert.Equal(bound, encoded.Length);
+            ChannelFrame decoded = ChannelEnvelope.DecodeRequest(encoded.ToArray());
+            Assert.Equal(ChannelFrameKind.Execute, decoded.Kind);
+            Assert.Equal(id, decoded.RequestId);
+            Assert.Equal(payloadBytes, decoded.Payload.Length);
+            Assert.True(payload.SequenceEqual(decoded.Payload));
         }
 
         //◆ Undelivered (5), id "r1", missing payload (-1), written by hand from the declared envelope.
