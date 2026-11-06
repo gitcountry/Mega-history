@@ -39,15 +39,18 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         private readonly RecoveryCustody _custody;
         private readonly TimeProvider _time;
 
-        //◆ Precondition: the seven collaborators every operation reaches are required here, because no truthful
-        //◆  answer exists without them.
-        //◆ The completeness assessor, the media and qualification surfaces, the frame cleanup, the process and
-        //◆  host readers, the file surface and the configured destination are retained but NOT required: an
-        //◆  owner that supplied none of them still recovers its facts truthfully and discloses exactly which
-        //◆  arm it could not reach, rather than refusing construction or claiming an arm it cannot perform.
-        //◆ The frame cleanup is reached from retirement only, where a prior native retirement of both dependent
-        //◆  owners is actually established, and its promised membership is built and dropped inside that one
-        //◆  call. No membership is kept for a later pass or retirement.
+        //◆ Precondition: every collaborator the single shipping composition actually supplies is required
+        //◆  here, because no truthful answer exists without it and that composition never omits one.
+        //◆ The frame cleanup alone stays retained but NOT required. It is the one collaborator whose own
+        //◆  presence changes RETIREMENT's reachable shape, not merely a pass's own disclosed arm: an owner
+        //◆  supplied none of it still retires every course exactly as before, closing it directly once its
+        //◆  dependent native owners retire, rather than reaching for a sweep it was never asked to perform.
+        //◆  It is reached from retirement only, where a prior native retirement of both dependent owners is
+        //◆  actually established, and its promised membership is built and dropped inside that one call. No
+        //◆  membership is kept for a later pass or retirement.
+        //◆ The configured publication destination is retained but NOT required: an unconfigured destination
+        //◆  is this execution's own real omitted capability, not a construction doubt, exactly as a mode that
+        //◆  never publishes to a namespace never acquires one.
         internal ExecutionRecovery(StorageRoot root,
             IRecordCourseFactory courses,
             IRecordRead read,
@@ -66,6 +69,14 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             if (read == null) throw new ArgumentNullException("read");
             if (outcomes == null) throw new ArgumentNullException("outcomes");
             if (union == null) throw new ArgumentNullException("union");
+            if (video == null) throw new ArgumentNullException("video");
+            if (videoRetirement == null) throw new ArgumentNullException("videoRetirement");
+            if (qualifier == null) throw new ArgumentNullException("qualifier");
+            if (qualificationRetirement == null) throw new ArgumentNullException("qualificationRetirement");
+            if (completeness == null) throw new ArgumentNullException("completeness");
+            if (processRead == null) throw new ArgumentNullException("processRead");
+            if (observation == null) throw new ArgumentNullException("observation");
+            if (files == null) throw new ArgumentNullException("files");
             if (custody == null) throw new ArgumentNullException("custody");
             if (time == null) throw new ArgumentNullException("time");
             _root = root;
@@ -825,12 +836,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     + " participant observation was appended to it");
                 return null;
             }
-            if (_observation == null)
-            {
-                disclosed = Merged(disclosed, "this execution's recovery was supplied no host observation"
-                    + " surface, so its known process participants were not observed");
-                return null;
-            }
             CutEnd before = End(cut, cancellation);
             if (before != CutEnd.None)
                 return Answer(before == CutEnd.Expired ? ReconcileStatus.Expired : ReconcileStatus.Cancelled, true,
@@ -1219,7 +1224,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             string unreclaimed = null;
             //◇ The folded prefix cannot see absences accepted earlier in this pass.
             Dictionary<string, bool> reclaimedThisPass = null;
-            for (int i = 0; jobSetKnown && i < jobs.Length && _files != null && sources.Finalized == null; i++)
+            for (int i = 0; jobSetKnown && i < jobs.Length && sources.Finalized == null; i++)
             {
                 VideoJob job = jobs[i];
                 if (job == null) continue;
@@ -1284,10 +1289,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             //◆ An unestablished identity rides this pass's PENDING reasons only. It is not an arm Settled would
             //◆  then have to call owed, because nothing is waiting on it and no retry of it is proposed.
             string pending = Merged(owed, disclosed);
-            if (_completeness == null)
-                return Pending(ReconcilePending.FinalizationOwed,
-                    Merged("this execution's recovery was supplied no completeness assessor, so no"
-                        + " finalization is proposed on an unassessed prefix", disclosed));
             if (activation.Policy == null)
                 return Pending(ReconcilePending.FinalizationOwed,
                     Merged("this execution's accepted activation froze no evidence policy, so its own"
@@ -1514,10 +1515,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             RecordPrefix finalCommands, ObservationTime stamp, string owed, MonotonicCut cut,
             CancellationToken cancellation)
         {
-            if (_files == null || string.IsNullOrEmpty(_destination))
+            if (string.IsNullOrEmpty(_destination))
                 return Pending(ReconcilePending.PublicationOwed,
-                    "this execution's recovery was supplied no file surface and configured"
-                    + " destination, so its finalized pair is not published");
+                    "this execution's recovery was supplied no configured publication destination, so its"
+                    + " finalized pair is not published");
             StorageRoot stage = _files.PublicationStage(activation, _destination);
             if (stage == null)
                 return Pending(ReconcilePending.PublicationOwed,
@@ -1689,12 +1690,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         {
             appended = false;
             owed = null;
-            if (_video == null)
-            {
-                owed = "this execution's recovery was supplied no media surface, so a published output it holds"
-                    + " was not verified";
-                return null;
-            }
             CutEnd before = End(cut, cancellation);
             if (before != CutEnd.None)
                 return Answer(before == CutEnd.Expired ? ReconcileStatus.Expired : ReconcileStatus.Cancelled,
@@ -1782,12 +1777,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         {
             appended = false;
             owed = null;
-            if (_video == null || _files == null)
-            {
-                owed = "this execution's recovery was supplied no media and file surface, so a job with no"
-                    + " output of its own was not encoded";
-                return null;
-            }
             if (activation.Policy == null || activation.Policy.Terms == null)
             {
                 owed = "this execution's accepted activation froze no video, capture and admission terms, so no"
@@ -1996,12 +1985,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             if (artifactId == null) return null;
             //◆ A still this prefix already holds a qualified artifact for is converged, not qualified again.
             if (AlreadyQualified(evidence, artifactId)) return null;
-            if (_qualifier == null || _files == null)
-            {
-                owed = "this execution's recovery was supplied no qualification and file surface, so a retained"
-                    + " still candidate it holds was not qualified";
-                return null;
-            }
             CaptureTerms frozen = Capture(activation);
             if (frozen == null)
             {
@@ -2137,7 +2120,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             CancellationToken cancellation)
         {
             refusal = null;
-            if (_video == null || completion.Output == null
+            if (completion.Output == null
                 || string.IsNullOrEmpty(completion.Output.RelativePath)
                 || string.IsNullOrEmpty(completion.AttemptId))
                 return false;
@@ -2240,7 +2223,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆  it. Null is honest absence: no identity is guessed, matched by name or adopted.
         private ProcessRef Worker(ExecutionBinding binding)
         {
-            if (_processRead == null) return null;
             OwnedMembers members = _processRead.ReadMembers(new OwnedScope(binding.ExecutionId,
                 OwnedScopeKind.Execution));
             return members == null ? null : members.Self;
@@ -2474,7 +2456,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◇ different instants without either being more true.
         private ObservationTime Stamp()
         {
-            if (_observation == null) return null;
             ClockReading reading = _observation.ReadClock();
             return reading == null ? null : reading.Observed;
         }
@@ -2699,24 +2680,18 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             //◆  execution's own inputs and writes its own outputs, so its global retirement is asked first and
             //◆  an unretired answer keeps this retirement owed. This is the ONLY place that global retirement
             //◆  belongs; no ordinary job pass ever asks for it.
-            if (_videoRetirement != null)
-            {
-                VideoRetirement ended = _videoRetirement.Retire(cut, cancellation);
-                mediaFailed = ended?.Status == VideoRetirementStatus.Failed;
-                if (!mediaFailed && ended?.Status != VideoRetirementStatus.Retired) owed = true;
-            }
+            VideoRetirement videoEnded = _videoRetirement.Retire(cut, cancellation);
+            mediaFailed = videoEnded?.Status == VideoRetirementStatus.Failed;
+            if (!mediaFailed && videoEnded?.Status != VideoRetirementStatus.Retired) owed = true;
             //◆ Qualification retirement is this process's own shutdown too, never one still's business: from the
             //◆  first call no new decode starts, and an unretired answer keeps this retirement owed.
-            if (_qualificationRetirement != null)
-            {
-                QualificationRetirement ended = _qualificationRetirement.Retire(cut, cancellation);
-                if (ended == QualificationRetirement.Failed) mediaFailed = true;
-                else if (ended != QualificationRetirement.Retired) owed = true;
-            }
+            QualificationRetirement qualificationEnded = _qualificationRetirement.Retire(cut, cancellation);
+            if (qualificationEnded == QualificationRetirement.Failed) mediaFailed = true;
+            else if (qualificationEnded != QualificationRetirement.Retired) owed = true;
             //◆ Whole-execution frame cleanup belongs HERE and only here, because this is the one place a prior
             //◆  native retirement of both dependent owners is actually established. An owed retirement from
-            //◆  either of them, or none asked at all, removes nothing: doubt never deletes.
-            bool retiredOwners = !owed && !mediaFailed && _videoRetirement != null && _qualificationRetirement != null;
+            //◆  either of them removes nothing: doubt never deletes.
+            bool retiredOwners = !owed && !mediaFailed;
             for (int i = 0; i < retained.Length; i++)
             {
                 IRecordControl cursorControl;
@@ -2737,8 +2712,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 IRecordCommands commands;
                 IRecordWork work;
                 if (!_custody.TryRead(retained[i], out control, out commands, out work)) continue;
-                if (!mediaFailed && !retiredOwners && _videoRetirement != null
-                    && _qualificationRetirement != null) continue;
+                if (!mediaFailed && !retiredOwners) continue;
                 if (retiredOwners && _cleanup != null && !Cleaned(retained[i], cut, cancellation))
                 {
                     owed = true;

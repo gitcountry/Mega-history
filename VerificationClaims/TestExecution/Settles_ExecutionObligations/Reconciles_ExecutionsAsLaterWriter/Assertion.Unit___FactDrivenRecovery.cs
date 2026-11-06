@@ -698,8 +698,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Empty(cleanup.Swept);
         }
 
-        //◆ An owner that supplied no completeness assessor still takes and opens its course and folds its own
-        //◆  facts, and says exactly which arm it could not reach instead of finalizing on an unassessed prefix.
+        //◆ An owner this execution's own prefix never established evidence for still takes and opens its
+        //◆  course, folds its own facts, and says exactly which arm it could not reach — here, its real
+        //◆  completeness assessor's own unestablished answer — instead of finalizing on an unassessed prefix.
         //◆ Pending keeps NativeCustodyOwed true, so the course it opened is disclosed rather than abandoned,
         //◆  and Retire still closes exactly what that pass opened.
         [Fact]
@@ -713,7 +714,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(ReconcileStatus.Pending, owed.Status);
             Assert.True(owed.NativeCustodyOwed);
             Assert.Contains(ReconcilePending.NativeCustodyOwed, owed.Pending);
-            Assert.Contains("completeness assessor", owed.Reason);
+            Assert.Contains("evidence completeness is not established", owed.Reason);
             ScriptedCourse course = Assert.Single(offers.Created);
             Assert.Equal(1, course.Opens);
             Assert.Equal(RecordOpenPurpose.Recovery, course.OpenedPurpose);
@@ -2928,12 +2929,23 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         //◆ The outcome policy is a required collaborator, so every case supplies one. A case whose claim is the
         //◆  fold's own selection passes its own, reads what it was asked, and asserts nothing about the decision.
+        //◆ Every other required collaborator is its own real substitute at its own honest absence, never a
+        //◆  construction null: no self process identity and no clock reading, exactly as Worker/Stamp already
+        //◆  answer when nothing is established. Cleanup and the publication destination stay the two this
+        //◆  recovery was genuinely not given, which a case about custody or the command fold alone never
+        //◆  reaches far enough to need.
         private static IRecovery Recovery(RecordCourseOffers offers, RecoveryCustody custody,
             ScriptedRecordRead read, ScriptedWindowUnion union, ScriptedOutcomePolicy outcomes)
         {
             Wired(offers, read);
-            return new ExecutionRecovery(Root, offers, read, outcomes, union, null, null, null, null, null, null,
-                null, null, null, custody, null, TimeProvider.System);
+            var processRead = new ScriptedProcessRead();
+            processRead.ScriptNoSelf();
+            var observation = new ScriptedHostObservation();
+            observation.ScriptNoReading();
+            return new ExecutionRecovery(Root, offers, read, outcomes, union, null, new ScriptedVideo(),
+                new ScriptedVideoRetirement(), new ScriptedQualifier(), new ScriptedQualificationRetirement(),
+                new ScriptedCompleteness(), processRead, observation, new ScriptedWorkFiles(), custody, null,
+                TimeProvider.System);
         }
 
         //◆ The whole settling arrangement: the assessor, the media surface and the file surface an owner would
@@ -2956,8 +2968,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         {
             Wired(offers, read);
             return new ExecutionRecovery(Root, offers, read, outcomes, union, null, video,
-                new ScriptedVideoRetirement(), qualifier, null, completeness, processes, host, files,
-                custody, Destination, TimeProvider.System);
+                new ScriptedVideoRetirement(), qualifier, new ScriptedQualificationRetirement(), completeness,
+                processes, host, files, custody, Destination, TimeProvider.System);
         }
 
         //◆ The retirement arrangement: the frame cleanup retirement reaches, and both dependent owners' own
