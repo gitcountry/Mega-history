@@ -23,6 +23,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
     {
         public InterveneResult(InterventionStatus status, ObservationTime exitObserved, OwnedRefusal refusal) { Status = status; ExitObserved = exitObserved; Refusal = refusal; }
         public InterventionStatus Status { get; }
+        //◆ A UTC point with no clock domain (this box names no producing clock), so it orders nothing by
+        //◆  itself.
         public ObservationTime ExitObserved { get; }
         public OwnedRefusal Refusal { get; }
     }

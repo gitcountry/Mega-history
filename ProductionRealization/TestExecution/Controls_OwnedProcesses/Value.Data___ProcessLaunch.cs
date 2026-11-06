@@ -40,6 +40,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
         public LaunchRequest(OwnedScope scope, string image, ImmutableArray<string> arguments, ImmutableArray<EnvironmentEntry> environment, StdioInheritance stdio, ProcessContainment containment, MonotonicCut cut)
         { Scope = scope; Image = image; Arguments = arguments; Environment = environment; Stdio = stdio; Containment = containment; Cut = cut; }
         public OwnedScope Scope { get; }
+        //◆ Refused Invalid unless it is a full local or UNC path, before any native submission.
         public string Image { get; }
         public ImmutableArray<string> Arguments { get; }
         public ImmutableArray<EnvironmentEntry> Environment { get; }
@@ -85,6 +86,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
         { Scope = scope; Pid = pid; ExpectedStartTime = expectedStartTime; Cut = cut; }
         public OwnedScope Scope { get; }
         public int Pid { get; }
+        //◆ Refused Invalid when it precedes the FILETIME epoch (1601-01-01T00:00:00Z): no Windows creation
+        //◆  time can be earlier, so no identity was established.
         public DateTimeOffset ExpectedStartTime { get; }
         public MonotonicCut Cut { get; }
     }
