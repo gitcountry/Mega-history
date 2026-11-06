@@ -35,7 +35,7 @@ namespace Mega.Tests.CooperationGuarantees
             //◆  link for footage belonging to no command. The actual producer's own window claims this single
             //◆  recorded cause, so it counts once as expected and pending until its video work settles.
             CoverageItem matched = RunScenario("global-capture-matched", "lc-global-coop-matched",
-                "lc-global-coop-matched", out _);
+                "lc-global-coop-matched", out _, out _);
             Assert.Equal(1, matched.Expected);
             Assert.Equal(0, matched.Present);
             Assert.Equal(0, matched.Missing);
@@ -47,7 +47,7 @@ namespace Mega.Tests.CooperationGuarantees
             //◆  window naming the other event counts separately. Had the real Record/Review path dropped or
             //◆  blanked the window's own reference, both legs would read identically; they do not.
             CoverageItem foreign = RunScenario("global-capture-foreign", "lc-global-coop-recorded",
-                "lc-global-coop-elsewhere", out EvidenceCompleteness foreignOverall);
+                "lc-global-coop-elsewhere", out EvidenceCompleteness foreignOverall, out _);
             Assert.Equal(2, foreign.Expected);
             Assert.Equal(0, foreign.Present);
             Assert.Equal(1, foreign.Missing);
@@ -68,7 +68,7 @@ namespace Mega.Tests.CooperationGuarantees
         public void RetireCapture_PersistsTheDisclosureWhenTheRealRecordRefusesTheOriginalGap()
         {
             RunScenario("global-capture-gap-conflict", "lc-global-gap-conflict", "lc-global-gap-conflict",
-                out _, true);
+                out _, out _, true);
         }
 
         //◆ One real execution: a frozen video promise for the timeout class, one recorded lifecycle cause, the
@@ -81,10 +81,14 @@ namespace Mega.Tests.CooperationGuarantees
         //◆  could not establish, relayed through the existing frame-stream seam so that everything after it -
         //◆  the real capture producer's own gap mapping, the real record's bytes and the public review read - is
         //◆  the real thing. A live browser reaching this join in one process stays owed and separate.
+        //◆ degradationTriggers: how many EvidenceDegradation triggers this execution's own public review
+        //◆  derived, so a scenario can be compared with itself. It is the trigger a gap raises or does not, which
+        //◆  is a different fact from the aggregate completeness this scenario's other mandatory evidence decides.
         private static CoverageItem RunScenario(string caseName, string recordedCauseIdentity,
-            string producedCauseIdentity, out EvidenceCompleteness overall, bool conflict = false,
-            FrameLoss unconfirmed = null)
+            string producedCauseIdentity, out EvidenceCompleteness overall, out int degradationTriggers,
+            bool conflict = false, FrameLoss unconfirmed = null)
         {
+            int triggers = 0;
             var course = new ReadSelectionRecordCourse(caseName);
             CoverageItem video = null;
             EvidenceCompleteness overallAnswer = EvidenceCompleteness.Owed;
@@ -187,10 +191,14 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.True(answer != null && answer.Status == ReviewStatus.Found,
                     "the public overview answered " + (answer == null ? "no result"
                         : answer.Status + "/" + answer.Fault + ": " + answer.Reason));
+                //◆ one public slice read for every arm: its gaps are what a reviewer sees, and its triggers
+                //◆  are counted here so a scenario can be compared against itself.
+                ReviewSlice rows = c.Reviews(c.Records().Read).Review.ReadReview(c.Rows(), CancellationToken.None);
+                Assert.Equal(ReviewStatus.Found, rows.Status);
+                foreach (TriggerFact trigger in rows.Triggers)
+                    if (trigger.Class == TriggerClass.EvidenceDegradation) triggers++;
                 if (conflict)
                 {
-                    ReviewSlice rows = c.Reviews(c.Records().Read).Review.ReadReview(c.Rows(), CancellationToken.None);
-                    Assert.Equal(ReviewStatus.Found, rows.Status);
                     GapFact disclosed = Assert.Single(rows.Gaps, item => item.Identity == "capture-gap-disclosure:" + gapId);
                     Assert.Equal(GapKind.Missing, disclosed.Kind);
                     Assert.Equal("capture gap not recordable: Conflict/Invalid", disclosed.Reason);
@@ -207,8 +215,6 @@ namespace Mega.Tests.CooperationGuarantees
                     //◆  mapping and the real record's bytes, and is what a reviewer sees. Unknown count and
                     //◆  source keep it Unknown rather than Missing, and the extent says its source extent is
                     //◆  unestablished - no lost frame and no missing interval is claimed anywhere.
-                    ReviewSlice rows = c.Reviews(c.Records().Read).Review.ReadReview(c.Rows(), CancellationToken.None);
-                    Assert.Equal(ReviewStatus.Found, rows.Status);
                     GapFact frames = Assert.Single(rows.Gaps, item => item.Identity == gapId);
                     Assert.Equal("the Provider stage reported Provider, StartUnconfirmed", frames.Reason);
                     Assert.Equal(GapKind.Unknown, frames.Kind);
@@ -224,6 +230,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(0, video.Present);
             });
             overall = overallAnswer;
+            degradationTriggers = triggers;
             return video;
         }
 
@@ -241,12 +248,35 @@ namespace Mega.Tests.CooperationGuarantees
             var unconfirmed = new FrameLoss(FrameLossStage.Provider, FrameLossGroup.Ordinary,
                 FrameLossReason.Provider | FrameLossReason.StartUnconfirmed, 0L, false, 1, 1, 0L, false,
                 null, null, null, null, 0);
-            CoverageItem video = RunScenario("global-capture-unconfirmed", "lc-global-coop-unconfirmed",
-                "lc-global-coop-unconfirmed", out EvidenceCompleteness overall, false, unconfirmed);
-            Assert.Equal(1, video.Expected);
-            Assert.Equal(0, video.Present);
-            Assert.Equal(CoverageStanding.Pending, video.Standing);
-            Assert.Equal(EvidenceCompleteness.Owed, overall);
+
+            //◆ The SAME scenario twice - same promise, same recorded cause, same ordering - differing only
+            //◆  in whether that one report was relayed. Each course owns its own record root, so the case names
+            //◆  differ and nothing else does. The baseline is what this scenario's OTHER mandatory evidence
+            //◆  already decides on its own, and it is the only honest expectation for the aggregate: this case
+            //◆  asserts that the report moved it nowhere, not a guessed enum value.
+            CoverageItem baseline = RunScenario("global-capture-reason-baseline", "lc-global-coop-reason",
+                "lc-global-coop-reason", out EvidenceCompleteness baselineOverall, out int baselineTriggers);
+            CoverageItem reported = RunScenario("global-capture-reason-unconfirmed", "lc-global-coop-reason",
+                "lc-global-coop-reason", out EvidenceCompleteness reportedOverall, out int reportedTriggers,
+                false, unconfirmed);
+
+            //◆ the promised video is untouched in every count and standing, so this report neither supplies
+            //◆  nor withdraws footage.
+            Assert.Equal(baseline.Expected, reported.Expected);
+            Assert.Equal(baseline.Present, reported.Present);
+            Assert.Equal(baseline.Missing, reported.Missing);
+            Assert.Equal(baseline.Pending, reported.Pending);
+            Assert.Equal(baseline.Standing, reported.Standing);
+            Assert.Equal(1, reported.Expected);
+            Assert.Equal(0, reported.Present);
+            Assert.Equal(CoverageStanding.Pending, reported.Standing);
+
+            //◆ and no evidence-degradation trigger is attributable to it: an Unknown gap derives none by
+            //◆  construction (only Missing, Unavailable or Truncated do), so the count is the baseline's own.
+            //◆  That trigger is a different fact from the aggregate completeness below, which this scenario's
+            //◆  other mandatory evidence decides either way.
+            Assert.Equal(baselineTriggers, reportedTriggers);
+            Assert.Equal(baselineOverall, reportedOverall);
         }
 
         //◆ Same expectation as the existing read-selection coverage: the operation and the record's own answer
