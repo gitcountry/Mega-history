@@ -2450,7 +2450,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 //◆ the two refusals that are not this session's capture failing: another ask already holds or is
                 //◆  taking the reservation, so nothing was lost; and a retired provider, whose stream is already
                 //◆  sealed, so its own retirement answer is the terminal evidence and a later report would be a
-                //◆  late enqueue. Every other unconfirmed ask reports, reservation taken or not.
+                //◆  late enqueue. Every other unconfirmed ask attempts one report, reservation taken or not.
                 if (refused)
                 {
                     var denied = new ScreencastOutcome(ProviderStatus.Failed, "subscribe:not-admitted");
@@ -2850,10 +2850,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 return new FrameEvent(FrameEventKind.Frame, session.ExecutionId, session, image, source, null, null);
             }
 
-            //◆ a reservation this call took and then did not confirm: the cast never started, so capture for
-            //◆  this session is unestablished and the only durable trace of that is this one report. Count, extent
-            //◆  and receipt stay unknown - a failed start proves no lost frame and no missing interval - and the
-            //◆  answer is returned unchanged. Best effort, never throwing; a Done answer reports nothing.
+            //◆ an ask this call did not confirm, whether or not it reached the reservation: the cast never
+            //◆  started, so capture for this session is unestablished and this one attempted report is the only
+            //◆  trace of it. Count, extent and receipt stay unknown - a failed start proves no lost frame and no
+            //◆  missing interval - and the caller's answer is returned unchanged.
+            //◆ One attempt, best effort, never throwing: the ingress decides admission by its own order and
+            //◆  this answer is deliberately not read, so a sealed or never-bound queue leaves the inability
+            //◆  undisclosed rather than retried or written elsewhere. A Done answer attempts nothing.
             private ScreencastOutcome Unconfirmed(SessionRef session, ScreencastOutcome outcome)
             {
                 if (outcome.Status == ProviderStatus.Done || session == null) return outcome;

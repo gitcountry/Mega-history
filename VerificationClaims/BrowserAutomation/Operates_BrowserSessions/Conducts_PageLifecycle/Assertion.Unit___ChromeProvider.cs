@@ -966,11 +966,13 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 + ", start " + Rgb(StartFill) + ", final " + Rgb(FinalFill);
         }
 
-        //◆ A reservation this provider took and then did not confirm leaves the session's capture
-        //◆  unestablished, and the ingress report is the only durable trace: one Provider/Ordinary degradation of
-        //◆  unknown count with no established extent or receipt, named by its own stage. A failed start proves no
-        //◆  lost frame and no missing interval, so nothing here counts one; the answer is still returned to the
-        //◆  caller, which carries no capture payload of its own.
+        //◆ An ask this provider did not confirm leaves the session's capture unestablished, and the attempted
+        //◆  ingress report is its only trace: one Provider/Ordinary degradation of unknown count with no
+        //◆  established extent or receipt, named by its own stage. A failed start proves no lost frame and no
+        //◆  missing interval, so nothing here counts one; the answer is still returned to the caller, which
+        //◆  carries no capture payload of its own. This case exercises one unconfirmed site - a reserved
+        //◆  subscribe whose cast never started - and the deliberate silence of a retired provider; the other
+        //◆  unconfirmed sites and the admission the ingress itself decides stay unexercised here.
         //◇ The subscribe's own next native await lapses on one HookedSystemClock hook, so the reservation is
         //◇  really taken and the cast really never starts, without racing the SDK's own timing.
         [Fact]
@@ -1025,6 +1027,17 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
                 //◆ and the owned retirement still ends the reservation it took, once, with no second report.
                 RetiredWithAccountedCleanup(provider, launcher, clock.Cut(Budget));
+                Assert.Equal(1, ingress.Ends);
+                Assert.Equal(0, ingress.LateEnqueues);
+                Assert.Single(ingress.Events());
+
+                //◆ the deliberate silence, on the same observed retirement: a later ask of this retired
+                //◆  provider is still refused and attempts nothing at all. Its stream is sealed, so a report
+                //◆  then would be the late enqueue the reservation protocol forbids, and the retirement answer
+                //◆  above is the terminal evidence instead. No new reservation, no event, no late enqueue.
+                ScreencastOutcome afterRetirement = page.Subscribe(Bounds, Session, clock.Cut(Budget), CancellationToken.None);
+                Assert.Equal(ProviderStatus.Failed, afterRetirement.Status);
+                Assert.Equal(1, ingress.Begins);
                 Assert.Equal(1, ingress.Ends);
                 Assert.Equal(0, ingress.LateEnqueues);
                 Assert.Single(ingress.Events());
