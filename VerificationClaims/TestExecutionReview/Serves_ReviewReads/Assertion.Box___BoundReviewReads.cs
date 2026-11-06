@@ -804,8 +804,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             {
                 ExecutionBinding binding = new ExecutionBinding(root.Physical, "exec-hidden-fold", "act-01");
                 BoxRecordSource record = new BoxRecordSource();
-                RecordPrefix commands = new RecordPrefix(binding, RecordStream.Commands, "commands-01", 4096, 2, "chain-c-01");
-                RecordPrefix evidence = new RecordPrefix(binding, RecordStream.Evidence, "evidence-01", 4096, 2, "chain-e-01");
+                RecordPrefix commands = new RecordPrefix(binding, RecordStream.Commands, "commands-01", 4096, 0, "chain-c-01");
+                RecordPrefix evidence = new RecordPrefix(binding, RecordStream.Evidence, "evidence-01", 4096, 7, "chain-e-01");
                 record.SetSource(binding.ExecutionId, root.Physical, commands, evidence);
                 //◆ Activation costs no fold entry at all (Project only Admits a timeline/trigger kind, and
                 //◆  Activation is neither), so the whole fold budget below is spent on the eight artifacts.
