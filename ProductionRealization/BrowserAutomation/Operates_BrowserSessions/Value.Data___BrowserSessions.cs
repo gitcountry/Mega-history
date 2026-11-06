@@ -52,17 +52,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
     //◆  FreshIssued (IssueAnswer keeps the exact reason); nothing was performed, no provider call was made and no
     //◆  existing attempt is called again. Refused: Refusal says why; nothing was performed.
     public enum SessionStatus { Established, Failed, Refused, Expired, Cancelled, Unknown, NotStarted }
-    //◆ Attached or Degraded by the screencast Subscribe outcome; NotConfigured: no frame configuration was
-    //◆  active for this execution, so no Subscribe ran (not a failure, not a success).
-    public enum CaptureAttachment { Attached, Degraded, NotConfigured }
     public enum BrowserRefusal { None, Invalid, Foreign, ActiveSessionExists, SessionClosed, NoPermission, UnsupportedProperty, OperationOwed }
 
     public sealed class SessionAnswer
     {
-        public SessionAnswer(SessionStatus status, SessionRef session, ImmutableArray<ProcessRef> members, CaptureAttachment capture, string providerCode, ObservationTime started, bool deliveryObserved, bool completionObserved, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issueAnswer, EffectIssuance issued, long endedByLoss)
-            : this(status, session, members, capture, providerCode, started, deliveryObserved, completionObserved, observed, refusal, issueAnswer, issued, endedByLoss, ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.NotCollected) { }
-        public SessionAnswer(SessionStatus status, SessionRef session, ImmutableArray<ProcessRef> members, CaptureAttachment capture, string providerCode, ObservationTime started, bool deliveryObserved, bool completionObserved, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issueAnswer, EffectIssuance issued, long endedByLoss, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection diagnosticsCollection, bool budgetExpired = false)
-        { Status = status; Session = session; Members = members; Capture = capture; ProviderCode = providerCode; Started = started; DeliveryObserved = deliveryObserved; CompletionObserved = completionObserved; Observed = observed; Refusal = refusal; IssueAnswer = issueAnswer; Issued = issued; EndedByLoss = endedByLoss; Diagnostics = diagnostics; DiagnosticsCollection = diagnosticsCollection; BudgetExpired = budgetExpired; }
+        public SessionAnswer(SessionStatus status, SessionRef session, ImmutableArray<ProcessRef> members, string providerCode, ObservationTime started, bool deliveryObserved, bool completionObserved, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issueAnswer, EffectIssuance issued, long endedByLoss)
+            : this(status, session, members, providerCode, started, deliveryObserved, completionObserved, observed, refusal, issueAnswer, issued, endedByLoss, ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.NotCollected) { }
+        public SessionAnswer(SessionStatus status, SessionRef session, ImmutableArray<ProcessRef> members, string providerCode, ObservationTime started, bool deliveryObserved, bool completionObserved, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issueAnswer, EffectIssuance issued, long endedByLoss, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection diagnosticsCollection, bool budgetExpired = false)
+        { Status = status; Session = session; Members = members; ProviderCode = providerCode; Started = started; DeliveryObserved = deliveryObserved; CompletionObserved = completionObserved; Observed = observed; Refusal = refusal; IssueAnswer = issueAnswer; Issued = issued; EndedByLoss = endedByLoss; Diagnostics = diagnostics; DiagnosticsCollection = diagnosticsCollection; BudgetExpired = budgetExpired; }
         //◆ actual returned diagnostics, including marked idle carry; collection describes this operation,
         //◆  not success, and retains the whole/partial/never-attached definitions.
         public ImmutableArray<DiagnosticEntry> Diagnostics { get; }
@@ -74,7 +71,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆ exact members established by this attempt, on any status; not proof that no other process
         //◆  exists.
         public ImmutableArray<ProcessRef> Members { get; }
-        public CaptureAttachment Capture { get; }
         public string ProviderCode { get; }
         //◆ the observed admission of this establishment's provider work: read once right after FreshIssued
         //◆  and before the provider mutation, so it is neither the line's arrival nor its admission nor the answer;

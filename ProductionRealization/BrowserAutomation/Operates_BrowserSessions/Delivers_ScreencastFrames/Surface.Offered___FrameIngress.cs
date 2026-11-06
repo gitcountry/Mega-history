@@ -5,8 +5,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
 {
     public interface IFrameIngress
     {
-        //◆ Precondition: called only from provider callbacks of a page this box subscribed; it hands over an
-        //◆  encoded sample the caller no longer owns or reads, never blocks, never decodes and never calls the sink.
+        //◆ Precondition: called only from provider callbacks of a page this box subscribed, or from that
+        //◆  provider's own subscribe attempt for such a page reporting an unconfirmed start (which has no sample
+        //◆  and may hold no reservation yet); it hands over an encoded sample the caller no longer owns or reads,
+        //◆  never blocks, never decodes and never calls the sink.
         //◆ Order, under one short gate, reading the encoded sample's length and never its bytes:
         //◆  1 Never bound, not yet activated or foreign execution => NotStarted, refusal only. Fully closed => Closed,
         //◆    final summaries unchanged.

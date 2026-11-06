@@ -63,11 +63,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(FactWriteStatus.Committed, participants.Records.Commands
                     .Activate(activation, c.Cut(), CancellationToken.None).Status);
 
-                //◆ Capture starts BEFORE the session, which is the shipping order: ExecutionLifecycle starts
-                //◆  capture when it acknowledges the activation, and EstablishSession is an authored line that
-                //◆  runs afterwards. PageLifecycle reads the frame subscription only after opening the page and
-                //◆  attaches solely on Active bounds, so a session established before the stream was bound can
-                //◆  only answer NotConfigured.
+                //◇ Capture starts first because page establishment consumes its active frame binding.
                 CaptureClosure closure;
                 SessionAnswer session;
                 ObservationTime cutoff = null;
@@ -84,7 +80,6 @@ namespace Mega.Tests.CooperationGuarantees
                             CapturedFootageParticipants.ChangingPage(), participants.Attempt("establish", 1L),
                             participants.Cut(Budget)), CancellationToken.None);
                     Assert.Equal(SessionStatus.Established, session.Status);
-                    Assert.Equal(CaptureAttachment.Attached, session.Capture);
 
                     var failure = new CommandReference(c.Binding.ExecutionId, "failure-command", 1L);
                     Assert.Equal(CaptureStanding.Protected, participants.Capture.Control
