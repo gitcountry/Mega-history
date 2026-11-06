@@ -2671,6 +2671,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆ Outcomes: Settled means no retained course remains. Pending with NativeCustodyOwed discloses that at
         //◆  least one course is still held; a lapsed cut or a withdrawn caller never converts that into Settled,
         //◆  and a later Retire answers Settled once those closes actually end.
+        //◆ Unavailable with CleanupOwed is the opposite disclosure: every course did close, and a frame sweep
+        //◆  this process can never safely establish was withheld on at least one of them. It is this
+        //◆  retirement's own residue, never owed native custody, and no later Retire turns it into Settled.
         //◆ The global encoder and qualifier retirements ARE asked here, first, and an unretired answer from
         //◆  either keeps this retirement owed. Settled therefore states that both of those owners answered
         //◆  Retired and that no record course, owed read cursor or held media attempt remains.
@@ -2757,12 +2760,18 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆  in retirement and nowhere else, to build its promised membership locally and hand it to the cleanup
         //◆  port. The set is built, used and dropped inside this call. Nothing is kept for another binding,
         //◆  another pass or another retirement, and no catalog or reservation of membership exists.
-        //◆ Every prerequisite must hold or NOTHING is removed and this binding stays owed: both dependent
-        //◆  native owners already answered Retired (the caller's own gate), this course's own pass slot is
-        //◆  claimable so no pass, cursor or media attempt of it is in flight, its accepted activation is known,
-        //◆  its source pair reads, its Evidence prefix exists, the walk reaches its accepted END, and that walk
-        //◆  actually observed a capture closure. Closed admission alone is NOT one of these: it stops new
-        //◆  passes and does not end a pass already running, which is why the slot is claimed here too.
+        //◆ Every prerequisite must hold or NOTHING is removed: both dependent native owners already answered
+        //◆  Retired (the caller's own gate), this course's own pass slot is claimable so no pass, cursor or
+        //◆  media attempt of it is in flight, its accepted activation is known, its source pair reads, its
+        //◆  Evidence prefix exists, the walk reaches its accepted END, and that walk actually observed a
+        //◆  capture closure. Closed admission alone is NOT one of these: it stops new passes and does not end
+        //◆  a pass already running, which is why the slot is claimed here too.
+        //◆ Whether a missing prerequisite leaves this binding OWED or WITHHOLDS its deletion turns on one
+        //◆  thing: whether a later retirement could still establish it. An unreturned close, a Busy read or a
+        //◆  lapsed cut is owed and asked again. A prerequisite this process can never establish — an unsafe or
+        //◆  changed source, or no accepted open, which closed admission makes permanent — withholds instead,
+        //◆  disclosing CleanupOwed while this course still takes its own Close: holding it for a prerequisite
+        //◆  that cannot arrive would keep its record streams open for ever.
         //◆ An incomplete walk is never an empty membership. The promised set is every frame of every accepted
         //◆  window plus every frame a retained still names, so a frame this prefix promises anywhere survives.
         //◆ The port owns what it deletes and never an execution folder; this caller owns only the exact set.
@@ -2783,8 +2792,14 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             try
             {
                 RecordOpenAnswer opened;
+                //◆ No accepted open of this course: the frozen frame bound and the port's own subject both
+                //◆  come from its activation, so no membership is establishable now, and closed admission
+                //◆  means none ever will be.
                 if (!_custody.TryReadAcceptedOpen(binding, control, out opened) || opened.Activation == null)
-                    return false;
+                {
+                    _custody.CleanupIsWithheld(binding, control, true);
+                    return true;
+                }
                 if (End(cut, cancellation) != CutEnd.None) return false;
                 RecordPrefix prefix = _custody.KeepCleanupPrefix(binding, control, null);
                 if (prefix == null)
