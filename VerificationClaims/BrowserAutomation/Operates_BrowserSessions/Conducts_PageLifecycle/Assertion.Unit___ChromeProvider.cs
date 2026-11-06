@@ -704,6 +704,15 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◆ The handed-over count is frozen only AFTER that retirement is observed, because frames already
         //◆  admitted when it began may legitimately drain while it joins. What is required across the join is the
         //◆  single reservation end and no enqueue after it; the idempotent third ask then adds nothing at all.
+        //◆ The driver's exit is contributed by the owner that can observe it, at the point this provider's
+        //◆  contract names: the stop fan-out above schedules the SDK disposal, the scope's own retirement then
+        //◆  waits that exit out and returns its pin, and every pass below relays that exact answer. Nothing here
+        //◆  invents an exit, reads a disposal's return as one, or assumes that disposal joined this provider's
+        //◆  own callbacks — the quiet join stays separately required, and is what a remaining Expired names.
+        //◇ Relaying is not a convenience here, it is the only route a spent cut cannot refuse: one cut is
+        //◇  shared by a pass's whole course, AwaitQuiet uses it up whenever quiet is not reached, and the pin
+        //◇  release reads that cut before it polls the handle — so an unquiet pass answers Expired for the pin
+        //◇  without ever looking at it. The relayed fact is read first and reads no cut at all.
         //◇ Proof limit: a zero cut alone would stage a race, not a condition — the held-callback case above
         //◇  already drives a retirement-only cast end to Done while that close does complete. The exited root is
         //◇  this case's own positive arrangement for the same course. A green here is therefore not a proof of
@@ -712,6 +721,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         public void ChromeProvider_EndsItsFrameReservationOnceAndRetiresDone_WhenItsBrowserRootExitedBeforeRetirement()
         {
             Exception failure = null;
+            bool scopeRetired = false;
             using (var launcher = new JobLaunchedChrome())
             {
                 var ingress = new RecordingIngress();
@@ -725,6 +735,14 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Assert.Equal(1, ingress.Begins);
                     Assert.Equal(0, ingress.Ends);
 
+                    //◆ the premise the driver leg needs before anything is required of it: this provider
+                    //◆  adopted one exact driver identity and the arrangement still holds that pin, so a real exit
+                    //◆  exists for an owner to observe later.
+                    Assert.True(launcher.DriverPinHeld, "the driver was never adopted, so this course proves nothing about it: " + provider.ReadDriverIdentity());
+                    Assert.Equal(1, launcher.Registrations);
+                    ProcessRef driver = launcher.Driver;
+                    Assert.NotNull(driver);
+
                     //◆ this case's own arrangement, established before any retirement step runs: that root
                     //◆  has exited and this provider has recorded the control loss itself. Read for what it is —
                     //◆  an exited peer — and never for a witness nothing here observed.
@@ -733,18 +751,42 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Eventually(() => provider.ReadDisconnect().Disconnected,
                         "the control loss was never recorded, so this case's own arrangement is not established");
 
+                    //◆ the stop fan-out on its own zero cut: it schedules the SDK disposal that is the only
+                    //◆  thing able to end this driver, and its own answer is read as nothing more than that.
                     ProviderCloseOutcome unawaited = provider.Retire(null, null, Cut(TimeSpan.Zero), CancellationToken.None);
                     _output.WriteLine("the zero-cut first retirement answered " + unawaited.Status.ToString()
                         + " with callbacks still running " + unawaited.CallbacksStillRunning.ToString(CultureInfo.InvariantCulture)
                         + "; " + ingress.Describe());
 
+                    //◆ then the scope's own retirement, in the order the real composition uses: it waits out
+                    //◆  the exit that disposal causes and returns its pin only after observing that exact handle
+                    //◆  signal, so Retired with nothing still owned is the same observation this provider's own
+                    //◆  release would have made. A scope that cannot establish it answers Owed and names what it
+                    //◆  still holds, which is an unfinished disconnection and never a refused evidence route.
+                    RetireOwnedResult settled = launcher.Retire(new RetireOwnedRequest(Scope, Cut(Budget)), CancellationToken.None);
+                    scopeRetired = true;
+                    _output.WriteLine("the owned scope's own retirement answered " + settled.Status.ToString()
+                        + " with still owned [" + StillOwned(settled) + "]; releases " + launcher.Releases.ToString(CultureInfo.InvariantCulture)
+                        + "; pin held " + launcher.DriverPinHeld.ToString() + "; driver " + provider.ReadDriverIdentity());
+                    Assert.True(settled.Status == RetireOwnedStatus.Retired && !settled.StillOwned.IsDefault && settled.StillOwned.Length == 0,
+                        "the scope owner could not establish every member's exit, so no owned-scope fact exists to relay: it answered "
+                        + settled.Status + " still owning [" + StillOwned(settled) + "]. The SDK disposal this provider scheduled is the only thing that ends that driver, so this names an unfinished disconnection: "
+                        + provider.ReadDriverIdentity() + "; " + ingress.Describe());
+
+                    //◆ and this provider's own route is genuinely gone by now, so relaying is required
+                    //◆  rather than preferred: the owner that observed the exit has returned the pin, and asking
+                    //◆  for that exact identity again can only answer NoPin, which establishes nothing.
+                    Assert.Equal(1, launcher.Releases);
+                    Assert.Equal(ExitPinRelease.NoPin, launcher.ReleaseExited(driver, Cut(Budget), CancellationToken.None));
+
                     //◆ the ordinary bounded course, each pass on its own fresh cut of the shipping pass
-                    //◆  length. Convergence is the subject; one pass sufficing is not claimed.
+                    //◆  length, with the relayed answer supplied as the composition relays it. Convergence is the
+                    //◆  subject; one pass sufficing is not claimed.
                     int passes = 0;
                     ProviderCloseOutcome retired = null;
                     while (passes < RetirePasses)
                     {
-                        retired = provider.Retire(null, null, Cut(PassBudget), CancellationToken.None);
+                        retired = provider.Retire(Scope, settled, Cut(PassBudget), CancellationToken.None);
                         passes++;
                         if (retired.Status == ProviderStatus.Done && retired.CallbacksStillRunning == 0) break;
                         if (retired.Status == ProviderStatus.Failed || retired.Status == ProviderStatus.Closed) break;
@@ -764,9 +806,15 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     int handedOver = ingress.Events().Length;
                     Assert.True(handedOver >= 1, "no frame was ever handed over, so no reservation was ever live: " + ingress.Describe());
 
+                    //◆ and the exit that was accounted is the relayed one, by that scope, not a pin read
+                    //◆  this provider no longer holds: the branch is named so a later change of route is visible.
+                    string identity = provider.ReadDriverIdentity();
+                    Assert.Contains("release scope-retired:Execution/scope-chrome", identity);
+                    Assert.Contains("exitObserved true", identity);
+
                     //◆ and the third ask changes nothing: Done again, the same one end, and not a single
                     //◆  further event, so the release above is terminal rather than merely first.
-                    ProviderCloseOutcome again = provider.Retire(null, null, Cut(Budget), CancellationToken.None);
+                    ProviderCloseOutcome again = provider.Retire(Scope, settled, Cut(Budget), CancellationToken.None);
                     Assert.Equal(ProviderStatus.Done, again.Status);
                     Assert.Equal(0, again.CallbacksStillRunning);
                     Assert.Equal(1, ingress.Ends);
@@ -778,10 +826,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 {
                     //◆ this case's owned resources are retired and accounted whatever the assertion did; the
                     //◆  Job's own disposal still owns the native cleanup, and the profile accounting is asked only
-                    //◆  on a course that actually completed, as the shared retirement helper also does.
+                    //◆  on a course that actually completed, as the shared retirement helper also does. The scope's
+                    //◆  retirement is asked here only if the course above never reached it, and nothing is required
+                    //◆  of that fallback answer: it is cleanup, not this case's evidence.
                     try
                     {
-                        Assert.Equal(RetireOwnedStatus.Retired, launcher.Retire(new RetireOwnedRequest(Scope, Cut(Budget)), CancellationToken.None).Status);
+                        if (!scopeRetired) launcher.Retire(new RetireOwnedRequest(Scope, Cut(Budget)), CancellationToken.None);
                         if (failure == null) AccountedCleanupAfterCustody(provider, launcher);
                     }
                     catch (Exception cleanup)
@@ -812,6 +862,16 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 }
             }
             if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+        }
+
+        //◆ the exact identities a scope's own retirement still holds, for a receipt line or a failing
+        //◆  message. A default list is named as unestablished rather than read as empty.
+        private static string StillOwned(RetireOwnedResult retired)
+        {
+            if (retired == null) return "no answer";
+            if (retired.StillOwned.IsDefault) return "unestablished";
+            return string.Join(",", retired.StillOwned.Select(each => each == null
+                ? "null" : each.Pid.ToString(CultureInfo.InvariantCulture)));
         }
 
         //◆ The provider half of the quiet-page promise, which only a real browser can show: a page that stops
