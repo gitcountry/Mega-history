@@ -903,8 +903,7 @@ namespace Mega.Tests.CooperationGuarantees
             //◆ The configured destination is this case's own short publication root (ReadSelectionRecordCourse's
             //◆  own field, not a directory beside the record bytes); see its own declaration for why it must be
             //◆  short and separate.
-            var options = new WorkerOptions(course.Root, course.RootPath, TimeSpan.FromSeconds(30), 16,
-                TimeSpan.FromSeconds(1), course.PublicationRoot, course.Clock);
+            var options = new WorkerOptions(course.Root, course.RootPath, 16, course.PublicationRoot, course.Clock);
             //◆ Every collaborator the shipping composition supplies is now required at construction, so this
             //◆  spine states each one as what it actually is HERE: the real frame cleanup over this case's own
             //◆  root, which sweeps only frames no accepted window or retained still promises; the two global
@@ -931,8 +930,7 @@ namespace Mega.Tests.CooperationGuarantees
         //◆ not finish. Nothing here is encoded, certified, published or swept into a success.
         private static IRecovery Worker(ReadSelectionRecordCourse course, ExecutionFactsOffer facts)
         {
-            var options = new WorkerOptions(course.Root, course.RootPath, TimeSpan.FromSeconds(30), 16,
-                TimeSpan.FromSeconds(1), null, course.Clock);
+            var options = new WorkerOptions(course.Root, course.RootPath, 16, null, course.Clock);
             WorkerObligationsOffer worker = ExecutionObligationsBox.CreateWorker(options, facts.Courses,
                 facts.Read, facts.Outcome, CaptureBox.CreateWindowUnion(),
                 CaptureBox.CreateCleanup(new CaptureOptions(course.Root, course.Clock)), new UnstartedEncoder(),

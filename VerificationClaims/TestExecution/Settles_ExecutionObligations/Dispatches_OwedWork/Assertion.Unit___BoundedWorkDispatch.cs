@@ -226,6 +226,49 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Null(ports.Cursors[3]);
         }
 
+        //◆ A reconcile that answers Expired mid-sweep is this pass's own cut ending, not a read failure: the
+        //◆ pass stops there, settles nothing further, and leaves its continuation exactly where it was, so a
+        //◆ later pass with a healthy cut resumes the SAME unfinished page rather than skipping past what this
+        //◆ one could not reach. This is the dispatcher's own per-pass-cut law at its Unit boundary: it reacts
+        //◆ to a collaborator's Expired answer, never measures wall-clock time itself (it owns no idle budget).
+        //◇ The control is the fresh pass: the identical page served again, the same unadvanced cursor recorded
+        //◇ twice, and this time every name settles, completing the traversal.
+        [Fact]
+        public void RunDispatch_StopsAtAnExpiredCutMidSweep_AndAFreshHealthyPassCompletesTheSamePage()
+        {
+            var storage = new StorageRoot(_root.Sub("root-cut"));
+            var ports = new ScriptedDispatchFiles();
+            var record = new ScriptedRecordRead();
+            var recovery = new ScriptedRecovery();
+            record.Validates("alpha", new ExecutionBinding(storage, "alpha", "activation-alpha"));
+            record.Validates("beta", new ExecutionBinding(storage, "beta", "activation-beta"));
+            recovery.Answers("alpha", ReconcileStatus.Settled, false);
+            recovery.Answers("beta", ReconcileStatus.Expired, false);
+            recovery.Answers("beta", ReconcileStatus.Settled, false);
+            var dispatch = new WorkDispatch(storage, recovery, record, ports, ports, 10, TimeProvider.System);
+
+            ports.Pages(ImmutableArray.Create("alpha", "beta"), null, true, false);
+            DispatchSummary exhausted = dispatch.RunDispatch(new RunDispatchRequest(null, Cut()),
+                CancellationToken.None);
+            Assert.Equal(DispatchStanding.Expired, exhausted.Standing);
+            Assert.Equal(2, exhausted.Visited);
+            Assert.Equal(1, exhausted.Settled);
+            Assert.False(exhausted.TraversalComplete);
+            Assert.False(exhausted.Partial);
+            Assert.Null(ports.Cursors[0]);
+
+            ports.Pages(ImmutableArray.Create("alpha", "beta"), null, true, false);
+            DispatchSummary healthy = dispatch.RunDispatch(new RunDispatchRequest(null, Cut()),
+                CancellationToken.None);
+            //◇ The same unadvanced continuation reached the folder again: nothing this cut cost was skipped.
+            Assert.Null(ports.Cursors[1]);
+            Assert.Equal(DispatchStanding.Idle, healthy.Standing);
+            Assert.Equal(2, healthy.Visited);
+            Assert.Equal(2, healthy.Settled);
+            Assert.True(healthy.TraversalComplete);
+            Assert.False(healthy.Partial);
+        }
+
         //◆ A reconcile that answers unavailable while still NAMING its own owed obligation is work this worker
         //◆ cannot advance, not an untrusted read: a completed traversal reaching only such work is Unavailable,
         //◆ so its caller can finish honestly instead of reading a still-owed root as quiet.
