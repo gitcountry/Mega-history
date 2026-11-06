@@ -161,7 +161,14 @@ namespace Mega.Tests.ProductGoals
             Assert.True(located.Launch.NormalCompletion && located.Launch.ExitCode == 0, located.Describe());
             using (JsonDocument document = JsonDocument.Parse(located.Output))
             {
-                JsonElement[] items = document.RootElement.GetProperty("answer").GetProperty("items")
+                //◆ The exact wire this case reads, pinned: the scalar rules below are this schema version's,
+                //◆  so a changed representation arrives with a changed version and reddens here by name
+                //◆  instead of being absorbed by a reader that accepts more than one shape.
+                JsonElement envelope = document.RootElement;
+                Assert.Equal("mega.offline-review", envelope.GetProperty("schema").GetString());
+                Assert.Equal(2, envelope.GetProperty("schemaVersion").GetInt32());
+                Assert.Equal("locate", envelope.GetProperty("view").GetString());
+                JsonElement[] items = envelope.GetProperty("answer").GetProperty("items")
                     .EnumerateArray().ToArray();
                 Assert.Equal(2, items.Length);
                 AssertFrozen(items, FirstTest, FirstCadenceMs, firstExpected, located);
@@ -181,8 +188,28 @@ namespace Mega.Tests.ProductGoals
             JsonElement policy = activation.GetProperty("policy");
             Assert.Equal("Resolved", policy.GetProperty("kind").GetString());
             Assert.Equal(TimeSpan.FromMilliseconds(cadenceMs).Ticks,
-                policy.GetProperty("terms").GetProperty("capture").GetProperty("frameCadenceTicks").GetInt64());
+                Ticks(policy.GetProperty("terms").GetProperty("capture"), "frameCadenceTicks", located));
             Assert.Equal(expectedDigest, policy.GetProperty("digest").GetString());
+        }
+
+        //◆ One tick count in the representation this wire mandates: an Int64 as an invariant decimal JSON
+        //◆  string, never a JSON number (the schema's own scalar rules; the renderer quotes every Int64 while
+        //◆  it leaves Int32 bare). Read as exactly that one shape — a number here is drift and must redden,
+        //◆  which is why nothing falls back to a second reading — and parsed with no sign, separator or other
+        //◆  number form admitted.
+        //◆ Its range is the contract's own: a tick count at least the one millisecond the tuning grammar
+        //◆  requires, and well under a day, so a value rendered in milliseconds or in another unit fails here
+        //◆  rather than being compared as if it were ticks.
+        private static long Ticks(JsonElement owner, string name, CommandRun located)
+        {
+            JsonElement value = owner.GetProperty(name);
+            Assert.Equal(JsonValueKind.String, value.ValueKind);
+            string text = value.GetString();
+            long ticks;
+            Assert.True(long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out ticks),
+                name + " is not an invariant decimal Int64 string: " + text + "; " + located.Describe());
+            Assert.InRange(ticks, TimeSpan.TicksPerMillisecond, TimeSpan.TicksPerDay);
+            return ticks;
         }
 
         //◆ The lowercase SHA-256 hex of a file's exact bytes, which is the same convention the frozen content
