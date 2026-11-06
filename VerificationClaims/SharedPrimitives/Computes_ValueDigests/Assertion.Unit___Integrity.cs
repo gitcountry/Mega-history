@@ -9,7 +9,6 @@ using Xunit;
 
 namespace Mega.Tests.SharedPrimitives.Computes_ValueDigests
 {
-    //◇ Every expected digest is a literal computed outside Mega, never from ValueDigest.
     public sealed class IntegrityUnitTest
     {
         private static string Of(params string[] values) { return ValueDigest.Of(ImmutableArray.Create(values)); }
