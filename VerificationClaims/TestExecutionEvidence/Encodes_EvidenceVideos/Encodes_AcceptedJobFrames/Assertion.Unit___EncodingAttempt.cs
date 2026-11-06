@@ -808,6 +808,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 + " finalize calls: it re-issued the slice this owner refuses while holding the completed "
                 + "Finalize reply, so that reply is unreachable and this attempt keeps its session, its "
                 + "exclusion and the one slot with no remaining route to a terminal answer");
+            //◇ Pinned independently of the Busy rule above: the resumption did not re-issue the slice at all.
+            Assert.Equal(1, session.EncodeCalls);
             Assert.Equal(1, port.RetainedDeliveries);
             Assert.False(port.RetainedReplyHeld);
             Assert.Equal(VideoProcessingStatus.Verified, resumed.Status);
@@ -823,6 +825,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(VideoProcessingStatus.Verified,
                 subject.ProcessVideo(Processing(cut, Execution, "job-2", "attempt-2"),
                     CancellationToken.None).Status);
+            //◇ Verified alone cannot tell a fresh encode from a stale Finalized phase carried over: a
+            //◇  resumed Decode of the scripted answer would also qualify Verified while this successor's
+            //◇  own slice and finalize were never issued. The phase reset is what the whole design rests
+            //◇  on, so it gets its own discriminating assertion here rather than only its slot effect.
+            Assert.Equal(1, next.EncodeCalls);
+            Assert.Equal(1, next.FinalizeCalls);
         }
 
         //◆ The same duty for the course's last native operation: a DecodeBack whose body completed Decoded
