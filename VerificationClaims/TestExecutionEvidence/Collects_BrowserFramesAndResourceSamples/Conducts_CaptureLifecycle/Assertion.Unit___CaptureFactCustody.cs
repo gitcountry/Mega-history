@@ -445,6 +445,62 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
+        //◆ A disclosure of a refused gap still states WHICH source was degraded: the refused row's own typed
+        //◆ origin travels into it unchanged, so an investigator reading only the disclosure learns the same
+        //◆ source the refused row named. It is neither dropped to unestablished nor restated as another source,
+        //◆ and the facts the original established -- its own Source text, kind, extent, obligation and
+        //◆ observation -- travel with it rather than being rebuilt. Only the foreign command is dropped, which
+        //◆ is what keeps the disclosure writable at a binding that refused the original.
+        //◇ The origin here is this producer's own literal, so the disclosure carries it. The normalization to
+        //◇ an honest unestablished origin applies to a value outside the declared set, which no producer this
+        //◇ owner appends through can supply, so that branch is not reachable from here and is not claimed.
+        [Fact]
+        public void Retire_DisclosesTheRefusedGapsOwnSourceRatherThanDroppingOrRestatingIt()
+        {
+            var arrangement = new CaptureLifecycleArrangement("retire-gap-disclosure-origin");
+            arrangement.Run(() =>
+            {
+                ICaptureControl control = arrangement.Capture();
+                arrangement.Stream.AnswerAdmitted(42L);
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(arrangement.Activation(64,
+                    CaptureLifecycleArrangement.Video(TriggerClass.BlockingFailure,
+                        EvidenceRequirement.Required)), arrangement.Cut(), arrangement.Cut(),
+                    CancellationToken.None).Standing);
+                GapFact gap = arrangement.Gap("gap-series-origin", GapKind.Missing);
+                Assert.Equal(EvidenceSourceKind.ResourceSeries, gap.Origin);
+                arrangement.Series.AnswerRetireGap(gap);
+                //◆ The one honest permanent refusal this port actually answers for an existing row.
+                arrangement.Record.ConflictingGapId = gap.Identity;
+                var terminal = arrangement.Terminal(TerminalOutcome.Failed);
+                ObservationTime cutoff = arrangement.Sample(8000L);
+
+                CaptureAnswer retired = control.RetireCapture(terminal, cutoff, arrangement.Cut(),
+                    CancellationToken.None);
+
+                //◆ The refused attempt is positively witnessed before anything is read off the disclosure.
+                Assert.Equal(2, arrangement.Record.GapAttempts.Count);
+                Assert.Same(gap, arrangement.Record.GapAttempts[0]);
+                GapFact disclosure = arrangement.Record.GapAttempts[1];
+                Assert.NotEqual(gap.Identity, disclosure.Identity);
+
+                Assert.Equal(EvidenceSourceKind.ResourceSeries, disclosure.Origin);
+                Assert.Equal(gap.Source, disclosure.Source);
+                Assert.Equal(gap.Kind, disclosure.Kind);
+                Assert.Same(gap.Extent, disclosure.Extent);
+                Assert.Same(gap.Obligation, disclosure.Obligation);
+                Assert.Same(gap.Observed, disclosure.Observed);
+                Assert.Null(disclosure.Command);
+                //◆ The disclosure says why it exists instead of repeating the original's own reason.
+                Assert.NotEqual(gap.Reason, disclosure.Reason);
+
+                //◆ And the owner progresses on it: the disclosure is the row that lands, the closure names it,
+                //◆ and this retirement completes rather than owing the refused original for ever.
+                Assert.Equal(CaptureStanding.Retired, retired.Standing);
+                Assert.Same(disclosure, Assert.Single(arrangement.Record.Gaps));
+                Assert.Equal(disclosure.Identity, Assert.Single(Assert.Single(arrangement.Record.Closures).GapIds));
+            });
+        }
+
         [Fact]
         public void Retire_KeepsClosureOwedWhenTheDisclosureItselfConflicts()
         {
