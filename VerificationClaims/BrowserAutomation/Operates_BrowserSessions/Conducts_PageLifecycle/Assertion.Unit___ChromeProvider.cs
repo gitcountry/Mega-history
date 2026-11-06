@@ -269,6 +269,64 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return "data:text/html," + Uri.EscapeDataString(html);
         }
 
+        //◆ a page that really repaints for about a second and then stops for good: #tick changes every 30 ms
+        //◆  for 32 updates and the interval clears itself, so nothing in this document drives a later paint.
+        private static string SettlingPage()
+        {
+            const string html = "<div id='tick'>0</div><script>var n = 0; var h = setInterval(function () { n++; document.getElementById('tick').textContent = String(n); if (n >= 32) clearInterval(h); }, 30)</script>";
+            return "data:text/html," + Uri.EscapeDataString(html);
+        }
+
+        //◆ a page with two known full-viewport colours and its own witness of each actual PAINT: on load the
+        //◆  fill is the start colour and #state becomes "start" only after two animation frames. #margin is a
+        //◆  small OUTER-MARGIN-ONLY repaint (top-left 8x8, never the sampled middle half) that keeps the cast
+        //◆  fed until a real stop action (#stopMargin) clears it; a click on the fill then paints the final
+        //◆  colour and witnesses it the same way, clearing the margin too (idempotent), so no animation runs
+        //◆  after the final transition.
+        private static string TwoStatePage()
+        {
+            string html = "<style>html,body{margin:0;height:100%;overflow:hidden}"
+                + "#fill{position:fixed;left:0;top:0;width:100%;height:100%;background:" + Rgb(StartFill) + "}"
+                + "#margin{position:fixed;left:0;top:0;width:8px;height:8px;background:#000}"
+                + "#state{position:fixed;left:-9999px;top:0}"
+                + "#stopMargin{position:fixed;left:8px;top:24px;width:8px;height:8px}</style>"
+                + "<div id='fill'></div><div id='margin'></div><div id='state'></div>"
+                + "<div id='stopMargin'></div><script>"
+                + "var fill=document.getElementById('fill'),margin=document.getElementById('margin'),"
+                + "state=document.getElementById('state'),stop=document.getElementById('stopMargin');"
+                + "var mn=0,mh=setInterval(function(){mn++;margin.style.background=(mn%2?'#fff':'#000');},30);"
+                + "stop.addEventListener('click',function(){clearInterval(mh);});"
+                + "function painted(name){requestAnimationFrame(function(){requestAnimationFrame(function(){"
+                + "state.textContent=name;});});}"
+                + "fill.addEventListener('click',function(){clearInterval(mh);fill.style.background='"
+                + Rgb(FinalFill) + "';painted('final');});painted('start');</script>";
+            return "data:text/html," + Uri.EscapeDataString(html);
+        }
+
+        //◆ the picture reader: this page hands exactly the delivered base64 text to the BROWSER'S OWN image
+        //◆  decoder, draws the picture at its natural size and publishes that size and the mean colour of its
+        //◆  middle half as text. A mean over a region, never one pixel, so lossy JPEG noise cannot decide the
+        //◆  answer; the middle half, so no edge reaches it. A decode or canvas failure publishes its own text
+        //◆  instead of a colour, so it fails the reading caller rather than passing as a zero.
+        //◇ The base64 is appended unescaped between two escaped halves: its alphabet (A-Z a-z 0-9 + / =) needs
+        //◇  no percent-encoding inside a data URL, and the framework's own escape refuses an input this long.
+        private static string PictureReaderPage(string encoded)
+        {
+            const string head = "<style>html,body{margin:0;background:#000}</style><img id='picture'>"
+                + "<div id='probe'></div><script>var i=document.getElementById('picture'),"
+                + "out=document.getElementById('probe');i.onload=function(){try{"
+                + "var c=document.createElement('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;"
+                + "var x=c.getContext('2d');x.drawImage(i,0,0);var w=c.width,h=c.height,"
+                + "sx=Math.floor(w/4),sy=Math.floor(h/4),sw=Math.max(1,Math.floor(w/2)),"
+                + "sh=Math.max(1,Math.floor(h/2));var d=x.getImageData(sx,sy,sw,sh).data,r=0,g=0,b=0,"
+                + "n=d.length/4;for(var k=0;k<d.length;k+=4){r+=d[k];g+=d[k+1];b+=d[k+2];}"
+                + "out.textContent=w+','+h+','+Math.round(r/n)+','+Math.round(g/n)+','+Math.round(b/n);}"
+                + "catch(e){out.textContent='read-failed:'+e.message;}};"
+                + "i.onerror=function(){out.textContent='decode-failed';};i.src='data:image/jpeg;base64,";
+            const string tail = "';</script>";
+            return "data:text/html," + Uri.EscapeDataString(head) + encoded + Uri.EscapeDataString(tail);
+        }
+
         //◆ a page whose load is held by a busy script for about 2.5 s; #act records a click in #result.
         private static string BusyPage()
         {
@@ -626,6 +684,286 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(0, frame.Encoded.Length % 4);
             Assert.Same(Session, frame.Session);
             Assert.Equal("exec-1", frame.ExecutionId);
+        }
+
+        //◆ The provider half of the quiet-page promise, which only a real browser can show: a page that stops
+        //◆  repainting hands a real sample over to ingress, and the cast is then observed silent across its
+        //◆  own settle window instead of producing further samples. Whether a still page's last sample is kept
+        //◆  is the queue's own rule, proved on a controlled clock; whether a sample arrives and the cast then
+        //◆  falls silent is this fact.
+        //◆ What this does NOT establish, so the name cannot be read for more than it is: that the handed-over
+        //◆  sample is the page's FINAL paint. Nothing here decodes the bytes or compares them with an earlier
+        //◆  sample, and this suite has no visual oracle, so a cast that stopped one paint early would pass
+        //◆  identically. The sample is established as real, of this session and of this cast, nothing more.
+        //◆ Bounds are this case's own observation windows, never a product promise: the settle poll ends
+        //◆  when the handed-over count has not moved for SettleQuietMs inside the shared watchdog, and the
+        //◆  quiet window that follows is a fixed observation of a page already established as still. A page
+        //◆  that never settles exhausts the watchdog and fails here rather than being waited out.
+        //◇ The quiet-window count is recorded, not thresholded: a compositor that keeps painting a still
+        //◇  page is exactly the fact a later delayed-acknowledgement experiment would need, and this case
+        //◇  must report it rather than fail on a number nobody has accepted.
+        [Fact]
+        public void ChromeProvider_HandsOverASample_AndTheCastIsThenSilentAcrossItsOwnSettleWindow()
+        {
+            using (var launcher = new JobLaunchedChrome())
+            {
+                var ingress = new RecordingIngress();
+                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System),
+                    ingress, TimeProvider.System);
+                IProviderPage page = Opened(provider, launcher);
+                Assert.Equal(ProviderStatus.Done,
+                    page.Subscribe(Bounds, Session, Cut(Budget), CancellationToken.None).Status);
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate,
+                    SettlingPage(), null, Cut(Budget), CancellationToken.None).Status);
+
+                //◆ the moving phase really produced samples through this provider's own callback.
+                AssertFrameForSession(ingress.AwaitFrame());
+
+                int settled = 0;
+                Assert.True(Within(() =>
+                {
+                    int seen = FramesHandedOver(ingress);
+                    if (seen == settled && seen > 0) return true;
+                    settled = seen;
+                    Thread.Sleep(SettleQuietMs);
+                    return false;
+                }), "the page never stopped handing over samples within the watchdog: "
+                    + ingress.Describe());
+
+                FrameEvent last = LastFrameHandedOver(ingress);
+                //◆ the last sample handed over is a real sample of this session, with its own encoded bytes
+                //◆  and its own receipt in the host's own clock domain: nothing invented and nothing re-timed.
+                AssertFrameForSession(last);
+                Assert.Equal(ScriptedHostObservation.Domain, last.Source.ClockDomain);
+                Assert.False(last.Source.SourceKnown);
+
+                Thread.Sleep(QuietObservationMs);
+                int afterQuiet = FramesHandedOver(ingress);
+                _output.WriteLine("settling page handed over " + settled.ToString(CultureInfo.InvariantCulture)
+                    + " samples before it settled and "
+                    + (afterQuiet - settled).ToString(CultureInfo.InvariantCulture) + " more in the following "
+                    + QuietObservationMs.ToString(CultureInfo.InvariantCulture)
+                    + " ms of a page already still; the cadence this provider was asked for is "
+                    + Bounds.Cadence.TotalMilliseconds.ToString(CultureInfo.InvariantCulture) + " ms");
+                Assert.DoesNotContain(ingress.Events(), each => each.Kind == FrameEventKind.Degradation);
+                Assert.Equal(0, ingress.LateEnqueues);
+
+                RetiredWithAccountedCleanup(provider, launcher);
+                Assert.Equal(0, ingress.LateEnqueues);
+            }
+        }
+
+        //◆ this case's own observation windows: how long the handed-over count must stand still before the
+        //◆  page counts as settled, and how long a settled page is then watched. Neither is a product bound.
+        private const int SettleQuietMs = 1500;
+        private const int QuietObservationMs = 3000;
+
+        private static int FramesHandedOver(RecordingIngress ingress)
+        {
+            int frames = 0;
+            foreach (FrameEvent each in ingress.Events())
+                if (each.Kind == FrameEventKind.Frame) frames++;
+            return frames;
+        }
+
+        private static FrameEvent LastFrameHandedOver(RecordingIngress ingress)
+        {
+            FrameEvent last = null;
+            foreach (FrameEvent each in ingress.Events())
+                if (each.Kind == FrameEventKind.Frame) last = each;
+            Assert.NotNull(last);
+            return last;
+        }
+
+        //◆ The provider's own final-paint scope: AFTER source flow is established (AwaitFrame, below) and the
+        //◆  page reaches a witnessed visual end state, the cast's LAST sample must be a picture of that state.
+        //◆  Not proved here: static-page initial delivery/held-frame production (the capture layer's own duty),
+        //◆  and that a silent cast means Chrome sent nothing (OnCastFrame's unreadable-message branch stays
+        //◆  unexcluded) - AwaitFrame failing is a prerequisite miss, never a missed-final-paint claim.
+        //◆ The oracle for the final state is the picture, not the bytes: byte inequality would show only that
+        //◆  something changed, while here each delivered sample is decoded and classified against the two
+        //◆  colours the document itself declares. A cast that stopped one paint early therefore fails - its last
+        //◆  picture would still classify as the start state while the page had already painted and witnessed
+        //◆  the final one.
+        //◆ Classification is relative and carries no invented bar: the mean colour of the picture's middle half
+        //◆  is nearer to one of the document's own two colours than to the other. A lossy JPEG moves that mean
+        //◆  a little; it cannot move red to blue. Geometry is asserted only as the document's own frame bound
+        //◆  allows and as identical across the two samples: the exact scale is the browser's choice, not a
+        //◆  product promise.
+        //◇ The decoder is the browser's own, reached through the ordinary Navigate and read affordances, with no
+        //◇  new dependency, capability, managed imaging route or product seam. Its one limit is stated rather
+        //◇  than hidden: an encoder and a decoder of a single engine that agreed on the same wrong colour would
+        //◇  satisfy this, which is a different defect from the one this case exists for.
+        //◇ Every custody and quiet claim is made BEFORE the two reader navigations, because those re-point this
+        //◇  page while the cast is still live: nothing asserted after them depends on the cast staying silent.
+        [Fact]
+        public void ChromeProvider_HandsOverAPictureOfThePagesOwnFinalState_WhenItStopsAtAWitnessedEndState()
+        {
+            using (var launcher = new JobLaunchedChrome())
+            {
+                var ingress = new RecordingIngress();
+                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System),
+                    ingress, TimeProvider.System);
+                IProviderPage page = Opened(provider, launcher);
+                Assert.Equal(ProviderStatus.Done,
+                    page.Subscribe(Bounds, Session, Cut(Budget), CancellationToken.None).Status);
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate,
+                    TwoStatePage(), null, Cut(Budget), CancellationToken.None).Status);
+
+                //◆ established flow, positively witnessed before either state is measured; fails here, on
+                //◆  AwaitFrame's own watchdog message, if the cast never hands over one.
+                AssertFrameForSession(ingress.AwaitFrame());
+
+                //◆ a real stop action, not a timing guess: clears the margin marker now that flow is
+                //◆  established, so the settle-based reads below see an unchanging page as they did before
+                //◆  the margin existed.
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget,
+                    "#stopMargin", null, Cut(Budget), CancellationToken.None).Status);
+
+                //◆ the page's own witness that the start colour was really painted, and then the cast's last
+                //◆  word on that unchanging page. Both samples are taken at a settled cast rather than by
+                //◆  waiting for a further one: this document paints only when it changes, so demanding a new
+                //◆  sample after a witness would wait on a frame the browser has no reason to produce.
+                Assert.True(Within(() =>
+                    Actual(Read(page, BrowserReadKind.TextContent, "#state")) == "start"), ingress.Describe());
+                int atStart = SettledCount(ingress);
+                FrameEvent startSample = LastFrameHandedOver(ingress);
+
+                //◆ a real click on the fill, handled by the page, which then witnesses its own final paint.
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget,
+                    "#fill", null, Cut(Budget), CancellationToken.None).Status);
+                Assert.True(Within(() =>
+                    Actual(Read(page, BrowserReadKind.TextContent, "#state")) == "final"), ingress.Describe());
+                //◆ the cast settles again, so the sample below is its last word on the witnessed end state. A
+                //◆  cast that produced nothing at all after that paint leaves the start picture as its last
+                //◆  word, and the classification below then fails on the picture rather than on a timeout -
+                //◆  which is exactly the defect this case exists to show, not a flake to retry.
+                int atFinal = SettledCount(ingress);
+                FrameEvent finalSample = LastFrameHandedOver(ingress);
+
+                AssertFrameForSession(startSample);
+                AssertFrameForSession(finalSample);
+                //◆ both samples carry their own observed receipt in the host's own clock domain and no claimed
+                //◆  source tick: a raw receipt, never a generation time this provider cannot know.
+                Assert.Equal(ScriptedHostObservation.Domain, startSample.Source.ClockDomain);
+                Assert.Equal(ScriptedHostObservation.Domain, finalSample.Source.ClockDomain);
+                Assert.False(startSample.Source.SourceKnown);
+                Assert.False(finalSample.Source.SourceKnown);
+                Assert.DoesNotContain(ingress.Events(), each => each.Kind == FrameEventKind.Degradation);
+                Assert.Equal(0, ingress.LateEnqueues);
+                _output.WriteLine("samples handed over: " + atStart.ToString(CultureInfo.InvariantCulture)
+                    + " by the settled start state and "
+                    + (atFinal - atStart).ToString(CultureInfo.InvariantCulture)
+                    + " more after the page witnessed its final paint");
+
+                DeliveredPicture start = ReadPicture(page, startSample.Encoded);
+                DeliveredPicture final = ReadPicture(page, finalSample.Encoded);
+                Assert.InRange(final.Width, 1, Bounds.MaxWidth);
+                Assert.InRange(final.Height, 1, Bounds.MaxHeight);
+                Assert.Equal(start.Width, final.Width);
+                Assert.Equal(start.Height, final.Height);
+                //◆ the decisive pair: the earlier sample is a picture of the start state and the cast's last
+                //◆  word is a picture of the final state. The second assertion is the one a missed final paint
+                //◆  fails; the first establishes that this classification really does discriminate here.
+                Assert.True(Nearer(start.Mean, StartFill, FinalFill),
+                    "the sample handed over at the start state is not a picture of it: " + PictureText(start));
+                Assert.True(Nearer(final.Mean, FinalFill, StartFill),
+                    "the cast's last sample is not a picture of the page's witnessed final state: "
+                    + PictureText(final));
+
+                RetiredWithAccountedCleanup(provider, launcher);
+                Assert.Equal(0, ingress.LateEnqueues);
+            }
+        }
+
+        //◆ waits until the handed-over count has stood still for one settle window and answers it: the cast's
+        //◆  last word on a page that is no longer changing. A page that never stops exhausts the watchdog and
+        //◆  fails rather than being waited out. The neighbouring quiet case keeps its own inline observation,
+        //◆  which is accepted as it stands and is deliberately not disturbed here.
+        private static int SettledCount(RecordingIngress ingress)
+        {
+            int settled = 0;
+            Assert.True(Within(() =>
+            {
+                int seen = FramesHandedOver(ingress);
+                if (seen == settled && seen > 0) return true;
+                settled = seen;
+                Thread.Sleep(SettleQuietMs);
+                return false;
+            }), "the page never stopped handing over samples within the watchdog: " + ingress.Describe());
+            return settled;
+        }
+
+        //◆ the two full-viewport colours this case's own document declares, written once and used both to build
+        //◆  that page and to classify what came back, so the oracle cannot drift from the document.
+        private static readonly int[] StartFill = { 255, 0, 0 };
+        private static readonly int[] FinalFill = { 0, 0, 255 };
+
+        private static string Rgb(int[] colour)
+        {
+            return "rgb(" + colour[0].ToString(CultureInfo.InvariantCulture) + ","
+                + colour[1].ToString(CultureInfo.InvariantCulture) + ","
+                + colour[2].ToString(CultureInfo.InvariantCulture) + ")";
+        }
+
+        //◆ what the browser's own decoder made of one delivered sample.
+        private sealed class DeliveredPicture
+        {
+            internal DeliveredPicture(int width, int height, int[] mean)
+            {
+                Width = width;
+                Height = height;
+                Mean = mean;
+            }
+            internal int Width { get; }
+            internal int Height { get; }
+            internal int[] Mean { get; }
+        }
+
+        //◆ re-points this page at the reader above and answers what the browser decoded, waiting for the
+        //◆  page's own publication instead of a pause. The reader's own failure texts reach the parse below and
+        //◆  fail the case with their message, so a decode that never happened cannot read as a colour.
+        private DeliveredPicture ReadPicture(IProviderPage page, string encoded)
+        {
+            Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate,
+                PictureReaderPage(encoded), null, Cut(Budget), CancellationToken.None).Status);
+            string published = null;
+            Assert.True(Within(() =>
+            {
+                published = Actual(Read(page, BrowserReadKind.TextContent, "#probe"));
+                return published.Length > 0;
+            }), "the picture reader published nothing for a sample of "
+                + encoded.Length.ToString(CultureInfo.InvariantCulture) + " base64 characters");
+            string[] parts = published.Split(',');
+            Assert.True(parts.Length == 5, "the picture reader answered " + published);
+            var read = new int[5];
+            for (int at = 0; at < 5; at++)
+                Assert.True(int.TryParse(parts[at], NumberStyles.None, CultureInfo.InvariantCulture,
+                    out read[at]), "the picture reader answered " + published);
+            _output.WriteLine("delivered picture " + published + " from "
+                + encoded.Length.ToString(CultureInfo.InvariantCulture) + " base64 characters");
+            return new DeliveredPicture(read[0], read[1], new[] { read[2], read[3], read[4] });
+        }
+
+        //◆ nearer to one declared colour than to the other, by squared channel distance: enough to decide
+        //◆  which state a picture shows, with no tolerance for anyone to choose.
+        private static bool Nearer(int[] mean, int[] colour, int[] other)
+        {
+            return Distance(mean, colour) < Distance(mean, other);
+        }
+
+        private static int Distance(int[] left, int[] right)
+        {
+            int total = 0;
+            for (int at = 0; at < 3; at++) total += (left[at] - right[at]) * (left[at] - right[at]);
+            return total;
+        }
+
+        private static string PictureText(DeliveredPicture picture)
+        {
+            return picture.Width.ToString(CultureInfo.InvariantCulture) + "x"
+                + picture.Height.ToString(CultureInfo.InvariantCulture) + " mean " + Rgb(picture.Mean)
+                + ", start " + Rgb(StartFill) + ", final " + Rgb(FinalFill);
         }
 
         //◇ The clock is made to throw only while the case waits on the animated page's frames, when nothing else
@@ -1150,37 +1488,19 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◆ Three different negatives, each positively established by the branch it actually reaches.
-        //◆  Failed is only the settled negative: the provider's own pre-dispatch resolution found no node, so
-        //◆  nothing was dispatched (target-missing). CompletionUnknown is an unresolved target, where the
-        //◆  selector cannot be parsed at all: that establishes neither presence nor absence while this call's cut
-        //◆  is still wide open (target-unresolved). Expired is this call returning at its own cut with the action
-        //◆  still unsettled.
-        //◆ The never-actionable target belongs to the Expired leg, not the unknown one. The provider gives
-        //◆  each acting call an SDK timeout derived from its own remaining cut, so a target that never becomes
-        //◆  actionable keeps the SDK waiting exactly as long as the cut allows and the cut lapses first, which is
-        //◆  the contract's own meaning for Expired ("the call returned at its cut unsettled"). A deliberately
-        //◆  short budget establishes that honestly and quickly instead of spending a whole default budget doing it.
-        //◇ This leg previously expected CompletionUnknown from the hidden control, carried over from the old
-        //◇  SDK, which failed a not-visible click immediately and well inside the cut. Playwright instead auto-waits
-        //◇  actionability until the timeout it was given, so under the current mapping the cut always lapses first
-        //◇  and CompletionUnknown is unreachable from this premise. Root's native run showed exactly that (Expired
-        //◇  after the full budget). The classification is the contract's; the old premise was the defect.
-        //◇ The missing and unresolved legs are pinned by their own ProviderCode because each is this
-        //◇  provider's one documented code for that exact branch (Surface.Required___ChromeProvider.cs: ProviderCode
-        //◇  is this call's own diagnostic, "never certifying anything beyond its own text"). The Expired leg is
-        //◇  deliberately NOT pinned to a diagnostic string: Root's native run answered Expired through "call:timeout"
-        //◇  (Classify read the exception after the native SDK's own action timeout fired), not "call:Expired" (Await
-        //◇  observing the cut lapsed first). Both are this provider's own diagnostic for the same race at the same
-        //◇  boundary -- native SDK timeout and this call's own cut answer, legitimately either order near it -- and
-        //◇  the contract draws no business meaning from which one arrives; only Status does. Asserting one exact
-        //◇  string here would make the case depend on which side of that race ran, not on the guarantee.
+        //◆ Three branches, each positively reached: Failed is the settled negative (resolved to no node
+        //◆  before dispatch); CompletionUnknown is an unresolved target (selector unparseable, establishing
+        //◆  neither presence nor absence); Expired is this call's own cut lapsing while its SDK wait is still
+        //◆  open. The SDK's own timeout can race this call's cut either way, so the hidden leg runs on a
+        //◆  HookedSystemClock: the test jumps that clock, inside the provider's own await, past the hidden
+        //◆  target's cut, deterministically producing Expired instead of depending on which side wins.
         [Fact]
         public void ChromeProvider_AnswersFailedOnlyForASettledNegative_UnknownForAnUnresolvedTarget_AndExpiredAtItsOwnCut()
         {
             using (var launcher = new JobLaunchedChrome())
             {
-                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), TimeProvider.System);
+                var clock = new HookedSystemClock();
+                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
                 IProviderPage page = Opened(provider, launcher);
                 Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, HiddenTargetPage(), null, Cut(Budget), CancellationToken.None).Status);
 
@@ -1196,27 +1516,37 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal("target-unresolved", unresolved.ProviderCode);
                 Assert.False(unresolved.DeliveryObserved);
 
-                //◆ the never-actionable target returns at its own short cut, unsettled. One cut, stamped
-                //◆  once and reused: the same object is read for "alive" before the call and reread for "lapsed"
-                //◆  after it, in its own TimeProvider domain, so the evidence is this cut's own answer about
-                //◆  itself rather than an independent wall-clock proxy that could disagree with it near a race.
-                MonotonicCut hiddenCut = Cut(NeverActionableBudget);
-                Assert.False(hiddenCut.Lapsed(TimeProvider.System.GetElapsedTime(hiddenCut.EntryTimestamp)),
+                //◆ this one operation's own next native await - resolution or dispatch, whichever arms
+                //◆  first - is a valid in-flight boundary for its own cut; jumped is the positive witness.
+                bool jumped = false;
+                clock.AtNextTimer(() =>
+                {
+                    jumped = true;
+                    clock.Jump(TimeSpan.FromHours(1));
+                });
+
+                //◆ one cut, stamped once on this clock and reused: read for "alive" before the call and
+                //◆  reread for "lapsed" after it, in the same TimeProvider domain the provider itself reads.
+                MonotonicCut hiddenCut = clock.Cut(NeverActionableBudget);
+                Assert.False(hiddenCut.Lapsed(clock.GetElapsedTime(hiddenCut.EntryTimestamp)),
                     "the never-actionable target's cut was already lapsed before its call was even made");
                 ProviderOperationOutcome hidden = page.Execute(CommandIntent.ActivateTarget, "#hidden", null, hiddenCut, CancellationToken.None);
                 Assert.Equal(ProviderOperationStatus.Expired, hidden.Status);
                 Assert.False(hidden.DeliveryObserved);
-                Assert.True(hiddenCut.Lapsed(TimeProvider.System.GetElapsedTime(hiddenCut.EntryTimestamp)),
+                Assert.True(jumped, "the clock-jump hook never ran, so this leg's Expired answer came from a real race, not the controlled cut");
+                Assert.True(hiddenCut.Lapsed(clock.GetElapsedTime(hiddenCut.EntryTimestamp)),
                     "the call answered Expired but its own original cut has not lapsed, so that answer did not come from this cut");
 
-                //◆ nothing was ever dispatched to either target, and no late replay arrives.
-                Assert.Equal("", Actual(Read(page, BrowserReadKind.TextContent, "#clicks")));
+                //◆ nothing was ever dispatched to either target, and no late replay arrives. Every read and
+                //◆  action from here on takes a fresh cut from this same jumped clock, never the static
+                //◆  system cut, so none of it is read as already lapsed by the provider's own clock.
+                Assert.Equal("", Actual(page.Observe(new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty), "#clicks", clock.Cut(Budget), CancellationToken.None)));
 
                 //◆ healthy progress afterwards, and only the one real action is recorded.
-                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget, "#visible", null, Cut(Budget), CancellationToken.None).Status);
-                Assert.Equal("visible;", Actual(Read(page, BrowserReadKind.TextContent, "#clicks")));
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget, "#visible", null, clock.Cut(Budget), CancellationToken.None).Status);
+                Assert.Equal("visible;", Actual(page.Observe(new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty), "#clicks", clock.Cut(Budget), CancellationToken.None)));
 
-                RetiredWithAccountedCleanup(provider, launcher);
+                RetiredWithAccountedCleanup(provider, launcher, clock.Cut(Budget));
             }
         }
 

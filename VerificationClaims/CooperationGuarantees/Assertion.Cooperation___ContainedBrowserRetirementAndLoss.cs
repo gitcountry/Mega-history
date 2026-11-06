@@ -17,6 +17,7 @@ namespace Mega.Tests.CooperationGuarantees
     //◆  observer establishes the exit after B1 releases its pin. Retirement accepts either outcome of B1's kill racing
     //◆  the provider's own connection cut; the control loss is provoked deterministically only through B1's
     //◆  Intervene, before any retirement; no death is scripted.
+    [Collection("Mega real Chrome provider")]
     public sealed class ContainedBrowserRetirementAndLossCooperationTest
     {
         private static readonly TimeSpan Budget = ContainedBrowserParticipants.Budget;
@@ -39,10 +40,22 @@ namespace Mega.Tests.CooperationGuarantees
         private static SessionAnswer Established(ContainedBrowserParticipants participants, out ProcessRef root)
         {
             SessionAnswer answer = participants.Browser.Sessions.EstablishSession(new EstablishSessionRequest(participants.Binding, participants.Scope, FormPage(), participants.Attempt("establish"), participants.Cut(Budget)), CancellationToken.None);
-            Assert.Equal(SessionStatus.Established, answer.Status);
+            Assert.True(answer.Status == SessionStatus.Established, EstablishmentFacts(answer));
             root = Assert.Single(answer.Members);
             participants.HoldRoot(root);
             return answer;
+        }
+
+        //◆ the receipt's own actual code and reason for a non-Established answer, so a failed establishment
+        //◆  names its cause instead of only its status; cheap and test-side, reading fields this answer already
+        //◆  carries (SessionAnswer.ProviderCode/Refusal/BudgetExpired), never a new provider disclosure.
+        private static string EstablishmentFacts(SessionAnswer answer)
+        {
+            return answer == null ? "session establishment answer is unestablished" :
+                "session establishment answered " + answer.Status
+                + "; providerCode=" + (answer.ProviderCode ?? "none")
+                + "; refusal=" + answer.Refusal
+                + "; budgetExpired=" + answer.BudgetExpired;
         }
 
         private static BrowserBoundaryReading Boundary(ContainedBrowserParticipants participants)
