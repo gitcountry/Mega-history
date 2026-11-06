@@ -1961,28 +1961,29 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         //◆ one held cut attempt; its outcome reaches CutAttempts before the task completes, so the ledger
         //◆  never empties ahead of a recorded throw.
-        //◆ One admitted attempt's whole teardown: every step is STARTED before any is awaited, so no step
-        //◆  waits for work a later step of its own would cause. Both closes are asked first, on the caller's
-        //◆  thread, before this operation's first await; the driver's disposal is the only genuinely blocking
-        //◆  call, so it goes on its own task, started after both closes were asked and before either is
-        //◆  awaited — which is the order this file has always stated.
-        //◆ Then every started step is awaited whatever the others did, the FIRST failure is the one kept, and
-        //◆  the attempt ledger ends on every path before this task completes. A start that throws becomes its
-        //◆  own faulted task, so the steps after it still start. The disposal's return is never read as the
-        //◆  driver's exit, and nothing started here is left unawaited.
+        //◆ One admitted attempt's whole teardown, ordered by what the SDK's own lifetime requires: both
+        //◆  connections are ASKED to close first, on the caller's thread, before this operation's first await,
+        //◆  so an owner that stops a peer next cannot get ahead of those requests. Both are then awaited,
+        //◆  whatever the other did — and only after that is the driver disposed, because the transport that
+        //◆  disposal ends is the very thing those requests are travelling on. A disposal that lands under an
+        //◆  outstanding request can strand it, so the transport outlives its own async users here.
+        //◆ The FIRST failure is the one kept, the attempt ledger ends on every path before this task
+        //◆  completes, and a start that throws becomes its own faulted task so the step after it still starts.
+        //◆  The disposal's return is never read as the driver's exit, and nothing started here is left
+        //◆  unawaited.
         private async Task TeardownAsync(IBrowser browser, IBrowser late, IPlaywright driver)
         {
             CutPhase("entered");
             Task closingLate = late == null ? null : StartClose(late, "late");
             Task closingBrowser = browser == null ? null : StartClose(browser, "browser");
+            Exception failure = await Joined(closingLate, "late-close-awaiting").ConfigureAwait(false);
+            Exception closed = await Joined(closingBrowser, "browser-close-awaiting").ConfigureAwait(false);
             Task disposing = null;
             if (driver != null)
             {
                 disposing = Task.Run(() => driver.Dispose());
                 CutPhase("driver-dispose-queued");
             }
-            Exception failure = await Joined(closingLate, "late-close-awaiting").ConfigureAwait(false);
-            Exception closed = await Joined(closingBrowser, "browser-close-awaiting").ConfigureAwait(false);
             Exception disposed = await Joined(disposing, "driver-dispose-awaiting").ConfigureAwait(false);
             failure = failure ?? closed ?? disposed;
             CutPhase(failure == null ? "ended" : "ended-throwing");
@@ -2047,15 +2048,24 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             lock (_gate) _cutPhase = phase;
         }
 
-        //◆ quiet: the ledger is empty, no callback runs, the last cut attempt did not throw, and neither a
-        //◆  connection nor a driver still being acquired is in flight. The SDK's transport is not this file's to
-        //◆  observe, so no socket or receive-task term appears here; the driver's own exit stays owed.
+        //◆ quiet: the ledger is empty, no callback runs, no cut attempt is admitted and the last one did not
+        //◆  throw, and neither a connection nor a driver still being acquired is in flight. The SDK's transport
+        //◆  is not this file's to observe, so no socket or receive-task term appears here; the driver's own exit
+        //◆  stays owed.
+        //◆ The admission is read in THIS critical section, beside the ledger's own snapshot, because an
+        //◆  attempt is admitted under this gate and its task is owned after the gate is released: a reading taken
+        //◆  before entering could see neither, and answer quiet over a teardown that had already begun. Counting
+        //◆  admission and the owned task together covers that whole interval, and overlapping is deliberate -
+        //◆  this answer may never be short.
+        //◇ Lock order is the one this method already used: this gate, then the attempt ledger's own. Every
+        //◇  CutAttempts member takes only that gate and calls nothing out, so no inverse order exists.
         private int Acting()
         {
             lock (_gate)
             {
                 int acting = _pending.Count + _callbacks;
-                if (_cut.Faulted) acting++;
+                _cut.ReadAttempts(out bool admitted, out _, out _);
+                if (admitted || _cut.Faulted) acting++;
                 if (_connecting != null && !_connecting.IsCompleted) acting++;
                 if (_startingDriver != null && !_startingDriver.IsCompleted) acting++;
                 foreach (SdkPage page in _pages) acting += page.ActingLocked();

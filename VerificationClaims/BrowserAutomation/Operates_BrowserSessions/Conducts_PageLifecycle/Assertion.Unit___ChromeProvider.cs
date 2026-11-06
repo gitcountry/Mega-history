@@ -809,6 +809,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(ProviderStatus.Done, closed.Status);
                 Assert.False(page.ReadPageClosed().Closed);
                 RetiredWithAccountedCleanup(provider, launcher);
+                //◆ this representative healthy course must retire cleanly, not merely eventually: its own
+                //◆  teardown raised no fault at all, so a retirement that only reached Done by retrying after a
+                //◆  self-induced one fails here. Read from the disclosure this owner already keeps; courses that
+                //◆  legitimately need a later pass are not held to it.
+                Assert.Equal("0/none", Field(provider.ReadRetirementDiagnosis(), "cutFaultsEver"));
                 Assert.False(provider.ReadDisconnect().Disconnected);
                 Assert.Equal(0, ingress.LateEnqueues);
                 Assert.Equal(1, launcher.Launches);
@@ -992,6 +997,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 if (awaitClosePhase)
                     Assert.True(Within(() => Field(provider.ReadRetirementDiagnosis(), "cutPhase") == "browser-close-awaiting"),
                         "the teardown never reached its own wait on the browser close: " + provider.ReadRetirementDiagnosis());
+
+                //◆ re-established immediately before the stop, not only before the hold: that exact process
+                //◆  must still be ALIVE here, because a teardown that cooperatively ended the driver first would
+                //◆  leave this case stopping nothing, and a loss nobody forced must never read as a forced one.
+                Assert.Equal(ExitPinRelease.Owed, launcher.ReleaseExited(driver, Cut(Budget), CancellationToken.None));
 
                 //◆ the scope owner's own stop of that exact driver, revalidated, exit observed on the pin.
                 Assert.True(launcher.KillDriver(),
