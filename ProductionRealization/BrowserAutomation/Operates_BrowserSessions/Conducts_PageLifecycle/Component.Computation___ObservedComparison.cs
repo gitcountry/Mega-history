@@ -1,6 +1,7 @@
 //◆ Compares provider observations with authored expectations in cell order, under one closed rule set.
 //◆ Best-known arts: pure functions; explicit comparison policy.
 //◇ Minimal sufficiency: four measured literal rules over code units; no pattern engine or provider-side policy.
+using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Keeps_ExecutionFacts;
@@ -28,31 +29,31 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         internal const string NotAsciiEqualsMatcher = "not-equals-ascii-ignore-case";
         private static readonly ImmutableArray<string> Visible = ImmutableArray.Create("true");
 
-        //◆ The one applied comparison, over code units only. Neither argument is a pattern and neither is
-        //◆  normalized, trimmed or case-folded except exactly as EqualsAsciiIgnoreCase states.
+        //◆ The one applied comparison. Neither argument is a pattern and neither is normalized, trimmed or
+        //◆  case-folded except exactly as EqualsAsciiIgnoreCase states; the two searching rules are the
+        //◆  framework's own, asked for ordinally by name.
         //◆ A null expected or observed value matches nothing under any rule: it is no text to compare, not an
         //◆  empty one. An empty expected value is legitimate and every rule answers it exactly: equality only
         //◆  against another empty value, Contains and StartsWith against any value at all.
-        //◇ Framework culture-sensitive string searching is not used, and would not be admitted in a pure kind;
-        //◇ these read Length and code units, which is also what makes the ASCII fold identical on every host.
+        //◆ Every declared rule has its own branch and ANY other code matches nothing. There is no fallback rule,
+        //◆  so an undeclared code is never quietly read as one of these and no later member could inherit
+        //◆  another's comparison; a caller refuses such a code before it reaches an operation at all.
         internal static bool Matches(MatchRule rule, string observed, string expected)
         {
             if (observed == null || expected == null) return false;
             if (rule == MatchRule.OrdinalEquals) return string.Equals(observed, expected);
-            if (rule == MatchRule.StartsWith) return At(observed, expected, 0);
+            if (rule == MatchRule.StartsWith) return observed.StartsWith(expected, StringComparison.Ordinal);
+            if (rule == MatchRule.Contains) return observed.IndexOf(expected, StringComparison.Ordinal) >= 0;
             if (rule == MatchRule.EqualsAsciiIgnoreCase) return AsciiEquals(observed, expected);
-            for (int at = 0; at + expected.Length <= observed.Length; at++)
-                if (At(observed, expected, at)) return true;
             return false;
         }
 
-        //◆ Whether expected sits in observed at exactly that offset, code unit by code unit.
-        private static bool At(string observed, string expected, int offset)
+        //◆ Whether a rule code is one this comparison declares, so a request carrying any other is refused
+        //◆  before it reaches an operation. A value outside the closed set is no comparison, not a default one.
+        internal static bool Declared(MatchRule rule)
         {
-            if (offset + expected.Length > observed.Length) return false;
-            for (int at = 0; at < expected.Length; at++)
-                if (observed[offset + at] != expected[at]) return false;
-            return true;
+            return rule == MatchRule.OrdinalEquals || rule == MatchRule.Contains
+                || rule == MatchRule.StartsWith || rule == MatchRule.EqualsAsciiIgnoreCase;
         }
 
         //◆ Equal length and every code unit equal after folding A-Z to a-z and nothing else, so no other

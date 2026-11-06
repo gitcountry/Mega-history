@@ -149,6 +149,36 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
+        //◆ The four declared rules are the whole set: a code outside it is no comparison, so it matches nothing
+        //◆ whatever the values. There is no fallback rule, so an undeclared code never inherits another rule's
+        //◆ answer. Declared names that set, which is what lets a request boundary refuse the rest.
+        //◆ Matching nothing still satisfies a NEGATED row, which is precisely why refusing an undeclared code
+        //◆ before the operation runs is the protection, not this comparison's own answer (PageLifecycle.Valid).
+        //◇ The expected answers here are written out literally rather than taken from the comparison itself, and
+        //◇ the pairs chosen would each be TRUE under Contains, the rule an unguarded fall-through would have used.
+        [Fact]
+        public void Matches_DeclaresFourRulesOnly_AndAnyOtherCodeMatchesNothing()
+        {
+            foreach (MatchRule declared in new[] { MatchRule.OrdinalEquals, MatchRule.Contains,
+                MatchRule.StartsWith, MatchRule.EqualsAsciiIgnoreCase })
+                Assert.True(ObservedComparison.Declared(declared));
+            foreach (MatchRule undeclared in new[] { (MatchRule)(-1), (MatchRule)4, (MatchRule)99 })
+            {
+                Assert.False(ObservedComparison.Declared(undeclared));
+                Assert.False(ObservedComparison.Matches(undeclared, "Payroll.QuickEntry", "Payroll.QuickEntry"));
+                Assert.False(ObservedComparison.Matches(undeclared, "a Delete import? b", "Delete import?"));
+                Assert.False(ObservedComparison.Matches(undeclared, "anything", ""));
+                foreach (bool negated in new[] { false, true })
+                {
+                    ImmutableArray<string> expected = ImmutableArray.Create("Payroll.QuickEntry");
+                    ImmutableArray<CommandDetail> compared = ObservedComparison.Compare(
+                        One(Disposition.Observed, "Payroll.QuickEntry"), expected, undeclared, negated);
+                    Assert.Equal(negated, Cell(compared).Matched);
+                    Assert.Equal(negated, ObservedComparison.Satisfied(compared, expected));
+                }
+            }
+        }
+
         //◆ A row that states no rule keeps the comparison and the recorded matcher name it already had, so no
         //◆ existing operation's recorded cell changes with this amendment.
         [Fact]

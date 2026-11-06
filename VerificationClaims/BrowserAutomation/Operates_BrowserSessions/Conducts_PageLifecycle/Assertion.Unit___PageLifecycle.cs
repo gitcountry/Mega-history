@@ -744,15 +744,14 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◆ A verification frozen single decides on its first observation under every rule: a first mismatch is a
         //◆ settled Failed inside the whole remaining budget, with one provider call and one poll entry, so a value
         //◆ that would have matched later is never read.
-        //◇ The script's second answer matches, so a repoll would turn this into a pass. The rules are exercised
-        //◇ through the real protocol here to show the frozen rule actually reaches the comparison.
+        //◇ Each rule gets its own world and page because ScriptedPage's call index counts that PAGE's whole life,
+        //◇ not one operation: sharing a page would leave only the very first operation looking like a first
+        //◇ observation, and every later rule would arm its matching answer immediately. With a fresh page per
+        //◇ rule, each rule's own first observation really is the mismatch and its second really would have
+        //◇ matched, so a repoll or a lapse-then-retry is what this case kills.
         [Fact]
         public void PageLifecycle_SettlesASingleVerificationOnItsFirstObservation_UnderEveryRule()
         {
-            var world = World();
-            var page = new ScriptedPage(world.Log, "page1");
-            world.Chrome.Prepare(page);
-            SessionRef session = world.Established();
             var rules = new[] { MatchRule.OrdinalEquals, MatchRule.Contains, MatchRule.StartsWith,
                 MatchRule.EqualsAsciiIgnoreCase };
             var expectations = new[] { "01 - Weekly", "Delete import?", "01 -", "dd" };
@@ -760,6 +759,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             for (int at = 0; at < rules.Length; at++)
             {
                 string later = matching[at];
+                var world = World();
+                var page = new ScriptedPage(world.Log, "page1");
+                world.Chrome.Prepare(page);
+                SessionRef session = world.Established();
                 page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed,
                     call.Index == 1 ? "Ä never" : later);
                 EffectFacts failed = world.Pages.Perform(world.SingleVerification(session, "#status",
@@ -769,15 +772,56 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(ObjectiveResultKind.Failed, failed.Conclusion);
                 Assert.False(failed.BudgetExpired);
                 Assert.False(Assert.Single(failed.Polls).Satisfied);
+                //◆ Exactly one provider read for that settled failure: the matching answer was already armed for
+                //◆ a second one, so a repoll would have found it.
+                Assert.Equal(1, world.Log.Count("page1.Observe:TextContent"));
 
-                page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, later);
+                //◆ The healthy follow-up on the same page: the value this rule would have matched does pass, on
+                //◆ its own single observation.
                 EffectFacts passed = world.Pages.Perform(world.SingleVerification(session, "#status",
                     ImmutableArray.Create(expectations[at]), TimeSpan.FromSeconds(5), rules[at]),
                     CancellationToken.None);
                 Assert.Equal(ObjectiveResultKind.Succeeded, passed.Conclusion);
                 Assert.Single(passed.Polls);
+                Assert.Equal(2, world.Log.Count("page1.Observe:TextContent"));
             }
-            Assert.Equal(8, world.Log.Count("page1.Observe:TextContent"));
+        }
+
+        //◆ A rule code this box's one comparison does not declare is refused at the request boundary on every
+        //◆ intent, before any provider use, so no operation ever runs under a comparison that does not exist and
+        //◆ no undeclared code is read as a declared one.
+        //◇ A typed request can carry such a code even though the authored row vocabulary and the wire each bound
+        //◇ it, so this is a reachable contract gap rather than a proven external one. Its own expected values are
+        //◇ written out here and the comparison is never used as its own oracle.
+        [Fact]
+        public void PageLifecycle_RefusesAnUndeclaredComparisonRule_BeforeAnyProviderUse()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "Hello Mega");
+            ImmutableArray<string> expected = ImmutableArray.Create("Hello Mega");
+
+            foreach (MatchRule undeclared in new[] { (MatchRule)(-1), (MatchRule)4 })
+            {
+                Assert.Equal(EffectStatus.Refused, world.Pages.Perform(world.SingleVerification(session,
+                    "#greeting", expected, Budget, undeclared), CancellationToken.None).Status);
+                //◆ Refused on an ordinary polling verification and on a pure read too, not only on this one.
+                Assert.Equal(EffectStatus.Refused, world.Pages.Perform(new PerformRequest(session,
+                    CommandIntent.VerifyProperty, "#greeting", null, expected, null,
+                    TimeSpan.FromMilliseconds(50), world.Cut(Budget),
+                    new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                        ImmutableArray<string>.Empty), false, undeclared), CancellationToken.None).Status);
+            }
+            Assert.Equal(0, world.Log.Count("page1.Observe:TextContent"));
+
+            //◆ A declared rule on the same page still performs and still passes, so the refusal is the code's
+            //◆ own and not this arrangement failing to work at all.
+            EffectFacts healthy = world.Pages.Perform(world.SingleVerification(session, "#greeting", expected,
+                Budget, MatchRule.OrdinalEquals), CancellationToken.None);
+            Assert.Equal(ObjectiveResultKind.Succeeded, healthy.Conclusion);
+            Assert.Equal(1, world.Log.Count("page1.Observe:TextContent"));
         }
 
         //◆ The read's own fields are checked before anything is dispatched: a pure read carries no expected value,

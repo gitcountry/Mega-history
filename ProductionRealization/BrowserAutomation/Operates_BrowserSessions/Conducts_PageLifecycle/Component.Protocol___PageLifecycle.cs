@@ -594,6 +594,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private static bool Valid(PerformRequest request)
         {
             if (request == null || request.Session == null || string.IsNullOrEmpty(request.Session.SessionId) || request.ExpectedValues.IsDefault || !ValidRead(request)) return false;
+            //◆ A rule this box's one comparison does not declare is refused on EVERY intent, before any
+            //◆  provider use: a typed request can carry an undeclared code even though the authored row
+            //◆  vocabulary and the wire each bound it, and no operation may run under a comparison that does
+            //◆  not exist.
+            if (!ObservedComparison.Declared(request.Match)) return false;
             //◆ A comparison rule other than the ordinary one, and the negated polarity, belong to a property
             //◆  verification alone. Every other operation supplies their defaults, and one carrying either is
             //◆  refused here with nothing dispatched rather than performed with the input ignored.
