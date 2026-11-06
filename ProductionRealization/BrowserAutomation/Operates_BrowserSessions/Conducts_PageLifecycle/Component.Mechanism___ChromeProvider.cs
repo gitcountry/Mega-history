@@ -2437,16 +2437,30 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             public ScreencastOutcome Subscribe(FrameBounds bounds, SessionRef session, MonotonicCut cut, CancellationToken cancellation)
             {
                 if (bounds == null || session == null) return new ScreencastOutcome(ProviderStatus.Failed, "subscribe:invalid");
+                bool attached;
+                bool retired;
+                bool refused;
                 lock (_owner._gate)
                 {
-                    if (_reserved || _subscribing || _closing || _owner._retired) return new ScreencastOutcome(ProviderStatus.Failed, "subscribe:not-admitted");
-                    _subscribing = true;
+                    attached = _reserved || _subscribing;
+                    retired = _owner._retired;
+                    refused = attached || _closing || retired;
+                    if (!refused) _subscribing = true;
+                }
+                //◆ the two refusals that are not this session's capture failing: another ask already holds or is
+                //◆  taking the reservation, so nothing was lost; and a retired provider, whose stream is already
+                //◆  sealed, so its own retirement answer is the terminal evidence and a later report would be a
+                //◆  late enqueue. Every other unconfirmed ask reports, reservation taken or not.
+                if (refused)
+                {
+                    var denied = new ScreencastOutcome(ProviderStatus.Failed, "subscribe:not-admitted");
+                    return attached || retired ? denied : Unconfirmed(session, denied);
                 }
                 try
                 {
                     Ended admitted = _owner.Admitted(cut, cancellation);
-                    if (admitted != Ended.Completed) return new ScreencastOutcome(admitted == Ended.Expired ? ProviderStatus.Expired : ProviderStatus.Unknown, "subscribe-not-admitted:" + admitted.ToString());
-                    if (!_owner._ingress.BeginSubscription()) return new ScreencastOutcome(ProviderStatus.Failed, "ingress:closed");
+                    if (admitted != Ended.Completed) return Unconfirmed(session, new ScreencastOutcome(admitted == Ended.Expired ? ProviderStatus.Expired : ProviderStatus.Unknown, "subscribe-not-admitted:" + admitted.ToString()));
+                    if (!_owner._ingress.BeginSubscription()) return Unconfirmed(session, new ScreencastOutcome(ProviderStatus.Failed, "ingress:closed"));
                     bool closing;
                     lock (_owner._gate)
                     {
@@ -2456,8 +2470,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         closing = _closing || _castClosed || _owner._retired;
                         if (closing) _castClosed = true;
                     }
-                    if (closing) return new ScreencastOutcome(ProviderStatus.Unknown, "cast:closed-during-setup");
-                    return Subscribing(bounds, cut, cancellation);
+                    if (closing) return Unconfirmed(session, new ScreencastOutcome(ProviderStatus.Unknown, "cast:closed-during-setup"));
+                    return Unconfirmed(session, Subscribing(bounds, cut, cancellation));
                 }
                 finally
                 {
@@ -2834,6 +2848,24 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
                 var source = new ObservationTime(receipt.ClockDomain, false, 0, receipt.ReceiptTick, utc, produced, produced, TimeShape.Point, receipt.Precision);
                 return new FrameEvent(FrameEventKind.Frame, session.ExecutionId, session, image, source, null, null);
+            }
+
+            //◆ a reservation this call took and then did not confirm: the cast never started, so capture for
+            //◆  this session is unestablished and the only durable trace of that is this one report. Count, extent
+            //◆  and receipt stay unknown - a failed start proves no lost frame and no missing interval - and the
+            //◆  answer is returned unchanged. Best effort, never throwing; a Done answer reports nothing.
+            private ScreencastOutcome Unconfirmed(SessionRef session, ScreencastOutcome outcome)
+            {
+                if (outcome.Status == ProviderStatus.Done || session == null) return outcome;
+                try
+                {
+                    var loss = new FrameLoss(FrameLossStage.Provider, FrameLossGroup.Ordinary, FrameLossReason.Provider, 0, false, 1, 1, 0, false, null, null, null, null, 0);
+                    _owner._ingress.Enqueue(new FrameEvent(FrameEventKind.Degradation, session.ExecutionId, session, null, null, "subscribe-unconfirmed", loss));
+                }
+                catch (Exception)
+                {
+                }
+                return outcome;
             }
 
             //◆ best effort, never throwing: reports a frame message that could not be completed as a

@@ -119,7 +119,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         private static SessionAnswer EstablishedSession(string sessionId, int occurrence)
         {
             return new SessionAnswer(SessionStatus.Established, new SessionRef(ExecutionId, sessionId, occurrence),
-                ImmutableArray<ProcessRef>.Empty, CaptureAttachment.Attached, "chrome/establish", At(10), true,
+                ImmutableArray<ProcessRef>.Empty, "chrome/establish", At(10), true,
                 true, At(20), BrowserRefusal.None, IssueStatus.FreshIssued, Issued("issued-establish"), 0);
         }
 

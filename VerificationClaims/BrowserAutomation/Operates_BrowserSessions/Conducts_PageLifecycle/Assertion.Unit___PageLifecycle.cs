@@ -163,7 +163,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal("session-1", answer.Session.SessionId);
             Assert.Equal(1, answer.Session.Occurrence);
             Assert.Equal("exec-1", answer.Session.ExecutionId);
-            Assert.Equal(CaptureAttachment.Attached, answer.Capture);
             Assert.Same(member, Assert.Single(answer.Members));
             Assert.NotNull(answer.Started);
             Assert.NotNull(answer.Observed);
@@ -192,7 +191,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             var world = World();
             SessionAnswer answer = world.Pages.EstablishSession(world.Establish(Budget), CancellationToken.None);
             Assert.Equal(SessionStatus.Established, answer.Status);
-            Assert.Equal(CaptureAttachment.NotConfigured, answer.Capture);
             Assert.Equal(new[] { "Open", "page1.Execute:Navigate" }, world.Log.Calls());
         }
 
@@ -770,7 +768,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             SessionAnswer answer = establish.Result();
             BrowserRetireAnswer retired = retire.Result();
             Assert.Equal(SessionStatus.Unknown, answer.Status);
-            Assert.Equal(CaptureAttachment.Degraded, answer.Capture);
             Assert.Equal(0, world.Log.Count("page1.Execute:Navigate"));
             Assert.True(world.Log.IndexOf("page1.Subscribe") < world.Log.IndexOf("page1.Unsubscribe"));
             Assert.Equal(1, world.Log.Count("page1.Close"));

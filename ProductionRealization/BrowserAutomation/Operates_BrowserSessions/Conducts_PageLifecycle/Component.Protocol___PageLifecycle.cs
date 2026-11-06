@@ -214,12 +214,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (!usable) return ConcludedSession(course, cut, cancellation);
                 course.Page = page;
                 FrameSubscriptionReading frames = _subscription.Read(request.Binding.ExecutionId);
+                //◆ ask only on an active configuration, with that configuration's own exact bounds. The ask's
+                //◆  outcome is the provider's own to disclose, as a degradation of its reserved but unconfirmed
+                //◆  start; this session's answer neither carries nor re-states it, and a session is not failed by it.
                 if (frames != null && frames.Status == FrameSubscriptionStatus.Active && frames.Bounds != null)
                 {
-                    course.Capture = CaptureAttachment.Degraded;
                     if (!AdmitProviderUse(operation, course)) return ConcludedSession(course, cut, cancellation);
-                    ScreencastOutcome subscribed = page.Subscribe(frames.Bounds, session, cut, operation.Token);
-                    if (subscribed != null && subscribed.Status == ProviderStatus.Done) course.Capture = CaptureAttachment.Attached;
+                    page.Subscribe(frames.Bounds, session, cut, operation.Token);
                 }
                 if (!AdmitProviderUse(operation, course)) return ConcludedSession(course, cut, cancellation);
                 ProviderOperationOutcome navigated = page.Execute(CommandIntent.Navigate, request.StartLocation, null, cut, operation.Token);
@@ -522,7 +523,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         private static SessionAnswer RefusedSession(Course course, BrowserRefusal refusal)
         {
-            return new SessionAnswer(SessionStatus.Refused, course.Session, course.Members, course.Capture, null, null, false, false, null, refusal, course.IssueAnswer, course.Issued, 0);
+            return new SessionAnswer(SessionStatus.Refused, course.Session, course.Members, null, null, false, false, null, refusal, course.IssueAnswer, course.Issued, 0);
         }
 
         private static EffectFacts RefusedEffect(Course course, BrowserRefusal refusal)
@@ -533,7 +534,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private SessionAnswer Session(Course course, SessionStatus status, ObservationTime observed, bool budgetExpired = false)
         {
             FinishDiagnostics(course);
-            return new SessionAnswer(status, course.Session, course.Members, course.Capture, course.ProviderCode, course.Started, course.DeliveryObserved, course.CompletionObserved, observed, BrowserRefusal.None, course.IssueAnswer, course.Issued, course.EndedByLoss, course.Diagnostics(), course.Collection(), budgetExpired);
+            return new SessionAnswer(status, course.Session, course.Members, course.ProviderCode, course.Started, course.DeliveryObserved, course.CompletionObserved, observed, BrowserRefusal.None, course.IssueAnswer, course.Issued, course.EndedByLoss, course.Diagnostics(), course.Collection(), budgetExpired);
         }
         private static SessionEndAnswer EndAnswer(SessionAnswer answer)
         {
@@ -647,7 +648,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             {
                 Wait = wait;
                 Members = ImmutableArray<ProcessRef>.Empty;
-                Capture = CaptureAttachment.NotConfigured;
                 Details = ImmutableArray<CommandDetail>.Empty;
             }
 
@@ -671,7 +671,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             internal long EndedByLoss { get; set; }
             internal SessionRef Session { get; set; }
             internal ImmutableArray<ProcessRef> Members { get; set; }
-            internal CaptureAttachment Capture { get; set; }
             internal ImmutableArray<CommandDetail> Details { get; set; }
             internal void Settled(bool completed, bool succeeded, bool failed)
             {

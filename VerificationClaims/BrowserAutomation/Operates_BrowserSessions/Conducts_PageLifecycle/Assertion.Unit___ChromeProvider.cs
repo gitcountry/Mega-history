@@ -966,6 +966,71 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 + ", start " + Rgb(StartFill) + ", final " + Rgb(FinalFill);
         }
 
+        //◆ A reservation this provider took and then did not confirm leaves the session's capture
+        //◆  unestablished, and the ingress report is the only durable trace: one Provider/Ordinary degradation of
+        //◆  unknown count with no established extent or receipt, named by its own stage. A failed start proves no
+        //◆  lost frame and no missing interval, so nothing here counts one; the answer is still returned to the
+        //◆  caller, which carries no capture payload of its own.
+        //◇ The subscribe's own next native await lapses on one HookedSystemClock hook, so the reservation is
+        //◇  really taken and the cast really never starts, without racing the SDK's own timing.
+        [Fact]
+        public void ChromeProvider_ReportsOneUnknownCountDegradation_WhenItsReservedSubscribeIsNotConfirmed()
+        {
+            using (var launcher = new JobLaunchedChrome())
+            {
+                var clock = new HookedSystemClock();
+                var ingress = new RecordingIngress();
+                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), ingress, clock);
+                IProviderPage page = Opened(provider, launcher);
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, GreetingPage(), null, Cut(Budget), CancellationToken.None).Status);
+
+                bool jumped = false;
+                clock.AtNextTimer(() =>
+                {
+                    jumped = true;
+                    clock.Jump(TimeSpan.FromHours(1));
+                });
+                ScreencastOutcome cast = page.Subscribe(Bounds, Session, clock.Cut(NeverActionableBudget), CancellationToken.None);
+                Assert.True(jumped, "the clock-jump hook never ran, so this subscribe did not lapse at its own cut");
+                Assert.NotEqual(ProviderStatus.Done, cast.Status);
+                Assert.Equal(1, ingress.Begins);
+
+                //◆ exactly one report, of this session, establishing nothing it did not observe: no sample, no
+                //◆  notification time, no counted loss and no source extent.
+                FrameEvent report = Assert.Single(ingress.Events());
+                Assert.Equal(FrameEventKind.Degradation, report.Kind);
+                Assert.Equal("subscribe-unconfirmed", report.DegradationStage);
+                Assert.Same(Session, report.Session);
+                Assert.Equal("exec-1", report.ExecutionId);
+                Assert.Null(report.Encoded);
+                Assert.Null(report.Source);
+                Assert.Equal(FrameLossStage.Provider, report.Loss.Stage);
+                Assert.Equal(FrameLossGroup.Ordinary, report.Loss.Group);
+                Assert.Equal(FrameLossReason.Provider, report.Loss.Reasons);
+                Assert.Equal(0, report.Loss.KnownCount);
+                Assert.False(report.Loss.CountComplete);
+                Assert.Equal(1, report.Loss.Reports);
+                Assert.Equal(1, report.Loss.UnknownCountReports);
+                Assert.Equal(0, report.Loss.KnownSourceCount);
+                Assert.False(report.Loss.SourceComplete);
+                Assert.Null(report.Loss.FirstSource);
+                Assert.Null(report.Loss.LastSource);
+                Assert.Null(report.Loss.FirstReceipt);
+                Assert.Null(report.Loss.LastReceipt);
+
+                //◆ the session stays useful after that unconfirmed start: this page still navigates and reads,
+                //◆  on fresh cuts from the same clock.
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, HiddenTargetPage(), null, clock.Cut(Budget), CancellationToken.None).Status);
+                Assert.Equal("", Actual(page.Observe(new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty), "#clicks", clock.Cut(Budget), CancellationToken.None)));
+
+                //◆ and the owned retirement still ends the reservation it took, once, with no second report.
+                RetiredWithAccountedCleanup(provider, launcher, clock.Cut(Budget));
+                Assert.Equal(1, ingress.Ends);
+                Assert.Equal(0, ingress.LateEnqueues);
+                Assert.Single(ingress.Events());
+            }
+        }
+
         //◇ The clock is made to throw only while the case waits on the animated page's frames, when nothing else
         //◇ reads it, and no report exists before that.
         [Fact]

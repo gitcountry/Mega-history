@@ -124,6 +124,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  Unsubscribe/Close/Retire drive all of this even when Subscribe failed or never returned a usable page.
         //◆  Frames enter the ingress the composition gave the provider; each carries `session` (and its execution id),
         //◆  assigned before Open.
+        //◆ An ask that names a session and is not confirmed Done reports exactly one provider Degradation of
+        //◆  unknown count with no established loss extent or receipt: the session's capture is unestablished, which
+        //◆  no frame or count can state, and no caller payload carries it. Reservation taken or not: a cut that
+        //◆  lapsed first, a refused ingress reservation and a cast that never started all leave capture
+        //◆  unestablished. Only two asks report nothing, because nothing of this session's capture failed in them:
+        //◆  one refused because another ask already holds or is taking the reservation, and one refused by a
+        //◆  retired provider, whose own retirement answer is then the terminal evidence.
         ScreencastOutcome Subscribe(FrameBounds bounds, SessionRef session, MonotonicCut cut, CancellationToken cancellation);
         //◆ seals and returns only the preceding provider-window facts (never idle console text), then
         //◆  starts one operation span and its cumulative independent quotas. Non-blocking, no provider mutation.
