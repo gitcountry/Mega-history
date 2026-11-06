@@ -198,7 +198,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(held.LastSource.ReceiptTick, loss.Extent.To.ReceiptTick);
                 Assert.Equal(GapKind.Missing, loss.Kind);
 
-                string[] inputs = window.Frames.Select(frame => participants.FramePath(frame.RelativePath))
+                string[] inputs = window.Frames.Select(frame => participants.ExecutionPath(frame.RelativePath))
                     .ToArray();
                 foreach (string input in inputs)
                     Assert.True(File.Exists(input), "a recorded input frame is not at its own path: " + input);
@@ -208,15 +208,20 @@ namespace Mega.Tests.CooperationGuarantees
                 //◆  <root>/<execution> is in scope. A disjoint scope makes every recovery-named attempt
                 //◆  unencodable and is reported only as a repeated media status, never as the mismatch it is.
                 Assert.Equal(c.RootPath, participants.EncoderScratchRoot);
-                Assert.StartsWith(participants.EncoderScratchRoot, participants.FramePath("x"),
+                Assert.StartsWith(participants.EncoderScratchRoot, participants.ExecutionPath("x"),
                     StringComparison.OrdinalIgnoreCase);
 
                 //◆ The real later writer, over this same closed record: it folds the evidence, defines the job
                 //◆  its own shared union derives, runs the REAL native encode, qualifies the candidate,
                 //◆  publishes no-replace and commits Completed before any input is reclaimed.
                 ReconcileAnswer settled = Reconciled(participants, c);
-                Assert.False(settled.NativeCustodyOwed, "the later writer left native custody owed: "
-                    + settled.Reason);
+                //◆ Settled is the business result -- reconciled, finalized and published -- and nothing more.
+                //◆  Custody is owed from the moment this execution's course is retained until a Close has
+                //◆  actually observed both streams closed, which only Retire asks for, so it is still owed here
+                //◆  and demanding otherwise would reject an ordinary correct answer. The cleanup proof is taken
+                //◆  at its own moment, below, once every witness that reads this record has been taken.
+                Assert.True(settled.NativeCustodyOwed, "a settled pass that already cleared its own custody "
+                    + "would mean a course closed outside Retire: " + settled.Reason);
 
                 QualifiedArtifact published;
                 JobProgress completed;
@@ -228,7 +233,11 @@ namespace Mega.Tests.CooperationGuarantees
 
                 //◆ The actual published file, at the path and length the record holds for it: an MF-completed,
                 //◆  qualified, no-replace publication, not a seeded artifact row.
-                string file = Path.Combine(c.PublicationRoot, published.RelativePath);
+                //◆ RelativePath is EXECUTION-relative: PublishNoReplace composes its destination under
+                //◆  <record root>/<execution>/ and returns only the leaf namespace and name, so it resolves the
+                //◆  same way a recorded frame path does. It is not relative to the staged publication
+                //◆  destination, which is a different operation's namespace.
+                string file = participants.ExecutionPath(published.RelativePath);
                 Assert.True(File.Exists(file), "the published video is not at its own recorded path: " + file);
                 Assert.Equal(published.Content.Length, new FileInfo(file).Length);
 
@@ -268,6 +277,19 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(0, session.EndedByLoss);
                 Assert.True(participants.Stream.Forwarded > 1,
                     "only the held delivery was ever forwarded, so no healthy progression was observed");
+
+                //◆ The cleanup proof, at the one moment that means it and after every witness that reads this
+                //◆  record: Retire asks the global encoder and qualifier retirements first and answers Settled
+                //◆  only when both answered Retired and no record course, owed read cursor or held media
+                //◆  attempt remains. Admission closes here, so nothing below may open a course or a cursor.
+                //◇ The arrangement's own disposal still asks every owner again; a settled retirement answers
+                //◇ Settled again, so that check stays honest rather than becoming a second chance.
+                ReconcileAnswer retired = participants.Recovery.Retire(participants.Cut(Budget),
+                    CancellationToken.None);
+                Assert.NotNull(retired);
+                Assert.Equal(ReconcileStatus.Settled, retired.Status);
+                Assert.False(retired.NativeCustodyOwed, "the later writer's own retirement left native custody "
+                    + "owed: " + retired.Reason);
             }));
             //◇ The owned root is deliberately retained for inspection, so its absence is NOT asserted here;
             //◇ the course's own confirmed cleanup still reports any owner it could not retire.

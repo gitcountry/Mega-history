@@ -217,8 +217,9 @@ namespace Mega.Tests.CooperationGuarantees
                 TimeSpan.FromSeconds(5), 64);
         }
 
-        //◆ The absolute path a recorded frame's execution-relative path names under the course's own root.
-        internal string FramePath(string relativePath)
+        //◆ The absolute path any execution-relative recorded path names under this record's own root: the frame
+        //◆  layout the pool writes and the published-output name WorkFiles returns are both resolved this way.
+        internal string ExecutionPath(string relativePath)
         {
             return Path.Combine(_course.RootPath, _course.Binding.ExecutionId.ToLowerInvariant(), relativePath);
         }
