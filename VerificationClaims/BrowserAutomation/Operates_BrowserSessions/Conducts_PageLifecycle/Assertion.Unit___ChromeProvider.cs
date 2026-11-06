@@ -903,6 +903,138 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal("exec-1", frame.ExecutionId);
         }
 
+        //◆ The combination the shipping order reaches and no other case here does: a live cast with a real
+        //◆  delivered frame, a real callback KNOWN held, and then the scope owner stopping the exact registered
+        //◆  SDK driver — in BrowserRetirement.Pass's own order, where the zero-cut stop fan-out precedes the
+        //◆  owned-process retirement and the provider's own retirement follows it with that exact relayed answer.
+        //◆  The duty is that the reservation still ends once and the provider's retirement still reaches Done.
+        //◆ The held callback is load-bearing, not decoration: it blocks the SDK's own receive loop, so the
+        //◆  disconnection this fan-out schedules cannot get past its blocking browser close to the SDK disposal,
+        //◆  which is what leaves that driver genuinely alive for the scope owner to stop. Released without it,
+        //◆  the provider's own disposal would likely win and the stop would land on a driver already going away.
+        //◆ Premises are established, never assumed: one adopted identity with its pin held, that process
+        //◆  positively alive (an unsignalled pin answers Owed), the held frame observed as this session's own, and
+        //◆  the stop revalidated against the registered creation time with its exit observed through the retained
+        //◆  pin. Absence of a process is never read as the stop having worked.
+        //◆ What a pass establishes is THIS combination only, and no absence of any other race; the stop is
+        //◆  this arrangement's own mechanical one and is evidence about nothing in the shipping process owner.
+        //◇ A failure here is the intended discriminator rather than noise: the message carries the ledger,
+        //◇  cut-attempt and per-page standing, which is where an owner fix would have to come from.
+        [Fact]
+        public void ChromeProvider_JoinsItsReservationAndRetires_WhenTheScopeOwnerStoppedTheDriverUnderAHeldCastCallback()
+        {
+            var launcher = new JobLaunchedChrome();
+            var held = new Hold();
+            var ingress = new RecordingIngress();
+            ChromeProvider provider = null;
+            var failures = new List<Exception>();
+            try
+            {
+                provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), ingress, TimeProvider.System);
+                IProviderPage page = Opened(provider, launcher);
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, AnimatedPage(), null, Cut(Budget), CancellationToken.None).Status);
+                Assert.Equal(ProviderStatus.Done, page.Subscribe(Bounds, Session, Cut(Budget), CancellationToken.None).Status);
+                AssertFrameForSession(ingress.AwaitFrame());
+                Assert.Equal(1, ingress.Begins);
+                Assert.Equal(0, ingress.Ends);
+
+                //◆ the driver premise: one adopted identity, its pin held, and that exact process alive.
+                Assert.True(launcher.DriverPinHeld, "the driver was never adopted, so this course proves nothing about it: " + provider.ReadRetirementDiagnosis());
+                Assert.Equal(1, launcher.Registrations);
+                ProcessRef driver = launcher.Driver;
+                Assert.NotNull(driver);
+                Assert.Equal(ExitPinRelease.Owed, launcher.ReleaseExited(driver, Cut(Budget), CancellationToken.None));
+
+                //◆ a real cast callback, held and observed as held, carrying this session's own frame.
+                ingress.HoldNext(held);
+                held.AwaitEntered(() => ingress.Describe() + "; control lost=" + provider.ReadDisconnect().Disconnected
+                    + "; page closed=" + page.ReadPageClosed().Closed);
+                AssertFrameForSession(ingress.HeldEvent(held));
+
+                //◆ the stop fan-out on its own zero cut, as the shipping retirement asks for it first. Its
+                //◆  answer is RECORDED and never asserted: it is a request, not this case's subject.
+                ProviderCloseOutcome fanOut = provider.Retire(null, null, Cut(TimeSpan.Zero), CancellationToken.None);
+                _output.WriteLine("the zero-cut stop fan-out answered " + fanOut.Status.ToString()
+                    + " with callbacks still running " + fanOut.CallbacksStillRunning.ToString(CultureInfo.InvariantCulture)
+                    + "; " + ingress.Describe());
+
+                //◆ the scope owner's own stop of that exact driver, revalidated, exit observed on the pin.
+                Assert.True(launcher.KillDriver(),
+                    "the registered driver was not stopped and observed exited through its own retained pin: " + provider.ReadRetirementDiagnosis());
+
+                //◆ then the owned-process retirement, before the provider's, exactly as Pass orders them.
+                RetireOwnedResult settled = launcher.Retire(new RetireOwnedRequest(Scope, Cut(Budget)), CancellationToken.None);
+                _output.WriteLine("the owned scope's own retirement answered " + settled.Status.ToString()
+                    + " with still owned [" + StillOwned(settled) + "]; releases " + launcher.Releases.ToString(CultureInfo.InvariantCulture));
+                Assert.True(settled.Status == RetireOwnedStatus.Retired && !settled.StillOwned.IsDefault && settled.StillOwned.Length == 0,
+                    "the scope owner could not establish every member's exit, so no owned-scope fact exists to relay: it answered "
+                    + settled.Status + " still owning [" + StillOwned(settled) + "]: " + provider.ReadRetirementDiagnosis());
+                Assert.Equal(1, launcher.Releases);
+                Assert.Equal(ExitPinRelease.NoPin, launcher.ReleaseExited(driver, Cut(Budget), CancellationToken.None));
+
+                held.Release();
+
+                //◆ and the provider's own bounded course with that relayed answer, under the same two bounds
+                //◆  this file's own cleanup course uses: the pass cap and one aggregate wall.
+                int passes = 0;
+                ProviderCloseOutcome retired = null;
+                ProviderStatus firstStatus = ProviderStatus.Unknown;
+                Stopwatch wall = Stopwatch.StartNew();
+                while (passes < RetirePasses)
+                {
+                    TimeSpan left = Budget - wall.Elapsed;
+                    if (passes > 0 && left <= TimeSpan.Zero) break;
+                    retired = provider.Retire(Scope, settled, Cut(left < PassBudget ? left : PassBudget), CancellationToken.None);
+                    if (passes == 0) firstStatus = retired.Status;
+                    passes++;
+                    if (retired.Status == ProviderStatus.Done && retired.CallbacksStillRunning == 0) break;
+                    if (retired.Status == ProviderStatus.Failed || retired.Status == ProviderStatus.Closed) break;
+                    if (Budget - wall.Elapsed > TimeSpan.Zero) Thread.Sleep(RetirePauseMilliseconds);
+                }
+                wall.Stop();
+                _output.WriteLine("post-stop retirement first pass answered " + firstStatus.ToString()
+                    + "; converged to " + retired.Status.ToString() + " after " + passes.ToString(CultureInfo.InvariantCulture)
+                    + " passes in " + wall.Elapsed.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)
+                    + " s of this course's own " + Budget.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture) + " s wall"
+                    + "; " + ingress.Describe());
+                if (retired.Status != ProviderStatus.Done || retired.CallbacksStillRunning != 0)
+                    throw new InvalidOperationException(DriverDiagnosis(provider, retired, firstStatus, passes) + "; " + ingress.Describe());
+                Assert.Equal(ProviderStatus.Done, retired.Status);
+                Assert.Equal(0, retired.CallbacksStillRunning);
+
+                //◆ the reservation ended exactly once with nothing enqueued after it, and the count is
+                //◆  frozen only now: a callback admitted before the join may legitimately drain inside it.
+                Assert.Equal(1, ingress.Begins);
+                Assert.Equal(1, ingress.Ends);
+                Assert.Equal(0, ingress.LateEnqueues);
+                int handedOver = ingress.Events().Length;
+                Assert.True(handedOver >= 1, "no frame was ever handed over, so no reservation was ever live: " + ingress.Describe());
+                ProviderCloseOutcome again = provider.Retire(Scope, settled, Cut(Budget), CancellationToken.None);
+                Assert.Equal(ProviderStatus.Done, again.Status);
+                Assert.Equal(0, again.CallbacksStillRunning);
+                Assert.Equal(1, ingress.Ends);
+                Assert.Equal(0, ingress.LateEnqueues);
+                Assert.Equal(handedOver, ingress.Events().Length);
+            }
+            catch (Exception primary) { failures.Add(primary); }
+            finally
+            {
+                //◆ the held call is always let go, the profile accounting is asked only on a course that
+                //◆  completed, and the Job's own disposal owns the native cleanup whatever the assertion did.
+                try { held.Release(); }
+                catch (Exception failure) { failures.Add(failure); }
+                if (failures.Count == 0)
+                {
+                    try { AccountedCleanupAfterCustody(provider, launcher); }
+                    catch (Exception failure) { failures.Add(failure); }
+                }
+                try { launcher.Dispose(); }
+                catch (Exception failure) { failures.Add(failure); }
+            }
+            if (failures.Count == 1) ExceptionDispatchInfo.Capture(failures[0]).Throw();
+            if (failures.Count > 1) throw new AggregateException("the scope-owned driver stop course and its own cleanup failed", failures);
+        }
+
         //◆ The owner's own retirement ending a live frame reservation after its browser root has exited: a
         //◆  real delivered frame on an active reservation, this case's own kill of that root observed as a
         //◆  recorded control loss, and only then Retire — with no EndSession and no Unsubscribe before it, so the
