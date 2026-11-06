@@ -81,11 +81,12 @@ namespace Mega.Tests.ProductGoals
             WriteCostSummary(video, none);
         }
 
-        //◆ The early capture measurement course: ONE changing-then-still page, the same resolved profile in
-        //◆  every arm except the single frame obligation, run off/on/on/off so host drift shows up as
-        //◆  disagreement between the two passes of one arm rather than as an arm difference. The resource
-        //◆  series is unconditional in all four. Every number is recorded for the operator and nothing here is
-        //◆  a performance threshold: the oracle is the structural truth each arm must hold whatever the host
+        //◆ The early capture measurement course: ONE changing-then-still page, the same profile in every arm
+        //◆  except the single frame obligation - and each arm proves that from the policy it actually resolved,
+        //◆  not from the file this test wrote - run off/on/on/off so host drift shows up as disagreement
+        //◆  between the two passes of one arm rather than as an arm difference. The resource series is
+        //◆  unconditional in all four. Every number is recorded for the operator and none of them is a
+        //◆  performance threshold: the oracle is the structural truth each arm must hold whatever the host
         //◆  speed, so a slow or loaded host cannot fail this course and cannot make it pass vacuously either.
         //◇ The competing load this comparison needs is the operator's own, held constant across the four arms
         //◇  and named with the run; this course neither starts nor simulates one, so there is no load daemon,
@@ -103,7 +104,9 @@ namespace Mega.Tests.ProductGoals
                 measured.Add(MeasureSelection(label, 1, framesOn, arm.Case.DataRoot, arm.Execution,
                     ReadCommon(arm), arm.ElapsedMs, arm.SettingsDigest));
             }
-            WriteCadenceSummary(summaryPath, measured);
+            WriteCadenceSummary(summaryPath, measured,
+                "one runner per arm, each arm a fresh case run to completion before the next; this course"
+                + " makes no concurrency claim and the competing load is the operator's own");
         }
 
         //◆ The same course and the same four arms with four runners of one campaign at once, each with its own
@@ -112,6 +115,12 @@ namespace Mega.Tests.ProductGoals
         //◆  as its own numbers rather than averaged away, and every runner's own owned cleanup is asserted.
         //◇ Four is the scaling point that matters for the laptop and VM question and is also the only arm
         //◇  where several browsers and several capture pipelines compete for the same cores.
+        //◇ What this Fact does NOT establish, recorded with its numbers rather than left to a reader: that the
+        //◇  four runners actually overlapped. They are started together on dedicated threads and all are joined
+        //◇  before any record is read, so overlap is structurally very likely, but each runner is its own
+        //◇  process with its own clock domain and their record ticks are never compared, so four staggered runs
+        //◇  would leave this same evidence. Witnessing it is the operator's live observation of the four owned
+        //◇  runner processes, not a barrier, schema or framework added here.
         [Fact]
         public void FourConcurrentRunners_OverTheSameChangingThenStillPage_RecordTheSameCourseUnderContention()
         {
@@ -152,7 +161,13 @@ namespace Mega.Tests.ProductGoals
                         campaign.SharedDataRoot, execution, ReadCommon(arm), arm.ElapsedMs, digests[index]));
                 }
             }
-            WriteCadenceSummary(summaryPath, measured);
+            WriteCadenceSummary(summaryPath, measured,
+                "four runners of one campaign were started together on dedicated threads and all four were"
+                + " joined before any record was read; this record carries NO overlap witness, so read these"
+                + " numbers as four runners started together, never as four runners overlapping for any"
+                + " measured span. Each runner is its own process with its own clock domain, so their record"
+                + " ticks are not comparable and are never compared here; a witness would have to come from"
+                + " the operator observing the four owned runner processes live during the course");
         }
 
         //◆ One real course: establish a session, fail one authored VerifyProperty on purpose so it elapses its
@@ -1576,12 +1591,37 @@ namespace Mega.Tests.ProductGoals
             return environment;
         }
 
+        //◆ The arm's validity witness, which the comparison needs more than any number: the policy this run
+        //◆  DURABLY RESOLVED must be exactly the file this arm wrote. The record publishes that resolution at
+        //◆  overview.activation.policy, and PolicyTermsGrammar hashes the exact file bytes, BOM and line endings
+        //◆  included, as lowercase hex - the same bytes and the same form this arm's own digest covers - so the
+        //◆  comparison is exact rather than approximate. Only a Resolved policy carries terms at all, so an
+        //◆  absent, malformed, retired-format or unreadable settings file fails here instead of passing as an
+        //◆  arm that happened to produce no frames. That matters asymmetrically: an ON arm has an independent
+        //◆  positive witness in its FailureVideo item, while an OFF arm's whole oracle is absence, and absence
+        //◆  of frames alone never establishes that the OFF arm resolved the intended profile.
+        //◆ The resolved cadence comes back from the same place for the still-tail floor below, so the floor is
+        //◆  the term the run actually used and not a constant restated here.
+        private static long ResolvedCadenceTicks(CommonRead common, string settingsDigest)
+        {
+            JsonElement policy = common.OverviewAnswer.GetProperty("overview").GetProperty("activation")
+                .GetProperty("policy");
+            Assert.Equal("Resolved", policy.GetProperty("kind").GetString());
+            Assert.Equal(settingsDigest, policy.GetProperty("digest").GetString());
+            long cadence = Int64Of(policy.GetProperty("terms").GetProperty("capture")
+                .GetProperty("frameCadenceTicks"));
+            Assert.True(cadence > 0, "the resolved capture terms carry no positive frame cadence");
+            return cadence;
+        }
+
         //◆ What this course measures, per arm, from the published record alone: how many frames the cadence
         //◆  really selected, the achieved interval between their OWN receipts in one clock domain, how far the
         //◆  last selected frame sits before the end of the window that owns it, and whether the still tail was
         //◆  published as missing footage. An ON arm must select real decoded frames of real bytes, keep them
         //◆  inside their own window's tick extent, and reach Complete; an OFF arm must have no frame source,
-        //◆  no frame row and no frame file at all. Every quantity is recorded, never thresholded.
+        //◆  no frame row, no frame file and no closed job at all. Every quantity is recorded rather than
+        //◆  thresholded; the one bound asserted anywhere is the still tail's semantic floor of a single
+        //◆  resolved cadence, which a slow or loaded host lengthens and cannot breach.
         //◆ Scope truth, so no reader can inflate these numbers: a step is the difference between two frames'
         //◆  own receipts, so it is the achieved sampling interval and never a decode duration; the quiet tail
         //◆  is window ticks, not a frame age; the resource rows carry process private bytes, which are the
@@ -1594,6 +1634,7 @@ namespace Mega.Tests.ProductGoals
             string dataRoot, string execution, CommonRead common, long elapsedMs,
             string settingsDigest)
         {
+            long cadenceTicks = ResolvedCadenceTicks(common, settingsDigest);
             List<JsonElement> inputs = Roles(common.RowsAnswer, "VideoInput");
             JsonElement completeness = common.OverviewAnswer.GetProperty("readiness")
                 .GetProperty("completeness");
@@ -1605,12 +1646,19 @@ namespace Mega.Tests.ProductGoals
                     item => item.GetProperty("source").GetString() == "FailureVideo");
                 Assert.Empty(Directory.Exists(frameFolder)
                     ? Directory.GetFiles(frameFolder, "frame-*.jpg") : new string[0]);
+                //◆ An arm with no frame obligation closes no encoding job at all, which is the same positive
+                //◆  witness the accepted no-video arm of this file uses; absence of rows alone is not it.
+                Assert.Equal(0, common.RowsAnswer.GetProperty("jobs").GetArrayLength());
                 return new FrameSelection(label, runners, false, elapsedMs, settingsDigest, execution,
                     common.Samples, 0, 0, 0, 0, 0, null);
             }
 
             Assert.True(inputs.Count >= 2,
                 "the changing page selected fewer than two frames (" + inputs.Count + "): " + execution);
+            //◆ One continued failure films one window, so this arm closes exactly one encoding job - stated in
+            //◆  the same idiom as the accepted arms of this file, which assert 1 for one failure and 2 for two.
+            //◆  Asserting it is what makes the owning-job lookup below a complete oracle rather than a lucky one.
+            Assert.Equal(1, common.RowsAnswer.GetProperty("jobs").GetArrayLength());
             JsonElement video = CompletenessItem(completeness, "FailureVideo");
             Assert.Equal("ContinuedFailure", video.GetProperty("triggerClass").GetString());
             //◆ The still tail must not be published as missing footage. A rule that charged a quiet page, or
@@ -1656,31 +1704,41 @@ namespace Mega.Tests.ProductGoals
 
             //◆ Each selected frame belongs to the tick extent of the window that names it, read from that
             //◆  window's own job in the same clock domain: a frame outside it would be evidence attributed to
-            //◆  a span it never covered.
-            long windowEnd = long.MinValue;
+            //◆  a span it never covered. Every frame's window must be named by some job, so a frame whose
+            //◆  window no job owns fails here instead of silently skipping its own range check.
+            var extents = new Dictionary<string, long[]>();
             foreach (JsonElement entry in common.RowsAnswer.GetProperty("jobs").EnumerateArray())
             {
                 JsonElement job = entry.GetProperty("job");
                 Assert.Equal(domain, job.GetProperty("clockDomain").GetString());
-                long first = Int64Of(job.GetProperty("firstTick"));
-                long last = Int64Of(job.GetProperty("lastTick"));
-                var owned = new List<string>();
-                foreach (JsonElement id in job.GetProperty("windowIds").EnumerateArray())
-                    owned.Add(id.GetString());
-                foreach (SelectedFrame frame in frames)
+                long[] extent =
                 {
-                    if (!owned.Contains(frame.WindowId)) continue;
-                    Assert.InRange(frame.ReceiptTick, first, last);
-                }
-                if (last > windowEnd) windowEnd = last;
+                    Int64Of(job.GetProperty("firstTick")), Int64Of(job.GetProperty("lastTick")),
+                };
+                foreach (JsonElement id in job.GetProperty("windowIds").EnumerateArray())
+                    extents[id.GetString()] = extent;
             }
-            Assert.True(windowEnd > long.MinValue, "no accepted job named this execution's own window");
-            //◆ The still tail really existed inside the kept window: the window outlasts the last frame the
-            //◆  moving page produced, so the arm measured a quiet page under live capture rather than a page
-            //◆  that kept changing to the very end.
-            long tailTicks = windowEnd - frames[frames.Count - 1].ReceiptTick;
-            Assert.True(tailTicks > 0,
-                "the last selected frame sits at or after the end of its own window: no still tail was measured");
+            foreach (SelectedFrame frame in frames)
+            {
+                Assert.True(extents.ContainsKey(frame.WindowId),
+                    "a selected frame names window " + frame.WindowId + ", which no accepted job owns");
+                Assert.InRange(frame.ReceiptTick, extents[frame.WindowId][0], extents[frame.WindowId][1]);
+            }
+            //◆ The still tail really existed inside the kept window: the tail is measured against the end of
+            //◆  the job that owns the LAST selected frame's own window, never the latest end of any job, so it
+            //◆  cannot absorb whatever a later window took. It must exceed this arm's own resolved cadence:
+            //◆  below one cadence no selection opportunity passed unserved, so no stillness was observed at
+            //◆  all. That floor is the course's own configured term, not a performance bar and not a number
+            //◆  anyone chose - a slow or loaded host makes this tail longer, never shorter.
+            //◆ Both sides are durations in the same unit, so this is not a cross-domain comparison: a persisted
+            //◆  coordinate counts 100 ns units from its own domain's origin, so a difference of two coordinates
+            //◆  of THIS domain is a duration, and the resolved cadence is a TimeSpan's own ticks. No instant of
+            //◆  one clock is ever measured against another's.
+            SelectedFrame lastFrame = frames[frames.Count - 1];
+            long tailTicks = extents[lastFrame.WindowId][1] - lastFrame.ReceiptTick;
+            Assert.True(tailTicks > cadenceTicks, "the last selected frame sits within one resolved cadence ("
+                + cadenceTicks + " ticks) of the end of its own window, so no still tail was observed: "
+                + tailTicks + " ticks");
 
             return new FrameSelection(label, runners, true, elapsedMs, settingsDigest, execution,
                 common.Samples, frames.Count, totalBytes, Smallest(steps), Largest(steps),
@@ -1715,7 +1773,17 @@ namespace Mega.Tests.ProductGoals
         //◆  for the operator to read beside the run's own competing-load note, never an acceptance verdict and
         //◆  never a company-VM claim. Nothing derived is invented here: there is no oversampling count, no
         //◆  managed-allocation figure and no per-frame cost.
-        private static void WriteCadenceSummary(string path, List<FrameSelection> measured)
+        //◆ The CPU figures are MACHINE CPU, which is the scope the record's own sample-level cpuPercent carries
+        //◆  (unit percent-of-machine), so under this course's required competing load they contain that load,
+        //◆  Chrome and everything else on the host - they are not this process's share of it. The per-process
+        //◆  share own[].cpuPercentOfMachine is deliberately left unsummarised here rather than restated under a
+        //◆  friendlier name; it stays readable in the record itself. And Chrome is a separate process tree, so
+        //◆  no own-process figure anywhere in this record carries the browser-side cost of casting: that cost
+        //◆  is unmeasured by this course and must not be inferred from any number it writes.
+        //◆ concurrencyNote carries what the record can and cannot witness about overlap, in the caller's own
+        //◆  words, so a reader never has to infer contention from the arm label.
+        private static void WriteCadenceSummary(string path, List<FrameSelection> measured,
+            string concurrencyNote)
         {
             using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
             using (var writer = new Utf8JsonWriter(stream))
@@ -1724,6 +1792,12 @@ namespace Mega.Tests.ProductGoals
                 writer.WriteString("courseLimit",
                     "lab evidence on the host that ran it; the competing load is the operator's own and is"
                     + " named with the run; no company-VM behaviour is measured or implied");
+                writer.WriteString("cpuScope",
+                    "machineCpuPercent* is machine-wide CPU (the record's own percent-of-machine sample"
+                    + " field): it includes the operator's competing load, Chrome and every other process."
+                    + " No own-process CPU figure is published here, and Chrome's own process tree cost is"
+                    + " unmeasured by this course");
+                writer.WriteString("concurrency", concurrencyNote);
                 writer.WriteStartArray("arms");
                 foreach (FrameSelection arm in measured)
                 {
@@ -1741,9 +1815,9 @@ namespace Mega.Tests.ProductGoals
                     writer.WriteNumber("stillTailInsideWindowMs", arm.TailMs);
                     writer.WriteString("frameClockDomain", arm.ClockDomain);
                     writer.WriteNumber("resourceSamples", arm.Samples.SampleCount);
-                    writer.WriteNumber("ownProcessCpuSharePercentMin", arm.Samples.MinCpuSharePercent);
-                    writer.WriteNumber("ownProcessCpuSharePercentMax", arm.Samples.MaxCpuSharePercent);
-                    writer.WriteNumber("ownProcessCpuSharePercentMean", arm.Samples.MeanCpuSharePercent);
+                    writer.WriteNumber("machineCpuPercentMin", arm.Samples.MinCpuSharePercent);
+                    writer.WriteNumber("machineCpuPercentMax", arm.Samples.MaxCpuSharePercent);
+                    writer.WriteNumber("machineCpuPercentMean", arm.Samples.MeanCpuSharePercent);
                     writer.WriteNumber("machineMemoryInUseBytesMin", arm.Samples.MinMemoryInUseBytes);
                     writer.WriteNumber("machineMemoryInUseBytesMax", arm.Samples.MaxMemoryInUseBytes);
                     writer.WriteNumber("resourceSampleGaps", arm.Samples.GapCount);

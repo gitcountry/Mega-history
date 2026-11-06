@@ -636,10 +636,15 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal("exec-1", frame.ExecutionId);
         }
 
-        //◆ The provider half of the quiet-page promise, which only a real browser can show: a page that
-        //◆  stops repainting really does hand its last paint to ingress, and the cast then goes silent
-        //◆  instead of producing further samples. Whether a still page's last sample is kept is the queue's
-        //◆  own rule, proved on a controlled clock; whether one arrives at all is this fact.
+        //◆ The provider half of the quiet-page promise, which only a real browser can show: a page that stops
+        //◆  repainting hands a real sample over to ingress, and the cast is then observed silent across its
+        //◆  own settle window instead of producing further samples. Whether a still page's last sample is kept
+        //◆  is the queue's own rule, proved on a controlled clock; whether a sample arrives and the cast then
+        //◆  falls silent is this fact.
+        //◆ What this does NOT establish, so the name cannot be read for more than it is: that the handed-over
+        //◆  sample is the page's FINAL paint. Nothing here decodes the bytes or compares them with an earlier
+        //◆  sample, and this suite has no visual oracle, so a cast that stopped one paint early would pass
+        //◆  identically. The sample is established as real, of this session and of this cast, nothing more.
         //◆ Bounds are this case's own observation windows, never a product promise: the settle poll ends
         //◆  when the handed-over count has not moved for SettleQuietMs inside the shared watchdog, and the
         //◆  quiet window that follows is a fixed observation of a page already established as still. A page
@@ -648,7 +653,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◇  page is exactly the fact a later delayed-acknowledgement experiment would need, and this case
         //◇  must report it rather than fail on a number nobody has accepted.
         [Fact]
-        public void ChromeProvider_HandsOverTheSettlingPagesLastPaint_AndThenStaysQuietWhileItIsStill()
+        public void ChromeProvider_HandsOverASample_AndTheCastIsThenSilentAcrossItsOwnSettleWindow()
         {
             using (var launcher = new JobLaunchedChrome())
             {
@@ -676,8 +681,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     + ingress.Describe());
 
                 FrameEvent last = LastFrameHandedOver(ingress);
-                //◆ the last paint is a real sample of this session, with its own encoded bytes and its own
-                //◆  receipt in the host's own clock domain: nothing invented and nothing re-timed.
+                //◆ the last sample handed over is a real sample of this session, with its own encoded bytes
+                //◆  and its own receipt in the host's own clock domain: nothing invented and nothing re-timed.
                 AssertFrameForSession(last);
                 Assert.Equal(ScriptedHostObservation.Domain, last.Source.ClockDomain);
                 Assert.False(last.Source.SourceKnown);
