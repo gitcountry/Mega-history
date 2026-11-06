@@ -2771,12 +2771,18 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆  Evidence prefix exists, the walk reaches its accepted END, and that walk actually observed a
         //◆  capture closure. Closed admission alone is NOT one of these: it stops new passes and does not end
         //◆  a pass already running, which is why the slot is claimed here too.
-        //◆ Whether a missing prerequisite leaves this binding OWED or WITHHOLDS its deletion turns on one
-        //◆  thing: whether a later retirement could still establish it. An unreturned close, a Busy read or a
-        //◆  lapsed cut is owed and asked again. A prerequisite this process can never establish — an unsafe or
-        //◆  changed source, or no accepted open, which closed admission makes permanent — withholds instead,
-        //◆  disclosing CleanupOwed while this course still takes its own Close: holding it for a prerequisite
-        //◆  that cannot arrive would keep its record streams open for ever.
+        //◆ A missing prerequisite takes one of THREE answers, decided by two questions: could a later
+        //◆  retirement still establish it, and is the sweep this process's own obligation at all.
+        //◆   Still establishable stays OWED and is asked again: an unreturned cursor close, a Busy read, a
+        //◆    lapsed cut, a walk that did not reach its accepted END.
+        //◆   Never establishable AND this owner's own WITHHOLDS the deletion and discloses CleanupOwed, while
+        //◆    the course still takes its own Close: an unsafe or changed accepted source, or an opened course
+        //◆    that established no activation. Holding it for a prerequisite that cannot arrive would keep its
+        //◆    record streams open for ever.
+        //◆   No obligation of this process at all sweeps nothing and claims nothing, so its Close proceeds
+        //◆    with no debt disclosed: a course it never opened, a source read answering NoActivation or
+        //◆    Absent, a Read pair whose Evidence is stated missing, and a walk that reached its accepted END
+        //◆    having observed no capture closure. Every OTHER unread or absent pair stays owed above.
         //◆ An incomplete walk is never an empty membership. The promised set is every frame of every accepted
         //◆  window plus every frame a retained still names, so a frame this prefix promises anywhere survives.
         //◆ The port owns what it deletes and never an execution folder; this caller owns only the exact set.
@@ -2797,10 +2803,25 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             try
             {
                 RecordOpenAnswer opened;
-                //◆ No accepted open of this course: the frozen frame bound and the port's own subject both
-                //◆  come from its activation, so no membership is establishable now, and closed admission
-                //◆  means none ever will be.
-                if (!_custody.TryReadAcceptedOpen(binding, control, out opened) || opened.Activation == null)
+                //◆ Never opened. Retain precedes Open, so this course's own Open was refused or answered
+                //◆  nothing, and no activation, promised membership or media work of that execution was ever
+                //◆  this process's. There is no obligation here to owe or to withhold: its own Close proceeds
+                //◆  and nothing is claimed for it. A refusal is the routine answer while another writer is
+                //◆  still live, and that writer owns its frames; whichever pass does open the course sweeps
+                //◆  them.
+                if (!_custody.TryReadAcceptedOpen(binding, control, out opened))
+                    return true;
+                //◆ Opened, yet the course established no activation. This is NOT the case above: the record
+                //◆  takes the Commands exclusion before answering, so this process holds that course and no
+                //◆  other writer can sweep that execution, while without the activation neither the frozen
+                //◆  frame bound nor the port's own subject exists. The sweep is this owner's and it cannot be
+                //◆  established, so that debt is real and is disclosed rather than dropped.
+                //◇ Reachable from the real record, not a fail-closed guard: its Open answers with whatever
+                //◇ its Commands scan found, including no activation row at all.
+                //◇ Untested: this unit's own course double completes an Opened answer's activation from the
+                //◇ binding it was asked about, so no case drives this arm. It stays conservative for that
+                //◇ reason rather than being relaxed to match the arm above.
+                if (opened.Activation == null)
                 {
                     _custody.CleanupIsWithheld(binding, control, true);
                     return true;
