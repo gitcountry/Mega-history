@@ -725,17 +725,21 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             });
         }
 
-        //◆ A configured source page that cannot hold one stored fact stops the read with Capacity and is never
-        //◆ retried wider, and it says so rather than returning a short page that would read as complete.
+        //◆ A configured source page that cannot hold one stored fact refuses with Capacity and is never retried
+        //◆ wider, and it says so rather than presenting a short answer that would read as complete.
         //◆ RELOCATED from Product scope: this was proved by setting MEGA_REVIEW_SOURCE_PAGE_BYTES=1 on a real
         //◆ review command (ReviewTimeline). That value is not an input any more, and the supported profile makes
         //◆ the condition UNREPRESENTABLE on purpose - it derives the source page FROM the accepted record row
         //◆ maximum, so a page below a legal row cannot be configured, and Stage-ShippingFolders independently
         //◆ refuses a profile where that relation fails. The behaviour is still real at this scope, where the
-        //◆ limits are constructed directly, so the law is kept here instead of as a Product case that could
+        //◆ limits are constructed directly, so the law is kept here rather than as a Product case that could
         //◆ only ever pass.
+        //◇ The boundary is OpenReview, not ReadReview, and the first version of this case asserted the wrong
+        //◇  one. Opening builds the overview by sweeping the same source under the same configured page
+        //◇  (SweepSource), so a page that cannot hold one fact is refused before any caller reaches a read.
+        //◇  Asserting Found at Open and Capacity at Read would have claimed a route the product does not take.
         [Fact]
-        public void ReadReview_StopsWithCapacity_WhenTheConfiguredSourcePageCannotHoldOneFact()
+        public void OpenReview_RefusesWithCapacity_WhenTheConfiguredSourcePageCannotHoldOneFact()
         {
             new LocateWaitRoot("review-source-page-capacity").Run(root =>
             {
@@ -745,23 +749,35 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 RecordPrefix evidence = new RecordPrefix(binding, RecordStream.Evidence, "evidence-01", 4096, 2, "chain-e-01");
                 record.SetSource(binding.ExecutionId, root.Physical, commands, evidence);
                 record.SetCommandRows(commands, ActivationRow(binding), SucceededResult(binding.ExecutionId, 1, "adm-1"));
+                //◆ The declared Evidence prefix needs its own real row, or this faithful substitute correctly
+                //◆  refuses the configured-but-unregistered prefix as Unavailable - which is a different
+                //◆  refusal from the capacity one under test, and is what this case first hit.
+                record.SetEvidenceRows(evidence, GapRow());
 
-                //◆ One byte of source page: below any stored fact, so the first ask cannot fit one and the whole
-                //◆  configured page is the thing that does not fit, not the caller's own remaining allowance.
+                //◆ One byte of source page: below any stored fact, so the whole configured page is what cannot
+                //◆  hold one, never the caller's own remaining allowance.
                 ReviewReadLimits tooSmall = new ReviewReadLimits(2, 64, 50, 8 * 65536, 16, 1);
                 ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, tooSmall, TimeProvider.System);
                 root.RegisterRetirements(offer.Retirements);
-                Assert.Equal(ReviewStatus.Found,
-                    offer.Review.OpenReview(new OpenReviewRequest(binding, Cut()), CancellationToken.None).Status);
 
-                ReviewSlice slice = offer.Review.ReadReview(new ReadReviewRequest(binding, Unconstrained(),
-                    50, 8 * 65536, null, Cut()), CancellationToken.None);
-                Assert.Equal(ReviewStatus.Unavailable, slice.Status);
-                Assert.Equal(ReviewFault.Capacity, slice.Fault);
-                //◆ It names the refusal rather than presenting a page: an empty timeline with a Found status
-                //◆  would be the silent short read this law exists to prevent.
-                Assert.False(string.IsNullOrEmpty(slice.Reason));
+                ReviewAnswer opened = offer.Review.OpenReview(new OpenReviewRequest(binding, Cut()), CancellationToken.None);
+                Assert.Equal(ReviewStatus.Unavailable, opened.Status);
+                Assert.Equal(ReviewFault.Capacity, opened.Fault);
+                //◆ It names the refusal and presents no overview: an overview with a Found status would be the
+                //◆  silent short read this law exists to prevent.
+                Assert.False(string.IsNullOrEmpty(opened.Reason));
+                Assert.Null(opened.Overview);
             });
+        }
+
+        //◆ One minimal recorded Gap: coherent Evidence metadata for a declared prefix, not a physical-copy byte
+        //◆  proof against the declared End.
+        private static RecordedEvidence GapRow()
+        {
+            EvidenceObligation obligation = new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Optional, null);
+            GapFact gap = new GapFact("gap-0", "resource", GapKind.Unknown, "no original source loss established",
+                null, null, new MissingExtent(Observed(0), Observed(1), "no samples"), obligation, Observed(0));
+            return new RecordedEvidence(0, EvidenceFactKind.Gap, null, null, null, null, gap, null, null, null, null, null);
         }
 
         //◆ The fold bound is the review's own retained-entry ceiling: a page admits an item only while the fold
@@ -787,31 +803,45 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                     SucceededResult(binding.ExecutionId, 4, "adm-4"),
                     SucceededResult(binding.ExecutionId, 5, "adm-5"));
 
+                record.SetEvidenceRows(evidence, GapRow());
+
                 //◆ Fold of three against six stored rows, with page item and byte allowances deliberately wide
                 //◆  enough to be irrelevant: only the fold can decide where a page ends here.
+                //◇ The fold is a PER-PAGE ceiling, not a budget spent across a course: Page is constructed once
+                //◇  per ReadReview and refuses the admission that would take folded past the maximum, truncating
+                //◇  with a continuation. That is why paging can reach the whole source under a fold of three,
+                //◇  and it is read from the owner rather than assumed.
                 ReviewReadLimits smallFold = new ReviewReadLimits(2, 3, 50, 8 * 65536, 16, 65536);
                 ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, smallFold, TimeProvider.System);
                 root.RegisterRetirements(offer.Retirements);
                 Assert.Equal(ReviewStatus.Found,
                     offer.Review.OpenReview(new OpenReviewRequest(binding, Cut()), CancellationToken.None).Status);
 
-                var positions = new System.Collections.Generic.List<long>();
+                //◆ The exact admitted identities, in the order the source holds them, not merely a distinct
+                //◆  count: a page that silently dropped every row but one would satisfy "no repeats and not
+                //◆  empty" and must not satisfy this.
+                var admitted = new System.Collections.Generic.List<string>();
                 string after = null;
+                int pages = 0;
                 for (int page = 0; page < 8; page++)
                 {
                     ReviewSlice slice = offer.Review.ReadReview(new ReadReviewRequest(binding,
                         Unconstrained(), 50, 8 * 65536, after, Cut()), CancellationToken.None);
                     Assert.Equal(ReviewStatus.Found, slice.Status);
                     Assert.Equal(ReviewFault.None, slice.Fault);
-                    foreach (TimelineEntry entry in slice.Timeline) positions.Add(entry.Position);
+                    pages++;
+                    foreach (TimelineEntry entry in slice.Timeline)
+                        if (entry.Command != null && entry.Command.Admission != null)
+                            admitted.Add(entry.Command.Admission.Reference.AdmissionId);
                     after = slice.After;
                     if (after == null) break;
                 }
-                //◆ Every row reached exactly once: a repeated position would be a replayed fold and a missing one
-                //◆  a lost row, and either would make the continuation dishonest.
+                //◆ The fold really truncated, so this paged rather than answering in one page; the course ended
+                //◆  on its own null continuation rather than on the loop bound; and every registered result row
+                //◆  arrived exactly once, in order, with none repeated and none lost.
+                Assert.True(pages > 1, "a fold of three over six rows answered in one page");
                 Assert.Null(after);
-                Assert.Equal(positions.Count, positions.Distinct().Count());
-                Assert.NotEmpty(positions);
+                Assert.Equal(new[] { "adm-1", "adm-2", "adm-3", "adm-4", "adm-5" }, admitted.ToArray());
             });
         }
 

@@ -230,12 +230,37 @@ namespace Mega.Tests.ProductGoals
             get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Executable); }
         }
 
+        //◆ Set when a case needs the runtime's own derived policy file, which the runtime takes from the stage
+        //◆  its package sits in. Run in place, that stage is this build's output folder and the file beside it
+        //◆  would be shared by every case here; so a case that needs one takes a private staged copy of the
+        //◆  package instead, and the default policy published with that stage is its own.
+        private string _ownStage;
+
+        //◆ A mode that requires the active evidence policy (Live) needs a stage whose adjacent policy file
+        //◆  exists. This stages this build's own runtime package privately, through the same plain copy
+        //◆  StockRunnerCase uses, and runs the EXE from there so the derived file is this case's.
+        internal void StagePrivateRuntimePackage()
+        {
+            _ownStage = StockRunnerCase.StageOwnHostPackage();
+        }
+
+        //◆ The policy the runtime will derive for whatever stage this case runs from.
+        internal string DerivedSettingsFile
+        {
+            get { return StockRunnerCase.SettingsFileFor(_ownStage ?? Path.GetDirectoryName(AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'))); }
+        }
+
+        private string RunImage
+        {
+            get { return _ownStage == null ? ExecutablePath : Path.Combine(_ownStage, "Runs_RuntimeCommands.Entry", Executable); }
+        }
+
         internal CommandRun Run(IDictionary<string, string> environment, int timeoutMs, params string[] arguments)
         {
             int run = ++_runs;
             string stdout = Path.Combine(_root, "run-" + run + ".out");
             string stderr = Path.Combine(_root, "run-" + run + ".err");
-            var line = new StringBuilder(Quote(ExecutablePath));
+            var line = new StringBuilder(Quote(RunImage));
             foreach (string argument in arguments) line.Append(' ').Append(Quote(argument));
             JobLaunchResult result = JobLaunch.RunWithEnvironment(line.ToString(), _root, environment, stdout, stderr, timeoutMs);
             return new CommandRun(result, File.ReadAllText(stdout), File.ReadAllText(stderr));

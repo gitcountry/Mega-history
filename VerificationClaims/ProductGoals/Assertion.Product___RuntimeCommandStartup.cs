@@ -129,34 +129,31 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ The literal empty-locate document refuses one byte below its UTF8 length and succeeds at equality.
-        //◆ Neither run leaves a stage; refusal publishes no partial stdout, and the same root stays usable.
+        //◆ The literal empty-locate document, byte for byte, with no stage left behind: the whole stdout is that
+        //◆ exact text and the operator stage root the run was given is as empty after it as before.
+        //◇ This case also carried the output ceiling: it set MEGA_REVIEW_MAX_OUTPUT_BYTES one byte below the
+        //◇  document's own UTF8 length and required exit 2 with no partial stdout, then equality at exactly that
+        //◇  length. The ceiling is internal now, so the real run answered exit 0 and the refusal half was
+        //◇  asserting something the product no longer owes an operator. There is no public flag for it -
+        //◇  --max-items and --max-bytes bound the PAGE, not the output - and the Entry owner has no test
+        //◇  project to relocate it into, so that half is reported in D19 as a law whose arrangement is lost
+        //◇  rather than quietly dropped or rewritten into a weaker bound. What remains here is the exact-bytes
+        //◇  half, which needs no ceiling at all and is the part this case was named for.
         [Fact]
-        public void OfflineReview_RespectsExactWholeStageBoundAndRefusesWithoutPartialStdout()
+        public void OfflineReview_PublishesTheExactWholeDocumentAndLeavesNoStage()
         {
             ShippingRuntimeCommand.WithRoots("data", command =>
             {
                 const string Expected = "view: locate\nentryExit: 0\nstatus: Page\nitems: 0\n"
                     + "traversalComplete: true\nafter: none\n";
-                int bytes = System.Text.Encoding.UTF8.GetByteCount(Expected);
-                Dictionary<string, string> tiny = command.CompleteEnvironment();
-                tiny["MEGA_REVIEW_MAX_OUTPUT_BYTES"] = (bytes - 1).ToString(CultureInfo.InvariantCulture);
-                Assert.Empty(Directory.GetFileSystemEntries(tiny["TEMP"]));
-                CommandRun refused = command.Run(tiny, 30000,
-                    "--mega-review", "locate", "--max-items", "1", "--max-bytes", "1048576");
-                Assert.True(refused.Launch.NormalCompletion && refused.Launch.SingleProcess, refused.Describe());
-                Assert.Equal(2, refused.Launch.ExitCode);
-                Assert.Equal("", refused.Output);
-                Assert.Empty(Directory.GetFileSystemEntries(tiny["TEMP"]));
-
-                Dictionary<string, string> exact = command.CompleteEnvironment();
-                exact["MEGA_REVIEW_MAX_OUTPUT_BYTES"] = bytes.ToString(CultureInfo.InvariantCulture);
-                CommandRun healthy = command.Run(exact, 30000,
+                Dictionary<string, string> environment = command.CompleteEnvironment();
+                Assert.Empty(Directory.GetFileSystemEntries(environment["TEMP"]));
+                CommandRun healthy = command.Run(environment, 30000,
                     "--mega-review", "locate", "--max-items", "1", "--max-bytes", "1048576");
                 Assert.True(healthy.Launch.NormalCompletion && healthy.Launch.SingleProcess, healthy.Describe());
                 Assert.Equal(0, healthy.Launch.ExitCode);
                 Assert.Equal(Expected, healthy.Output);
-                Assert.Empty(Directory.GetFileSystemEntries(exact["TEMP"]));
+                Assert.Empty(Directory.GetFileSystemEntries(environment["TEMP"]));
             });
         }
 
@@ -242,32 +239,28 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ Review refuses absent, malformed, nonpositive and overflowing required settings before reading.
+        //◆ Review refuses a missing REQUIRED INPUT before reading, publishing no partial answer, and reads with
+        //◆ the healthy environment. The inputs are the three external names plus the standard process TEMP;
+        //◆ TEMP is the one exercised here because a review mode needs it for its own operator staging and a
+        //◆ complete environment can be built without it, while removing a storage destination is already the
+        //◆ separate path-admission refusal below.
+        //◇ Its old malformed/nonpositive/overflowing rows drove MEGA_REVIEW_PAGE_ITEMS and
+        //◇  MEGA_OPERATOR_READ_TIMEOUT_MS, which are no longer read at all: with those internalized there is no
+        //◇  value left to be malformed, so the real run answered exit 0 and this case was asserting a refusal
+        //◇  the product no longer owes. Those rows are retired with the capability rather than re-pointed at a
+        //◇  name that would refuse for a different reason. The numeric grammar they exercised now has no
+        //◇  operator surface; see D19's report for the output-ceiling law that lost its arrangement with them.
         [Fact]
-        public void Review_RefusesMissingMalformedAndOutOfRangeSettings_ThenReadsWithTheHealthyProfile()
+        public void Review_RefusesAMissingRequiredInput_ThenReadsWithTheHealthyEnvironment()
         {
             ShippingRuntimeCommand.WithRoots("data", command =>
             {
-                foreach (string value in new[] { null, "bad", "0", "2147483648" })
-                {
-                    Dictionary<string, string> read = command.CompleteEnvironment();
-                    if (value == null) read.Remove("MEGA_REVIEW_PAGE_ITEMS");
-                    else read["MEGA_REVIEW_PAGE_ITEMS"] = value;
-                    CommandRun refused = command.Run(read, 30000, "--mega-review", "locate", "--format", "json");
-                    Assert.True(refused.Launch.NormalCompletion && refused.Launch.SingleProcess, refused.Describe());
-                    Assert.True(refused.Launch.ExitCode == 2, refused.Describe());
-                    Assert.True(string.IsNullOrEmpty(refused.Output), refused.Describe());
-                }
-
-                foreach (string setting in new[] { "MEGA_OPERATOR_READ_TIMEOUT_MS", "TEMP" })
-                {
-                    Dictionary<string, string> read = command.CompleteEnvironment();
-                    read.Remove(setting);
-                    CommandRun refused = command.Run(read, 30000, "--mega-review", "locate", "--format", "json");
-                    Assert.True(refused.Launch.NormalCompletion && refused.Launch.SingleProcess, refused.Describe());
-                    Assert.True(refused.Launch.ExitCode == 2, refused.Describe());
-                    Assert.True(string.IsNullOrEmpty(refused.Output), refused.Describe());
-                }
+                Dictionary<string, string> read = command.CompleteEnvironment();
+                read.Remove("TEMP");
+                CommandRun refused = command.Run(read, 30000, "--mega-review", "locate", "--format", "json");
+                Assert.True(refused.Launch.NormalCompletion && refused.Launch.SingleProcess, refused.Describe());
+                Assert.True(refused.Launch.ExitCode == 2, refused.Describe());
+                Assert.True(string.IsNullOrEmpty(refused.Output), refused.Describe());
 
                 CommandRun healthy = command.Run(command.CompleteEnvironment(), 30000,
                     "--mega-review", "locate", "--format", "json");
@@ -311,12 +304,15 @@ namespace Mega.Tests.ProductGoals
         {
             ShippingRuntimeCommand.WithRoots("data", command =>
             {
+                //◆ Live requires the active evidence policy, which the runtime derives from the stage its own
+                //◆ package sits in rather than from any value. So this case takes a private staged copy of that
+                //◆ package: the default policy published beside that stage is its own, and running in place
+                //◆ would instead name a file beside this build's output that every case here would share.
+                //◇ Startup admits that location by existence only; no activation occurs on this course, so its
+                //◇ content is still never read, and this claims nothing about policy resolution.
+                command.StagePrivateRuntimePackage();
+                Assert.True(File.Exists(command.DerivedSettingsFile), command.DerivedSettingsFile);
                 Dictionary<string, string> environment = command.CompleteEnvironment();
-                //◆ Startup admits the evidence-settings location by existence only; its content is never read
-                //◆ on this course, because no activation occurs, so this placeholder claims no valid policy.
-                string settings = environment["MEGA_EVIDENCE_SETTINGS"];
-                Directory.CreateDirectory(Path.GetDirectoryName(settings));
-                File.WriteAllBytes(settings, new byte[0]);
 
                 Process self = Process.GetCurrentProcess();
                 CommandRun run = command.Run(environment, 60000,

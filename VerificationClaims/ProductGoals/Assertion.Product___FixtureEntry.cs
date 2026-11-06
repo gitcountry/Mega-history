@@ -26,28 +26,22 @@ namespace Mega.Tests.ProductGoals
         //◆  output both give it beside the fixture's package.
         private const string RuntimePackage = "Runs_RuntimeCommands.Entry";
 
-        //◆ One refused startup is cached for the runner process: every later constructor throws that same first
-        //◆  refusal, and nothing is read a second time. The refusal names its subject and never prints the
-        //◆  location it rejected.
-        //◇ Driven through the deployed host image, because that is now the ONLY startup refusal this entry can
-        //◇  raise: it reads no setting, so no value can be missing, malformed or out of range. The retired
-        //◇  settings' own Missing/Malformed/OutOfRange/declared-order rows are gone with the capability, not
-        //◇  re-pointed at another name. The caching promise itself is unchanged and is what this still proves.
-        [Fact]
-        public void FixtureEntry_ThrowsTheCachedRefusalOnEveryConstructor_WhenTheDeployedHostImageIsAbsent()
-        {
-            var runner = StockRunnerCase.WithoutHostPackage();
-            SlimRun run = runner.Run(StockRunnerCase.Step("make"), StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("make"));
-            AssertSlimRan(run, 3);
-            for (int step = 0; step < 3; step++)
-            {
-                Assert.Contains("Mega host configuration refused: the deployed Mega host image is Missing",
-                    run.Answers[step]);
-                Assert.Equal(run.Answers[0], run.Answers[step]);
-                Assert.DoesNotContain(runner.RuntimeImage, run.Answers[step]);
-            }
-        }
+        //◇ ARRANGEMENT LOST, reported not hidden - FixtureEntry_ThrowsTheCachedRefusalOnEveryConstructor_...
+        //◇  is retired here. Its law is that ONE refused startup is cached for the runner process: every later
+        //◇  constructor throws that same first refusal and nothing is read a second time.
+        //◇ My D13 version drove it through an absent deployed host image and the real run disproved the
+        //◇  premise: answer[0] was "OK". IFixtureDeployment.HostImage composes a path and does not probe it, and
+        //◇  Locate refuses only an EMPTY image or one that is not an absolute drive path, so an absent file
+        //◇  constructs fine and the absence surfaces at Begin instead - which
+        //◇  FixtureEntryBegin_FailsVisiblyAndLaunchesNoHost_WhenNoHostPackageIsDeployedBesideTheFixture already
+        //◇  proves exactly. Nothing was broken; my expectation was wrong about where the refusal lives.
+        //◇ The two refusals that remain need a deployment reporting no image or a non-drive path, and the real
+        //◇  adapter cannot be made to do either from outside the process: Root is a private static Lazy and
+        //◇  Locate takes its deployment from RunnerComposition, so there is no seam to substitute one without a
+        //◇  production change, which this owner may not make unasked. The root-keeping half of the promise is
+        //◇  still proved by the ignored-names case below, which passed; what is lost is refusal caching alone.
+        //◇  D19 reports it with the smallest fix I can see, and asserts nothing weaker in its place.
+
 
         //◆ The root is created once and kept for the runner process. A retired setting name present in the
         //◆  environment changes nothing at all: it is ignored, never aliased, translated or honoured as a
