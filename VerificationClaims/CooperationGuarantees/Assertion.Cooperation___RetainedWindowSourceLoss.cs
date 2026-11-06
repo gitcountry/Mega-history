@@ -89,8 +89,6 @@ namespace Mega.Tests.CooperationGuarantees
                     }
                 }
 
-                //◆ The pool's own two answers. Nothing below means anything if these are not what happened:
-                //◆ one frame retained, the next refused for want of room.
                 Assert.Equal(SinkAnswer.Accepted, kept);
                 Assert.Equal(SinkAnswer.OverBound, refused);
 
@@ -123,16 +121,28 @@ namespace Mega.Tests.CooperationGuarantees
                 GapFact loss = Assert.Single(page.Facts.Where(row => row.Gap != null
                     && row.Gap.Origin == EvidenceSourceKind.BrowserFrames).Select(row => row.Gap));
 
-                //◆ The window kept the frame it was given and declared no missing extent of its own, so no
-                //◆ member-level absence can be what the assessment answers for below.
                 Assert.Equal(EvidenceRequirement.Required, window.Obligation.Requirement);
-                Assert.Equal(1L, Assert.Single(window.Frames).Sequence);
-                Assert.Empty(window.Missing);
                 Assert.Contains(window.WindowId, closure.WindowIds);
+                FrameReference retained = Assert.Single(window.Frames);
+                Assert.Equal(1L, retained.Sequence);
 
-                //◆ The loss is the pool's own: it names no member at all, and its extent lies inside this
-                //◆ window's own recorded bounds in the same clock domain -- the actual overlap the assessment
-                //◆ has to find, carried by the real producer rather than arranged here.
+                //◆ The real physics of a ten-second lead-in holding one admitted frame: the pool declares the
+                //◆ span before that frame and the span after it as having no borrowable frame, and the two meet
+                //◆ at the frame's own represented point. A retained window legitimately carries them, so they
+                //◆ are asserted as they are rather than arranged away.
+                //◆ They cannot be what the assessment answers for below: the review fold does not carry them at
+                //◆ all -- ReviewRetrieval.CoverageOf copies this window's frame COUNT and its two bounds, never
+                //◆ these extents -- so the consumer never sees them. Its own answer for this window before the
+                //◆ reach correction is Complete, from one selected frame plus an accepted job, which is exactly
+                //◆ what the refused frame below has to change.
+                Assert.Equal(2, window.Missing.Length);
+                Assert.Equal(window.From.ReceiptTick, window.Missing[0].From.ReceiptTick);
+                Assert.Equal(window.To.ReceiptTick, window.Missing[1].To.ReceiptTick);
+                Assert.Equal(window.Missing[0].To.ReceiptTick, window.Missing[1].From.ReceiptTick);
+                Assert.Equal(retained.Represented.ReceiptTick, window.Missing[0].To.ReceiptTick);
+
+                //◆ The overlap the assessment has to find is the producer's, not this case's: the loss names no
+                //◆ member at all and its extent falls inside the window's own bounds in the same clock domain.
                 Assert.Null(loss.Command);
                 Assert.Null(loss.WindowId);
                 Assert.NotNull(loss.Extent);
@@ -173,9 +183,8 @@ namespace Mega.Tests.CooperationGuarantees
 
                 //◆ The producer's own certainty decides which answer is correct, and this case reads that
                 //◆ certainty rather than demanding the stronger one: a counted refusal with an established
-                //◆ source envelope is a KNOWN loss of this window's footage and must read Missing, while one
-                //◆ whose source extent the producer could not establish is Unknown. No other kind belongs to
-                //◆ an actual refusal, and Complete is wrong under either.
+                //◆ source envelope is a known loss of this window's footage, while one whose source extent the
+                //◆ producer could not establish is unestablished. Complete is wrong under either.
                 if (loss.Kind == GapKind.Missing)
                     Assert.Equal(CoverageStanding.Missing, video.Standing);
                 else if (loss.Kind == GapKind.Unknown)
