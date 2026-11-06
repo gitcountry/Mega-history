@@ -199,8 +199,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure),
                 "profile-test", Point(Domain, 0), Point(Domain, 1000), false, Point(Domain, 0),
                 ImmutableArray<FrameReference>.Empty, ImmutableArray.Create(extent));
+            //◇ To=601 is the inclusive last missing tick, so the resumed split sits at its exclusive
+            //◇  successor 602, exactly as the source-known gap case above resumes one past its own To.
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(window)),
-                G(0, "w1", 0, 300), G(0, "w1", 300, 601), G(0, "w1", 601, 1000));
+                G(0, "w1", 0, 300), G(0, "w1", 300, 602), G(0, "w1", 602, 1000));
         }
 
         [Fact]
