@@ -7,6 +7,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
@@ -109,7 +110,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private readonly TimeProvider _time;
         private readonly Func<string> _witnessAsset;
         private readonly object _gate = new object();
-        private readonly List<Task> _pending = new List<Task>();
+        //◆ TEMPORARY instrumentation, to be removed with the repair it is diagnosing: each entry carries the
+        //◆  task and the name of the member that submitted it. The ledger's own rules are unchanged - one entry
+        //◆  per Own call, duplicates kept, and each settlement removing exactly one matching entry.
+        private readonly List<KeyValuePair<Task, string>> _pending = new List<KeyValuePair<Task, string>>();
         private readonly List<SdkPage> _pages = new List<SdkPage>();
         private readonly List<Profile> _profiles = new List<Profile>();
         private int _opens;
@@ -1756,17 +1760,20 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆ Called under the gate. The ledger's own count with its entries grouped by their ACTUAL reported
         //◆  TaskStatus, so a receipt can say whether this provider's submitted SDK work is waiting to run,
         //◆  running or already settled while the ledger still holds it.
-        //◆ The ledger records no call's origin, so NO entry here may be read as the connection cut, an
-        //◆  acknowledgement, a context close or any other particular call; the admission fact above
-        //◆  (cutAdmitted) is separate and is not evidence about any of these entries. Unknown origin stays
-        //◆  unknown, and this decides nothing.
+        //◆ Each entry is grouped as its submitting member's name with that status, TEMPORARILY, so a
+        //◆  surviving entry can be named instead of guessed. The name is the compiler's own caller name at the
+        //◆  point the work was submitted to this ledger, and that is ALL it says: it names which member asked,
+        //◆  never when the SDK admitted the request, never any ordering against another thread's state, and
+        //◆  never an outcome. Two members of this file may share a simple name; the name is read as written.
+        //◆  The admission fact above (cutAdmitted) remains separate and is not evidence about any entry.
         private string PendingLocked()
         {
             if (_pending.Count == 0) return "0";
             var grouped = new SortedDictionary<string, int>(StringComparer.Ordinal);
-            foreach (Task each in _pending)
+            foreach (KeyValuePair<Task, string> each in _pending)
             {
-                string standing = each == null ? "none" : each.Status.ToString();
+                string standing = (each.Value ?? "unnamed") + ":"
+                    + (each.Key == null ? "none" : each.Key.Status.ToString());
                 int seen;
                 grouped[standing] = grouped.TryGetValue(standing, out seen) ? seen + 1 : 1;
             }
@@ -2098,7 +2105,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         //◆ starts an SDK call and holds its task in the ledger until it completes; a synchronous throw
         //◆  becomes that task's fault.
-        private Task Run(Func<Task> start)
+        private Task Run(Func<Task> start, [CallerMemberName] string origin = null)
         {
             Task task;
             try
@@ -2111,11 +2118,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 faulted.SetException(failure);
                 task = faulted.Task;
             }
-            Own(task);
+            Own(task, origin);
             return task;
         }
 
-        private Task<T> Run<T>(Func<Task<T>> start)
+        private Task<T> Run<T>(Func<Task<T>> start, [CallerMemberName] string origin = null)
         {
             Task<T> task;
             try
@@ -2134,23 +2141,35 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 faulted.SetException(failure);
                 task = faulted.Task;
             }
-            Own(task);
+            Own(task, origin);
             return task;
         }
 
-        private void Own(Task task)
+        //◆ origin is the compiler-supplied name of the member that asked for this work, carried only so a
+        //◆  surviving entry can be named. It is TEMPORARY instrumentation: nothing reads it to decide anything.
+        private void Own(Task task, [CallerMemberName] string origin = null)
         {
             lock (_gate)
             {
                 if (task.IsCompleted) return;
-                _pending.Add(task);
+                _pending.Add(new KeyValuePair<Task, string>(task, origin));
             }
             task.ContinueWith(Settled, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         }
 
+        //◆ removes exactly ONE entry holding this task, the first, which is what this ledger did when it
+        //◆  held tasks alone: a task owned twice therefore still settles twice, once per entry.
         private void Settled(Task task)
         {
-            lock (_gate) _pending.Remove(task);
+            lock (_gate)
+            {
+                for (int at = 0; at < _pending.Count; at++)
+                {
+                    if (!ReferenceEquals(_pending[at].Key, task)) continue;
+                    _pending.RemoveAt(at);
+                    return;
+                }
+            }
         }
 
         //◆ waits for the task, the cut's lapse on the received clock or the caller's withdrawal; elapsed
