@@ -35,7 +35,7 @@ namespace Mega.Tests.CooperationGuarantees
             //◆  link for footage belonging to no command. The actual producer's own window claims this single
             //◆  recorded cause, so it counts once as expected and pending until its video work settles.
             CoverageItem matched = RunScenario("global-capture-matched", "lc-global-coop-matched",
-                "lc-global-coop-matched", out _, out _);
+                "lc-global-coop-matched", out _);
             Assert.Equal(1, matched.Expected);
             Assert.Equal(0, matched.Present);
             Assert.Equal(0, matched.Missing);
@@ -47,7 +47,7 @@ namespace Mega.Tests.CooperationGuarantees
             //◆  window naming the other event counts separately. Had the real Record/Review path dropped or
             //◆  blanked the window's own reference, both legs would read identically; they do not.
             CoverageItem foreign = RunScenario("global-capture-foreign", "lc-global-coop-recorded",
-                "lc-global-coop-elsewhere", out EvidenceCompleteness foreignOverall, out _);
+                "lc-global-coop-elsewhere", out EvidenceCompleteness foreignOverall);
             Assert.Equal(2, foreign.Expected);
             Assert.Equal(0, foreign.Present);
             Assert.Equal(1, foreign.Missing);
@@ -68,7 +68,7 @@ namespace Mega.Tests.CooperationGuarantees
         public void RetireCapture_PersistsTheDisclosureWhenTheRealRecordRefusesTheOriginalGap()
         {
             RunScenario("global-capture-gap-conflict", "lc-global-gap-conflict", "lc-global-gap-conflict",
-                out _, out _, true);
+                out _, true);
         }
 
         //◆ One real execution: a frozen video promise for the timeout class, one recorded lifecycle cause, the
@@ -81,14 +81,10 @@ namespace Mega.Tests.CooperationGuarantees
         //◆  could not establish, relayed through the existing frame-stream seam so that everything after it -
         //◆  the real capture producer's own gap mapping, the real record's bytes and the public review read - is
         //◆  the real thing. A live browser reaching this join in one process stays owed and separate.
-        //◆ degradationTriggers: how many EvidenceDegradation triggers this execution's own public review
-        //◆  derived, so a scenario can be compared with itself. It is the trigger a gap raises or does not, which
-        //◆  is a different fact from the aggregate completeness this scenario's other mandatory evidence decides.
         private static CoverageItem RunScenario(string caseName, string recordedCauseIdentity,
-            string producedCauseIdentity, out EvidenceCompleteness overall, out int degradationTriggers,
-            bool conflict = false, FrameLoss unconfirmed = null)
+            string producedCauseIdentity, out EvidenceCompleteness overall, bool conflict = false,
+            FrameLoss unconfirmed = null)
         {
-            int triggers = 0;
             var course = new ReadSelectionRecordCourse(caseName);
             CoverageItem video = null;
             EvidenceCompleteness overallAnswer = EvidenceCompleteness.Owed;
@@ -195,16 +191,10 @@ namespace Mega.Tests.CooperationGuarantees
                 //◆  are counted here so a scenario can be compared against itself.
                 ReviewSlice rows = c.Reviews(c.Records().Read).Review.ReadReview(c.Rows(), CancellationToken.None);
                 Assert.Equal(ReviewStatus.Found, rows.Status);
-                //◆ established before either is read: a default array is an unestablished answer, and reading
-                //◆  it as no gaps or no triggers would turn unknown into zero.
+                //◆ established before it is read: a default array is an unestablished answer, and reading it
+                //◆  as no gaps or no triggers would turn unknown into none.
                 Assert.False(rows.Gaps.IsDefault, "the public slice established no gap array");
                 Assert.False(rows.Triggers.IsDefault, "the public slice established no trigger array");
-                foreach (TriggerFact trigger in rows.Triggers)
-                    if (trigger.Class == TriggerClass.EvidenceDegradation) triggers++;
-                //◆ only the conflict arm records a browser-frames gap of its own, and the report-bearing arm's
-                //◆  is this report's, so the two arms of the comparison below differ by exactly that one gap.
-                if (!conflict && unconfirmed == null)
-                    Assert.DoesNotContain(rows.Gaps, item => item.Source == "BrowserFrames");
                 if (conflict)
                 {
                     GapFact disclosed = Assert.Single(rows.Gaps, item => item.Identity == "capture-gap-disclosure:" + gapId);
@@ -227,12 +217,12 @@ namespace Mega.Tests.CooperationGuarantees
                     Assert.Equal("the Provider stage reported Provider, StartUnconfirmed", frames.Reason);
                     Assert.Equal(GapKind.Unknown, frames.Kind);
                     Assert.Equal("BrowserFrames", frames.Source);
-                    //◆ the attribution this case needs, and it holds whatever this scenario's own trigger
-                    //◆  total happens to be: EVERY browser-frames gap present is this report's and is Unknown,
-                    //◆  which is exactly the kind that elects no evidence-degradation trigger - only Missing,
-                    //◆  Unavailable and Truncated do. So no trigger here can be attributable to it.
-                    Assert.All(rows.Gaps, item => Assert.True(item.Source != "BrowserFrames" || item.Kind == GapKind.Unknown,
-                        "a browser-frames gap of kind " + item.Kind + " would elect an evidence-degradation trigger: " + item.Reason));
+                    //◆ attribution read from the triggers themselves: a trigger derived from a gap names that
+                    //◆  gap, so no trigger naming this one is the direct fact, independent of anything else
+                    //◆  this scenario's own evidence may have derived.
+                    Assert.All(rows.Triggers, item => Assert.False(item.GapIds.IsDefault,
+                        "a trigger established no gap-id array, so reading it as naming none would read unknown as no"));
+                    Assert.DoesNotContain(rows.Triggers, item => item.GapIds.Contains(gapId));
                 }
                 overallAnswer = answer.Overview.Completeness.Completeness;
                 foreach (CoverageItem item in answer.Overview.Completeness.Items)
@@ -244,7 +234,6 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(0, video.Present);
             });
             overall = overallAnswer;
-            degradationTriggers = triggers;
             return video;
         }
 
@@ -272,10 +261,9 @@ namespace Mega.Tests.CooperationGuarantees
             //◆  the only honest expectation, and this case requires the report to have moved it nowhere rather
             //◆  than naming an enum value in advance.
             CoverageItem baseline = RunScenario("global-capture-reason-baseline", "lc-global-coop-reason",
-                "lc-global-coop-reason", out EvidenceCompleteness baselineOverall, out int baselineTriggers);
+                "lc-global-coop-reason", out EvidenceCompleteness baselineOverall);
             CoverageItem reported = RunScenario("global-capture-reason-unconfirmed", "lc-global-coop-reason",
-                "lc-global-coop-reason", out EvidenceCompleteness reportedOverall, out int reportedTriggers,
-                false, unconfirmed);
+                "lc-global-coop-reason", out EvidenceCompleteness reportedOverall, false, unconfirmed);
 
             //◆ the promised video is untouched in every count and standing, so this report neither supplies
             //◆  nor withdraws footage.
@@ -288,16 +276,10 @@ namespace Mega.Tests.CooperationGuarantees
             Assert.Equal(0, reported.Present);
             Assert.Equal(CoverageStanding.Pending, reported.Standing);
 
-            //◆ and no evidence-degradation trigger is attributable to it: the arms differ by exactly that one
-            //◆  gap, every browser-frames gap in the report-bearing arm is Unknown, and Unknown elects no such
-            //◆  trigger - so the counts must match. That trigger is a different fact from the aggregate
-            //◆  completeness below, which this scenario's other mandatory evidence decides either way.
-            //◇ No absolute total is pinned here, deliberately: this scenario's local host stand-in answers
-            //◇  every machine reading Unavailable, and the real series arms a real timer, so one wake before the
-            //◇  stop composes an Unavailable series gap - which DOES elect a trigger. This case's own header
-            //◇  states that wake is unclaimed either way, so a pinned zero would red on that race instead of on
-            //◇  this report. The attribution above is what the requirement needs and it holds in both outcomes.
-            Assert.Equal(baselineTriggers, reportedTriggers);
+            //◆ the aggregate is this scenario's own, decided by the item named above, and the report moved it
+            //◆  nowhere. Whether a trigger is attributable to that gap is asserted where it can be read
+            //◆  directly - on the triggers' own gap ids - rather than by comparing two independently timed
+            //◆  arms' totals.
             Assert.Equal(baselineOverall, reportedOverall);
         }
 
