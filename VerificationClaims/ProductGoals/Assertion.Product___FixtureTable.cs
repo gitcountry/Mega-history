@@ -45,8 +45,12 @@ namespace Mega.Tests.ProductGoals
         //◆ A structurally invalid table is refused whole, with nothing sent and no private host started: the
         //◆  lifecycle rows and their cell counts are read before any launch, so an authoring mistake cannot
         //◆  cost a host process, and the refusal names the offending row rather than the first symptom.
-        //◇ Five independent instances in one runner process, because one refused table says nothing about the
-        //◇  next: each table is its own fixture, exactly as a page would make one per table.
+        //◆ Each lifecycle spelling has its own exact arity: nine cells for BeginExecution and ten for
+        //◆  BeginExecutionWithDuration, so the nine-or-ten cross counts are both refused and neither spelling
+        //◆  can stand in for the other. Data-row arity is not checked here at all; it belongs to the existing
+        //◆  vocabulary, which has no fixed cap.
+        //◇ One independent instance per table in one runner process, because one refused table says nothing
+        //◇  about the next: each table is its own fixture, exactly as a page would make one per table.
         [Fact]
         public void FixtureTable_RefusesTheWholeTableAndStartsNoHost_WhenItsLifecycleRowsOrCountsAreWrong()
         {
@@ -59,14 +63,20 @@ namespace Mega.Tests.ProductGoals
                 new[] { Begin("twice"), Begin("twice"), SlimTableCarriage.EndRow() },
                 new[] { Begin("early-end"), SlimTableCarriage.EndRow(), new[] { "EndSession", "" } },
                 new[] { new[] { "BeginExecution", "one-cell-short" }, SlimTableCarriage.EndRow() },
+                new[] { Begin("too-many").Concat(new[] { "120" }).ToArray(), SlimTableCarriage.EndRow() },
+                new[] { Spelled("no-duration", "BeginExecutionWithDuration"), SlimTableCarriage.EndRow() },
+                new[] { Begin("wide-end"), new[] { "EndExecution", "" } },
             };
             string[] expected =
             {
                 "the table has no rows",
-                "row 0 is not BeginExecution",
+                "row 0 is neither BeginExecution nor BeginExecutionWithDuration",
                 "row 1 is a second BeginExecution",
                 "row 1 is EndExecution but is not the last row",
-                "row 0 BeginExecution needs 9 or 10 cells, not 2",
+                "row 0 BeginExecution needs exactly 9 cells, not 2",
+                "row 0 BeginExecution needs exactly 9 cells, not 10",
+                "row 0 BeginExecutionWithDuration needs exactly 10 cells, not 9",
+                "row 1 EndExecution needs exactly 1 cell, not 2",
             };
 
             var steps = new List<string>();
@@ -271,6 +281,10 @@ namespace Mega.Tests.ProductGoals
         //◆  the verdict is the blank no-change code.
         private static void AssertDocumentedGeometry(string[][] answered, string[][] authored)
         {
+            //◇ The one row this fixture appends on purpose is an owed retirement, so name it rather than
+            //◇  leaving a bare row-count mismatch.
+            foreach (string[] extra in answered.Skip(authored.Length))
+                Assert.True(false, "the fixture appended a row: " + string.Join(" | ", extra));
             Assert.Equal(authored.Length, answered.Length);
             for (int at = 0; at < authored.Length; at++)
             {
@@ -283,6 +297,15 @@ namespace Mega.Tests.ProductGoals
         private static string[] Begin(string label)
         {
             return SlimTableCarriage.BeginRow(label + "-attempt", label + "-invocation", label + "-run", label + "-test");
+        }
+
+        //◆ A Begin row of the nine-cell shape under another lifecycle spelling, which is the cross-count
+        //◆  mistake: the two spellings have their own exact arity and are not interchangeable.
+        private static string[] Spelled(string label, string command)
+        {
+            string[] row = Begin(label);
+            row[0] = command;
+            return row;
         }
 
         //◆ A VerifyCollection row with exactly pairs Column/Expected pairs: command, Target, KeyColumn, RowKey

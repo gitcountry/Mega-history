@@ -3,6 +3,7 @@
 //◇ Minimal sufficiency: one fixture facade; unsupported calls fail visibly.
 using System;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Threading;
 using Mega.SharedPrimitives.Computes_ValueDigests;
 using Mega.TestExecution.Controls_OwnedProcesses;
@@ -35,6 +36,22 @@ namespace Mega.Automation.RunnerIntegration
         private const string EndpointPrefix = "Mega.Fixture.";
         private const string RowsStopped = "Mega row refused: an earlier row was refused, so the script stopped; nothing was sent.";
         private const string UnsupportedFinalization = "FinalizationIdentity is not supported by this fixture; finalization runs separately from release.";
+        //◆ The two lifecycle spellings a table authors and the one it ends with, as this entry's own public
+        //◆  member names: a table row names the member it runs, so there is no second vocabulary here.
+        private const string BeginName = "BeginExecution";
+        private const string BeginWithDurationName = "BeginExecutionWithDuration";
+        private const string EndName = "EndExecution";
+        private const string TableRefused = "Mega table refused: ";
+        private const string RetirementOwed = "Mega fixture retirement is owed: ";
+        private const string NotReleased = "Mega end did not release: ";
+        private const string AlreadyStarted = "Mega already started a runtime for this fixture; one start per fixture.";
+        //◆ The pinned FitNesse table-table codes this adapter writes, on the first cell of a row only: bare
+        //◆  pass leaves a green row reading as the author wrote it, report and fail replace that one cell with
+        //◆  the message. Not a classification of its own: each comes from one existing typed answer.
+        private const string PassCode = "pass";
+        private const string ReportCode = "report:";
+        private const string FailCode = "fail:";
+        private const string UnchangedCode = "";
 
         private readonly FixtureBudgets _budgets;
         private readonly ILaunchSecrets _secrets;
@@ -110,20 +127,30 @@ namespace Mega.Automation.RunnerIntegration
         //◆  IScriptExecution.EndExecution, which closes the connection after its delivery course. Dispose maps to
         //◆  IScriptExecution.Retire, the idempotent abandonment exit; whether the stock runner calls Dispose is an owed
         //◆  provider observation, and the completed end paths do not depend on it. A cleanup that is owed or fails
-        //◆  never replaces the primary failure a member throws.
+        //◆  never replaces the primary failure a member throws. DoTable runs those same members, and the same
+        //◆  row port, for one authored table and retires at its own end, so a table does not rely on Dispose
+        //◆  either; it adds no lifecycle of its own.
         //◆ Begin returns this fixture only on ScriptActivateStatus.Activated. A start other than Started,
         //◆  or any other activation status, throws naming it. One StartRuntimeRequest per fixture: a Begin after one
         //◆  was sent throws with nothing sent. A Begin refused by its parameters sends nothing and may be repeated.
         public Mega BeginExecution(string requestIdentity, string meaningFingerprint, string scriptInvocationIdentity, string runnerIdentity, string scriptIdentity, string requiredEvidenceSchema, string evidenceCapabilityFingerprint, string decisionProvenance)
         {
-            return Begin(Terms(requestIdentity, meaningFingerprint, scriptInvocationIdentity, runnerIdentity, scriptIdentity, requiredEvidenceSchema, evidenceCapabilityFingerprint, decisionProvenance), null);
+            return Begun(Began(Terms(requestIdentity, meaningFingerprint, scriptInvocationIdentity, runnerIdentity, scriptIdentity, requiredEvidenceSchema, evidenceCapabilityFingerprint, decisionProvenance), null));
         }
 
         //◆ executionDurationSeconds crosses unchanged as ScriptActivateRequest.DurationOverride; the
         //◆  fixture execution parses it and the runtime judges its range.
         public Mega BeginExecutionWithDuration(string requestIdentity, string meaningFingerprint, string scriptInvocationIdentity, string runnerIdentity, string scriptIdentity, string requiredEvidenceSchema, string evidenceCapabilityFingerprint, string decisionProvenance, string executionDurationSeconds)
         {
-            return Begin(Terms(requestIdentity, meaningFingerprint, scriptInvocationIdentity, runnerIdentity, scriptIdentity, requiredEvidenceSchema, evidenceCapabilityFingerprint, decisionProvenance), executionDurationSeconds);
+            return Begun(Began(Terms(requestIdentity, meaningFingerprint, scriptInvocationIdentity, runnerIdentity, scriptIdentity, requiredEvidenceSchema, evidenceCapabilityFingerprint, decisionProvenance), executionDurationSeconds));
+        }
+
+        //◆ This fixture on a begin that reached Activated; otherwise the visible refusal or failure, thrown
+        //◆  with exactly the reason Began composed.
+        private Mega Begun(string refusal)
+        {
+            if (refusal != null) throw new ArgumentException(refusal);
+            return this;
         }
 
         //◆ true only after this fixture's Begin answered Activated.
@@ -148,10 +175,20 @@ namespace Mega.Automation.RunnerIntegration
         //◆  Both carry the status, the outcome when known, and the fixture execution's message.
         public string EndExecution()
         {
-            ScriptEndAnswer end = Execution.EndExecution(new ScriptEndRequest(_budgets.Release), CancellationToken.None);
-            string text = end.Status + ": " + (end.OutcomeKnown ? end.Outcome.ToString() : "outcome unknown") + (string.IsNullOrEmpty(end.Message) ? "" : ": " + end.Message);
-            if (end.Status != ScriptEndStatus.Released) throw new ArgumentException("Mega end did not release: " + text);
+            bool released;
+            string text = Ended(out released);
+            if (!released) throw new ArgumentException(NotReleased + text);
             return text;
+        }
+
+        //◆ One End of this fixture's execution, its observed text, and whether it released: the one place that
+        //◆  text is composed, so the thrown member and a table's End row report the same end from the same
+        //◆  typed answer rather than one reading the other's exception.
+        private string Ended(out bool released)
+        {
+            ScriptEndAnswer end = Execution.EndExecution(new ScriptEndRequest(_budgets.Release), CancellationToken.None);
+            released = end.Status == ScriptEndStatus.Released;
+            return end.Status + ": " + (end.OutcomeKnown ? end.Outcome.ToString() : "outcome unknown") + (string.IsNullOrEmpty(end.Message) ? "" : ": " + end.Message);
         }
 
         //◆ Unsupported: this fixture does not offer the legacy finalization lookup and always throws
@@ -186,27 +223,177 @@ namespace Mega.Automation.RunnerIntegration
             return answer.Message;
         }
 
+        //◆ The pinned native table surface: stock FitSharp binds a table-table call to this member by its
+        //◆  name alone, case-insensitively, with exactly one parameter, and fills these jagged arrays because
+        //◆  an array is assignable to IList and its element type is what each branch is parsed as, one row at a
+        //◆  time and then one cell at a time; the returned arrays compose back as nested Slim lists the same
+        //◆  way. A Java List of lists therefore arrives here unchanged. An interface parameter type would have
+        //◆  no instance to create and would not bind.
+        //◇ Arrays, not List<List<string>>: the binder's array path is the same carriage, and an Entry may not
+        //◇  use a framework mutable collection (MEGA012), which is the kind's own restriction and not a shape
+        //◇  this adapter needs.
+        //◆ The received rows are the authored rows only: FitNesse's own fixture-name row is consumed by the
+        //◆  Slim make and is not row 0 here. Row 0 is the Begin row, the last row is the End row, and the
+        //◆  result has one row per received row and one cell per received cell, which may be longer but never
+        //◆  shorter than what arrived.
+        //◆ Adapter only. It runs this entry's own existing members and port in authored order and writes one
+        //◆  code per row from the answer each already returns; it classifies nothing itself. Structure and
+        //◆  lifecycle cell counts are read BEFORE any runtime is started, so an authoring mistake costs no host
+        //◆  process and sends nothing. Every data cell crosses verbatim to the existing ScriptRowRequest and
+        //◆  vocabulary, which alone own command spelling, field arity and meaning; no cell is split, trimmed,
+        //◆  padded, escaped or capped here.
+        //◆ Stopping stays the fixture execution's decision: this call only observes that a row answered
+        //◆  ContinueScript false and reports, on the End row, how many rows failed, how many the port then
+        //◆  refused with nothing sent, and which row stopped first. Those counts are observations of one call's
+        //◆  own answers, never a gate, and no message text is parsed to obtain them.
+        //◆ Finally, the existing typed Retire runs exactly once when a Begin was actually attempted. A
+        //◆  retirement that stays Owed is appended as one additional failing row, never in place of the row
+        //◆  results above it; an already confirmed Released gate is not closed again.
+        public string[][] DoTable(string[][] rows)
+        {
+            if (_rowsRefused) throw new ArgumentException(RowsStopped);
+            int last = Lifecycle(rows);
+            string[][] results = new string[rows.Length][];
+            bool attempted = false;
+            string owed = null;
+            try
+            {
+                attempted = true;
+                results[0] = Coloured(rows[0].Length, BeginCode(rows[0]));
+                int failed = 0, notSent = 0, firstStop = -1;
+                for (int at = 1; at < last; at++)
+                {
+                    ScriptRowAnswer answer = Execution.Execute(new ScriptRowRequest(at, ImmutableArray.Create(rows[at]), null, null, _budgets.Row), CancellationToken.None);
+                    if (firstStop >= 0) notSent++;
+                    else if (answer.Status != ScriptRowStatus.Passed && answer.Status != ScriptRowStatus.Neutral) failed++;
+                    if (firstStop < 0 && !answer.ContinueScript) firstStop = at;
+                    results[at] = Coloured(rows[at].Length, answer.Status == ScriptRowStatus.Passed ? PassCode
+                        : (answer.Status == ScriptRowStatus.Neutral ? ReportCode : FailCode) + answer.Message);
+                }
+                results[last] = Coloured(rows[last].Length, EndCode(failed, notSent, firstStop));
+            }
+            finally
+            {
+                if (attempted)
+                {
+                    ScriptRetireAnswer retired = Execution.Retire(new ScriptRetireRequest(_budgets.Retire), CancellationToken.None);
+                    if (retired != ScriptRetireAnswer.Retired) owed = FailCode + RetirementOwed + retired;
+                }
+            }
+            return owed == null ? results : WithOwedRetirement(results, owed);
+        }
+
+        //◆ The End row's own cell: the same End this entry's EndExecution reports, then this one call's
+        //◆  summary. The summary is appended to the released text and to the not-released reason alike, so
+        //◆  neither the release fact nor the summary can replace the other.
+        private string EndCode(int failed, int notSent, int firstStop)
+        {
+            bool released;
+            string text = Ended(out released);
+            string summary = "; failed " + Number(failed) + ", not sent " + Number(notSent)
+                + ", first stop " + (firstStop < 0 ? "none" : "row " + Number(firstStop));
+            return released ? ReportCode + text + summary : FailCode + NotReleased + text + summary;
+        }
+
+        //◆ The Begin row's own cell: this entry's existing Begin, with the row's cells as the pinned public
+        //◆  parameters in their pinned order and the tenth cell as the duration only for the longer spelling.
+        //◆  Its visible refusal or failure becomes this row's message rather than being thrown, so the rows
+        //◆  after it still receive the port's own answers.
+        private string BeginCode(string[] cells)
+        {
+            string refusal = Began(Terms(cells[1], cells[2], cells[3], cells[4], cells[5], cells[6], cells[7], cells[8]),
+                cells.Length == 10 ? cells[9] : null);
+            return refusal == null ? PassCode : FailCode + refusal;
+        }
+
+        //◆ The index of the End row once the table's structure is admitted, or the visible refusal naming the
+        //◆  exact row that is wrong. Exactly one Begin row first and one End row last; each lifecycle row has
+        //◆  exactly the cell count of the member it names, so the two Begin spellings are not interchangeable.
+        //◆ Data rows are not inspected at all beyond being present: their command spelling and field arity
+        //◆  belong to the existing vocabulary, which refuses them per row with nothing sent.
+        //◇ A cell the binder could not carry is refused here by name rather than read as empty text, so a
+        //◇  carriage limit can never silently become changed authored data.
+        private static int Lifecycle(string[][] rows)
+        {
+            if (rows == null || rows.Length == 0) throw TableRefusal("the table has no rows");
+            for (int at = 0; at < rows.Length; at++)
+            {
+                string[] row = rows[at];
+                if (row == null || row.Length == 0) throw TableRefusal("row " + Number(at) + " has no cells");
+                for (int cell = 0; cell < row.Length; cell++)
+                    if (row[cell] == null) throw TableRefusal("row " + Number(at) + " cell " + Number(cell) + " is absent");
+            }
+            string first = rows[0][0];
+            bool duration = first == BeginWithDurationName;
+            if (!duration && first != BeginName) throw TableRefusal("row 0 is neither " + BeginName + " nor " + BeginWithDurationName);
+            int cells = duration ? 10 : 9;
+            if (rows[0].Length != cells) throw TableRefusal("row 0 " + first + " needs exactly " + Number(cells) + " cells, not " + Number(rows[0].Length));
+            int last = rows.Length - 1;
+            for (int at = 1; at < rows.Length; at++)
+            {
+                string command = rows[at][0];
+                if (command == BeginName || command == BeginWithDurationName) throw TableRefusal("row " + Number(at) + " is a second " + command);
+                if (command == EndName && at != last) throw TableRefusal("row " + Number(at) + " is " + EndName + " but is not the last row");
+            }
+            if (rows[last][0] != EndName) throw TableRefusal("row " + Number(last) + " is not " + EndName);
+            if (rows[last].Length != 1) throw TableRefusal("row " + Number(last) + " " + EndName + " needs exactly 1 cell, not " + Number(rows[last].Length));
+            return last;
+        }
+
+        //◆ One result row as wide as the row that arrived: this row's code on its first cell and the no-change
+        //◆  code on every other, so the author's own cells are never rewritten.
+        private static string[] Coloured(int cells, string code)
+        {
+            var row = new string[cells];
+            row[0] = code;
+            for (int at = 1; at < cells; at++) row[at] = UnchangedCode;
+            return row;
+        }
+
+        //◆ The same result rows with one more row carrying the owed-cleanup code: the supported geometry
+        //◆  permits an extra row, so that fact is visible beside the row results instead of replacing one.
+        private static string[][] WithOwedRetirement(string[][] results, string owed)
+        {
+            string[][] appended = new string[results.Length + 1][];
+            for (int at = 0; at < results.Length; at++) appended[at] = results[at];
+            appended[results.Length] = new[] { owed };
+            return appended;
+        }
+
+        private static ArgumentException TableRefusal(string cause)
+        {
+            return new ArgumentException(TableRefused + cause);
+        }
+
+        private static string Number(int value)
+        {
+            return value.ToString(CultureInfo.InvariantCulture);
+        }
+
         //◆ Retired returns; Owed throws, and a later Dispose is a new Retire with its own budget.
         public void Dispose()
         {
             ScriptRetireAnswer retired = Execution.Retire(new ScriptRetireRequest(_budgets.Retire), CancellationToken.None);
-            if (retired != ScriptRetireAnswer.Retired) throw new ArgumentException("Mega fixture retirement is owed: " + retired);
+            if (retired != ScriptRetireAnswer.Retired) throw new ArgumentException(RetirementOwed + retired);
         }
 
-        private Mega Begin(BeginTerms terms, string durationOverride)
+        //◆ null when this fixture's one start and its activation both succeeded; otherwise the visible reason,
+        //◆  composed here alone from the typed answers so the thrown member and a table's Begin row show the
+        //◆  same text without either reading the other's exception.
+        private string Began(BeginTerms terms, string durationOverride)
         {
-            if (_started) throw new ArgumentException("Mega already started a runtime for this fixture; one start per fixture.");
-            if (terms.Refusal != null) throw new ArgumentException("Mega begin refused: " + terms.Refusal);
+            if (_started) return AlreadyStarted;
+            if (terms.Refusal != null) return "Mega begin refused: " + terms.Refusal;
             string credential = _secrets.Draw();
             var bootstrap = new LaunchBootstrap(EndpointPrefix + _secrets.Draw(), credential, ValueDigest.Of(ImmutableArray.Create(credential)));
             _started = true;
             StartRuntimeAnswer start = Execution.StartOwnedRuntime(new StartRuntimeRequest(terms.ScriptIdentity, _budgets.Start, bootstrap), CancellationToken.None);
-            if (start.Status != StartRuntimeStatus.Started) throw new ArgumentException("Mega runtime did not start: " + start.Status);
+            if (start.Status != StartRuntimeStatus.Started) return "Mega runtime did not start: " + start.Status;
             ScriptActivateAnswer activation = Execution.Activate(new ScriptActivateRequest(terms.InvocationId, terms.References, durationOverride, null, _budgets.Activate, _budgets.Release), CancellationToken.None);
-            if (activation.Status != ScriptActivateStatus.Activated) throw new ArgumentException("Mega activation " + activation.Status + (string.IsNullOrEmpty(activation.Message) ? "" : ": " + activation.Message));
+            if (activation.Status != ScriptActivateStatus.Activated) return "Mega activation " + activation.Status + (string.IsNullOrEmpty(activation.Message) ? "" : ": " + activation.Message);
             _executionId = activation.ExecutionId;
             _acknowledged = true;
-            return this;
+            return null;
         }
 
         //◆ The pinned Begin parameters as the box requests carry them: InvocationId is
