@@ -240,4 +240,87 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 WaiterClose == ReaderCloseStatus.Retired ? RecordFault.None : RecordFault.IoFailure);
         }
     }
+
+    //◆ A neutral clock: GetTimestamp only ever reads its current reading, and the one other thing a case may
+    //◆  do to it is Advance, an explicit jump stated in real elapsed time. It schedules no lapse at any read
+    //◆  ordinal itself, so an incidental extra read anywhere can never move a fault to the wrong step.
+    //◇ Minimal sufficiency: one neutral reading plus one explicit advance; reimplemented locally rather than
+    //◇ referenced from this root's other existing stepping clocks, so this unit imports no other unit's test
+    //◇ fixture just for a clock.
+    internal sealed class AdvanceableDispatchClock : TimeProvider
+    {
+        private readonly object _gate = new object();
+        private long _now = 1_000_000_000L;
+
+        public override long TimestampFrequency { get { return TimeSpan.TicksPerSecond; } }
+
+        public override long GetTimestamp() { lock (_gate) return _now; }
+
+        //◆ Jumps this reading forward by a real amount of elapsed time, named here rather than counted: the
+        //◆  caller states WHEN it means by calling this, never by which numbered read happens to occur.
+        internal void Advance(TimeSpan by) { lock (_gate) _now += by.Ticks; }
+
+        public override DateTimeOffset GetUtcNow() { return new DateTimeOffset(2026, 11, 6, 0, 0, 0, TimeSpan.Zero); }
+
+        public override ITimer CreateTimer(TimerCallback callback, object state, TimeSpan dueTime, TimeSpan period)
+        { throw new NotSupportedException("this clock creates no timer"); }
+    }
+
+    //◆ A scripted recovery that first asks the SAME cut its request actually carries whether it has genuinely
+    //◆  lapsed against the one clock it was given, and answers Expired only when that real measurement says
+    //◆  so -- never a canned Expired under a cut this clock can still show healthy. Every asked cut is
+    //◆  recorded, so a case can verify the SAME cut WorkDispatch received is what reached this port.
+    //◇ BeforeCutReading is the one narrow hook a case uses to place its own scenario knowledge (which named
+    //◇ execution, if any, is where a real lapse belongs) immediately before this port measures the cut; the
+    //◇ measurement itself and the Expired/Settled answer it produces remain this substitute's own, genuine
+    //◇ and unscripted.
+    internal sealed class CutHonoringRecovery : IRecovery
+    {
+        private readonly object _gate = new object();
+        private readonly TimeProvider _clock;
+        private readonly Dictionary<string, ReconcileAnswer> _answers =
+            new Dictionary<string, ReconcileAnswer>(StringComparer.OrdinalIgnoreCase);
+        private readonly List<MonotonicCut> _asked = new List<MonotonicCut>();
+
+        internal CutHonoringRecovery(TimeProvider clock) { _clock = clock; }
+
+        internal IReadOnlyList<MonotonicCut> Asked { get { lock (_gate) return _asked.ToArray(); } }
+
+        //◆ Invoked with the execution id this call is actually about, before this port reads the clock at all.
+        internal Action<string> BeforeCutReading { get; set; }
+
+        internal void Answers(string executionId, ReconcileStatus status)
+        {
+            lock (_gate)
+                _answers[executionId] = new ReconcileAnswer(status, ImmutableArray<ReconcilePending>.Empty, false,
+                    "cut-honoring");
+        }
+
+        public ReconcileAnswer ReconcileExecution(ReconcileRequest request, CancellationToken cancellation)
+        {
+            lock (_gate) _asked.Add(request.Cut);
+            Action<string> before = BeforeCutReading;
+            if (before != null) before(request.Binding.ExecutionId);
+            CutEnd end = request.Cut.End(_clock.GetElapsedTime(request.Cut.EntryTimestamp),
+                cancellation.IsCancellationRequested);
+            if (end != CutEnd.None)
+                return new ReconcileAnswer(
+                    end == CutEnd.Expired ? ReconcileStatus.Expired : ReconcileStatus.Cancelled,
+                    ImmutableArray<ReconcilePending>.Empty, false, "the cut this request carried has actually ended");
+            lock (_gate)
+            {
+                ReconcileAnswer answer;
+                if (_answers.TryGetValue(request.Binding.ExecutionId, out answer)) return answer;
+                return new ReconcileAnswer(ReconcileStatus.Settled, ImmutableArray<ReconcilePending>.Empty, false,
+                    "cut-honoring default");
+            }
+        }
+
+        //◆ Unreached by a dispatch pass, same as ScriptedRecovery above.
+        public ImmutableArray<ExecutionBinding> ReadRetainedBindings()
+        { throw new NotSupportedException("a dispatch pass reads no retained bindings"); }
+
+        public ReconcileAnswer Retire(MonotonicCut cut, CancellationToken cancellation)
+        { throw new NotSupportedException("a dispatch pass never retires recovery"); }
+    }
 }

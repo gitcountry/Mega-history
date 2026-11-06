@@ -82,8 +82,7 @@ namespace Mega.Tests.CooperationGuarantees
                 exclusion, course.Clock), this, EvidenceBytesBox.CreateJpegRules());
             _bytes = EvidenceBytesBox.Create(new EvidenceBytesOptions(course.RootPath, course.Clock),
                 EvidenceBytesBox.CreateJpegRules());
-            var worker = new WorkerOptions(course.Root, _exclusion, TimeSpan.FromSeconds(30), 16,
-                TimeSpan.FromSeconds(1), course.PublicationRoot, course.Clock);
+            var worker = new WorkerOptions(course.Root, _exclusion, 16, course.PublicationRoot, course.Clock);
             //◆ The later writer receives the real encode, the real qualification, the real shared window union,
             //◆  the real selective input reclamation, this assessor's own real completeness and the real host
             //◆  observation. Nothing on this path is controlled.

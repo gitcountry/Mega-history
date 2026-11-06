@@ -13,10 +13,10 @@ using Mega.TestExecution.Settles_ExecutionObligations;
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     //◆ The dispatcher states that RunDispatch never waits and that the caller owns paced re-invocation and its
-    //◆  own idle budget; Dispatches_OwedWork.UnitFactory.CreateDispatch repeats that no owner below it reads the
-    //◆  idle bound. This Lifetime is that caller. It lives here rather than in the Entry because the Entry kind
-    //◆  may hold no asynchronous activity or monitor at all (CONVENTIONS permission rows), so the Entry makes
-    //◆  one call to this owner and maps its answer to a process exit.
+    //◆  own idle budget; Dispatches_OwedWork.UnitFactory.CreateDispatch takes no idle argument at all, so no
+    //◆  owner below this one can read the idle bound. This Lifetime is that caller. It lives here rather than
+    //◆  in the Entry because the Entry kind may hold no asynchronous activity or monitor at all (CONVENTIONS
+    //◆  permission rows), so the Entry makes one call to this owner and maps its answer to a process exit.
     internal sealed class WorkerCourse : IWorkerCourse
     {
         //◆ Fixed resweep pace, not a configured product setting or policy: only this Lifetime's own anti-spin
