@@ -1121,11 +1121,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             RootExitedBeforeRetirement(null);
         }
 
-        //◆ The same course with ONE premise added and nothing taken away: an acknowledgement this provider
-        //◆  submitted is still unanswered when that root dies, because a real cast callback is held at ingress
-        //◆  with the frame's own ack already submitted, and the kill happens while it is held.
-        //◇ Discriminating and not deterministic: once the hold is let go a reply already buffered may still
-        //◇  arrive, so a green says this duty held on this run, and a red names the surviving entry's submitter.
+        //◆ The same course with ONE premise added and nothing taken away: a real cast callback held at
+        //◆  ingress with the acknowledgement it SUBMITTED still pending in this provider's own ledger — submitted
+        //◆  to the SDK, never a claim that its bytes left a queue — and the kill performed while it is held.
+        //◇ Discriminating, not deterministic: a reply already buffered may arrive once the hold is let go, and
+        //◇  a transport failure can settle such a call on its own, so a red names the surviving entry's submitter.
         [Fact]
         public void ChromeProvider_EndsItsFrameReservationOnceAndRetiresDone_WhenItsBrowserRootExitedUnderAHeldCastCallback()
         {
@@ -1159,8 +1159,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     ProcessRef driver = launcher.Driver;
                     Assert.NotNull(driver);
 
-                    //◆ the held variation's own premise: the next callback is observed inside ingress with
-                    //◆  this session's frame, so the ack OnCastFrame submitted before that hand-over is unanswered.
+                    //◆ the held variation's premise, established and not assumed: the callback is observed
+                    //◆  inside ingress with this session's frame, and the ledger still holds the acknowledgement it
+                    //◆  submitted. A submission that already faulted leaves nothing pending, which is an unmet
+                    //◆  premise and not a disproof; the existing diagnostic is read as staging, not as an outcome.
                     int entered = -1;
                     if (held != null)
                     {
@@ -1169,6 +1171,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                         AssertFrameForSession(ingress.HeldEvent(held));
                         entered = ingress.HeldEnqueueIndex(held);
                         Assert.True(entered >= 0, "the held frame has no enqueue order: " + ingress.Describe());
+                        string staged = provider.ReadRetirementDiagnosis();
+                        Assert.True(Field(staged, "pending").Contains("OnCastFrame:WaitingForActivation"),
+                            "no acknowledgement this callback submitted is pending, so the staged premise is unmet rather than disproved: " + staged);
                     }
 
                     //◆ this case's own arrangement, established before any retirement step runs: that root
