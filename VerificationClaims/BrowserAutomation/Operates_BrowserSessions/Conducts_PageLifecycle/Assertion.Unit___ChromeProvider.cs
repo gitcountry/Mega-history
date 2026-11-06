@@ -1516,16 +1516,14 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal("target-unresolved", unresolved.ProviderCode);
                 Assert.False(unresolved.DeliveryObserved);
 
-                //◆ the pre-dispatch resolution of a real, visible-in-DOM target arms one provider timer of
-                //◆  its own first; that one is let through harmlessly and re-arms the hook for the dispatch's
-                //◆  own await, which is the one this leg actually means to control. jumped is this leg's own
-                //◆  positive witness that the hook, not a real-time race, produced the answer below.
+                //◆ this one operation's own next native await - resolution or dispatch, whichever arms
+                //◆  first - is a valid in-flight boundary for its own cut; jumped is the positive witness.
                 bool jumped = false;
-                clock.AtNextTimer(() => clock.AtNextTimer(() =>
+                clock.AtNextTimer(() =>
                 {
                     jumped = true;
                     clock.Jump(TimeSpan.FromHours(1));
-                }));
+                });
 
                 //◆ one cut, stamped once on this clock and reused: read for "alive" before the call and
                 //◆  reread for "lapsed" after it, in the same TimeProvider domain the provider itself reads.
