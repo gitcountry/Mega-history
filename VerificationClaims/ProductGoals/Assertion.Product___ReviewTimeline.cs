@@ -1043,6 +1043,14 @@ namespace Mega.Tests.ProductGoals
                     null, null, new MissingExtent(from, to, "one missed sample"),
                     new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null), from);
                 Assert.Equal(FactWriteStatus.Committed, seed.RecordGap(gap).Status);
+                //◆ A second gap whose producer established no origin at all. A v4 stream records that explicitly,
+                //◆ so the published rows below must distinguish a stated origin from an explicitly unknown one.
+                var unknownOrigin = new GapFact("series-unknown-origin", "resource", null,
+                    GapKind.Unknown, "the source of this shortfall was not established",
+                    null, null, new MissingExtent(from, to, "one unattributed span"),
+                    new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null),
+                    from);
+                Assert.Equal(FactWriteStatus.Committed, seed.RecordGap(unknownOrigin).Status);
                 var nextSample = new ResourceSample("tick-series-literal-3", sample.CpuPercent, sample.CpuBusyTime,
                     sample.CpuCapacityTime, sample.MemoryInUseBytes, sample.MemoryAvailableBytes,
                     sample.FreeDiskBytes, ImmutableArray<ProcessResources>.Empty, seed.Observed(receiptTick + 3));
@@ -1103,8 +1111,11 @@ namespace Mega.Tests.ProductGoals
                     Assert.Equal("sample not available", missing.GetProperty("reason").GetString());
                     Assert.Equal("resource", missing.GetProperty("source").GetString());
                     //◆ The typed origin is published as its own declared field beside the producer's raw text, by
-                    //◆ the producer's own value and not derived from that text.
+                    //◆ the producer's own value and not derived from that text. Its declared shape is a JSON
+                    //◆ STRING of the source's own name, never its ordinal, so the raw text is pinned here with an
+                    //◆ expectation written out rather than taken from the formatter.
                     Assert.Equal("ResourceSeries", missing.GetProperty("origin").GetString());
+                    Assert.Equal("\"ResourceSeries\"", missing.GetProperty("origin").GetRawText());
                     Assert.Equal(JsonValueKind.Null, missing.GetProperty("command").ValueKind);
                     Assert.Equal(JsonValueKind.Null, missing.GetProperty("windowId").ValueKind);
                     JsonElement extent = missing.GetProperty("extent");
@@ -1126,7 +1137,38 @@ namespace Mega.Tests.ProductGoals
                 Assert.Contains("samples: 0 gaps: 1", textPage.Output);
                 Assert.Contains("gap: series-missing-tick kind: Missing origin: ResourceSeries", textPage.Output);
 
+                //◆ The unestablished origin is published as an explicit JSON null, which means UNKNOWN: the row
+                //◆ exists and states that its source was never established. It is not an absent field, not an
+                //◆ empty string and not a claim that the origin went unrecorded, which is a different fact this
+                //◆ reader cannot establish.
+                string thirdAfter;
                 using (JsonDocument document = ReadPage(secondAfter))
+                {
+                    JsonElement answer = document.RootElement.GetProperty("answer");
+                    Assert.Equal(source, answer.GetProperty("source").GetRawText());
+                    thirdAfter = answer.GetProperty("after").GetString();
+                    Assert.False(string.IsNullOrEmpty(thirdAfter));
+                    Assert.NotEqual(secondAfter, thirdAfter);
+                    Assert.Empty(answer.GetProperty("samples").EnumerateArray());
+                    JsonElement unknown = Assert.Single(answer.GetProperty("gaps").EnumerateArray());
+                    Assert.Equal("series-unknown-origin", unknown.GetProperty("identity").GetString());
+                    Assert.Equal("Unknown", unknown.GetProperty("kind").GetString());
+                    Assert.Equal("resource", unknown.GetProperty("source").GetString());
+                    Assert.Equal(JsonValueKind.Null, unknown.GetProperty("origin").ValueKind);
+                    Assert.Equal("null", unknown.GetProperty("origin").GetRawText());
+                }
+
+                //◆ Plain text says the word unknown for that same row, and never 'unrecorded'.
+                CommandRun unknownText = command.Run(environment, 30000, "--mega-review", "series", "--execution",
+                    seed.Binding.ExecutionId, "--activation", seed.Binding.ActivationId, "--format", "text",
+                    "--max-items", "1", "--max-bytes", "1048576", "--after", secondAfter);
+                Assert.True(unknownText.Launch.NormalCompletion && unknownText.Launch.SingleProcess,
+                    unknownText.Describe());
+                Assert.Equal(0, unknownText.Launch.ExitCode);
+                Assert.Contains("gap: series-unknown-origin kind: Unknown origin: unknown", unknownText.Output);
+                Assert.DoesNotContain("unrecorded", unknownText.Output);
+
+                using (JsonDocument document = ReadPage(thirdAfter))
                 {
                     JsonElement answer = document.RootElement.GetProperty("answer");
                     Assert.Equal(source, answer.GetProperty("source").GetRawText());

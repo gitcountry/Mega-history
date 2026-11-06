@@ -2,6 +2,7 @@
 //◆ Best-known arts: real-effect unit testing; independently authored expectations; positive boundary establishment.
 //◇ Minimal sufficiency: real files under one owned root replace a simulated store; byte injection replaces no crash.
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
 using System.Threading;
@@ -3068,6 +3069,149 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Null(refusedRecovery.Activation);
                 Assert.Equal(unknown, BytesAfter("the recovery refusal", arrangement.CommandsPath));
             }
+        }
+
+        //◆ Appending to a RETAINED Evidence stream extends it in the shape it already has. A recovery course opens
+        //◆ a v3 pair, appends one gap, closes, and the stream is then read back from its own genesis: the original
+        //◆ bytes are still its exact prefix, the appended frame continues that same digest chain, and every row
+        //◆ decodes to the meanings it was written with. The new row carries a producer's stated origin, and that
+        //◆ origin does NOT appear in the v3 bytes: it reads back unestablished, which is the decided law for a
+        //◆ stream whose format has no field for it.
+        //◆ The same append onto a fresh stream, which this cut writes as v4, keeps that origin. That contrast is
+        //◆ what shows the retained-shape append is the format's own doing and not a lost value everywhere.
+        //◇ The retained rows are this format's own v3 payloads, not v4 payloads relabelled, and the chain is built
+        //◇ from genesis because every frame's digest depends on the one before it.
+        [Fact]
+        public void RecordGap_AppendsToARetainedEvidenceStreamInItsOwnShape_AndReadsEveryRowBack()
+        {
+            using (var arrangement = new RecordCourseArrangement("format-retained-append"))
+            {
+                GapFact retainedGap = arrangement.Gap("gap-retained", GapKind.Missing, "the series did not run",
+                    null, EvidenceSourceKind.ResourceSeries);
+                byte[] retainedEvidence = RetainedEvidenceStream(arrangement, retainedGap);
+                byte[] retainedCommands = RetainedCommandsStream(arrangement,
+                    arrangement.Activation("meaning-V3-append"), (byte)'3');
+                Directory.CreateDirectory(Path.GetDirectoryName(arrangement.CommandsPath));
+                File.WriteAllBytes(arrangement.CommandsPath, retainedCommands);
+                File.WriteAllBytes(arrangement.EvidencePath, retainedEvidence);
+
+                GapFact appended = arrangement.Gap("gap-appended", GapKind.Unknown, "the source was not read",
+                    null, EvidenceSourceKind.BrowserFrames);
+                IRecordControl control;
+                IRecordCapture capture;
+                arrangement.Course(out control, out _, out capture, out _);
+                RecordCloseAnswer closed;
+                try
+                {
+                    Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding,
+                        RecordOpenPurpose.Recovery, arrangement.Cut(), CancellationToken.None).Status);
+                    Assert.Equal(FactWriteStatus.Committed,
+                        capture.RecordGap(appended, arrangement.Cut(), CancellationToken.None).Status);
+                }
+                finally { closed = control.Close(arrangement.Cut(), CancellationToken.None); }
+                Assert.True(closed.EvidenceClosed, "the retained Evidence stream was not released");
+
+                //◆ The retained bytes are untouched and the append only extended them.
+                byte[] extended = BytesAfter("the retained append", arrangement.EvidencePath);
+                Assert.True(extended.Length > retainedEvidence.Length, "nothing was appended");
+                for (int i = 0; i < retainedEvidence.Length; i++)
+                    Assert.Equal(retainedEvidence[i], extended[i]);
+
+                //◆ A fresh course reopens it and walks from genesis, so the appended frame's own digest had to
+                //◆ continue the retained chain for this read to reach End at all.
+                IRecordRead reopened;
+                arrangement.Course(out _, out _, out _, out reopened);
+                ImmutableArray<RecordedEvidence> rows = EvidenceRows(arrangement, reopened, arrangement.Binding);
+                Assert.Equal(2, rows.Length);
+                GapFact first = rows[0].Gap;
+                Assert.Equal("gap-retained", first.Identity);
+                Assert.Equal(GapKind.Missing, first.Kind);
+                Assert.Equal("the series did not run", first.Reason);
+                Assert.Equal("ResourceSeries", first.Source);
+                Assert.Equal("window-3", first.WindowId);
+                Assert.Equal(EvidenceRequirement.Required, first.Obligation.Requirement);
+                //◆ The retained row never carried an origin field, so it reads unestablished.
+                Assert.Null(first.Origin);
+
+                GapFact second = rows[1].Gap;
+                Assert.Equal("gap-appended", second.Identity);
+                Assert.Equal(GapKind.Unknown, second.Kind);
+                Assert.Equal("the source was not read", second.Reason);
+                Assert.Equal("ResourceSeries", second.Source);
+                //◆ The producer stated BrowserFrames, but this stream has no field for it: the append kept the
+                //◆ retained shape and the origin reads unestablished rather than appearing in v3 bytes.
+                Assert.Null(second.Origin);
+
+                //◆ The same stated origin survives on a stream this cut created, which it writes as v4, so the
+                //◆ loss above belongs to the retained format and not to the append or the producer.
+                using (var fresh = new RecordCourseArrangement("format-fresh-append"))
+                {
+                    GapFact onFresh = fresh.Gap("gap-fresh", GapKind.Unknown, "the source was not read", null,
+                        EvidenceSourceKind.BrowserFrames);
+                    IRecordControl freshControl;
+                    IRecordCapture freshCapture;
+                    fresh.Course(out freshControl, out _, out freshCapture, out _);
+                    RecordCloseAnswer freshClosed;
+                    try
+                    {
+                        Assert.Equal(RecordOpenStatus.Opened, freshControl.Open(fresh.Binding,
+                            RecordOpenPurpose.Live, fresh.Cut(), CancellationToken.None).Status);
+                        Assert.Equal(FactWriteStatus.Committed,
+                            freshCapture.RecordGap(onFresh, fresh.Cut(), CancellationToken.None).Status);
+                    }
+                    finally { freshClosed = freshControl.Close(fresh.Cut(), CancellationToken.None); }
+                    Assert.True(freshClosed.EvidenceClosed, "the fresh Evidence stream was not released");
+                    IRecordRead freshReopened;
+                    fresh.Course(out _, out _, out _, out freshReopened);
+                    ImmutableArray<RecordedEvidence> freshRows = EvidenceRows(fresh, freshReopened, fresh.Binding);
+                    Assert.Equal(EvidenceSourceKind.BrowserFrames, Assert.Single(freshRows).Gap.Origin);
+                }
+            }
+        }
+
+        //◆ Every Evidence row of a closed stream, read by a course that opens it fresh and walks it from genesis,
+        //◆  so each frame had to authenticate against the one before it for this to reach End at all.
+        private static ImmutableArray<RecordedEvidence> EvidenceRows(RecordCourseArrangement arrangement,
+            IRecordRead source, ExecutionBinding binding)
+        {
+            SourceRead sources = source.ReadSources(arrangement.Root, binding, arrangement.Cut(),
+                CancellationToken.None);
+            Assert.Equal(RecordReadStatus.Read, sources.Status);
+            IEvidenceFactReader reader;
+            Assert.Equal(RecordReadStatus.Read, source.OpenEvidence(arrangement.Root, sources.Evidence,
+                out reader, out _, out _, arrangement.Cut(), CancellationToken.None));
+            arrangement.Retain(reader);
+            var rows = new List<RecordedEvidence>();
+            for (int pages = 0; pages < 16; pages++)
+            {
+                EvidencePage page = reader.ReadNext(16, arrangement.MaximumRowBytes, arrangement.Cut(),
+                    CancellationToken.None);
+                if (page.Status == RecordReadStatus.End) break;
+                Assert.Equal(RecordReadStatus.Read, page.Status);
+                for (int at = 0; at < page.Facts.Length; at++) rows.Add(page.Facts[at]);
+            }
+            Assert.Equal(ReaderCloseStatus.Retired,
+                reader.Close(arrangement.Cut(), CancellationToken.None).Status);
+            return ImmutableArray.Create(rows.ToArray());
+        }
+
+        //◆ One Evidence stream exactly as a build stating v3 wrote it: that head, then this gap as the v3 payload
+        //◆  of its own family, each frame chained from genesis.
+        private static byte[] RetainedEvidenceStream(RecordCourseArrangement arrangement, GapFact gap)
+        {
+            ImmutableArray<byte> head = RecordFactPayloads.BuildStreamHead(arrangement.Binding,
+                RecordStream.Evidence);
+            var stated = new byte[head.Length];
+            for (int i = 0; i < head.Length; i++) stated[i] = head[i];
+            stated[9 + (RecordFactPayloads.FormatId.Length - 1) * 2] = (byte)'3';
+            BuiltFrame first = RecordFraming.Build(RecordFraming.GenesisChainDigest, 0L,
+                ImmutableArray.Create(stated));
+            BuiltFrame second = RecordFraming.Build(first.ChainDigest, 1L,
+                RecordFactPayloads.BuildGap(gap, RecordFormat.V3));
+            var bytes = new byte[first.Bytes.Length + second.Bytes.Length];
+            first.Bytes.CopyTo(bytes, 0);
+            second.Bytes.CopyTo(bytes, first.Bytes.Length);
+            return bytes;
         }
 
         //◆ The stream's own bytes at a named stage. A course that is open holds the stream ReadWrite, which an
