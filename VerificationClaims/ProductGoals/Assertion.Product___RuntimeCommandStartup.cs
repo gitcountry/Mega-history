@@ -599,5 +599,88 @@ namespace Mega.Tests.ProductGoals
             Assert.StartsWith("Released:", run.Answers[13]);
             Assert.Equal(Void, run.Answers[14]);
         }
+
+        //◆ A real local junction AT the configured MEGA_DATA_ROOT itself is refused with exit 2: existence
+        //◆ alone does not establish that the configured path is the plain local directory StartupPaths.Admit
+        //◆ requires, even though Directory.Exists reports true for a junction too.
+        //◇ Against the body before this fix, Admit named only existence and local drive-rooted spelling, so
+        //◇  this exact junction would have been admitted and the run would have reached the healthy locate
+        //◇  answer instead of a pre-root refusal: red against that body, green against the corrected one.
+        //◇ Real EXE, not direct construction: StartupPaths is internal, and MegaUnitFriend's generated
+        //◇  InternalsVisibleTo fires only where MegaIsUnit's own folder-depth pattern matches a 3-segment
+        //◇  Unit path (Mega.Skeleton.targets); Runs_RuntimeCommands sits at the 2-segment Entry depth
+        //◇  CONVENTIONS "Folder grammar" reserves for it, so no friend grant reaches ProductGoals' existing
+        //◇  ProjectReference. Confirmed by an actual CS0122 probe, reported in D22's result rather than
+        //◇  worked around with a new project or a widened production surface.
+        [Fact]
+        public void RuntimeCommand_RefusesWithExit2_WhenMegaDataRootIsAReparsePointItself()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                string real = Path.Combine(command.Root, "real-data");
+                string link = Path.Combine(command.Root, "link-data");
+                Directory.CreateDirectory(real);
+                try
+                {
+                    CreateJunction(link, real);
+                    Dictionary<string, string> environment = command.CompleteEnvironment();
+                    environment["MEGA_DATA_ROOT"] = link;
+                    CommandRun run = command.Run(environment, 30000,
+                        "--mega-review", "locate", "--max-items", "1", "--max-bytes", "1048576");
+                    Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
+                    Assert.Equal(2, run.Launch.ExitCode);
+                }
+                finally { if (Directory.Exists(link)) Directory.Delete(link, false); }
+            });
+        }
+
+        //◆ A plain directory UNDER a reparsed ancestor - the configured MEGA_DATA_ROOT itself is an ordinary
+        //◆ directory - is refused the same way, because the chain it sits under is not the plain local tree
+        //◆ its own existence check implied.
+        [Fact]
+        public void RuntimeCommand_RefusesWithExit2_WhenMegaDataRootIsAPlainDirectoryUnderAReparsedAncestor()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                string real = Path.Combine(command.Root, "real-parent");
+                string link = Path.Combine(command.Root, "link-parent");
+                string nested = Path.Combine(link, "data-leaf");
+                Directory.CreateDirectory(real);
+                try
+                {
+                    CreateJunction(link, real);
+                    Directory.CreateDirectory(nested);
+                    Dictionary<string, string> environment = command.CompleteEnvironment();
+                    environment["MEGA_DATA_ROOT"] = nested;
+                    CommandRun run = command.Run(environment, 30000,
+                        "--mega-review", "locate", "--max-items", "1", "--max-bytes", "1048576");
+                    Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
+                    Assert.Equal(2, run.Launch.ExitCode);
+                }
+                finally { if (Directory.Exists(link)) Directory.Delete(link, false); }
+            });
+        }
+
+        //◆ One real local junction, the same technique BrowserAutomation's own ProfileStorage already uses
+        //◆ for its sibling reparse check (fresh code here, not a cross-box fixture import): no admin
+        //◆ privilege or symlink right is needed for a junction, so this needs no install or privilege change.
+        private static void CreateJunction(string link, string target)
+        {
+            var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+                "/d /c mklink /J \"" + link + "\" \"" + target + "\"")
+            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            using (Process child = Process.Start(start))
+            {
+                if (child == null) throw new InvalidOperationException("junction stimulus did not start");
+                if (!child.WaitForExit(10000))
+                {
+                    child.Kill();
+                    throw new TimeoutException("junction stimulus timed out");
+                }
+                if (child.ExitCode != 0) throw new InvalidOperationException("junction stimulus failed");
+            }
+            if ((File.GetAttributes(link) & FileAttributes.ReparsePoint) == 0)
+                throw new InvalidOperationException("junction stimulus was not established");
+        }
     }
 }

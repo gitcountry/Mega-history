@@ -35,10 +35,18 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             _time = time;
         }
 
-        //◆ Admitted requires an absolute, local (non-UNC) canonical path that already exists; this never
-        //◆  creates, repairs or installs the configured root or file.
-        //◆ A relative, malformed, NUL-bearing or network path is refused without any native probe at all, so no
-        //◆  accepted path can ever stall on a removed network share.
+        //◆ Admitted requires an absolute, local (non-UNC) canonical path on a supported local drive type
+        //◆  (Fixed, Removable or Ram - the same accepted set ChromeProvider's own profile-parent admission
+        //◆  already uses for a physical-local target), with no reparse point anywhere in its existing
+        //◆  directory chain up to and including the target itself, that already exists; this never creates,
+        //◆  repairs or installs the configured root or file.
+        //◆ A relative, malformed, NUL-bearing or UNC-spelled path is refused by its own text, with no native
+        //◆  probe at all. A drive-letter path onto a mapped network, disconnected or otherwise unready volume
+        //◆  passes that text check but is still refused, by the one bounded native drive-type query below,
+        //◆  before any existence probe reaches that volume.
+        //◇ This is a configuration-time admission, not a race-free guarantee: nothing here defends against
+        //◇  the volume or the reparse chain changing between this read and a later open, and no process or
+        //◇  native sandbox is added to make one.
         public StartupPathAnswer Admit(string path, bool directory, MonotonicCut cut, CancellationToken cancellation)
         {
             if (string.IsNullOrEmpty(path)) return new StartupPathAnswer(false, null, "the configured path is missing");
@@ -56,6 +64,14 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Interlocked.Increment(ref _active);
             try
             {
+                DriveType kind;
+                try { kind = new DriveInfo(Path.GetPathRoot(canonical)).DriveType; }
+                catch (ArgumentException failure) { return Malformed(failure); }
+                catch (IOException) { return new StartupPathAnswer(false, canonical, "the configured path could not be observed"); }
+                catch (UnauthorizedAccessException) { return new StartupPathAnswer(false, canonical, "the configured path could not be observed"); }
+                if (kind != DriveType.Fixed && kind != DriveType.Removable && kind != DriveType.Ram)
+                    return new StartupPathAnswer(false, canonical, "the configured path is not on a supported local drive");
+
                 bool exists;
                 try { exists = directory ? Directory.Exists(canonical) : File.Exists(canonical); }
                 catch (IOException) { return new StartupPathAnswer(false, canonical, "the configured path could not be observed"); }
@@ -64,6 +80,23 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     return new StartupPathAnswer(false, canonical, directory
                         ? "the configured path is not an existing local physical directory"
                         : "the configured path is not an existing local physical file");
+
+                //◆ Every ancestor from the admitted target up to its drive root already exists at this
+                //◆  point, because the target's own existence was just confirmed and Windows cannot have an
+                //◆  existing child under a missing ancestor; this walk never probes an absent level.
+                try
+                {
+                    for (string at = canonical; !string.IsNullOrEmpty(at); at = Path.GetDirectoryName(at))
+                    {
+                        FileAttributes attributes = File.GetAttributes(at);
+                        if ((attributes & FileAttributes.ReparsePoint) != 0)
+                            return new StartupPathAnswer(false, canonical,
+                                "the configured path has a reparse point in its directory chain");
+                    }
+                }
+                catch (IOException) { return new StartupPathAnswer(false, canonical, "the configured path could not be observed"); }
+                catch (UnauthorizedAccessException) { return new StartupPathAnswer(false, canonical, "the configured path could not be observed"); }
+
                 return new StartupPathAnswer(true, canonical, null);
             }
             finally { Interlocked.Decrement(ref _active); }
