@@ -536,8 +536,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◆  provider recorded, its own answer, and where the witness asset was looked for and whether it was
         //◆  there. It reads only the provider's existing internal diagnostic and the test's own filesystem view;
         //◆  it is not a product seam and it establishes nothing by itself.
-        //◆ the bounded retirement course: how many fresh-cut passes Retire may be asked for before the
-        //◆  case fails, and the pause between them. A driver that never signals exhausts this and fails.
+        //◆ the pass cap for the two courses that drive their own passes on the shipping pass length, and
+        //◆  the pause between passes everywhere. The courses that retire through this file's own cleanup helper
+        //◆  are bounded by their one aggregate wall instead, which is what fails a driver that never signals.
         private const int RetirePasses = 20;
         private const int RetirePauseMilliseconds = 100;
 
@@ -556,7 +557,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return "provider retirement " + retired.Status.ToString()
                 + ", callbacks still running " + retired.CallbacksStillRunning.ToString(CultureInfo.InvariantCulture)
                 + "; first pass answered " + firstStatus.ToString()
-                + "; passes spent " + passes.ToString(CultureInfo.InvariantCulture) + " of " + RetirePasses.ToString(CultureInfo.InvariantCulture)
+                + "; passes spent " + passes.ToString(CultureInfo.InvariantCulture)
                 + "; driver identification branch '" + identity + "'"
                 + "; witness asset " + asset
                 + "; base directory " + AppContext.BaseDirectory;
@@ -590,32 +591,47 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     //◆  which its contract permits ("Each retry uses its own cut and never publishes late setup").
                     //◆  The success bar is unchanged and is still an actual observed exit reaching Done: a pass that
                     //◆  answers Expired or Unknown is never accepted, and the bound below is what fails the case.
+                    //◆ That bound is ONE aggregate wall watchdog over this whole course, of this suite's own
+                    //◆  existing Budget length: the first pass keeps the caller's supplied cut exactly as it was,
+                    //◆  and every later pass takes a fresh cut of the shipping pass length capped by whatever the
+                    //◆  wall has left, so each call still carries a real own cut of its own. The course stops when
+                    //◆  the provider converges, when it answers a terminal refusal, or when that wall is spent,
+                    //◆  and a spent wall fails the case with its ledger diagnosis below.
+                    //◆ It is test containment and never a product deadline: nothing here shortens, lengthens
+                    //◆  or reinterprets any cut the product itself owns, and a stuck retirement now discloses what
+                    //◆  it was holding instead of spending twenty minutes per event and stranding the host.
                     //◇ Neither the SDK's Dispose returning nor its closed flag is a join, so the driver may not
                     //◇  have signalled when the first pass polls once. Convergence across passes is the thing
-                    //◇  shipping needs; one pass sufficing is deliberately not claimed here.
+                    //◇  shipping needs; one pass sufficing is deliberately not claimed here, and a healthy course
+                    //◇  still converges in its first passes well inside this wall.
                     int passes = 0;
                     ProviderCloseOutcome retired = null;
                     ProviderStatus firstStatus = ProviderStatus.Unknown;
-                    while (passes < RetirePasses)
+                    Stopwatch wall = Stopwatch.StartNew();
+                    while (true)
                     {
+                        TimeSpan left = Budget - wall.Elapsed;
+                        if (passes > 0 && left <= TimeSpan.Zero) break;
                         //◆ no owned-scope fact is relayed anywhere in this course, so the provider's only
                         //◆  evidence for its driver is the release of its own pin. That is the direct native route
                         //◆  and it is what every case reaching here exercises; the relayed-fact route is covered
                         //◆  separately and never substitutes for this one.
-                        retired = provider.Retire(null, null, passes == 0 ? cut : Cut(Budget), CancellationToken.None);
+                        retired = provider.Retire(null, null, passes == 0 ? cut : Cut(left < PassBudget ? left : PassBudget), CancellationToken.None);
                         if (passes == 0) firstStatus = retired.Status;
                         passes++;
                         if (retired.Status == ProviderStatus.Done && retired.CallbacksStillRunning == 0) break;
                         if (retired.Status == ProviderStatus.Failed || retired.Status == ProviderStatus.Closed) break;
-                        if (passes < RetirePasses) Thread.Sleep(RetirePauseMilliseconds);
+                        if (Budget - wall.Elapsed > TimeSpan.Zero) Thread.Sleep(RetirePauseMilliseconds);
                     }
+                    wall.Stop();
                     //◆ Surfaced unconditionally, success included: a convergence regression that moves this
-                    //◆  from pass 1 to pass 19 must be visible in an ordinary passing receipt, not only discoverable
-                    //◆  by reading a failure that never happens. This writes to the test's own ordinary output and
-                    //◆  asserts nothing.
+                    //◆  from pass 1 to the whole wall must be visible in an ordinary passing receipt, not only
+                    //◆  discoverable by reading a failure that never happens. This writes to the test's own
+                    //◆  ordinary output and asserts nothing.
                     _output.WriteLine("provider retirement first pass answered " + firstStatus.ToString()
                         + "; converged to " + retired.Status.ToString() + " after " + passes.ToString(CultureInfo.InvariantCulture)
-                        + " of " + RetirePasses.ToString(CultureInfo.InvariantCulture) + " passes"
+                        + " passes in " + wall.Elapsed.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)
+                        + " s of this course's own " + Budget.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture) + " s wall"
                         + "; callbacks still running " + retired.CallbacksStillRunning.ToString(CultureInfo.InvariantCulture));
                     //◆ The oracles below are unchanged. This only adds, on a retirement that never reached
                     //◆  Done, the branch the provider actually reached, the asset base it resolved, the first pass's
@@ -1706,24 +1722,31 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(1, launcher.Releases);
                 Assert.Equal(ExitPinRelease.NoPin, launcher.ReleaseExited(driver, Cut(Budget), CancellationToken.None));
 
-                //◆ the same bounded course the direct native route uses, on fresh cuts, with the relayed
-                //◆  answer supplied each pass. Convergence is the subject; one pass sufficing is not claimed.
+                //◆ the same bounded course the direct native route uses, on fresh cuts of the shipping pass
+                //◆  length under this course's own one aggregate wall, with the relayed answer supplied each
+                //◆  pass. Convergence is the subject; one pass sufficing is not claimed.
                 int passes = 0;
                 ProviderCloseOutcome retired = null;
                 ProviderStatus firstStatus = ProviderStatus.Unknown;
-                while (passes < RetirePasses)
+                Stopwatch wall = Stopwatch.StartNew();
+                while (true)
                 {
-                    retired = provider.Retire(Scope, settled, Cut(Budget), CancellationToken.None);
+                    TimeSpan left = Budget - wall.Elapsed;
+                    if (passes > 0 && left <= TimeSpan.Zero) break;
+                    retired = provider.Retire(Scope, settled, Cut(left < PassBudget ? left : PassBudget), CancellationToken.None);
                     if (passes == 0) firstStatus = retired.Status;
                     passes++;
                     if (retired.Status == ProviderStatus.Done && retired.CallbacksStillRunning == 0) break;
                     if (retired.Status == ProviderStatus.Failed || retired.Status == ProviderStatus.Closed) break;
-                    if (passes < RetirePasses) Thread.Sleep(RetirePauseMilliseconds);
+                    if (Budget - wall.Elapsed > TimeSpan.Zero) Thread.Sleep(RetirePauseMilliseconds);
                 }
+                wall.Stop();
                 _output.WriteLine("relayed-fact retirement first pass answered " + firstStatus.ToString()
                     + "; converged to " + retired.Status.ToString()
-                    + " after " + passes.ToString(CultureInfo.InvariantCulture) + " of " + RetirePasses.ToString(CultureInfo.InvariantCulture)
-                    + " passes; driver " + provider.ReadDriverIdentity());
+                    + " after " + passes.ToString(CultureInfo.InvariantCulture) + " passes in "
+                    + wall.Elapsed.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture) + " s of this course's own "
+                    + Budget.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture) + " s wall"
+                    + "; driver " + provider.ReadDriverIdentity());
                 if (retired.Status != ProviderStatus.Done || retired.CallbacksStillRunning != 0)
                     throw new InvalidOperationException(DriverDiagnosis(provider, retired, firstStatus, passes));
                 Assert.Equal(ProviderStatus.Done, retired.Status);

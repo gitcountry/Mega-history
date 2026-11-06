@@ -1698,8 +1698,57 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     + "; standing " + (_driverStanding ?? "not-observed")
                     + "; exitObserved " + (_driverExitObserved ? "true" : "false")
                     + "; custody " + custody
-                    + "; resume " + (_driverResume ?? "not-asked");
+                    + "; resume " + (_driverResume ?? "not-asked")
+                    + "; pending " + PendingLocked()
+                    + "; callbacks " + _callbacks.ToString(CultureInfo.InvariantCulture)
+                    + "; setups " + _opens.ToString(CultureInfo.InvariantCulture)
+                    + "; connecting " + Standing(_connecting)
+                    + "; startingDriver " + Standing(_startingDriver)
+                    + "; cutAdmitted " + (_cut.Admitted ? "true" : "false")
+                    + "; cutFaults " + _cut.Faults.ToString(CultureInfo.InvariantCulture) + "/" + (_cut.LastFault ?? "none")
+                    + "; pages " + PagesLocked();
             }
+        }
+
+        //◆ one task's own reported status, or none when no such task was ever submitted. It is a snapshot of
+        //◆  what the framework says now and never a join: a status is not an outcome anyone here has read.
+        private static string Standing(Task task)
+        {
+            return task == null ? "none" : task.Status.ToString();
+        }
+
+        //◆ Called under the gate. The ledger's own count with its entries grouped by their ACTUAL reported
+        //◆  TaskStatus, so a receipt can say whether this provider's submitted SDK work is waiting to run,
+        //◆  running or already settled while the ledger still holds it.
+        //◆ The ledger records no call's origin, so NO entry here may be read as the connection cut, an
+        //◆  acknowledgement, a context close or any other particular call; the admission fact above
+        //◆  (cutAdmitted) is separate and is not evidence about any of these entries. Unknown origin stays
+        //◆  unknown, and this decides nothing.
+        private string PendingLocked()
+        {
+            if (_pending.Count == 0) return "0";
+            var grouped = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            foreach (Task each in _pending)
+            {
+                string standing = each == null ? "none" : each.Status.ToString();
+                int seen;
+                grouped[standing] = grouped.TryGetValue(standing, out seen) ? seen + 1 : 1;
+            }
+            string described = _pending.Count.ToString(CultureInfo.InvariantCulture) + "[";
+            foreach (KeyValuePair<string, int> group in grouped)
+                described += group.Key + "=" + group.Value.ToString(CultureInfo.InvariantCulture) + ",";
+            return described + "]";
+        }
+
+        //◆ Called under the gate: every page this provider still holds, each with its own retirement
+        //◆  standing, so the cast, the reservation and the context closure are separate facts rather than one
+        //◆  "provider" verdict.
+        private string PagesLocked()
+        {
+            if (_pages.Count == 0) return "0";
+            string described = _pages.Count.ToString(CultureInfo.InvariantCulture) + "[";
+            foreach (SdkPage page in _pages) described += page.RetirementStandingLocked() + "|";
+            return described + "]";
         }
 
         //◆ the call's own remaining budget as whole milliseconds, at least one: every SDK operation is
@@ -2646,6 +2695,29 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             internal Task Closing()
             {
                 lock (_owner._gate) return _close;
+            }
+
+            //◆ Called under the owner's gate: this page's own retirement standing as separate facts — the
+            //◆  cast's held-callback count, the stop and detach calls' actual task status, the reservation's two
+            //◆  bits, whether cast admission is closed, whether an end is in flight, which ending course this
+            //◆  page took, whether the context's own closure was observed, this page's requested close task, and
+            //◆  any earlier unsettled call of this page.
+            //◆ Diagnostic only: every one of these is a snapshot, none is a join, and no caller may read a
+            //◆  task status or a flag here as an outcome. It decides nothing and changes nothing.
+            internal string RetirementStandingLocked()
+            {
+                return "cast=" + _castCallbacks.ToString(CultureInfo.InvariantCulture)
+                    + " stop=" + Standing(_castStop)
+                    + " detach=" + Standing(_castDetach)
+                    + " reserved=" + (_reserved ? "true" : "false")
+                    + " ended=" + (_ended ? "true" : "false")
+                    + " subscribing=" + (_subscribing ? "true" : "false")
+                    + " castClosed=" + (_castClosed ? "true" : "false")
+                    + " endPending=" + (_castEndPending ? "true" : "false")
+                    + " endsWithContext=" + (_castEndsWithContext ? "true" : "false")
+                    + " contextClosed=" + (_contextClosed ? "true" : "false")
+                    + " close=" + Standing(_close)
+                    + " unsettled=" + Standing(_unsettled);
             }
 
             //◆ under the owner's gate: this page's screencast work still acting (a held callback, an

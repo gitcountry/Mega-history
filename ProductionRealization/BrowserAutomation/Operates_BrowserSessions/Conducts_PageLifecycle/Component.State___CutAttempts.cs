@@ -49,6 +49,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             get { lock (_gate) return _faulted; }
         }
 
+        //◆ diagnostic only: an attempt was ADMITTED here and has not reported its end yet. TryBegin admits
+        //◆  before its caller schedules any work, so this says nothing about whether that work has started,
+        //◆  is running or is still queued, and no caller may read it as either.
+        internal bool Admitted
+        {
+            get { lock (_gate) return _acting; }
+        }
+
         internal int Faults
         {
             get { lock (_gate) return _faults; }
