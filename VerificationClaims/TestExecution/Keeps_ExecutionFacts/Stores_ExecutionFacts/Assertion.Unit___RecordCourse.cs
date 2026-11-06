@@ -3182,14 +3182,18 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 out reader, out _, out _, arrangement.Cut(), CancellationToken.None));
             arrangement.Retain(reader);
             var rows = new List<RecordedEvidence>();
+            bool ended = false;
             for (int pages = 0; pages < 16; pages++)
             {
                 EvidencePage page = reader.ReadNext(16, arrangement.MaximumRowBytes, arrangement.Cut(),
                     CancellationToken.None);
-                if (page.Status == RecordReadStatus.End) break;
+                if (page.Status == RecordReadStatus.End) { ended = true; break; }
                 Assert.Equal(RecordReadStatus.Read, page.Status);
                 for (int at = 0; at < page.Facts.Length; at++) rows.Add(page.Facts[at]);
             }
+            //◆ End is witnessed, not merely allowed to end the loop: these rows are the whole stream only because
+            //◆  the read reached End, so a bound spent on pages that never ended is a failure and not a short read.
+            Assert.True(ended, "the read never reached End, so these rows are not the whole chain");
             Assert.Equal(ReaderCloseStatus.Retired,
                 reader.Close(arrangement.Cut(), CancellationToken.None).Status);
             return ImmutableArray.Create(rows.ToArray());
@@ -3214,16 +3218,17 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return bytes;
         }
 
-        //◆ The stream's own bytes at a named stage. A course that is open holds the stream ReadWrite, which an
-        //◆  ordinary whole-file read may not share, so a sharing failure here means a handle is still held at that
-        //◆  stage; the stage is named so that failure is attributable instead of reading as damaged bytes.
+        //◆ One record stream's own bytes at a named stage, for whichever stream a reading asks about. A course
+        //◆  that is open holds the stream ReadWrite, which an ordinary whole-file read may not share, so a sharing
+        //◆  failure here means a handle on THAT stream is still held at that stage; the stream and the stage are
+        //◆  named so such a failure is attributable instead of reading as damaged bytes.
         private static byte[] BytesAfter(string stage, string path)
         {
             try { return File.ReadAllBytes(path); }
             catch (IOException error)
             {
-                throw new IOException("the commands stream was still held after " + stage + ": " + error.Message,
-                    error);
+                throw new IOException("the record stream " + path + " was still held after " + stage + ": "
+                    + error.Message, error);
             }
         }
 
