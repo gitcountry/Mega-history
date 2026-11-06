@@ -1488,37 +1488,19 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◆ Three different negatives, each positively established by the branch it actually reaches.
-        //◆  Failed is only the settled negative: the provider's own pre-dispatch resolution found no node, so
-        //◆  nothing was dispatched (target-missing). CompletionUnknown is an unresolved target, where the
-        //◆  selector cannot be parsed at all: that establishes neither presence nor absence while this call's cut
-        //◆  is still wide open (target-unresolved). Expired is this call returning at its own cut with the action
-        //◆  still unsettled.
-        //◆ The never-actionable target belongs to the Expired leg, not the unknown one. The provider gives
-        //◆  each acting call an SDK timeout derived from its own remaining cut, so a target that never becomes
-        //◆  actionable keeps the SDK waiting exactly as long as the cut allows and the cut lapses first, which is
-        //◆  the contract's own meaning for Expired ("the call returned at its cut unsettled"). A deliberately
-        //◆  short budget establishes that honestly and quickly instead of spending a whole default budget doing it.
-        //◇ This leg previously expected CompletionUnknown from the hidden control, carried over from the old
-        //◇  SDK, which failed a not-visible click immediately and well inside the cut. Playwright instead auto-waits
-        //◇  actionability until the timeout it was given, so under the current mapping the cut always lapses first
-        //◇  and CompletionUnknown is unreachable from this premise. Root's native run showed exactly that (Expired
-        //◇  after the full budget). The classification is the contract's; the old premise was the defect.
-        //◇ The missing and unresolved legs are pinned by their own ProviderCode because each is this
-        //◇  provider's one documented code for that exact branch (Surface.Required___ChromeProvider.cs: ProviderCode
-        //◇  is this call's own diagnostic, "never certifying anything beyond its own text"). The Expired leg is
-        //◇  deliberately NOT pinned to a diagnostic string: Root's native run answered Expired through "call:timeout"
-        //◇  (Classify read the exception after the native SDK's own action timeout fired), not "call:Expired" (Await
-        //◇  observing the cut lapsed first). Both are this provider's own diagnostic for the same race at the same
-        //◇  boundary -- native SDK timeout and this call's own cut answer, legitimately either order near it -- and
-        //◇  the contract draws no business meaning from which one arrives; only Status does. Asserting one exact
-        //◇  string here would make the case depend on which side of that race ran, not on the guarantee.
+        //◆ Three branches, each positively reached: Failed is the settled negative (resolved to no node
+        //◆  before dispatch); CompletionUnknown is an unresolved target (selector unparseable, establishing
+        //◆  neither presence nor absence); Expired is this call's own cut lapsing while its SDK wait is still
+        //◆  open. The SDK's own timeout can race this call's cut either way, so the hidden leg runs on a
+        //◆  HookedSystemClock: the test jumps that clock, inside the provider's own await, past the hidden
+        //◆  target's cut, deterministically producing Expired instead of depending on which side wins.
         [Fact]
         public void ChromeProvider_AnswersFailedOnlyForASettledNegative_UnknownForAnUnresolvedTarget_AndExpiredAtItsOwnCut()
         {
             using (var launcher = new JobLaunchedChrome())
             {
-                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), TimeProvider.System);
+                var clock = new HookedSystemClock();
+                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
                 IProviderPage page = Opened(provider, launcher);
                 Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, HiddenTargetPage(), null, Cut(Budget), CancellationToken.None).Status);
 
@@ -1534,27 +1516,39 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal("target-unresolved", unresolved.ProviderCode);
                 Assert.False(unresolved.DeliveryObserved);
 
-                //◆ the never-actionable target returns at its own short cut, unsettled. One cut, stamped
-                //◆  once and reused: the same object is read for "alive" before the call and reread for "lapsed"
-                //◆  after it, in its own TimeProvider domain, so the evidence is this cut's own answer about
-                //◆  itself rather than an independent wall-clock proxy that could disagree with it near a race.
-                MonotonicCut hiddenCut = Cut(NeverActionableBudget);
-                Assert.False(hiddenCut.Lapsed(TimeProvider.System.GetElapsedTime(hiddenCut.EntryTimestamp)),
+                //◆ the pre-dispatch resolution of a real, visible-in-DOM target arms one provider timer of
+                //◆  its own first; that one is let through harmlessly and re-arms the hook for the dispatch's
+                //◆  own await, which is the one this leg actually means to control. jumped is this leg's own
+                //◆  positive witness that the hook, not a real-time race, produced the answer below.
+                bool jumped = false;
+                clock.AtNextTimer(() => clock.AtNextTimer(() =>
+                {
+                    jumped = true;
+                    clock.Jump(TimeSpan.FromHours(1));
+                }));
+
+                //◆ one cut, stamped once on this clock and reused: read for "alive" before the call and
+                //◆  reread for "lapsed" after it, in the same TimeProvider domain the provider itself reads.
+                MonotonicCut hiddenCut = clock.Cut(NeverActionableBudget);
+                Assert.False(hiddenCut.Lapsed(clock.GetElapsedTime(hiddenCut.EntryTimestamp)),
                     "the never-actionable target's cut was already lapsed before its call was even made");
                 ProviderOperationOutcome hidden = page.Execute(CommandIntent.ActivateTarget, "#hidden", null, hiddenCut, CancellationToken.None);
                 Assert.Equal(ProviderOperationStatus.Expired, hidden.Status);
                 Assert.False(hidden.DeliveryObserved);
-                Assert.True(hiddenCut.Lapsed(TimeProvider.System.GetElapsedTime(hiddenCut.EntryTimestamp)),
+                Assert.True(jumped, "the clock-jump hook never ran, so this leg's Expired answer came from a real race, not the controlled cut");
+                Assert.True(hiddenCut.Lapsed(clock.GetElapsedTime(hiddenCut.EntryTimestamp)),
                     "the call answered Expired but its own original cut has not lapsed, so that answer did not come from this cut");
 
-                //◆ nothing was ever dispatched to either target, and no late replay arrives.
-                Assert.Equal("", Actual(Read(page, BrowserReadKind.TextContent, "#clicks")));
+                //◆ nothing was ever dispatched to either target, and no late replay arrives. Every read and
+                //◆  action from here on takes a fresh cut from this same jumped clock, never the static
+                //◆  system cut, so none of it is read as already lapsed by the provider's own clock.
+                Assert.Equal("", Actual(page.Observe(new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty), "#clicks", clock.Cut(Budget), CancellationToken.None)));
 
                 //◆ healthy progress afterwards, and only the one real action is recorded.
-                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget, "#visible", null, Cut(Budget), CancellationToken.None).Status);
-                Assert.Equal("visible;", Actual(Read(page, BrowserReadKind.TextContent, "#clicks")));
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget, "#visible", null, clock.Cut(Budget), CancellationToken.None).Status);
+                Assert.Equal("visible;", Actual(page.Observe(new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty), "#clicks", clock.Cut(Budget), CancellationToken.None)));
 
-                RetiredWithAccountedCleanup(provider, launcher);
+                RetiredWithAccountedCleanup(provider, launcher, clock.Cut(Budget));
             }
         }
 
