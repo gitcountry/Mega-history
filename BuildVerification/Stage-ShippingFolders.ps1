@@ -222,13 +222,8 @@ function Get-ProveMode([object[]]$Arguments) {
 # the program's own internal profile now (checked against source above), so the budget survives here as the one
 # thing that profile actually still owned.
 $PublicationRootMaximum = 46
-# The eleven cases: name, arguments, extra environment, accepted exit codes, text the output must hold, file that
-# must exist, and 'all' where the case omits every setting on purpose. No clause promises any diagnostic text on a
-# pre-admission refusal (COMMAND-LINE.md is exit-2 only), so the "text" field is enforced against the actual
-# run (Test-CaseOutcome) only for a case whose accepted exit includes 0; for a refusal case it is retained purely as
-# this table's own label of which setting Assert-ProveArrangement expects the 'all' case to refuse on first, never
-# as a claim about printed output. A case holds only the three external inputs it needs; no MEGA value comes from
-# the launching environment, and no case supplies a budget or capacity because none is an input any more.
+# Each case declares its own exit and output. A startup refusal requires its exact single stderr line and empty
+# stdout. A successful case checks its declared report file or stdout. 'all' omits every setting on purpose.
 function Get-ProveCases([string]$Exe, [string]$Data, [string]$Pub, [string]$Scratch, [string]$Report) {
   $liveEnv = [ordered]@{ MEGA_DATA_ROOT = $Data; MEGA_PUBLICATION_ROOT = $Pub; MEGA_BROWSER_EXECUTABLE = $Exe }
   $readEnv = [ordered]@{ MEGA_DATA_ROOT = $Data; MEGA_PUBLICATION_ROOT = $Pub }
@@ -239,15 +234,15 @@ function Get-ProveCases([string]$Exe, [string]$Data, [string]$Pub, [string]$Scra
   # so the case actually reaches ReadDeployment instead of failing Parse for the wrong reason.
   $liveShapeValid = @('mega-prove-endpoint', '1', '0', ('0' * 64))
   return @(
-    @('no arguments', @(), @{}, @(2), @()),
-    @('unknown mode', @('--mega-bogus'), @{}, @(2), @()),
-    @('live without deployment', $liveShapeValid, @{}, @(2), 'MEGA_DATA_ROOT is missing', $null, 'all'),
-    @('worker without deployment', @('--mega-shared-worker', 'ROOT', 'EXECUTION', 'ACTIVATION', '0'), @{}, @(2), 'MEGA_DATA_ROOT is missing', $null, 'all'),
-    @('recovery without deployment', @('--mega-recover', 'e1', 'a1'), @{}, @(2), 'MEGA_DATA_ROOT is missing', $null, 'all'),
-    @('review without deployment', @('--mega-review', 'overview', '--execution', 'e1', '--activation', 'a1'), @{}, @(2), 'MEGA_DATA_ROOT is missing', $null, 'all'),
-    @('final wait without deployment', @('--mega-final-wait', '--empty', '--report-file', $Report), @{}, @(2), 'MEGA_DATA_ROOT is missing', $null, 'all'),
+    @('no arguments', @(), @{}, @(2), 'invalid invocation: no runtime mode was selected'),
+    @('unknown mode', @('--mega-bogus'), @{}, @(2), 'invalid invocation: unknown reserved mode'),
+    @('live without deployment', $liveShapeValid, @{}, @(2), 'deployment refused: MEGA_DATA_ROOT is missing', $null, 'all'),
+    @('worker without deployment', @('--mega-shared-worker', 'ROOT', 'EXECUTION', 'ACTIVATION', '0'), @{}, @(2), 'deployment refused: MEGA_DATA_ROOT is missing', $null, 'all'),
+    @('recovery without deployment', @('--mega-recover', 'e1', 'a1'), @{}, @(2), 'deployment refused: MEGA_DATA_ROOT is missing', $null, 'all'),
+    @('review without deployment', @('--mega-review', 'overview', '--execution', 'e1', '--activation', 'a1'), @{}, @(2), 'deployment refused: MEGA_DATA_ROOT is missing', $null, 'all'),
+    @('final wait without deployment', @('--mega-final-wait', '--empty', '--report-file', $Report), @{}, @(2), 'deployment refused: MEGA_DATA_ROOT is missing', $null, 'all'),
     @('review of an empty data root with an absent publication root', @('--mega-review', 'locate', '--max-items', '1', '--max-bytes', '65536'), $missingPub, @(0), @('traversalComplete: true', 'items: 0')),
-    @('live with the wrong argument count (a parser refusal, not a path check)', @('x'), $liveEnv, @(2), @()),
+    @('live with the wrong argument count (a parser refusal, not a path check)', @('x'), $liveEnv, @(2), 'invalid invocation: the private live host requires exactly 4 positional arguments'),
     @('review of an empty data root', @('--mega-review', 'locate', '--max-items', '1', '--max-bytes', '65536'), $readEnv, @(0), @('traversalComplete: true', 'items: 0')),
     @('final wait over an empty selection', @('--mega-final-wait', '--empty', '--report-file', (Join-Path $Scratch 'final-wait-ran.txt')), $finalEnv, @(0), @('Ready (0)', 'selected: 0'), (Join-Path $Scratch 'final-wait-ran.txt'))
   )
@@ -269,7 +264,7 @@ function Assert-ProveArrangement([object[]]$Cases, [object[]]$Rows, [int]$Public
     if (-not $required.Count) { throw "-Prove case '$($case[0])' has no Required row for $mode" }
     if ($case[6] -ceq 'all') {
       if ($held.Count) { throw "-Prove case '$($case[0])' names every setting omitted but holds $($held.Count)" }
-      if ($case[4] -cne "$($required[0]) is missing") { throw "-Prove case '$($case[0])' omits everything, so it refuses on $($required[0])" }
+      if ($case[4] -cne "deployment refused: $($required[0]) is missing") { throw "-Prove case '$($case[0])' omits everything, so it refuses on $($required[0])" }
       continue
     }
     $absent = @($required | Where-Object { -not $held.Contains($_) })
@@ -278,19 +273,17 @@ function Assert-ProveArrangement([object[]]$Cases, [object[]]$Rows, [int]$Public
   }
 }
 
-# A single staged-run result against its own case declaration. Job-Ended's own fields rule out a forced or
-# unestablished cleanup counting as a normal completion. The case's text (Case[4]) is checked against the captured
-# declared report file, or stdout+stderr when no report is declared, only when the case accepts exit 0.
-# No clause promises diagnostic text (or silence) on a refusal, so
-# a refusal case's text field is never read here, however it is populated for Assert-ProveArrangement's own use.
-function Test-CaseOutcome([object[]]$Case, $Job, [string]$Text) {
-  $expectsText = $Case[3] -contains 0
+# Verify both the selected outcome and the output channel on the normally retired child.
+function Test-CaseOutcome([object[]]$Case, $Job, [string]$StandardOutput, [string]$StandardError) {
+  if (-not (Job-Ended $Job) -or -not $Job.SingleProcess -or $Case[3] -notcontains $Job.ExitCode) { return $false }
+  if ($Job.ExitCode -eq 2) {
+    return $StandardOutput -ceq '' -and $StandardError -ceq ([string]$Case[4] + [Environment]::NewLine)
+  }
   if ($Case[5]) {
     if (-not (Test-Path -LiteralPath $Case[5] -PathType Leaf)) { return $false }
-    $Text = [IO.File]::ReadAllText($Case[5])
+    $StandardOutput = [IO.File]::ReadAllText($Case[5])
   }
-  return (Job-Ended $Job) -and $Job.SingleProcess -and ($Case[3] -contains $Job.ExitCode) -and
-    (-not $expectsText -or (@($Case[4] | Where-Object { $_ -ne '' -and -not $Text.Contains($_) }).Count -eq 0))
+  return @($Case[4] | Where-Object { $_ -ne '' -and -not $StandardOutput.Contains($_) }).Count -eq 0
 }
 
 # ---------------------------------------------------------------------------------------------------------------- Verify
@@ -369,15 +362,13 @@ if ($Prove) {
     foreach ($k in $case[2].Keys) { $env_[$k] = [string]$case[2][$k] }
     $quoted = @('"' + $exe + '"'); foreach ($a in $case[1]) { $quoted += ('"' + $a + '"') }
     $stdout = Join-Path $scratch ('case-{0:00}.stdout.txt' -f $caseNumber); $stderr = Join-Path $scratch ('case-{0:00}.stderr.txt' -f $caseNumber)
-    # Declared acceptance conditions: only exit-0 cases require output text. The final ok records their result.
-    # firstMissingSettingSourceExpectation is checked statically against the source-derived row order, never
-    # inferred from this run's captured output.
-    $expectsOutputText = $case[3] -contains 0
+    # The first missing setting is also checked against the source-derived read order.
+    $refusal = $case[3] -contains 2
     $caseRecord = [pscustomobject]@{
       name = $case[0]; arguments = @($case[1]); environmentNames = @($env_.Keys); command = ($quoted -join ' '); exitCode = $null
-      acceptedExit = @($case[3]); outputCheckRequired = $expectsOutputText
-      requiredOutputSource = $(if (-not $expectsOutputText) { $null } elseif ($case[5]) { $case[5] } else { 'stdout+stderr' })
-      requiredOutputText = @($(if ($expectsOutputText) { $case[4] } else { @() }))
+      acceptedExit = @($case[3]); outputCheckRequired = $true
+      requiredOutputSource = $(if ($refusal) { 'stderr' } elseif ($case[5]) { $case[5] } else { 'stdout' })
+      requiredOutputText = @($case[4])
       firstMissingSettingSourceExpectation = $(if ($case[6] -ceq 'all') { $case[4] } else { $null })
       mustExist = $case[5]; ok = $false; error = $null; job = $null
       stdoutFile = $stdout; stderrFile = $stderr; output = $null
@@ -392,9 +383,10 @@ if ($Prove) {
       $caseRecord.job = Job-Evidence $job
       $caseRecord.exitCode = $job.ExitCode
       Save-JobEvidence $json $record
-      $text = ''; foreach ($p in $stdout, $stderr) { if (Test-Path -LiteralPath $p) { $text += [IO.File]::ReadAllText($p) } }
-      $caseRecord.output = $text.Trim()
-      $caseRecord.ok = Test-CaseOutcome $case $job $text
+      $standardOutput = if (Test-Path -LiteralPath $stdout) { [IO.File]::ReadAllText($stdout) } else { '' }
+      $standardError = if (Test-Path -LiteralPath $stderr) { [IO.File]::ReadAllText($stderr) } else { '' }
+      $caseRecord.output = ($standardOutput + $standardError).Trim()
+      $caseRecord.ok = Test-CaseOutcome $case $job $standardOutput $standardError
       if (-not $caseRecord.ok) { throw ("staged-run case '$($case[0])' gave an unexpected result: " + $job.Describe()) }
     }
     catch { $primary = $_.Exception; $caseRecord.error = $primary.ToString() }

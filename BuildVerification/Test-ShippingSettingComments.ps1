@@ -282,8 +282,8 @@ function ProveRow([string]$Setting, [string]$Live, [string]$Review) { return [ps
 $proveRows = @((ProveRow 'MEGA_A' 'Required' 'Required'), (ProveRow 'MEGA_B' 'Required' 'Ignored'))
 function ProveCase([object[]]$Arguments, $Held, [string]$Text = 't', $Omits = $null) { return ,@(,@('c', $Arguments, $Held, @(2), $Text, $null, $Omits)) }
 CheckThrows 'ProveMissingKeyInPositiveCaseIsRefused' { Assert-ProveArrangement @((ProveCase @('x') @{ MEGA_A = '1' })) $proveRows 46 } 'lacks MEGA_B for Live'
-CheckThrows 'ProveOmitAllCaseHoldingAKeyIsRefused' { Assert-ProveArrangement @((ProveCase @('x') @{ MEGA_A = '1' } 'MEGA_A is missing' 'all')) $proveRows 46 } 'names every setting omitted'
-CheckThrows 'ProveOmitAllRefusesOnItsFirstRequiredRead' { Assert-ProveArrangement @((ProveCase @('x') @{} 'MEGA_B is missing' 'all')) $proveRows 46 } 'so it refuses on MEGA_A'
+CheckThrows 'ProveOmitAllCaseHoldingAKeyIsRefused' { Assert-ProveArrangement @((ProveCase @('x') @{ MEGA_A = '1' } 'deployment refused: MEGA_A is missing' 'all')) $proveRows 46 } 'names every setting omitted'
+CheckThrows 'ProveOmitAllRefusesOnItsFirstRequiredRead' { Assert-ProveArrangement @((ProveCase @('x') @{} 'deployment refused: MEGA_B is missing' 'all')) $proveRows 46 } 'so it refuses on MEGA_A'
 CheckThrows 'ProveCaseBeforeAnyReadHoldingASettingIsRefused' { Assert-ProveArrangement @((ProveCase @() @{ MEGA_A = '1' })) $proveRows 46 } 'refuses before any read but holds settings'
 CheckThrows 'ProveModeWithoutARequiredRowIsRefused' { Assert-ProveArrangement @((ProveCase @('x') @{})) @() 46 } 'has no Required row for Live'
 $modeSource = ([IO.File]::ReadAllText((Join-Path $repository 'ProductionRealization\TestExecution\Settles_ExecutionObligations\Value.Data___WorkerLaunchTerms.cs'))) + "`n" +
@@ -335,9 +335,15 @@ Record 'CaseOutcomeGlobalAlwaysTwoFailsAPositiveCase' (-not (Test-CaseOutcome (O
 Record 'CaseOutcomeMissingPositiveContentFails' (-not (Test-CaseOutcome (OutcomeCase @(0) @('ready')) (OutcomeJob 0) 'not what was promised')) $false $null
 $missingOutcomeFile = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N') + '.missing')
 Record 'CaseOutcomeMissingReportFileFails' (-not (Test-CaseOutcome (OutcomeCase @(0) @() $missingOutcomeFile) (OutcomeJob 0) '')) $false $null
-Record 'CaseOutcomeWrongNonzeroExitFailsARefusal' (-not (Test-CaseOutcome (OutcomeCase @(2)) (OutcomeJob 3) '')) $false $null
-Record 'CaseOutcomeForcedCleanupNeverCountsAsEnded' (-not (Test-CaseOutcome (OutcomeCase @(2)) (OutcomeJob 2 @{ ForcedCleanup = $true }) '')) $false $null
-Record 'CaseOutcomeRefusalRejectsMissingDiagnostic' (-not (Test-CaseOutcome (OutcomeCase @(2) @('deployment refused: MEGA_DATA_ROOT is missing')) (OutcomeJob 2) '' '')) $false $null
+$refusalCase = OutcomeCase @(2) @('deployment refused: MEGA_DATA_ROOT is missing')
+$refusalLine = $refusalCase[4][0] + [Environment]::NewLine
+Record 'CaseOutcomeWrongNonzeroExitFailsARefusal' (-not (Test-CaseOutcome $refusalCase (OutcomeJob 3) '' $refusalLine)) $false $null
+Record 'CaseOutcomeForcedCleanupNeverCountsAsEnded' (-not (Test-CaseOutcome $refusalCase (OutcomeJob 2 @{ ForcedCleanup = $true }) '' $refusalLine)) $false $null
+Record 'CaseOutcomeRefusalAcceptsItsSingleStderrLine' (Test-CaseOutcome $refusalCase (OutcomeJob 2) '' $refusalLine) $true $null
+Record 'CaseOutcomeRefusalRejectsMissingDiagnostic' (-not (Test-CaseOutcome $refusalCase (OutcomeJob 2) '' '')) $false $null
+Record 'CaseOutcomeRefusalRejectsTheWrongReason' (-not (Test-CaseOutcome $refusalCase (OutcomeJob 2) '' ($refusalLine.Replace('MEGA_DATA_ROOT', 'MEGA_BROWSER_EXECUTABLE')))) $false $null
+Record 'CaseOutcomeRefusalRejectsStdoutEvenWithItsOwnStderr' (-not (Test-CaseOutcome $refusalCase (OutcomeJob 2) 'unexpected stdout' $refusalLine)) $false $null
+Record 'CaseOutcomeRefusalRejectsASecondLine' (-not (Test-CaseOutcome $refusalCase (OutcomeJob 2) '' ($refusalLine + $refusalLine))) $false $null
 
 # Final wait publishes its verified result to the requested file, not stdout. Use a private temporary file;
 # console text cannot rescue a wrong report, and an existing empty report cannot satisfy the content claim.
