@@ -238,7 +238,7 @@ if($Course -eq 'LocalHttp'){
  # Resource samples have their own public series view, separate from rows and overview.
  [void]$html.Append((EvidenceLine 'Resource observations (all returned pages as text)' $links.resources))
  if($links.resourcePages.Count){
-  [void]$html.Append('<li>Resource JSON responses, in read order. Follow all pages. An empty page alone does not establish that no samples were recorded.<ol>')
+  [void]$html.Append('<li>Resource read outputs, in read order. Follow all pages. An empty page alone does not establish that no samples were recorded.<ol>')
   foreach($page in $links.resourcePages){
    [void]$html.Append((EvidenceLine (Split-Path $page -Leaf) $page))
   }
