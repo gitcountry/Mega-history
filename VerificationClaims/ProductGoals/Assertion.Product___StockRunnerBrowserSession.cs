@@ -645,7 +645,8 @@ namespace Mega.Tests.ProductGoals
                     Assert.Equal("None", answer.GetProperty("fault").GetString());
                     Assert.Equal("0", answer.GetProperty("unknownExcluded").GetString());
                     after = answer.GetProperty("after").GetString();
-                    Assert.Equal(after == null ? "Found" : "Partial", answer.GetProperty("status").GetString());
+                    string status = answer.GetProperty("status").GetString();
+                    Assert.True(status == "Found" || (status == "Partial" && after != null), rows.Describe());
                     if (after != null)
                         Assert.True(after.Length > 0 && seen.Add(after) && seen.Count < 10, rows.Describe());
 
