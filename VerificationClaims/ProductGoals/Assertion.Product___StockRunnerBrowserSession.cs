@@ -370,6 +370,7 @@ namespace Mega.Tests.ProductGoals
         //◇ because a case that edits policy may not share the immutable one.
         //◇ A declared local first-slice length, measured off this one short course: it is not the product's
         //◇ 20-minute profile and makes no showcase or cost claim.
+        //◇ A real refresh changes the visible page before the mismatch. The readiness row observes its end.
         [Fact]
         public void StockRunnerScript_VerifiesExpectedValuesThroughThePfbnMembers_AndSettlesOneRealMismatch()
         {
@@ -377,6 +378,13 @@ namespace Mega.Tests.ProductGoals
             string policy = RequiredFailureVideoSettings(runnerCase);
             Assert.Equal(runnerCase.SettingsFile, policy);
             Assert.Contains("obligation=FailureVideo,Required,ContinuedFailure", File.ReadAllText(policy));
+            string page = runnerCase.NewFile("pfbn-verification.html");
+            File.WriteAllText(page, "<!doctype html><h1 id='greeting'>Hello Mega</h1>"
+                + "<button id='refresh' onclick=\"document.querySelector('#status').hidden=false\">Refresh</button>"
+                + "<p id='status' hidden onanimationend=\"this.dataset.state='ready'; this.textContent='Ready'\">"
+                + "Refreshing</p><style>#status:not([hidden]){background:royalblue;color:white;"
+                + "animation:progress 700ms linear}@keyframes progress{from{width:5%}to{width:90%}}</style>",
+                new UTF8Encoding(false));
             SlimRun run = runnerCase.Run(
                 StockRunnerCase.Step("make"),
                 StockRunnerCase.Step("call", "BeginExecution", "pv-attempt-1", "", "pv-invocation-1",
@@ -385,7 +393,7 @@ namespace Mega.Tests.ProductGoals
                 //◆  exited host and can only answer unavailable, which proves no exact exit.
                 StockRunnerCase.Step("await-host-exit", runnerCase.RuntimeImage, "200"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
-                    "EstablishSession", runnerCase.Page),
+                    "EstablishSession", new Uri(page).AbsoluteUri),
                 StockRunnerCase.Step("call", "HVerifyElementAttributeEquals", "#greeting", "textContent",
                     "Hello Mega"),
                 StockRunnerCase.Step("call", "HVerifyElementAttributeEqualsIgnoreCase", "#greeting",
@@ -397,18 +405,22 @@ namespace Mega.Tests.ProductGoals
                     "Goodbye Mega"),
                 StockRunnerCase.Step("call", "HVerifyElementAttributeNotContains", "#greeting", "textContent",
                     "Goodbye"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "2", CourseGroup,
+                    "ActivateTarget", "#refresh"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "3", CourseGroup,
+                    "RequireVisibleWithin", "#status[data-state=ready]\t10000"),
                 StockRunnerCase.Step("call", "HVerifyElementAttributeEquals", "#greeting", "textContent",
                     "Not the text on this page"),
-                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "2", CourseGroup,
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "4", CourseGroup,
                     "VerifyProperty", "#greeting\ttext\tHello Mega"),
-                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "3", CourseGroup, "EndSession", ""),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "5", CourseGroup, "EndSession", ""),
                 StockRunnerCase.Step("call", "EndExecution"),
                 StockRunnerCase.Step("call", "Dispose"),
                 StockRunnerCase.Step("await-host-exit", runnerCase.RuntimeImage, "20000"));
 
             Assert.True(run.Launch.NormalCompletion, run.Describe());
             Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
-            Assert.Equal(14, run.Answers.Length);
+            Assert.Equal(16, run.Answers.Length);
             Assert.Equal("0", run.RunnerExit);
             Assert.True(run.Drained, run.Describe());
 
@@ -416,14 +428,16 @@ namespace Mega.Tests.ProductGoals
             //◇ The stock runner's own casing for a returned boolean is not pinned by this case; which answer is
             //◇ true and which is false is.
             for (int at = 3; at <= 8; at++) Assert.Equal("true", run.Answers[at], ignoreCase: true);
-            Assert.Equal("false", run.Answers[9], ignoreCase: true);
-            //◆ The row after the settled mismatch is this course's healthy-progress witness.
+            Assert.Equal(PassedRow, run.Answers[9]);
             Assert.Equal(PassedRow, run.Answers[10]);
-            Assert.Equal(PassedRow, run.Answers[11]);
+            Assert.Equal("false", run.Answers[11], ignoreCase: true);
+            //◆ The row after the settled mismatch is this course's healthy-progress witness.
+            Assert.Equal(PassedRow, run.Answers[12]);
+            Assert.Equal(PassedRow, run.Answers[13]);
             //◆ Release is confirmed even though one assertion failed; a failing row never holds it back. The
             //◆ execution's own terminal outcome is a separate claim this case does not make.
-            Assert.StartsWith("Released: ", run.Answers[12]);
-            Assert.Equal(Void, run.Answers[13]);
+            Assert.StartsWith("Released: ", run.Answers[14]);
+            Assert.Equal(Void, run.Answers[15]);
 
             //◆ The same observed host, running when it was pinned and exited with code 0 after Dispose.
             List<HostExit> hostExits = ReadHostExits(run);
@@ -543,6 +557,22 @@ namespace Mega.Tests.ProductGoals
                 Assert.NotEmpty(ownedWindows);
                 List<JsonElement> inputs = Roles(answer, "VideoInput");
                 Assert.True(inputs.Count > 0, "the accepted job named no source frame among the indexed inputs");
+                JsonElement refresh = Assert.Single(answer.GetProperty("timeline").EnumerateArray(), entry =>
+                    entry.GetProperty("command").ValueKind != JsonValueKind.Null
+                    && entry.GetProperty("command").GetProperty("admission").GetProperty("meaning").GetProperty("originalCommand")
+                        .GetString() == "ActivateTarget"
+                    && entry.GetProperty("command").GetProperty("result").ValueKind != JsonValueKind.Null)
+                    .GetProperty("command");
+                JsonElement refreshStart = refresh.GetProperty("result").GetProperty("observations")
+                    .GetProperty("effectStarted");
+                string refreshDomain = refreshStart.GetProperty("clockDomain").GetString();
+                long refreshTick = long.Parse(refreshStart.GetProperty("receiptTick").GetString(), CultureInfo.InvariantCulture);
+                Assert.Contains(inputs, input =>
+                {
+                    JsonElement observed = input.GetProperty("rawFrame").GetProperty("source");
+                    return observed.GetProperty("clockDomain").GetString() == refreshDomain
+                        && long.Parse(observed.GetProperty("receiptTick").GetString(), CultureInfo.InvariantCulture) >= refreshTick;
+                });
                 foreach (JsonElement input in inputs)
                 {
                     Assert.True(Attributed(input.GetProperty("commands"), executionId, failingAdmissionId,
