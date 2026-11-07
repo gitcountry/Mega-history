@@ -87,6 +87,8 @@ namespace Mega.Tests.ProductGoals
             AssertLogin(login, page, wrong);
             Assert.Equal("Failed", login[7].GetProperty("result").GetProperty("kind").GetString());
             Assert.Equal("None", login[7].GetProperty("uncertainty").GetString());
+            Assert.True(long.Parse(login[7].GetProperty("result").GetProperty("observations")
+                .GetProperty("elapsedTicks").GetString(), CultureInfo.InvariantCulture) >= TimeSpan.FromSeconds(30).Ticks);
         }
 
         private static void Completed(SlimRun run)
