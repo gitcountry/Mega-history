@@ -695,6 +695,56 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         [Fact]
+        public void CompanyStateAlias_CrossesAsANonzeroCountOverTheStateAugmentedTarget_AndRefusesUnknownOrBlankTokens()
+        {
+            const string command = "HWidgetElementIdentifiedByStateIs";
+            AuthoredLine single = CrossesMapped(command, "Roster", "Row", "save", "Enabled");
+            Assert.Equal(CommandIntent.VerifyProperty, single.Intent);
+            Assert.Equal(WaitIntent.NotAWait, single.WaitIntent);
+            Assert.Equal(BrowserReadKind.SelectorMatchCount, single.ReadSelection.Kind);
+            Assert.Equal(MatchRule.OrdinalEquals, single.Match);
+            //◆ CompanyTargetCheck's expectMatch:true, same as presence: a qualifying (nonzero) match passes.
+            Assert.True(single.Negated);
+            Assert.False(single.SingleObservationRequested);
+            Assert.Equal(new[] { "0" }, single.ExpectedValues.ToArray());
+            Assert.Equal(new[] { command, "Roster", "Row", "save", "Enabled" }, single.OriginalFields.ToArray());
+            Assert.Equal(CrossesMapped("HWidgetClickOnElementIdentifiedBy", "Roster", "Row", "save").Target
+                + "/self::*[not(descendant-or-self::*[@*[name()='disabled'] or contains(@aria-disabled, 'true') or contains(@class,'disabled')])]",
+                single.Target);
+
+            //◆ Only this one compound is evidenced in the retained plain rows; it is its own closed key,
+            //◆  never a parsed-and-composed "::" join.
+            AuthoredLine compound = CrossesMapped(command, "Roster", "Row", "save", "Enabled::Unchecked");
+            Assert.Equal(CrossesMapped("HWidgetClickOnElementIdentifiedBy", "Roster", "Row", "save").Target
+                + "/self::*[not(descendant-or-self::*[@*[name()='disabled'] or contains(@aria-disabled, 'true') or contains(@class,'disabled')])"
+                + " and descendant-or-self::*[contains(@checkedstate,'unchecked') or contains(@aria-checked, 'false') or contains(@class,'borderUnchecked') or contains(@class,'unchecked')]]",
+                compound.Target);
+
+            Assert.Contains("descendant-or-self::*[@*[name()='disabled']",
+                CrossesMapped(command, "Roster", "Row", "save", "Disabled").Target);
+            Assert.Contains("descendant-or-self::*[@*[contains(.,'read-only')]]",
+                CrossesMapped(command, "Roster", "Row", "save", "Readonly").Target);
+
+            //◆ Checked is not an offered token: retained evidence defines it only as the absence of an
+            //◆  explicit Unchecked marker, so it is refused here rather than certifying an unmarked widget.
+            Refused(command, "Roster", "Row", "save", "Checked");
+            Refused(command, "Roster", "Row", "save", "Enabled::Checked");
+            Refused(command, "Roster", "Row", "save", "Hidden");
+            Refused(command, "Roster", "Row", "save", "enabled");
+            Refused(command, "Roster", "Row", "save", "");
+            Refused(command, "Roster", "Row", "save", "Enabled::");
+            //◆ Repeated, reordered or otherwise unevidenced compounds: receiving census needed before any
+            //◆  of these become their own closed key.
+            Refused(command, "Roster", "Row", "save", "Enabled::Enabled");
+            Refused(command, "Roster", "Row", "save", "Unchecked::Enabled");
+            Refused(command, "Roster", "Row", "save", "Enabled::Readonly");
+            Refused(command, "Roster", "", "save", "Enabled");
+            Refused(command, "", "Row", "save", "Enabled");
+            Refused(command, "Roster", "Row", "save");
+            Refused(command, "Roster", "Row", "save", "Enabled", "extra");
+        }
+
+        [Fact]
         public void CompanyIdAliases_CrossToTheMappedTarget_PreserveTheirRawCellsVerbatim_AndRefuseInvalidIdUsage()
         {
             AuthoredLine click = CrossesMapped("HWidgetClickOnElementIdentifiedBy", "ListPage", "Row", "save-3");

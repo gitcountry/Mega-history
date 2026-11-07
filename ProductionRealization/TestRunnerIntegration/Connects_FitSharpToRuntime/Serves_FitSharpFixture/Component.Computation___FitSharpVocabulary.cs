@@ -89,6 +89,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private const string HWidgetClearTextCommand = "HWidgetElementIdentifiedByClearText";
         private const string HWaitForAppearCommand = "HWaitForWidgetElementIdentifiedByAppearWithTimeout";
         private const string HWaitForGoneCommand = "HWaitForWidgetElementIdentifiedByGoneWithTimeout";
+        private const string HWidgetStateCommand = "HWidgetElementIdentifiedByStateIs";
         private const string HWidgetPresenceCommand = "HWidgetElementIsDisplayingByIdentifiers";
         private const string HWidgetAbsenceCommand = "HWidgetElementIsNotDisplayingByIdentifiers";
         private const string WidgetTextFullCommand = "HWidgetElementIsDisplayingTextByIdentifiers";
@@ -150,6 +151,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 string shape = Exactly(cells, 5, command) ?? CompanyIdRefusal(cells, command);
                 if (shape != null) return shape;
                 return WholeSeconds(cells[4]) < 0 ? "malformed seconds field for " + command : null;
+            }
+            if (Is(command, HWidgetStateCommand))
+            {
+                string shape = Exactly(cells, 5, command) ?? CompanyIdRefusal(cells, command);
+                if (shape != null) return shape;
+                return CompanyTargetMapping.StatePredicate(cells[4]) == null
+                    ? "unsupported states field for " + command + ": " + cells[4] : null;
             }
             if (Is(command, DropDownClickCommand) || Is(command, DropDownClickPartialCommand)
                 || Is(command, DropDownClickNoPauseCommand))
@@ -370,6 +378,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (Is(command, HWaitForAppearCommand) || Is(command, HWaitForGoneCommand))
                 return CompanyWaitCheck(row, authoredId, CompanyTargetMapping.BuildTestIdTarget(cells[1], cells[2], cells[3]),
                     new TimeSpan(WholeSeconds(cells[4]) * TimeSpan.TicksPerSecond), negated: Is(command, HWaitForAppearCommand));
+            if (Is(command, HWidgetStateCommand))
+                return CompanyTargetCheck(row, authoredId,
+                    CompanyTargetMapping.BuildWidgetStateTarget(cells[1], cells[2], cells[3], cells[4]), expectMatch: true);
             if (Is(command, DropDownClickCommand) || Is(command, DropDownClickNoPauseCommand))
                 return Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null,
                     CompanyTargetMapping.BuildDropDownValueTarget(target, partial: false), "", none, null, Selection(BrowserReadKind.None));

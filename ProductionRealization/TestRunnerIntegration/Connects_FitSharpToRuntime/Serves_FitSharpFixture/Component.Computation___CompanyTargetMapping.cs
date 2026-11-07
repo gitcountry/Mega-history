@@ -34,6 +34,32 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 + " or @id=" + literal + ") and " + NotHidden + "]";
         }
 
+        //◆ Precondition: pageName/type/identifier satisfy BuildTestIdTarget's own precondition, and states
+        //◆  already resolves through StatePredicate (Refusal, the same resolver). Mirrors the company's
+        //◆  own self::*[...] state portion over the existing TestId relation.
+        internal static string BuildWidgetStateTarget(string pageName, string type, string identifier, string states)
+        {
+            return BuildTestIdTarget(pageName, type, identifier) + "/self::*[" + StatePredicate(states) + "]";
+        }
+
+        //◆ The closed state alias set, by exact raw cell: the four single tokens, plus the one retained
+        //◆  compound Enabled::Unchecked; null for anything else -- a repeated, reordered or otherwise
+        //◆  unevidenced compound included -- which is what makes it a refusal (FitSharpVocabulary) rather
+        //◆  than a second parsed/composed path. Checked is not offered: retained evidence defines it only
+        //◆  as the absence of an explicit Unchecked marker, which this will not certify as a positive
+        //◆  checked relation.
+        internal static string StatePredicate(string states)
+        {
+            const string enabled = "not(descendant-or-self::*[@*[name()='disabled'] or contains(@aria-disabled, 'true') or contains(@class,'disabled')])";
+            const string unchecked_ = "descendant-or-self::*[contains(@checkedstate,'unchecked') or contains(@aria-checked, 'false') or contains(@class,'borderUnchecked') or contains(@class,'unchecked')]";
+            if (states == "Enabled") return enabled;
+            if (states == "Disabled") return "descendant-or-self::*[@*[name()='disabled'] or contains(@aria-disabled, 'true') or contains(@class,'disabled')]";
+            if (states == "Readonly") return "descendant-or-self::*[@*[contains(.,'read-only')]]";
+            if (states == "Unchecked") return unchecked_;
+            if (states == "Enabled::Unchecked") return enabled + " and " + unchecked_;
+            return null;
+        }
+
         private const string AsciiUpper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
         private const string AsciiLower = "abcdefghijklmnopqrstuvwxyz";
         private const string DropDownScope = "//*[@role='menu' or @role='listbox']//li[descendant-or-self::*[";

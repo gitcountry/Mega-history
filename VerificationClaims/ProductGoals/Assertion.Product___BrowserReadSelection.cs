@@ -633,6 +633,105 @@ namespace Mega.Tests.ProductGoals
             return found;
         }
 
+        //◆ #Roster-Row-enabledWidget carries no disabled marker (Enabled qualifies);
+        //◆  #Roster-Row-disabledWidget carries class="disabled" (Enabled does not qualify); "missingWidget"
+        //◆  names no element at all. All three are real DOM facts, not a contrived or stubbed answer.
+        [Fact]
+        public void StockRunner_DistinguishesAQualifyingStateFromANonqualifyingAndAMissingTarget_WithHealthyRelease()
+        {
+            var runnerCase = new StockRunnerCase();
+            string page = WriteStatePage(runnerCase);
+            const string stateIs = "HWidgetElementIdentifiedByStateIs";
+
+            SlimRun run = runnerCase.Run(
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecution", "cs-attempt-1", "", "cs-invocation-1",
+                    "cs-runner-1", "cs-script-1", "", "", ""),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", "WidgetState", "1", "Session",
+                    "EstablishSession", page),
+                StockRunnerCase.Step("call", stateIs, "Roster", "Row", "enabledWidget", "Enabled"),
+                StockRunnerCase.Step("call", stateIs, "Roster", "Row", "disabledWidget", "Enabled"),
+                StockRunnerCase.Step("call", stateIs, "Roster", "Row", "missingWidget", "Enabled"),
+                StockRunnerCase.Step("call", "HGetElementAttributeAndAttributeName", "#status", "textContent"),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"));
+
+            Assert.True(run.Launch.NormalCompletion, run.Describe());
+            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
+            //◆ make, BeginExecution, EstablishSession, three state checks, a read, EndExecution, Dispose.
+            Assert.Equal(9, run.Answers.Length);
+            Assert.Equal("0", run.RunnerExit);
+            Assert.True(run.Drained, run.Describe());
+
+            Assert.Equal(PassedRow, run.Answers[2]);
+            Assert.Equal("true", run.Answers[3], ignoreCase: true);
+            Assert.Equal("false", run.Answers[4], ignoreCase: true);
+            Assert.Equal("false", run.Answers[5], ignoreCase: true);
+            Assert.Equal("Ready", run.Answers[6]);
+            Assert.Contains(run.Answers[7], new[] { "Released: Succeeded", "Released: outcome unknown" });
+            Assert.Equal(Void, run.Answers[8]);
+
+            Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
+            Locate(runnerCase, environment, "cs-runner-1", "cs-script-1", "cs-attempt-1",
+                out string executionId, out string activationId);
+            FinalWait(runnerCase, environment, "widget-state", executionId, activationId);
+            List<JsonElement> timeline = ReadTimeline(runnerCase, environment, executionId, activationId);
+
+            JsonElement qualifying = SettledStateRow(timeline, stateIs, "enabledWidget");
+            AssertOriginalFields(qualifying.GetProperty("admission").GetProperty("meaning"),
+                stateIs, "Roster", "Row", "enabledWidget", "Enabled");
+            Assert.Equal("Succeeded", qualifying.GetProperty("result").GetProperty("kind").GetString());
+            Assert.Equal("1", Cell(qualifying).GetProperty("protectedObserved").GetString());
+
+            JsonElement nonqualifying = SettledStateRow(timeline, stateIs, "disabledWidget");
+            Assert.Equal("Failed", nonqualifying.GetProperty("result").GetProperty("kind").GetString());
+            Assert.Equal("0", Cell(nonqualifying).GetProperty("protectedObserved").GetString());
+
+            JsonElement missing = SettledStateRow(timeline, stateIs, "missingWidget");
+            Assert.Equal("Failed", missing.GetProperty("result").GetProperty("kind").GetString());
+            Assert.Equal("0", Cell(missing).GetProperty("protectedObserved").GetString());
+
+            AssertPublished(runnerCase, environment, executionId, activationId, "Failed");
+        }
+
+        //◆ The one settled HWidgetElementIdentifiedByStateIs row naming this exact identifier (its own
+        //◆  fourth raw cell); more than one is this course's own failure.
+        private static JsonElement SettledStateRow(List<JsonElement> timeline, string originalCommand, string identifier)
+        {
+            JsonElement found = default(JsonElement);
+            int matches = 0;
+            foreach (JsonElement entry in timeline)
+            {
+                JsonElement command;
+                if (!entry.TryGetProperty("command", out command) || command.ValueKind == JsonValueKind.Null
+                    || command.GetProperty("result").ValueKind == JsonValueKind.Null) continue;
+                JsonElement meaning = command.GetProperty("admission").GetProperty("meaning");
+                if (meaning.GetProperty("originalCommand").GetString() != originalCommand) continue;
+                JsonElement fields = meaning.GetProperty("originalFields");
+                if (fields.GetArrayLength() < 4 || fields[3].GetString() != identifier) continue;
+                found = command.Clone();
+                matches++;
+            }
+            Assert.Equal(1, matches);
+            return found;
+        }
+
+        //◆ #Roster-Row-enabledWidget carries no disabled marker; #Roster-Row-disabledWidget carries
+        //◆  class="disabled" on itself (descendant-or-self); "missingWidget" names no element. #status is
+        //◆  this course's own healthy-progress read.
+        private static string WriteStatePage(StockRunnerCase runnerCase)
+        {
+            string path = runnerCase.NewFile("widget-state.html");
+            File.WriteAllText(path,
+                "<!doctype html><html><head><meta charset=\"utf-8\"><title>Mega widget state</title></head><body>"
+                + "<div id=\"Roster-Row-enabledWidget\">enabled</div>"
+                + "<div id=\"Roster-Row-disabledWidget\" class=\"disabled\">disabled</div>"
+                + "<div id=\"status\">Ready</div>"
+                + "</body></html>",
+                new UTF8Encoding(false));
+            return new Uri(path).AbsoluteUri;
+        }
+
         [Fact]
         public void StockRunner_ReadsTheRequestedFieldsAndNamedRow_AndKeepsWaitClassificationAndLaterProgress()
         {

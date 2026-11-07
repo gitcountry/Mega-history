@@ -153,6 +153,12 @@ namespace Mega.Automation.RunnerIntegration
                 "HWidgetElementIsNotDisplayingByIdentifiers", pageName, type, identifier)));
         }
 
+        public bool HWidgetElementIdentifiedByStateIs(string pageName, string type, string identifiers, string states)
+        {
+            return VerificationPassed(SubmitRawRow(ImmutableArray.Create(
+                "HWidgetElementIdentifiedByStateIs", pageName, type, identifiers, states)));
+        }
+
         public bool HWidgetGridRowCountIs(string pageName, string gridName, int expRowCount)
         {
             return VerificationPassed(SubmitRawRow(ImmutableArray.Create(
