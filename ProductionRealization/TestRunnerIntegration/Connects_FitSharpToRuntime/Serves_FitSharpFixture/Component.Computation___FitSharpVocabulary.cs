@@ -424,14 +424,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return null;
         }
 
-        //◆ Presence uses current polling. Absence requests one observation.
+        //◆ Both polarities use the current verification mode and stop on the first observed match to their condition.
         private static AuthoredLine CompanyTargetCheck(ScriptRowRequest row, string authoredId, string target,
             bool expectMatch)
         {
             return new AuthoredLine(authoredId, row.Row, row.Cells[0], CommandIntent.VerifyProperty,
                 WaitIntent.NotAWait, null, target, "", ImmutableArray.Create("0"), row.Group, row.Page, row.Cells,
-                null, Selection(BrowserReadKind.SelectorMatchCount), singleObservationRequested: !expectMatch,
-                negated: expectMatch);
+                null, Selection(BrowserReadKind.SelectorMatchCount), negated: expectMatch);
         }
 
         internal static ScriptRowAnswer Answer(LineAnswer answer)

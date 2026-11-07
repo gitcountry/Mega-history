@@ -144,7 +144,9 @@ namespace Mega.Tests.ProductGoals
                     "EstablishSession", new Uri(page).AbsoluteUri),
                 StockRunnerCase.Step("call", presence, "Roster", "Row", "present"),
                 StockRunnerCase.Step("call", absence, "Roster", "Row", "hidden"),
+                StockRunnerCase.Step("call", "HSetPollingTimeout", "0"),
                 StockRunnerCase.Step("call", absence, "Roster", "Row", "present"),
+                StockRunnerCase.Step("call", "HSetPollingTimeout", "1"),
                 StockRunnerCase.Step("call", presence, "Roster", "Row", "present"),
                 StockRunnerCase.Step("call", "EndExecution"),
                 StockRunnerCase.Step("call", "Dispose"));
@@ -153,14 +155,16 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
             Assert.Equal("0", run.RunnerExit);
             Assert.True(run.Drained, run.Describe());
-            Assert.Equal(9, run.Answers.Length);
+            Assert.Equal(11, run.Answers.Length);
             Assert.Equal(PassedRow, run.Answers[2]);
             Assert.Equal("true", run.Answers[3], ignoreCase: true);
             Assert.Equal("true", run.Answers[4], ignoreCase: true);
-            Assert.Equal("false", run.Answers[5], ignoreCase: true);
-            Assert.Equal("true", run.Answers[6], ignoreCase: true);
-            Assert.Equal("Released: Failed", run.Answers[7]);
-            Assert.Equal(Void, run.Answers[8]);
+            Assert.Equal(PassedRow, run.Answers[5]);
+            Assert.Equal("false", run.Answers[6], ignoreCase: true);
+            Assert.Equal(PassedRow, run.Answers[7]);
+            Assert.Equal("true", run.Answers[8], ignoreCase: true);
+            Assert.Equal("Released: Failed", run.Answers[9]);
+            Assert.Equal(Void, run.Answers[10]);
 
             Dictionary<string, string> environment = fixture.CompleteEnvironment();
             Locate(fixture, environment, "count-runner", "count-script", "count-attempt",
@@ -178,7 +182,7 @@ namespace Mega.Tests.ProductGoals
                 string name = meaning.GetProperty("originalCommand").GetString();
                 if (name != presence && name != absence) continue;
                 string id = meaning.GetProperty("originalFields")[3].GetString();
-                Assert.Equal(name == absence, meaning.GetProperty("singleObservation").GetBoolean());
+                Assert.Equal(name == absence && id == "present", meaning.GetProperty("singleObservation").GetBoolean());
                 Assert.Equal(name == presence, meaning.GetProperty("negated").GetBoolean());
                 Assert.Equal(counts[id], Cell(command).GetProperty("protectedObserved").GetString());
                 settled.Add(name + "/" + id + "/" + command.GetProperty("result").GetProperty("kind").GetString());
@@ -207,6 +211,63 @@ namespace Mega.Tests.ProductGoals
             Assert.Contains("Unestablished", run.Answers[1]);
             Assert.Equal("Released: Failed", run.Answers[2]);
             Assert.Equal(Void, run.Answers[3]);
+        }
+
+        [Fact]
+        public void StockRunner_PollsCompanyAbsenceUntilThePreviouslyPresentWidgetIsGone()
+        {
+            var fixture = new StockRunnerCase();
+            string page = fixture.NewFile("delayed-absence.html");
+            File.WriteAllText(page, "<!doctype html><div id='Roster-Row-pending'>Pending</div>"
+                + "<button id='remove' onclick=\"setTimeout(()=>document.querySelector('#Roster-Row-pending').remove(),1500)\">Remove</button>",
+                new UTF8Encoding(false));
+            const string absence = "HWidgetElementIsNotDisplayingByIdentifiers";
+            SlimRun run = fixture.Run(
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecution", "abs-attempt", "", "abs-invocation",
+                    "abs-runner", "abs-script", "", "", ""),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", "DelayedAbsence", "1", "Session",
+                    "EstablishSession", new Uri(page).AbsoluteUri),
+                StockRunnerCase.Step("call", "HSetPollingTimeout", "4"),
+                StockRunnerCase.Step("call", "HWidgetElementIsDisplayingByIdentifiers", "Roster", "Row", "pending"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", "DelayedAbsence", "2", "Session",
+                    "ActivateTarget", "#remove"),
+                StockRunnerCase.Step("call", absence, "Roster", "Row", "pending"),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"));
+
+            Assert.True(run.Launch.NormalCompletion, run.Describe());
+            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
+            Assert.Equal("0", run.RunnerExit);
+            Assert.True(run.Drained, run.Describe());
+            Assert.Equal(9, run.Answers.Length);
+            Assert.Equal(PassedRow, run.Answers[2]);
+            Assert.Equal("true", run.Answers[4], ignoreCase: true);
+            Assert.Equal(PassedRow, run.Answers[5]);
+            Assert.Equal("true", run.Answers[6], ignoreCase: true);
+            Assert.Equal("Released: Succeeded", run.Answers[7]);
+            Assert.Equal(Void, run.Answers[8]);
+
+            Dictionary<string, string> environment = fixture.CompleteEnvironment();
+            Locate(fixture, environment, "abs-runner", "abs-script", "abs-attempt",
+                out string executionId, out string activationId);
+            FinalWait(fixture, environment, "delayed-absence", executionId, activationId);
+            var settled = new List<JsonElement>();
+            foreach (JsonElement entry in ReadTimeline(fixture, environment, executionId, activationId))
+            {
+                if (!entry.TryGetProperty("command", out JsonElement command) || command.ValueKind == JsonValueKind.Null
+                    || command.GetProperty("result").ValueKind == JsonValueKind.Null) continue;
+                JsonElement meaning = command.GetProperty("admission").GetProperty("meaning");
+                if (meaning.GetProperty("originalCommand").GetString() != absence) continue;
+                Assert.False(meaning.GetProperty("singleObservation").GetBoolean());
+                settled.Add(command);
+            }
+            JsonElement verified = Assert.Single(settled);
+            Assert.Equal("Succeeded", verified.GetProperty("result").GetProperty("kind").GetString());
+            Assert.Equal("0", Cell(verified).GetProperty("protectedObserved").GetString());
+            Assert.True(verified.GetProperty("result").GetProperty("observations").GetProperty("polls")
+                .GetArrayLength() > 1);
+            AssertPublished(fixture, environment, executionId, activationId);
         }
 
         [Fact]
