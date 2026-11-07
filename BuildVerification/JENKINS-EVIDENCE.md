@@ -23,8 +23,9 @@ binding policy. Unexpected assets fail closed.
 
 ## Commands and results
 
-Run a fresh child `powershell.exe -NoProfile -ExecutionPolicy Bypass -File` with
-the script's absolute path. All successful commands return one UTF8 JSON object:
+Run a fresh child `powershell.exe -NoProfile -File` with
+the script's absolute path under the host's approved execution policy. All
+successful commands return one UTF8 JSON object:
 
 ```json
 {"schema":"mega.jenkins-evidence.operation","schemaVersion":1,"operation":"Query","status":"Completed","result":{}}
