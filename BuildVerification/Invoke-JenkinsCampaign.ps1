@@ -157,9 +157,17 @@ if($Course -eq 'LocalHttp'){
  }
  $runArchive=Join-Path $workspacePath ('run\'+$RunId)
  New-Item -ItemType Directory -Path $runArchive -Force|Out-Null
- # Archives the owned run temp verbatim (case root + sealed oracle record + raw launcher stdout/stderr); no
- # second copy of anything already there.
- Copy-Item -LiteralPath $temp -Destination (Join-Path $runArchive 'giga-temp') -Recurse
+ $oracleFiles=@(Get-ChildItem -LiteralPath $temp -File -Filter 'giga-vs1-oracle-*.json' -ErrorAction SilentlyContinue)
+ $launcherOut=@(Get-ChildItem -LiteralPath $temp -File -Filter 'giga-launcher-*.out' -ErrorAction SilentlyContinue)
+ $launcherErr=@(Get-ChildItem -LiteralPath $temp -File -Filter 'giga-launcher-*.err' -ErrorAction SilentlyContinue)
+ $pinFiles=@(Get-ChildItem -LiteralPath $temp -File -Filter 'giga-pin-head-*.out*' -ErrorAction SilentlyContinue)
+ # Keep the case and its evidence siblings. The temporary runtime stage is a launch input.
+ $tempArchive=Join-Path $runArchive 'giga-temp'
+ New-Item -ItemType Directory -Path $tempArchive|Out-Null
+ Copy-Item -LiteralPath $caseRoot.FullName -Destination $tempArchive -Recurse
+ foreach($file in ($oracleFiles+$launcherOut+$launcherErr+$pinFiles)){
+  Copy-Item -LiteralPath $file.FullName -Destination $tempArchive
+ }
  foreach($leaf in @('receipt.json','receipt.md','results.trx','stdout.txt','stderr.txt','command.txt','listing.json')){
   $from=Join-Path $source ('runs\'+$runName+'\'+$leaf)
   if(Test-Path -LiteralPath $from -PathType Leaf){$destination=Join-Path $runArchive ('course-'+$leaf);if(Test-Path -LiteralPath $destination){throw 'receipt destination collision'};Copy-Item -LiteralPath $from -Destination $destination}
@@ -169,9 +177,6 @@ if($Course -eq 'LocalHttp'){
  # course's own 'course-receipt.json' etc. already use.
  $caseFolderRelative='giga-temp/'+$caseRoot.Name
  function GigaLeafLink([string]$name){ if(Test-Path -LiteralPath (Join-Path $caseRoot.FullName $name) -PathType Leaf){ $caseFolderRelative+'/'+$name } else { $null } }
- $oracleFiles=@(Get-ChildItem -LiteralPath $temp -File -Filter 'giga-vs1-oracle-*.json' -ErrorAction SilentlyContinue)
- $launcherOut=@(Get-ChildItem -LiteralPath $temp -File -Filter 'giga-launcher-*.out' -ErrorAction SilentlyContinue)
- $launcherErr=@(Get-ChildItem -LiteralPath $temp -File -Filter 'giga-launcher-*.err' -ErrorAction SilentlyContinue)
  # -Include with -Recurse silently matches every file (not just the given extensions) under Windows
  # PowerShell 5.1's literal-path provider behavior; filter the real extension explicitly instead.
  $caseFiles=@(Get-ChildItem -LiteralPath $caseRoot.FullName -Recurse -File -ErrorAction SilentlyContinue)
