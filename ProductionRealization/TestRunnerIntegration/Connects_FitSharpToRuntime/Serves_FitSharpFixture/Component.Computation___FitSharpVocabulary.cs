@@ -84,14 +84,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆ The one company Login spelling this vertical supports, and the fixed course it expands to: this
         //◆  name alone selects TranslateLoginCourse instead of the single-line Translate fast path.
         private const string LoginCommand = "LoginWithWebAddressClientNameUserNamePassword";
-        private const string HWidgetClickCommand = "HWidgetClickOnElementIdentifiedBy";
-        private const string HWidgetSetTextCommand = "HWidgetElementIdentifiedBySetText";
-        private const string HWidgetClearTextCommand = "HWidgetElementIdentifiedByClearText";
         private const string HWaitForAppearCommand = "HWaitForWidgetElementIdentifiedByAppearWithTimeout";
         private const string HWaitForGoneCommand = "HWaitForWidgetElementIdentifiedByGoneWithTimeout";
-        private const string HWidgetStateCommand = "HWidgetElementIdentifiedByStateIs";
-        private const string HWidgetPresenceCommand = "HWidgetElementIsDisplayingByIdentifiers";
-        private const string HWidgetAbsenceCommand = "HWidgetElementIsNotDisplayingByIdentifiers";
         private const string WidgetTextFullCommand = "HWidgetElementIsDisplayingTextByIdentifiers";
         private const string WidgetTextPartialCommand = "HWidgetElementIsDisplayingPartialTextByIdentifiers";
         private const string WidgetTextNotFullCommand = "HWidgetElementIsNotDisplayingTextByIdentifiers";
@@ -106,8 +100,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private const string HGetAttributeCommand = "HGetElementAttributeAndAttributeName";
         private const string HSetPollingCommand = "HSetPollingTimeout";
         private const string HResetPollingCommand = "HResetPollingTimeout";
-        private const string GridClickByCoordCommand = "HWidgetGridClickCellByRowNumberColumnNumber";
-        private const string GridRowCountCommand = "HWidgetGridRowCountIs";
         private const string LoginCompanyIdTarget = "#txtCompanyId";
         private const string LoginUserNameTarget = "#txtNewUserName";
         private const string LoginPasswordTarget = "#txtNewUserPass";
@@ -139,30 +131,20 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             string target = cells[1];
             if (Is(command, LoginCommand))
                 return Required(target, command) ?? Exactly(cells, 5, command);
-            if (Is(command, HWidgetClickCommand) || Is(command, HWidgetPresenceCommand)
-                || Is(command, HWidgetAbsenceCommand) || Is(command, HWidgetClearTextCommand))
-                return Exactly(cells, 4, command) ?? CompanyIdRefusal(cells, command);
+            if (CompanyRowVocabulary.Recognizes(command))
+                return CompanyRowVocabulary.Refusal(cells, command);
             if (CompanyWidgetText(command))
             {
-                string refusal = Exactly(cells, 5, command) ?? CompanyIdRefusal(cells, command, identifierAt: 4);
+                string refusal = Exactly(cells, 5, command) ?? CompanyRowVocabulary.CompanyIdRefusal(cells, command, identifierAt: 4);
                 return refusal ?? CompanyWidgetTextRefusal(cells[3], command);
             }
-            if (Is(command, HWidgetSetTextCommand))
-                return Exactly(cells, 5, command) ?? CompanyIdRefusal(cells, command);
             //◆ 0 and a representable over-90 value are not malformed here; the existing
             //◆  OperationTimeout admission refuses them.
             if (Is(command, HWaitForAppearCommand) || Is(command, HWaitForGoneCommand))
             {
-                string shape = Exactly(cells, 5, command) ?? CompanyIdRefusal(cells, command);
+                string shape = Exactly(cells, 5, command) ?? CompanyRowVocabulary.CompanyIdRefusal(cells, command);
                 if (shape != null) return shape;
                 return WholeSeconds(cells[4]) < 0 ? "malformed seconds field for " + command : null;
-            }
-            if (Is(command, HWidgetStateCommand))
-            {
-                string shape = Exactly(cells, 5, command) ?? CompanyIdRefusal(cells, command);
-                if (shape != null) return shape;
-                return CompanyTargetMapping.StatePredicate(cells[4]) == null
-                    ? "unsupported states field for " + command + ": " + cells[4] : null;
             }
             if (IsHVerifyAttribute(command))
             {
@@ -178,22 +160,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 || Is(command, DropDownPartialPresenceCommand))
                 return Exactly(cells, 2, command)
                     ?? (XmlBlank(target) ? "missing value field for " + command : null);
-            if (Is(command, GridRowCountCommand))
-            {
-                string refusal = Exactly(cells, 4, command) ?? CompanyPageRefusal(cells[1], command);
-                if (refusal != null) return refusal;
-                long count = cells[3] == "0" ? 0 : PositiveOneBasedIndex(cells[3]);
-                return count < 0 || count > int.MaxValue ? "malformed expRowCount field for " + command : null;
-            }
-            if (Is(command, GridClickByCoordCommand))
-            {
-                string gridShape = Exactly(cells, 5, command) ?? CompanyPageRefusal(cells[1], command);
-                if (gridShape != null) return gridShape;
-                if (string.IsNullOrEmpty(cells[2])) return "missing gridName field for " + command;
-                if (PositiveOneBasedIndex(cells[3]) < 1) return "malformed rowNumber field for " + command;
-                if (PositiveOneBasedIndex(cells[4]) < 1) return "malformed columnNumber field for " + command;
-                return null;
-            }
             if (Is(command, "EndSession") || Is(command, "ResetOperationTimeout")
                 || Is(command, "SetVerificationPoint"))
                 return Unused(target, command) ?? Exactly(cells, 2, command);
@@ -375,10 +341,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 return Line(row, authoredId, CommandIntent.EnterText, WaitIntent.NotAWait, null, target, cells[2], none, null, Selection(BrowserReadKind.None));
             if (Is(command, "ReplaceText"))
                 return Line(row, authoredId, CommandIntent.ReplaceText, WaitIntent.NotAWait, null, target, cells[2], none, null, Selection(BrowserReadKind.None));
-            if (Is(command, HWidgetPresenceCommand) || Is(command, HWidgetAbsenceCommand))
-                return CompanyTargetCheck(row, authoredId,
-                    CompanyTargetMapping.BuildTestIdTarget(cells[1], cells[2], cells[3]),
-                    expectMatch: Is(command, HWidgetPresenceCommand));
+            if (CompanyRowVocabulary.Recognizes(command))
+                return CompanyRowVocabulary.Translate(row, authoredId, command, cells);
             if (CompanyWidgetText(command))
             {
                 string text = cells[3];
@@ -388,29 +352,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 string expectedText = split < 0 ? text : CopyText(text, textStart, text.Length - textStart);
                 bool partial = Is(command, WidgetTextPartialCommand) || Is(command, WidgetTextNotPartialCommand);
                 bool expectMatch = Is(command, WidgetTextFullCommand) || Is(command, WidgetTextPartialCommand);
-                return CompanyTargetCheck(row, authoredId, CompanyTargetMapping.BuildWidgetTextTarget(
+                return CompanyRowVocabulary.CompanyTargetCheck(row, authoredId, CompanyTargetMapping.BuildWidgetTextTarget(
                     cells[1], cells[2], cells[4], expectedValue, expectedText, partial), expectMatch);
             }
-            if (Is(command, GridRowCountCommand))
-                return CompanyTargetCheck(row, authoredId,
-                    CompanyTargetMapping.BuildGridRowCountTarget(cells[1], cells[2], cells[3]), expectMatch: true);
-            if (Is(command, HWidgetClickCommand))
-                return Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null,
-                    CompanyTargetMapping.BuildTestIdTarget(cells[1], cells[2], cells[3]), "", none, null, Selection(BrowserReadKind.None));
-            if (Is(command, HWidgetSetTextCommand))
-                return Line(row, authoredId, CommandIntent.ReplaceText, WaitIntent.NotAWait, null,
-                    CompanyTargetMapping.BuildTestIdTarget(cells[1], cells[2], cells[3]), cells[4], none, null, Selection(BrowserReadKind.None));
-            //◆ Same strict single-target ReplaceText as HWidgetElementIdentifiedBySetText, with an empty
-            //◆  desired value, never a synthetic SetText row or an implicit first match.
-            if (Is(command, HWidgetClearTextCommand))
-                return Line(row, authoredId, CommandIntent.ReplaceText, WaitIntent.NotAWait, null,
-                    CompanyTargetMapping.BuildTestIdTarget(cells[1], cells[2], cells[3]), "", none, null, Selection(BrowserReadKind.None));
             if (Is(command, HWaitForAppearCommand) || Is(command, HWaitForGoneCommand))
-                return CompanyWaitCheck(row, authoredId, CompanyTargetMapping.BuildTestIdTarget(cells[1], cells[2], cells[3]),
+                return CompanyRowVocabulary.CompanyWaitCheck(row, authoredId, CompanyTargetMapping.BuildTestIdTarget(cells[1], cells[2], cells[3]),
                     new TimeSpan(WholeSeconds(cells[4]) * TimeSpan.TicksPerSecond), negated: Is(command, HWaitForAppearCommand));
-            if (Is(command, HWidgetStateCommand))
-                return CompanyTargetCheck(row, authoredId,
-                    CompanyTargetMapping.BuildWidgetStateTarget(cells[1], cells[2], cells[3], cells[4]), expectMatch: true);
             if (Is(command, DropDownClickCommand) || Is(command, DropDownClickNoPauseCommand))
                 return Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null,
                     CompanyTargetMapping.BuildDropDownValueTarget(target, partial: false), "", none, null, Selection(BrowserReadKind.None));
@@ -418,12 +365,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 return Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null,
                     CompanyTargetMapping.BuildDropDownValueTarget(target, partial: true), "", none, null, Selection(BrowserReadKind.None));
             if (Is(command, DropDownPresenceCommand) || Is(command, DropDownPartialPresenceCommand))
-                return CompanyTargetCheck(row, authoredId,
+                return CompanyRowVocabulary.CompanyTargetCheck(row, authoredId,
                     CompanyTargetMapping.BuildDropDownValueTarget(target, partial: Is(command, DropDownPartialPresenceCommand)),
                     expectMatch: true);
-            if (Is(command, GridClickByCoordCommand))
-                return Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null,
-                    CompanyTargetMapping.BuildGridCellClickTarget(cells[1], cells[2], cells[3], cells[4]), "", none, null, Selection(BrowserReadKind.None));
             if (Is(command, "SelectOption"))
                 return Line(row, authoredId, CommandIntent.SelectOption, WaitIntent.NotAWait, null, target, cells[2], none, null, Selection(BrowserReadKind.None));
             if (Is(command, "Navigate"))
@@ -490,18 +434,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return steps;
         }
 
-        //◆ The company LocatorBuilder's own precondition, mirrored here as a pre-dispatch refusal: nothing is
-        //◆  sent, not even a browser call, exactly as the real source's hard StopTest("Invalid id usage
-        //◆  detected") never reaches that element.
-        private static string CompanyIdRefusal(ImmutableArray<string> cells, string command, int identifierAt = 3)
-        {
-            string refusal = CompanyPageRefusal(cells[1], command);
-            if (refusal != null) return refusal;
-            if (!string.IsNullOrEmpty(cells[identifierAt]) && string.IsNullOrEmpty(cells[2]))
-                return "invalid id usage for " + command + " (identifier without type)";
-            return null;
-        }
-
         private static bool CompanyWidgetText(string command)
         {
             return Is(command, WidgetTextFullCommand) || Is(command, WidgetTextPartialCommand)
@@ -520,33 +452,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 || XmlBlank(CopyText(text, 0, split)) || XmlBlank(CopyText(text, textStart, text.Length - textStart)))
                 return "expected two nonblank text slots for " + command;
             return null;
-        }
-
-        private static string CompanyPageRefusal(string pageName, string command)
-        {
-            if (string.IsNullOrEmpty(pageName)) return "missing pageName field for " + command;
-            if (pageName == "*") return "missing literal id for " + command;
-            if (pageName.StartsWith("EVR", StringComparison.Ordinal)) return "unsupported EVR alias for " + command;
-            return null;
-        }
-
-        //◆ Both polarities use the current verification mode and stop on the first observed match to their condition.
-        private static AuthoredLine CompanyTargetCheck(ScriptRowRequest row, string authoredId, string target,
-            bool expectMatch)
-        {
-            return new AuthoredLine(authoredId, row.Row, row.Cells[0], CommandIntent.VerifyProperty,
-                WaitIntent.NotAWait, null, target, "", ImmutableArray.Create("0"), row.Group, row.Page, row.Cells,
-                null, Selection(BrowserReadKind.SelectorMatchCount), negated: expectMatch);
-        }
-
-        //◆ Gone keeps the equals-zero comparison (passes once the count returns to zero); Appear
-        //◆  negates it (passes once the count is nonzero).
-        private static AuthoredLine CompanyWaitCheck(ScriptRowRequest row, string authoredId, string target,
-            TimeSpan timeout, bool negated)
-        {
-            return new AuthoredLine(authoredId, row.Row, row.Cells[0], CommandIntent.WaitCondition,
-                WaitIntent.Neutral, timeout, target, "", ImmutableArray.Create("0"), row.Group, row.Page, row.Cells,
-                null, Selection(BrowserReadKind.SelectorMatchCount), negated: negated);
         }
 
         internal static ScriptRowAnswer Answer(LineAnswer answer)
@@ -750,25 +655,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private static long Milliseconds(string field)
         {
             return Digits(field, MaximumMilliseconds);
-        }
-
-        //◆ A strict positive one-based index: the first digit must be '1'-'9' (no sign, no leading
-        //◆  zero, no fraction, not empty); -1 for anything else, same discipline as Milliseconds/
-        //◆  PageLifecycle.CanonicalCount -- never a silently-clamped or truncated row/column number.
-        private static long PositiveOneBasedIndex(string field)
-        {
-            if (string.IsNullOrEmpty(field)) return -1;
-            if (field[0] < '1' || field[0] > '9') return -1;
-            long value = 0;
-            for (int at = 0; at < field.Length; at++)
-            {
-                char digit = field[at];
-                if (digit < '0' || digit > '9') return -1;
-                long next = digit - '0';
-                if (value > (MaximumMilliseconds - next) / 10) return -1;
-                value = value * 10 + next;
-            }
-            return value;
         }
 
         //◆ The legacy int domain: whole seconds, same discipline as Digits above with int.MaxValue
