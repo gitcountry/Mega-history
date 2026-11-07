@@ -525,6 +525,114 @@ namespace Mega.Tests.ProductGoals
             AssertPublished(runnerCase, environment, executionId, activationId);
         }
 
+        //◆ "Roster-Row-present" carries two real matches (id= and data-testid=) from page load, so
+        //◆  Appear's own observed count is genuinely 2. "Roster-Row-persistent" is a third, unrelated
+        //◆  element this page never removes, so Gone's own wait against it must really run out its budget.
+        [Fact]
+        public void StockRunner_WaitsForAppearWithMultipleMatches_ThenExpiresOnGoneForAPersistentTarget_WithHealthyRelease()
+        {
+            var runnerCase = new StockRunnerCase();
+            string page = WriteWaitPage(runnerCase);
+            const string appear = "HWaitForWidgetElementIdentifiedByAppearWithTimeout";
+            const string gone = "HWaitForWidgetElementIdentifiedByGoneWithTimeout";
+
+            SlimRun run = runnerCase.Run(
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecution", "ww-attempt-1", "", "ww-invocation-1",
+                    "ww-runner-1", "ww-script-1", "", "", ""),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", "WidgetWait", "1", "Session",
+                    "EstablishSession", page),
+                StockRunnerCase.Step("call", appear, "Roster", "Row", "present", "1"),
+                StockRunnerCase.Step("call", gone, "Roster", "Row", "persistent", "1"),
+                StockRunnerCase.Step("call", "HGetElementAttributeAndAttributeName", "#status", "textContent"),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"));
+
+            Assert.True(run.Launch.NormalCompletion, run.Describe());
+            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
+            //◆ make, BeginExecution, EstablishSession, Appear, Gone, a read, EndExecution, Dispose.
+            Assert.Equal(8, run.Answers.Length);
+            Assert.Equal("0", run.RunnerExit);
+            Assert.True(run.Drained, run.Describe());
+
+            Assert.Equal(PassedRow, run.Answers[2]);
+            //◆ Both waits are void; a genuine WaitExpired on Gone still returns normally through
+            //◆  SubmitWait instead of throwing, exactly as a genuine Succeeded on Appear does.
+            Assert.Equal(Void, run.Answers[3]);
+            Assert.Equal(Void, run.Answers[4]);
+            Assert.Equal("Ready", run.Answers[5]);
+            Assert.Contains(run.Answers[6], new[] { "Released: Succeeded", "Released: outcome unknown" });
+            Assert.Equal(Void, run.Answers[7]);
+
+            Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
+            Locate(runnerCase, environment, "ww-runner-1", "ww-script-1", "ww-attempt-1",
+                out string executionId, out string activationId);
+            FinalWait(runnerCase, environment, "widget-wait", executionId, activationId);
+            List<JsonElement> timeline = ReadTimeline(runnerCase, environment, executionId, activationId);
+
+            JsonElement appearRow = SettledRowNamed(timeline, appear);
+            JsonElement goneRow = SettledRowNamed(timeline, gone);
+            JsonElement readRow = SettledRowNamed(timeline, "ObserveValue");
+
+            JsonElement appearMeaning = appearRow.GetProperty("admission").GetProperty("meaning");
+            AssertOriginalFields(appearMeaning, appear, "Roster", "Row", "present", "1");
+            Assert.Equal("Neutral", appearMeaning.GetProperty("waitIntent").GetString());
+            Assert.Equal("10000000", appearMeaning.GetProperty("effectiveTimeoutTicks").GetString());
+            Assert.Equal(appearMeaning.GetProperty("authoredId").GetString(),
+                appearMeaning.GetProperty("timeoutSource").GetString());
+            Assert.Equal("Succeeded", appearRow.GetProperty("result").GetProperty("kind").GetString());
+            Assert.Equal("2", Cell(appearRow).GetProperty("protectedObserved").GetString());
+            Assert.Equal(0, appearRow.GetProperty("softFailureCount").GetInt32());
+
+            JsonElement goneMeaning = goneRow.GetProperty("admission").GetProperty("meaning");
+            AssertOriginalFields(goneMeaning, gone, "Roster", "Row", "persistent", "1");
+            Assert.Equal("Neutral", goneMeaning.GetProperty("waitIntent").GetString());
+            Assert.Equal("10000000", goneMeaning.GetProperty("effectiveTimeoutTicks").GetString());
+            Assert.Equal(goneMeaning.GetProperty("authoredId").GetString(),
+                goneMeaning.GetProperty("timeoutSource").GetString());
+            Assert.Equal("WaitExpired", goneRow.GetProperty("result").GetProperty("kind").GetString());
+            Assert.Equal("None", goneRow.GetProperty("uncertainty").GetString());
+            Assert.Equal("Continue", goneRow.GetProperty("continuation").GetString());
+            Assert.Equal(0, goneRow.GetProperty("softFailureCount").GetInt32());
+
+            //◆ The ambient budget after both waits is untouched: this read's own effective timeout is
+            //◆  still the unmodified product default, not either wait's own command-local duration.
+            JsonElement readMeaning = readRow.GetProperty("admission").GetProperty("meaning");
+            Assert.Equal("100000000", readMeaning.GetProperty("effectiveTimeoutTicks").GetString());
+            Assert.Equal("product-default", readMeaning.GetProperty("timeoutSource").GetString());
+
+            AssertPublished(runnerCase, environment, executionId, activationId);
+        }
+
+        private static void AssertOriginalFields(JsonElement meaning, params string[] expected)
+        {
+            var fields = new List<string>();
+            foreach (JsonElement cell in meaning.GetProperty("originalFields").EnumerateArray())
+                fields.Add(cell.GetString());
+            Assert.Equal(expected, fields.ToArray());
+        }
+
+        //◆ The one settled row whose own original command is exactly this spelling; more than one is this
+        //◆  course's own failure, never an arbitrary (last-match-wins) pick among them.
+        private static JsonElement SettledRowNamed(List<JsonElement> timeline, string originalCommand)
+        {
+            JsonElement found = default(JsonElement);
+            int matches = 0;
+            foreach (JsonElement entry in timeline)
+            {
+                JsonElement command;
+                if (!entry.TryGetProperty("command", out command) || command.ValueKind == JsonValueKind.Null
+                    || command.GetProperty("result").ValueKind == JsonValueKind.Null) continue;
+                string name = command.GetProperty("admission").GetProperty("meaning")
+                    .GetProperty("originalCommand").GetString();
+                if (name != originalCommand) continue;
+                found = command.Clone();
+                matches++;
+            }
+            Assert.Equal(1, matches);
+            return found;
+        }
+
         [Fact]
         public void StockRunner_ReadsTheRequestedFieldsAndNamedRow_AndKeepsWaitClassificationAndLaterProgress()
         {
@@ -827,6 +935,22 @@ namespace Mega.Tests.ProductGoals
                 + "<tr><td>r2</td><td>Grace Hopper</td><td>88</td></tr>"
                 + "<tr><td>r3</td><td>Linus Torvalds</td><td>77</td></tr>"
                 + "</table>"
+                + "</body></html>",
+                new UTF8Encoding(false));
+            return new Uri(path).AbsoluteUri;
+        }
+
+        //◆ "Roster-Row-present" carries two real matches (id= and data-testid=), both present from
+        //◆  page load; "Roster-Row-persistent" is a third, unrelated element this page never removes.
+        private static string WriteWaitPage(StockRunnerCase runnerCase)
+        {
+            string path = runnerCase.NewFile("widget-wait.html");
+            File.WriteAllText(path,
+                "<!doctype html><html><head><meta charset=\"utf-8\"><title>Mega widget wait</title></head><body>"
+                + "<div id=\"Roster-Row-present\">first</div>"
+                + "<div data-testid=\"Roster-Row-present\">second</div>"
+                + "<div id=\"Roster-Row-persistent\">stays</div>"
+                + "<div id=\"status\">Ready</div>"
                 + "</body></html>",
                 new UTF8Encoding(false));
             return new Uri(path).AbsoluteUri;

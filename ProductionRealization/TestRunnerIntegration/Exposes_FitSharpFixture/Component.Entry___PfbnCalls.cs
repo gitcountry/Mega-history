@@ -99,6 +99,16 @@ namespace Mega.Automation.RunnerIntegration
             SubmitCompany(ImmutableArray.Create("HWidgetElementIdentifiedByClearText", pageName, type, identifier));
         }
 
+        public void HWaitForWidgetElementIdentifiedByAppearWithTimeout(string pageName, string type, string identifier, string seconds)
+        {
+            SubmitWait(ImmutableArray.Create("HWaitForWidgetElementIdentifiedByAppearWithTimeout", pageName, type, identifier, seconds));
+        }
+
+        public void HWaitForWidgetElementIdentifiedByGoneWithTimeout(string pageName, string type, string identifier, string seconds)
+        {
+            SubmitWait(ImmutableArray.Create("HWaitForWidgetElementIdentifiedByGoneWithTimeout", pageName, type, identifier, seconds));
+        }
+
         //◆ Close ends the active UI session. EndExecution remains the explicit execution boundary.
         //◇ The legacy elapsed-time return is replaced by the recorded command timings.
         public void Close()
@@ -181,6 +191,15 @@ namespace Mega.Automation.RunnerIntegration
         {
             ScriptRowAnswer answer = SubmitRawRow(cells);
             if (answer.Status != ScriptRowStatus.Passed) throw new ArgumentException(answer.Message);
+        }
+
+        //◆ A genuine Neutral is this wait's own legitimate outcome, not a failure; every other
+        //◆  status still throws, and the existing stop latch in SubmitRawRow still applies.
+        private void SubmitWait(ImmutableArray<string> cells)
+        {
+            ScriptRowAnswer answer = SubmitRawRow(cells);
+            if (answer.Status != ScriptRowStatus.Passed && answer.Status != ScriptRowStatus.Neutral)
+                throw new ArgumentException(answer.Message);
         }
 
         private ScriptRowAnswer SubmitRawRow(ImmutableArray<string> cells)
