@@ -8,79 +8,15 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpFixture
 {
-    //◆ Computation: Translate is the only place an outward command spelling or field syntax is read. It
-    //◆  maps each supported outward command and its fields to one typed AuthoredLine: its CommandIntent and WaitIntent
-    //◆  (WaitCondition Neutral or Verification, every other intent NotAWait); for a SetOperationTimeout line the
-    //◆  setting normalized from its milliseconds field to whole milliseconds (OperationTimeout, null for every other
-    //◆  intent) with an empty ProtectedValue and no ExpectedValues; otherwise the consumed values in order. Command
-    //◆  and OriginalFields keep the row's command and fields exactly as written (REQ-022), independent of any
-    //◆  normalization. An unsupported spelling; an unknown, missing, extra or malformed field; a negative,
-    //◆  fractional or unrepresentable number; or any classification override is refused before crossing. A
-    //◆  representable setting outside 100 ms to 90 s is not malformed and crosses unchanged (LE admits and fails it).
-    //◆ PROVISIONAL development vocabulary, not the commissioned company vocabulary and not compatible with
-    //◆  company PFBN scripts; it changes only by a reviewed vocabulary change, never by a runtime alias. A row's cells
-    //◆  are positional: cell 0 is the command, exactly one current CommandIntent member's name (case-sensitive; no
-    //◆  alias, no numeric form, no future member); cell 1 is Target, present in every row and empty where unused. The
-    //◆  complete row shapes ("+" = one or more):
-    //◆  EstablishSession (Target is the start location), Navigate, ActivateTarget: Command, Target.
-    //◆  EndSession, ResetOperationTimeout: Command, Target(empty).
-    //◆  SetOperationTimeout: Command, Target(empty), Milliseconds (whole, invariant decimal digits only).
-    //◆  ConfigureViewport: Command, Target(empty), Value.
-    //◆  EnterText, SelectOption, ReplaceText: Command, Target, Value. EnterText types the value into the target
-    //◆   as it is; ReplaceText makes the target's whole contents that value, by the browser box's own bounded
-    //◆   focus/select-all/delete/type course. The same three cells, because a replacement needs no other input.
-    //◆  VerifyProperty: Command, Target, text|value, Expected -- the existing four-cell shape, unchanged.
-    //◆  VerifyProperty: Command, Target, Property, Rule, Expected -- the five-cell shape, which selects the same
-    //◆   closed Property alias set the pure read uses and names its own comparison. Its cell count alone
-    //◆   distinguishes it, exactly as WaitCondition's condition distinguishes that command's two shapes.
-    //◆   This shape asks to be decided on ONE observation, so a converted check neither polls nor needs the
-    //◆   execution's ambient verification point, under either polarity.
-    //◆  VerifyProperty: Command, Target, selfOrChildValueOrTextFull/v1 | selfOrChildValueOrTextPartial/v1,
-    //◆   ProbeValue, ProbeText -- the text-probe shape, also five cells and distinguished by its Property cell
-    //◆   alone, as WaitCondition's condition cell distinguishes that command's two shapes. Its last two cells are
-    //◆   the two sides of one fixed DOM predicate, not a Rule and an Expected value: the browser box asks whether
-    //◆   any node of the target's descendant-or-self carries ProbeValue as its normalized @value or ProbeText as
-    //◆   its normalized text, by equality or by containment, and compares the one boolean against its own fixed
-    //◆   true. A source row naming one text supplies it as both cells; this boundary performs no splitting,
-    //◆   defaulting or duplication of its own. Each side must be text the predicate can ask for, so an empty or
-    //◆   XML-whitespace-only side is refused. Neither a Rule nor an Expected cell is carried, and this shape
-    //◆   polls like the retry it replaces rather than asking for one observation.
-    //◆ The Rule aliases, closed and exact: "Equals", "Contains", "StartsWith" and "EqualsIgnoreCase" assert that
-    //◆  comparison holds; "NotEquals" and "NotContains" assert the same comparison does not hold; "Matches" and
-    //◆  "NotMatches" assert the same, but as a .NET regex pattern (CultureInvariant, case-sensitive) against the
-    //◆  Expected cell instead of a literal text comparison, refused for childElementCount or an empty pattern.
-    //◆  Each maps to one MatchRule (pattern rules keep OrdinalEquals) and one polarity; only Matches/NotMatches
-    //◆  read their Expected cell as a pattern.
-    //◆  VerifyCollection: Command, Target, KeyColumn, RowKey, (Column, Expected)+. VerifyCollectionMatches is the
-    //◆  identical shape; an Expected cell spelled "REGEX(p)" is a pattern (p literal between the fixed wrapper,
-    //◆  non-empty), every other cell literal (blank still means equality). Plain VerifyCollection never reads
-    //◆  that spelling.
-    //◆  WaitCondition: Command, Target, Neutral|Verification, visible/v1 (no Expected), text_equals/v1 (Expected
-    //◆  literal) or text_matches/v1 (Expected a non-empty pattern, positive only).
-    //◆  RequireVisibleWithin: Command, Target, Milliseconds (whole, invariant decimal digits only) -- the one
-    //◆   authored login-prerequisite spelling; it crosses to the existing WaitCondition/Verification/
-    //◆   visible/v1 shape with this line's own OperationTimeout, and FixtureEndpoint's own row latch stops
-    //◆   the script on this one spelling's own non-Passed reply.
-    //◆  SetVerificationPoint: Command, Target(empty).
-    //◆  ObserveValue: Command, Target, Property. Property is the closed alias set below and no Expected cell
-    //◆   is carried, because this row observes and compares nothing.
-    //◆ The Property aliases, closed and exact, shared by ObserveValue and the five-cell VerifyProperty:
-    //◆  "textContent" is the existing raw text read,
-    //◆  "value" the existing native control-value read (a non-control target is refused by the browser, visibly),
-    //◆  "childElementCount" the immediate element-children count, and every other spelling the named DOM
-    //◆  attribute itself (AttributeName). Only that last case carries an AttributeName; the three named aliases
-    //◆  leave it absent. No spelling reaches an arbitrary property getter or evaluated expression.
-    //◆  Value, Property, RowKey and Condition are the ProtectedValue (RowKey is also CollectionRowKey); Expected cells
-    //◆  are the ExpectedValues in order; a shape with no such field carries an empty ProtectedValue and no
-    //◆  ExpectedValues, so no unused field is ever counted as a consumed value. "Target" (not marked empty) must be
-    //◆  non-empty; a Target marked "(empty)" must be empty. A row with fewer or more cells than its shape, or any
-    //◆  other field, is refused, never trimmed or padded. AuthoredId is the row number in invariant decimal; Group
-    //◆  and Page are the request's own. KeyColumn and Columns are nonempty exact names; Columns are unique, in authored
-    //◆  order. RowKey may be empty but must be supplied. Qualifiers never default, alias or trim.
-    //◆ Answer maps named runtime LineStatus values to the boundary's closed ScriptRowStatus. Passed is
-    //◆  true only for Passed; Neutral remains distinct from failure (REQ-041/042). Unestablished, no answer and an
-    //◆  unknown kind stop; every other known kind preserves actual Continue/Stop. Message begins with the mapped
-    //◆  status name, then ": " and the runtime's opaque message; it never determines status or continuation.
+    //◆ Refusal defines the accepted row shapes. Translate preserves the original command, cells and coordinates
+    //◆ as authored (REQ-022), independently of any typed normalization. Alias admission is explicit.
+    //◆ A representable duration outside the product range crosses intact for the runtime's admission decision.
+    //◆ Five-cell VerifyProperty comparison requests one observation under either polarity. Its probe form
+    //◆ carries separate value and text candidates for the browser's fixed predicate under ambient verification.
+    //◆ VerifyCollectionMatches alone interprets REGEX(p) per expected cell. Blank literal expectations remain
+    //◆ equality. ObserveValue treats property spellings outside its reserved aliases as DOM attribute names.
+    //◆ A reply's typed status and continuation govern the script. Message text stays opaque, and a missing
+    //◆ or unestablished reply stops the script.
     internal static class FitSharpVocabulary
     {
         private const long MaximumMilliseconds = long.MaxValue / TimeSpan.TicksPerMillisecond;
