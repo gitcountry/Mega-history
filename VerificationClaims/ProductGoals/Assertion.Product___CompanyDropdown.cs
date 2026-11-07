@@ -104,7 +104,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("Released: Succeeded", fresh.Answers[5]);
         }
 
-        //◆ Exact and partial check the same input against an open menu. The final read detects an unintended click.
+        //◆ Exact and partial check the open menu. The negative checks observe once; the final read detects a click.
         [Fact]
         public void CompanyDropdownPresence_DistinguishesExactFromPartialAndRealZero_WithNoClickEffectAndNormalDrain()
         {
@@ -117,6 +117,7 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", "Dropdown", "1", "Session", "EstablishSession", page),
                 StockRunnerCase.Step("call", "HDropDownElementIsDisplayingByValue", "ReGULar HOurs"),
                 StockRunnerCase.Step("call", "HDropDownElementIsDisplayingByPartialValue", "overtime-9"),
+                StockRunnerCase.Step("call", "HSetPollingTimeout", "0"),
                 StockRunnerCase.Step("call", "HDropDownElementIsDisplayingByValue", "overtime-9"),
                 StockRunnerCase.Step("call", "HDropDownElementIsDisplayingByPartialValue", "nonexistent-xyz"),
                 StockRunnerCase.Step("call", "HGetElementAttributeAndAttributeName", "#chosen", "textContent"),
@@ -124,25 +125,27 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call", "Dispose"));
 
             Completed(run);
-            Assert.Equal(9, run.Answers.Length);
+            Assert.Equal(10, run.Answers.Length);
             Assert.Equal(PassedRow, run.Answers[1]);
             Assert.Equal("true", run.Answers[2], ignoreCase: true);
             Assert.Equal("true", run.Answers[3], ignoreCase: true);
-            Assert.Equal("false", run.Answers[4], ignoreCase: true);
+            Assert.Equal(PassedRow, run.Answers[4]);
             Assert.Equal("false", run.Answers[5], ignoreCase: true);
-            Assert.Equal("", run.Answers[6]);
-            Assert.Equal("Released: Failed", run.Answers[7]);
-            Assert.Equal(Void, run.Answers[8]);
+            Assert.Equal("false", run.Answers[6], ignoreCase: true);
+            Assert.Equal("", run.Answers[7]);
+            Assert.Equal("Released: Failed", run.Answers[8]);
+            Assert.Equal(Void, run.Answers[9]);
 
             List<JsonElement> commands = Commands(fixture, testName);
-            AssertPresenceRow(commands, "HDropDownElementIsDisplayingByValue", "ReGULar HOurs", true);
-            AssertPresenceRow(commands, "HDropDownElementIsDisplayingByPartialValue", "overtime-9", true);
-            AssertPresenceRow(commands, "HDropDownElementIsDisplayingByValue", "overtime-9", false);
-            AssertPresenceRow(commands, "HDropDownElementIsDisplayingByPartialValue", "nonexistent-xyz", false);
+            AssertPresenceRow(commands, "HDropDownElementIsDisplayingByValue", "ReGULar HOurs", true, singleObservation: false);
+            AssertPresenceRow(commands, "HDropDownElementIsDisplayingByPartialValue", "overtime-9", true, singleObservation: false);
+            AssertPresenceRow(commands, "HDropDownElementIsDisplayingByValue", "overtime-9", false, singleObservation: true);
+            AssertPresenceRow(commands, "HDropDownElementIsDisplayingByPartialValue", "nonexistent-xyz", false, singleObservation: true);
         }
 
         //◆ The one settled row naming this exact command and value (its own second raw cell).
-        private static void AssertPresenceRow(List<JsonElement> commands, string command, string value, bool matched)
+        private static void AssertPresenceRow(List<JsonElement> commands, string command, string value, bool matched,
+            bool singleObservation)
         {
             JsonElement row = commands.Single(c =>
                 Meaning(c).GetProperty("originalCommand").GetString() == command
@@ -150,9 +153,12 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("VerifyProperty", Meaning(row).GetProperty("intent").GetString());
             Assert.Equal(new[] { command, value }, Meaning(row).GetProperty("originalFields")
                 .EnumerateArray().Select(cell => cell.GetString()).ToArray());
-            Assert.Equal(matched ? "Succeeded" : "Failed", row.GetProperty("result").GetProperty("kind").GetString());
-            JsonElement observedCell = row.GetProperty("result").GetProperty("observations")
-                .GetProperty("details")[0].GetProperty("cells")[0];
+            Assert.Equal(singleObservation, Meaning(row).GetProperty("singleObservation").GetBoolean());
+            JsonElement result = row.GetProperty("result");
+            Assert.Equal(matched ? "Succeeded" : "Failed", result.GetProperty("kind").GetString());
+            JsonElement observations = result.GetProperty("observations");
+            if (singleObservation) Assert.Single(observations.GetProperty("polls").EnumerateArray());
+            JsonElement observedCell = observations.GetProperty("details")[0].GetProperty("cells")[0];
             Assert.Equal(matched ? "1" : "0", observedCell.GetProperty("protectedObserved").GetString());
         }
 
