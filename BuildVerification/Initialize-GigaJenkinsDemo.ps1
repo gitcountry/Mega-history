@@ -140,13 +140,16 @@ function Resolve-JenkinsWar(){
 }
 function Resolve-GigaRoot(){
  $launcher=Join-Path $GigaRoot 'scripts\giga-fitnesse-vs1.ps1'
- if(Test-Path -LiteralPath $launcher -PathType Leaf){return (Resolve-Path -LiteralPath $GigaRoot).Path}
- if(-not $PrepareDependencies){throw 'GigaRoot has no scripts\giga-fitnesse-vs1.ps1; -PrepareDependencies not set'}
- if(Test-Path -LiteralPath $GigaRoot){throw 'GigaRoot exists but is not a usable GIGA checkout; refusing to reuse'}
  $pinnedCommit='9213177f4e096bd604d2dab1864c7af5d51f0516'
- git clone https://github.com/gitcountry/GIGA $GigaRoot; if($LASTEXITCODE -ne 0){throw 'git clone of the GIGA repository failed'}
- git -C $GigaRoot checkout $pinnedCommit; if($LASTEXITCODE -ne 0){throw 'checkout of the pinned GIGA commit failed'}
- if((git -C $GigaRoot rev-parse HEAD).Trim() -cne $pinnedCommit -or -not(Test-Path -LiteralPath $launcher -PathType Leaf)){throw 'cloned GIGA HEAD/launcher does not match the pinned checkout'}
+ if(-not(Test-Path -LiteralPath $launcher -PathType Leaf)){
+  if(-not $PrepareDependencies){throw 'GigaRoot has no scripts\giga-fitnesse-vs1.ps1; -PrepareDependencies not set'}
+  if(Test-Path -LiteralPath $GigaRoot){throw 'GigaRoot exists but is not a usable GIGA checkout; refusing to reuse'}
+  git clone https://github.com/gitcountry/GIGA $GigaRoot; if($LASTEXITCODE -ne 0){throw 'git clone of the GIGA repository failed'}
+  git -C $GigaRoot checkout $pinnedCommit; if($LASTEXITCODE -ne 0){throw 'checkout of the pinned GIGA commit failed'}
+ }
+ # A supplied checkout reaches the same pin check as a newly prepared one.
+ $head=git --no-replace-objects -C $GigaRoot rev-parse --verify 'HEAD^{commit}'
+ if($LASTEXITCODE -ne 0 -or [string]$head -cne $pinnedCommit -or -not(Test-Path -LiteralPath $launcher -PathType Leaf)){throw 'GigaRoot HEAD/launcher does not match the pinned GIGA checkout'}
  return (Resolve-Path -LiteralPath $GigaRoot).Path
 }
 # Derives the one real declared Microsoft.Playwright version from the actual owners (Resolve-DeclaredPackages),
