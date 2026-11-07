@@ -75,6 +75,23 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     {
         private const long MaximumMilliseconds = long.MaxValue / TimeSpan.TicksPerMillisecond;
 
+        //◆ The one company Login spelling this vertical supports, and the fixed course it expands to: this
+        //◆  name alone selects TranslateLoginCourse instead of the single-line Translate fast path.
+        private const string LoginCommand = "LoginWithWebAddressClientNameUserNamePassword";
+        private const string HWidgetClickCommand = "HWidgetClickOnElementIdentifiedBy";
+        private const string HWidgetSetTextCommand = "HWidgetElementIdentifiedBySetText";
+        private const string LoginCompanyIdTarget = "#txtCompanyId";
+        private const string LoginUserNameTarget = "#txtNewUserName";
+        private const string LoginPasswordTarget = "#txtNewUserPass";
+        private const string LoginNextTarget = "#MainContent_loginUI_cmdLogin";
+        //◆ Legacy's own success predicate (Navigation.cs/PayrollFeatureToolbar.cs), read only: this boundary
+        //◆  asks the one fixed WaitCondition it already supports, never a new query shape.
+        private const string LoginToolbarTarget = "//*[contains(@id,'Client_FeatureToolbar_0')] | //*[@id='DAYFORCE_GLOBAL_HEADER']";
+        //◆ Owner steering (Nov 7): a fixed 60 s ceiling for this one wait, by the existing
+        //◆  SetOperationTimeout/WaitCondition/ResetOperationTimeout course -- not a new timeout field, and
+        //◆  not derived from any Login argument (the legacy timeOut argument is dropped, not read).
+        private static readonly TimeSpan LoginToolbarTimeout = TimeSpan.FromSeconds(60);
+
         //◆ null when the row crosses; otherwise why it is refused, naming the command or field.
         internal static string Refusal(ScriptRowRequest row)
         {
@@ -84,6 +101,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             string command = cells[0];
             if (cells.Length < 2) return "missing Target field for " + command;
             string target = cells[1];
+            if (Is(command, LoginCommand))
+                return Required(target, command) ?? Exactly(cells, 5, command);
+            if (Is(command, HWidgetClickCommand))
+                return Exactly(cells, 4, command) ?? CompanyIdRefusal(cells, command);
+            if (Is(command, HWidgetSetTextCommand))
+                return Exactly(cells, 5, command) ?? CompanyIdRefusal(cells, command);
             if (Is(command, "EndSession") || Is(command, "ResetOperationTimeout")
                 || Is(command, "SetVerificationPoint"))
                 return Unused(target, command) ?? Exactly(cells, 2, command);
@@ -202,6 +225,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 return Line(row, authoredId, CommandIntent.EnterText, WaitIntent.NotAWait, null, target, cells[2], none, null, Selection(BrowserReadKind.None));
             if (Is(command, "ReplaceText"))
                 return Line(row, authoredId, CommandIntent.ReplaceText, WaitIntent.NotAWait, null, target, cells[2], none, null, Selection(BrowserReadKind.None));
+            if (Is(command, HWidgetClickCommand))
+                return Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null,
+                    CompanyTargetMapping.BuildTestIdTarget(cells[1], cells[2], cells[3]), "", none, null, Selection(BrowserReadKind.None));
+            if (Is(command, HWidgetSetTextCommand))
+                return Line(row, authoredId, CommandIntent.ReplaceText, WaitIntent.NotAWait, null,
+                    CompanyTargetMapping.BuildTestIdTarget(cells[1], cells[2], cells[3]), cells[4], none, null, Selection(BrowserReadKind.None));
             if (Is(command, "SelectOption"))
                 return Line(row, authoredId, CommandIntent.SelectOption, WaitIntent.NotAWait, null, target, cells[2], none, null, Selection(BrowserReadKind.None));
             if (Is(command, "Navigate"))
@@ -213,6 +242,76 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (Is(command, "EndSession"))
                 return Line(row, authoredId, CommandIntent.EndSession, WaitIntent.NotAWait, null, target, "", none, null, Selection(BrowserReadKind.None));
             return Line(row, authoredId, CommandIntent.ResetOperationTimeout, WaitIntent.NotAWait, null, target, "", none, null, Selection(BrowserReadKind.None));
+        }
+
+        //◆ Precondition: Refusal(row) is null. True only for the one Login spelling this vertical supports --
+        //◆  the caller routes it to TranslateLoginCourse and never to the single-line Translate above.
+        internal static bool IsLoginCourse(ScriptRowRequest row)
+        {
+            return Is(row.Cells[0], LoginCommand);
+        }
+
+        //◆ Precondition: Refusal(row) is null and IsLoginCourse(row). One source row -> a finite, fixed
+        //◆  course of real typed substeps (REQ-022's exact Command/OriginalFields/coordinates are the SAME
+        //◆  on every line, from the existing Line(...) helper -- the row they each actually came from);
+        //◆  intent/target/value alone identify the honest physical substep. Mike's explicit fake-data
+        //◆  authorization is what keeps the password cell verbatim here rather than a closed null slot.
+        //◆ The owner-steered Nov 7 shape: navigate; three ReplaceText+ActivateTarget pairs on the new-login
+        //◆  control ids; then a 60 s SetOperationTimeout/WaitCondition(Verification, toolbar visible) pair,
+        //◆  whose paired Reset the caller sends only when that wait's own answer is settled (FixtureEndpoint
+        //◆  owns that choice; this method only supplies the fixed steps and the fixed Reset line).
+        internal static LoginCourse TranslateLoginCourse(ScriptRowRequest row)
+        {
+            ImmutableArray<string> cells = row.Cells;
+            string authoredId = row.Row.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            string webAddress = cells[1];
+            string clientName = cells[2];
+            string userName = cells[3];
+            string password = cells[4];
+            ImmutableArray<string> none = ImmutableArray<string>.Empty;
+            ImmutableArray<LoginCourseStep> steps = ImmutableArray.Create(
+                new LoginCourseStep(
+                    Line(row, authoredId, CommandIntent.EstablishSession, WaitIntent.NotAWait, null, webAddress, "", none, null, Selection(BrowserReadKind.None)),
+                    "EstablishSession"),
+                new LoginCourseStep(
+                    Line(row, authoredId, CommandIntent.ReplaceText, WaitIntent.NotAWait, null, LoginCompanyIdTarget, clientName, none, null, Selection(BrowserReadKind.None)),
+                    "ReplaceText(txtCompanyId)"),
+                new LoginCourseStep(
+                    Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null, LoginNextTarget, "", none, null, Selection(BrowserReadKind.None)),
+                    "ActivateTarget(cmdLogin after client)"),
+                new LoginCourseStep(
+                    Line(row, authoredId, CommandIntent.ReplaceText, WaitIntent.NotAWait, null, LoginUserNameTarget, userName, none, null, Selection(BrowserReadKind.None)),
+                    "ReplaceText(txtNewUserName)"),
+                new LoginCourseStep(
+                    Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null, LoginNextTarget, "", none, null, Selection(BrowserReadKind.None)),
+                    "ActivateTarget(cmdLogin after user)"),
+                new LoginCourseStep(
+                    Line(row, authoredId, CommandIntent.ReplaceText, WaitIntent.NotAWait, null, LoginPasswordTarget, password, none, null, Selection(BrowserReadKind.None)),
+                    "ReplaceText(txtNewUserPass)"),
+                new LoginCourseStep(
+                    Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null, LoginNextTarget, "", none, null, Selection(BrowserReadKind.None)),
+                    "ActivateTarget(cmdLogin after password)"),
+                new LoginCourseStep(
+                    Line(row, authoredId, CommandIntent.SetOperationTimeout, WaitIntent.NotAWait, LoginToolbarTimeout, "", "", none, null, Selection(BrowserReadKind.None)),
+                    "SetOperationTimeout(60s login wait)"),
+                new LoginCourseStep(
+                    Line(row, authoredId, CommandIntent.WaitCondition, WaitIntent.Verification, null, LoginToolbarTarget, "visible/v1", none, null, Selection(BrowserReadKind.Visibility)),
+                    "WaitCondition(feature toolbar visible)"));
+            LoginCourseStep reset = new LoginCourseStep(
+                Line(row, authoredId, CommandIntent.ResetOperationTimeout, WaitIntent.NotAWait, null, "", "", none, null, Selection(BrowserReadKind.None)),
+                "ResetOperationTimeout(after login wait)");
+            return new LoginCourse(steps, reset);
+        }
+
+        //◆ The company LocatorBuilder's own precondition, mirrored here as a pre-dispatch refusal: nothing is
+        //◆  sent, not even a browser call, exactly as the real source's hard StopTest("Invalid id usage
+        //◆  detected") never reaches that element.
+        private static string CompanyIdRefusal(ImmutableArray<string> cells, string command)
+        {
+            if (string.IsNullOrEmpty(cells[1])) return "missing pageName field for " + command;
+            if (!string.IsNullOrEmpty(cells[3]) && string.IsNullOrEmpty(cells[2]))
+                return "invalid id usage for " + command + " (identifier without type)";
+            return null;
         }
 
         internal static ScriptRowAnswer Answer(LineAnswer answer)

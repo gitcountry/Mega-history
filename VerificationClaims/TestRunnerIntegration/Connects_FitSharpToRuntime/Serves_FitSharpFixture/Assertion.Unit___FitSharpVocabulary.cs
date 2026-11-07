@@ -493,5 +493,108 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 Assert.Equal("Unestablished: Neutral: misleading", answer.Message);
             }
         }
+
+        [Fact]
+        public void CompanyIdAliases_CrossToTheMappedTarget_PreserveTheirRawCellsVerbatim_AndRefuseInvalidIdUsage()
+        {
+            AuthoredLine click = Crosses("HWidgetClickOnElementIdentifiedBy", "ListPage", "Row", "save-3");
+            Assert.Equal(CommandIntent.ActivateTarget, click.Intent);
+            Assert.Equal("//*[(@testId='ListPage-Row-save-3' or @data-testid='ListPage-Row-save-3' or @data-automation-id='ListPage-Row-save-3' or @id='ListPage-Row-save-3') and " +
+                "not(ancestor-or-self::*[@hidden or (contains(@class, 'idden') and (not(contains(@class, 'scrollbar-hidden')) or " +
+                "contains(substring-before(@class, 'scrollbar-hidden'), 'idden') or contains(substring-after(@class, 'scrollbar-hidden'), 'idden')))])]",
+                click.Target);
+            Assert.Equal("", click.ProtectedValue);
+            Assert.Equal(new[] { "HWidgetClickOnElementIdentifiedBy", "ListPage", "Row", "save-3" }, click.OriginalFields.ToArray());
+            AuthoredLine setText = Crosses("HWidgetElementIdentifiedBySetText", "ListPage", "", "", "Ada");
+            Assert.Equal(CommandIntent.ReplaceText, setText.Intent);
+            Assert.Equal("//*[(@testId='ListPage' or @data-testid='ListPage' or @data-automation-id='ListPage' or @id='ListPage') and " +
+                "not(ancestor-or-self::*[@hidden or (contains(@class, 'idden') and (not(contains(@class, 'scrollbar-hidden')) or " +
+                "contains(substring-before(@class, 'scrollbar-hidden'), 'idden') or contains(substring-after(@class, 'scrollbar-hidden'), 'idden')))])]",
+                setText.Target);
+            Assert.Equal("Ada", setText.ProtectedValue);
+            Refused("HWidgetClickOnElementIdentifiedBy", "", "Row", "save-3");
+            Refused("HWidgetClickOnElementIdentifiedBy", "ListPage", "", "save-3");
+            Refused("HWidgetClickOnElementIdentifiedBy", "ListPage", "Row");
+            Refused("HWidgetClickOnElementIdentifiedBy", "ListPage", "Row", "save-3", "extra");
+            Refused("HWidgetElementIdentifiedBySetText", "", "Row", "save-3", "Ada");
+            Refused("HWidgetElementIdentifiedBySetText", "ListPage", "", "save-3", "Ada");
+            Refused("HWidgetElementIdentifiedBySetText", "ListPage", "Row", "save-3");
+        }
+
+        [Fact]
+        public void CompanyTargetMapping_QuotesAnIdCarryingAQuoteCharacter_InsteadOfReproducingTheOriginalBug()
+        {
+            Assert.Equal("//*[(@testId='Pay' or @data-testid='Pay' or @data-automation-id='Pay' or @id='Pay') and " +
+                "not(ancestor-or-self::*[@hidden or (contains(@class, 'idden') and (not(contains(@class, 'scrollbar-hidden')) or " +
+                "contains(substring-before(@class, 'scrollbar-hidden'), 'idden') or contains(substring-after(@class, 'scrollbar-hidden'), 'idden')))])]",
+                CompanyTargetMapping.BuildTestIdTarget("Pay", "", ""));
+            //◆ One quote character alone switches to the other XPath delimiter -- still one plain literal.
+            string singleQuoted = CompanyTargetMapping.BuildTestIdTarget("O'Brien", "", "");
+            Assert.Contains("@id=\"O'Brien\"", singleQuoted);
+            Assert.DoesNotContain("'O'Brien'", singleQuoted);
+            //◆ Both quote characters present forces the concat() split, never a literal with an unescaped delimiter.
+            string both = CompanyTargetMapping.BuildTestIdTarget("O'Br\"ien", "", "");
+            Assert.Contains("concat('O', \"'\", 'Br\"ien')", both);
+        }
+
+        [Fact]
+        public void LoginCourse_RequiresExactlyFiveCellsAndANonEmptyWebAddress()
+        {
+            Refused("LoginWithWebAddressClientNameUserNamePassword", "", "acme", "ada", "secret");
+            Refused("LoginWithWebAddressClientNameUserNamePassword", "https://login.example/", "acme", "ada");
+            Refused("LoginWithWebAddressClientNameUserNamePassword", "https://login.example/", "acme", "ada", "secret", "extra");
+            ScriptRowRequest row = Row("LoginWithWebAddressClientNameUserNamePassword", "https://login.example/", "acme", "ada", "secret");
+            Assert.Null(FitSharpVocabulary.Refusal(row));
+            Assert.True(FitSharpVocabulary.IsLoginCourse(row));
+            Assert.False(FitSharpVocabulary.IsLoginCourse(Row("EstablishSession", "https://login.example/")));
+        }
+
+        [Fact]
+        public void LoginCourse_ExpandsToTheFixedSubstepsWithTheSameRawRowOnEveryLine_AndThe60sResetPair()
+        {
+            ScriptRowRequest row = Row("LoginWithWebAddressClientNameUserNamePassword", "https://login.example/", "acme", "ada", "s3cr3t");
+            LoginCourse course = FitSharpVocabulary.TranslateLoginCourse(row);
+            Assert.Equal(9, course.Steps.Length);
+            string[] rawCells = { "LoginWithWebAddressClientNameUserNamePassword", "https://login.example/", "acme", "ada", "s3cr3t" };
+            foreach (LoginCourseStep step in course.Steps)
+            {
+                Assert.Equal("LoginWithWebAddressClientNameUserNamePassword", step.Line.Command);
+                Assert.Equal(rawCells, step.Line.OriginalFields.ToArray());
+                Assert.Equal(row.Row, step.Line.Row);
+            }
+            Assert.Equal(rawCells, course.Reset.Line.OriginalFields.ToArray());
+            AuthoredLine establish = course.Steps[0].Line;
+            Assert.Equal(CommandIntent.EstablishSession, establish.Intent);
+            Assert.Equal("https://login.example/", establish.Target);
+            AuthoredLine client = course.Steps[1].Line;
+            Assert.Equal(CommandIntent.ReplaceText, client.Intent);
+            Assert.Equal("#txtCompanyId", client.Target);
+            Assert.Equal("acme", client.ProtectedValue);
+            Assert.Equal(CommandIntent.ActivateTarget, course.Steps[2].Line.Intent);
+            Assert.Equal("#MainContent_loginUI_cmdLogin", course.Steps[2].Line.Target);
+            AuthoredLine user = course.Steps[3].Line;
+            Assert.Equal(CommandIntent.ReplaceText, user.Intent);
+            Assert.Equal("#txtNewUserName", user.Target);
+            Assert.Equal("ada", user.ProtectedValue);
+            Assert.Equal(CommandIntent.ActivateTarget, course.Steps[4].Line.Intent);
+            AuthoredLine password = course.Steps[5].Line;
+            Assert.Equal(CommandIntent.ReplaceText, password.Intent);
+            Assert.Equal("#txtNewUserPass", password.Target);
+            //◆ Mike's explicit fake-data authorization (round25) is what keeps this verbatim: no null slot.
+            Assert.Equal("s3cr3t", password.ProtectedValue);
+            Assert.Equal(CommandIntent.ActivateTarget, course.Steps[6].Line.Intent);
+            AuthoredLine setTimeout = course.Steps[7].Line;
+            Assert.Equal(CommandIntent.SetOperationTimeout, setTimeout.Intent);
+            Assert.Equal(TimeSpan.FromSeconds(60), setTimeout.OperationTimeout);
+            AuthoredLine wait = course.Steps[8].Line;
+            Assert.Equal(CommandIntent.WaitCondition, wait.Intent);
+            Assert.Equal(WaitIntent.Verification, wait.WaitIntent);
+            Assert.Equal(BrowserReadKind.Visibility, wait.ReadSelection.Kind);
+            Assert.Contains("Client_FeatureToolbar_0", wait.Target);
+            Assert.Contains("DAYFORCE_GLOBAL_HEADER", wait.Target);
+            Assert.Empty(wait.ExpectedValues);
+            Assert.Equal(CommandIntent.ResetOperationTimeout, course.Reset.Line.Intent);
+            Assert.Null(course.Reset.Line.OperationTimeout);
+        }
     }
 }

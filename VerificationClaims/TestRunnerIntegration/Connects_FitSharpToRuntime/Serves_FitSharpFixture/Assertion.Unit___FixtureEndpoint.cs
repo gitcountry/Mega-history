@@ -1407,5 +1407,103 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             c.Launch.RetireAnswer = RuntimeLaunchRetireAnswer.Owed;
             Assert.Equal(ScriptRetireAnswer.Owed, c.Subject.Retire(new ScriptRetireRequest(Budget), CancellationToken.None));
         }
+
+        private static ScriptRowRequest LoginRow(string password = "s3cr3t")
+        {
+            return Row("LoginWithWebAddressClientNameUserNamePassword", "https://login.example/", "acme", "ada", password);
+        }
+
+        private static void PassLines(Case c, int count)
+        {
+            for (int at = 0; at < count; at++)
+                c.Answer(new LineAnswer(LineStatus.Passed, "ok", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+        }
+
+        [Fact]
+        public void ExecuteLoginCourse_SendsTheNineFixedSubstepsThenTheReset_AndReturnsTheToolbarWaitsOwnPassedAnswer()
+        {
+            var c = new Case();
+            c.Activated();
+            PassLines(c, 10);
+            ScriptRowAnswer answer = c.Subject.Execute(LoginRow(), CancellationToken.None);
+            Assert.True(answer.Passed);
+            Assert.True(answer.ContinueScript);
+            Assert.Equal("Passed: ok", answer.Message);
+            ChannelFrame[] sent = c.Channel.Sent.Where(frame => frame.Kind == ChannelFrameKind.Execute).ToArray();
+            Assert.Equal(10, sent.Length);
+            CommandIntent[] intents = sent.Select(frame => c.Codec.DecodeExecute(frame.Payload, frame.RequestId).Line.Intent).ToArray();
+            Assert.Equal(new[]
+            {
+                CommandIntent.EstablishSession, CommandIntent.ReplaceText, CommandIntent.ActivateTarget,
+                CommandIntent.ReplaceText, CommandIntent.ActivateTarget, CommandIntent.ReplaceText,
+                CommandIntent.ActivateTarget, CommandIntent.SetOperationTimeout, CommandIntent.WaitCondition,
+                CommandIntent.ResetOperationTimeout
+            }, intents);
+            //◆ Every distinct frame has its own request id: no replay, and the per-admission ids distinguish
+            //◆  otherwise-identical derived lines, per round24.
+            Assert.Equal(10, sent.Select(frame => frame.RequestId).Distinct().Count());
+            foreach (ChannelFrame frame in sent)
+                Assert.DoesNotContain("s3cr3t", c.Codec.DecodeExecute(frame.Payload, frame.RequestId).Line.Command ?? "");
+        }
+
+        [Fact]
+        public void ExecuteLoginCourse_StopsAtTheFirstFailingSubstepBeforeTheWait_NamesThatStep_AndNeverSendsTheWaitOrReset()
+        {
+            var c = new Case();
+            c.Activated();
+            PassLines(c, 3);
+            c.Answer(new LineAnswer(LineStatus.FailedStop, "value mismatch", ContinuationKind.Stop, null, TerminalPersistence.NotApplicable));
+            ScriptRowAnswer answer = c.Subject.Execute(LoginRow(), CancellationToken.None);
+            Assert.Equal(ScriptRowStatus.FailedStop, answer.Status);
+            Assert.False(answer.Passed);
+            Assert.False(answer.ContinueScript);
+            Assert.Equal("ReplaceText(txtNewUserName): FailedStop: value mismatch", answer.Message);
+            Assert.DoesNotContain("s3cr3t", answer.Message);
+            Assert.Equal(4, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
+        }
+
+        [Fact]
+        public void ExecuteLoginCourse_WhenTheToolbarWaitExpires_StillSendsTheResetCleanup_AndReturnsTheWaitsOwnExpiredAnswer()
+        {
+            var c = new Case();
+            c.Activated();
+            PassLines(c, 8);
+            c.Answer(new LineAnswer(LineStatus.Expired, "wrong credentials: no toolbar", ContinuationKind.Stop, null, TerminalPersistence.NotApplicable));
+            PassLines(c, 1);
+            ScriptRowAnswer answer = c.Subject.Execute(LoginRow(), CancellationToken.None);
+            Assert.Equal(ScriptRowStatus.Expired, answer.Status);
+            Assert.False(answer.Passed);
+            Assert.False(answer.ContinueScript);
+            Assert.Equal("WaitCondition(feature toolbar visible): Expired: wrong credentials: no toolbar", answer.Message);
+            ChannelFrame[] sent = c.Channel.Sent.Where(frame => frame.Kind == ChannelFrameKind.Execute).ToArray();
+            Assert.Equal(10, sent.Length);
+            Assert.Equal(CommandIntent.ResetOperationTimeout, c.Codec.DecodeExecute(sent[9].Payload, sent[9].RequestId).Line.Intent);
+        }
+
+        [Fact]
+        public void ExecuteLoginCourse_WhenTheToolbarWaitIsUnestablished_SkipsTheResetCleanup_AndReturnsUnestablished()
+        {
+            var c = new Case();
+            c.Activated();
+            PassLines(c, 8);
+            c.Answer(new LineAnswer(LineStatus.Unestablished, "the fact owner gave no answer", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+            ScriptRowAnswer answer = c.Subject.Execute(LoginRow(), CancellationToken.None);
+            Assert.Equal(ScriptRowStatus.Unestablished, answer.Status);
+            Assert.False(answer.ContinueScript);
+            Assert.Equal("WaitCondition(feature toolbar visible): Unestablished: the fact owner gave no answer", answer.Message);
+            Assert.Equal(9, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
+        }
+
+        [Fact]
+        public void ExecuteLoginCourse_WhenTheToolbarWaitIsCancelled_SkipsTheResetCleanup_AndReturnsCancelled()
+        {
+            var c = new Case();
+            c.Activated();
+            PassLines(c, 8);
+            c.Answer(new LineAnswer(LineStatus.Cancelled, "the caller withdrew this line", ContinuationKind.Stop, null, TerminalPersistence.NotApplicable));
+            ScriptRowAnswer answer = c.Subject.Execute(LoginRow(), CancellationToken.None);
+            Assert.Equal(ScriptRowStatus.Cancelled, answer.Status);
+            Assert.Equal(9, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
+        }
     }
 }
