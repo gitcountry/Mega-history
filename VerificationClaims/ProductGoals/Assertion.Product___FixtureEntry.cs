@@ -591,6 +591,69 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(Void, run.Answers[12]);
         }
 
+        [Fact]
+        public void FixtureEntryEnd_DisclosesTheStoppedScript_WhileKeepingTheRuntimeOutcomeAndNextExecution()
+        {
+            var runner = new StockRunnerCase();
+            var steps = new List<string>();
+            foreach (string fixture in new[] { "vocabulary", "entry", "healthy" })
+            {
+                steps.Add(StockRunnerCase.Step("make-as", fixture));
+                steps.Add(StockRunnerCase.Step("call-as", fixture, "BeginExecution", fixture + "-attempt", "",
+                    fixture + "-invocation", "end-note-run", fixture + "-test", "", "", ""));
+                steps.Add(StockRunnerCase.Step("call-as", fixture, "ExecuteAuthoredRow", "End page", "1", "Rows",
+                    "SetOperationTimeout", "\t10000"));
+                if (fixture != "healthy")
+                {
+                    steps.Add(StockRunnerCase.Step("call-as", fixture, "ExecuteAuthoredRow", "End page",
+                        fixture == "entry" ? "bad-row" : "2", "Rows", "VerifyProperty", "#field\tvalue"));
+                    steps.Add(StockRunnerCase.Step("call-as", fixture, "ExecuteAuthoredRow", "End page", "3", "Rows",
+                        "SetOperationTimeout", "\t5000"));
+                }
+                steps.Add(StockRunnerCase.Step("call-as", fixture, "EndExecution"));
+                steps.Add(StockRunnerCase.Step("call-as", fixture, "Dispose"));
+            }
+
+            SlimRun run = runner.Run(steps.ToArray());
+            AssertSlimRan(run, 19);
+            Assert.StartsWith("Passed: ", run.Answers[2]);
+            Assert.Equal("Refused: missing field for VerifyProperty", Thrown(run.Answers[3]));
+            Assert.Equal("Refused: an earlier row stopped the script; nothing was sent", Thrown(run.Answers[4]));
+            Assert.Equal("Released: Succeeded: fixture rows stopped before End", run.Answers[5]);
+            Assert.Equal(Void, run.Answers[6]);
+
+            Assert.StartsWith("Passed: ", run.Answers[9]);
+            Assert.Equal("Mega row refused: sourceRow is not a decimal row number", Thrown(run.Answers[10]));
+            Assert.Equal(RowsStopped, Thrown(run.Answers[11]));
+            Assert.Equal("Released: Succeeded: entry refused an authored row before dispatch", run.Answers[12]);
+            Assert.Equal(Void, run.Answers[13]);
+
+            Assert.StartsWith("Mega ", run.Answers[15]);
+            Assert.NotEqual(run.Answers[1], run.Answers[15]);
+            Assert.NotEqual(run.Answers[8], run.Answers[15]);
+            Assert.StartsWith("Passed: ", run.Answers[16]);
+            Assert.Equal("Released: Succeeded", run.Answers[17]);
+            Assert.Equal(Void, run.Answers[18]);
+
+            string execution = run.Answers[1].Substring("Mega ".Length);
+            Dictionary<string, string> read = runner.CompleteEnvironment();
+            CommandRun located = runner.Command(read, "--mega-review", "locate", "--execution", execution, "--format", "json");
+            Assert.True(located.Launch.NormalCompletion && located.Launch.SingleProcess && located.Launch.ExitCode == 0, located.Describe());
+            using (JsonDocument index = JsonDocument.Parse(located.Output))
+            {
+                JsonElement item = Assert.Single(index.RootElement.GetProperty("answer").GetProperty("items").EnumerateArray());
+                string activation = item.GetProperty("binding").GetProperty("activationId").GetString();
+                CommandRun overview = runner.Command(read, "--mega-review", "overview", "--execution", execution,
+                    "--activation", activation, "--format", "json");
+                Assert.True(overview.Launch.NormalCompletion && overview.Launch.SingleProcess && overview.Launch.ExitCode == 0, overview.Describe());
+                using (JsonDocument recorded = JsonDocument.Parse(overview.Output))
+                {
+                    JsonElement terminal = recorded.RootElement.GetProperty("answer").GetProperty("overview").GetProperty("terminal");
+                    Assert.Equal("Succeeded", terminal.GetProperty("outcome").GetString());
+                }
+            }
+        }
+
         private const string Void = "/__VOID__/";
         private const string SlimException = "__EXCEPTION__:";
         private const string IdleMs = "22000";
