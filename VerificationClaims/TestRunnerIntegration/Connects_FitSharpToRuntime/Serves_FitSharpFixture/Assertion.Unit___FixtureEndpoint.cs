@@ -1438,14 +1438,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 CommandIntent.ReplaceText, CommandIntent.ActivateTarget, CommandIntent.ReplaceText,
                 CommandIntent.ActivateTarget, CommandIntent.WaitCondition
             }, lines.Select(line => line.Intent).ToArray());
-            //◆ One-wait-budget disposition (Nov 7): no global SetOperationTimeout/ResetOperationTimeout frame
-            //◆  anywhere in this course, and the 60 s budget travels only on the wait's own line.
+            //◆ No global SetOperationTimeout/ResetOperationTimeout frame anywhere in this course, and the
+            //◆  60 s budget travels only on the wait's own line.
             Assert.DoesNotContain(lines, line => line.Intent == CommandIntent.SetOperationTimeout);
             Assert.DoesNotContain(lines, line => line.Intent == CommandIntent.ResetOperationTimeout);
             for (int at = 0; at < lines.Length - 1; at++) Assert.Null(lines[at].OperationTimeout);
             Assert.Equal(TimeSpan.FromSeconds(60), lines[7].OperationTimeout);
             //◆ Every distinct frame has its own request id: no replay, and the per-admission ids distinguish
-            //◆  otherwise-identical derived lines, per round24.
+            //◆  otherwise-identical derived lines.
             Assert.Equal(8, sent.Select(frame => frame.RequestId).Distinct().Count());
             foreach (ChannelFrame frame in sent)
                 Assert.DoesNotContain("s3cr3t", c.Codec.DecodeExecute(frame.Payload, frame.RequestId).Line.Command ?? "");
@@ -1467,11 +1467,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(4, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
         }
 
-        //◆ Zero extra frames after a stop: the channel's own Cancelled reply for an EARLY substep (before the
-        //◆  wait) is itself the first non-Passed answer, so the course stops there -- no later ReplaceText/
-        //◆  ActivateTarget, and no wait, is ever sent.
+        //◆ Zero extra frames after a stop: the channel's own Cancelled-labeled reply for an EARLY substep
+        //◆  (before the wait) is itself the first non-Passed answer, so the course stops there -- no later
+        //◆  ReplaceText/ActivateTarget, and no wait, is ever sent. This proves the status-dispatch rule (any
+        //◆  non-Passed reply stops and is named), with CancellationToken.None throughout: it is not a proof
+        //◆  that a real caller token transition prevents the next dispatch -- see the Fact below for that.
         [Fact]
-        public void ExecuteLoginCourse_WhenAnEarlySubstepIsCancelled_StopsImmediately_WithZeroExtraFrames()
+        public void ExecuteLoginCourse_WhenAnEarlySubstepsReplyIsCancelled_StopsImmediately_WithZeroExtraFrames()
         {
             var c = new Case();
             c.Activated();
@@ -1500,6 +1502,52 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             ChannelFrame[] sent = c.Channel.Sent.Where(frame => frame.Kind == ChannelFrameKind.Execute).ToArray();
             Assert.Equal(8, sent.Length);
             Assert.DoesNotContain(sent, frame => c.Codec.DecodeExecute(frame.Payload, frame.RequestId).Line.Intent == CommandIntent.ResetOperationTimeout);
+        }
+
+        //◆ The real proof the review asked for: a genuine caller CancellationTokenSource, flipped by the
+        //◆ scripted channel itself immediately after the first frame's reply is handed back (inside the
+        //◆ reply callback, before SendLine's next call). The second substep's own pre-dispatch cut/
+        //◆ cancellation check (SendLine, shared with the ordinary fast path) must see that real token already
+        //◆ cancelled and send nothing for it -- exactly one frame total, named Cancelled, not a fabricated
+        //◆ supported-completion failure.
+        [Fact]
+        public void ExecuteLoginCourse_WhenTheRealCallerTokenIsCancelledAfterTheFirstPassedFrame_SendsNoLaterFrame()
+        {
+            var c = new Case();
+            c.Activated();
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                c.Channel.Queue(frame =>
+                {
+                    withdrawal.Cancel();
+                    return Reply(frame, c.Codec.EncodeLineAnswer(
+                        new LineAnswer(LineStatus.Passed, "ok", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable)));
+                });
+                ScriptRowAnswer answer = c.Subject.Execute(LoginRow(), withdrawal.Token);
+                Assert.Equal(ScriptRowStatus.Cancelled, answer.Status);
+                Assert.False(answer.ContinueScript);
+                Assert.Equal("ReplaceText(txtCompanyId): Cancelled: withdrawn before this line was sent", answer.Message);
+                Assert.Equal(1, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
+                Assert.Equal(0, c.Channel.PendingReplies);
+            }
+        }
+
+        //◆ The same real-token proof for the ordinary single-line fast path, via the identical shared
+        //◆ SendLine check: a caller already cancelled before this row is ever dispatched sends no frame.
+        [Fact]
+        public void Execute_WithTheOrdinaryRow_WhenTheCallerIsAlreadyCancelled_SendsNoFrame_AndAnswersCancelled()
+        {
+            var c = new Case();
+            c.Activated();
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                withdrawal.Cancel();
+                ScriptRowAnswer answer = c.Subject.Execute(Row("ActivateTarget", "#save"), withdrawal.Token);
+                Assert.Equal(ScriptRowStatus.Cancelled, answer.Status);
+                Assert.False(answer.ContinueScript);
+                Assert.Equal("Cancelled: withdrawn before this line was sent", answer.Message);
+                Assert.Empty(c.Channel.Sent.Where(frame => frame.Kind == ChannelFrameKind.Execute));
+            }
         }
     }
 }

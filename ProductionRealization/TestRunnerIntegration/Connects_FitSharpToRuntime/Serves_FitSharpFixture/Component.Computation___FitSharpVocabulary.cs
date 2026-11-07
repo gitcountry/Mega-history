@@ -90,11 +90,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆  Effects keep their own separate strict locators; this narrowing is for this one read only.
         private const string LoginToolbarTarget =
             "css=[id*='Client_FeatureToolbar_0']:visible, #DAYFORCE_GLOBAL_HEADER:visible >> nth=0";
-        //◆ Owner steering (Nov 7, one-wait-budget): a fixed 60 s ceiling supplied directly as this one
-        //◆  WaitCondition line's own OperationTimeout -- no SetOperationTimeout/ResetOperationTimeout frame,
-        //◆  no ambient mutation, not derived from any Login argument (the legacy timeOut argument is dropped,
-        //◆  not read). Core's own admission of a present OperationTimeout for WaitCondition/Verification is
-        //◆  a separate P27 change; this unit only supplies the typed line.
+        //◆ A fixed 60 s ceiling supplied directly as this one WaitCondition line's own OperationTimeout --
+        //◆  no SetOperationTimeout/ResetOperationTimeout frame, no ambient mutation, and not derived from any
+        //◆  Login argument. Core's own admission of a present OperationTimeout for WaitCondition/Verification
+        //◆  is a separate change; this unit only supplies the typed line.
         private static readonly TimeSpan LoginToolbarTimeout = TimeSpan.FromSeconds(60);
 
         //◆ null when the row crosses; otherwise why it is refused, naming the command or field.
@@ -266,12 +265,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆ Precondition: Refusal(row) is null and IsLoginCourse(row). One source row -> a finite, fixed
         //◆  course of real typed substeps (REQ-022's exact Command/OriginalFields/coordinates are the SAME
         //◆  on every line, from the existing Line(...) helper -- the row they each actually came from);
-        //◆  intent/target/value alone identify the honest physical substep. Mike's explicit fake-data
-        //◆  authorization is what keeps the password cell verbatim here rather than a closed null slot.
-        //◆ The owner-steered Nov 7 shape (one-wait-budget disposition): navigate; three ReplaceText+
-        //◆  ActivateTarget pairs on the new-login control ids; then one WaitCondition(Verification, toolbar
-        //◆  visible) carrying its own 60 s OperationTimeout directly -- no SetOperationTimeout/
-        //◆  ResetOperationTimeout frame and no global setting mutation anywhere in this course.
+        //◆  intent/target/value alone identify the honest physical substep. The password cell stays verbatim
+        //◆  in OriginalFields (approved fake-data scope) rather than a closed null slot.
+        //◆ The fixed shape: navigate; three ReplaceText+ActivateTarget pairs on the new-login control ids;
+        //◆  then one WaitCondition(Verification, toolbar visible) carrying its own 60 s OperationTimeout
+        //◆  directly -- no SetOperationTimeout/ResetOperationTimeout frame and no global setting mutation
+        //◆  anywhere in this course.
         internal static ImmutableArray<LoginCourseStep> TranslateLoginCourse(ScriptRowRequest row)
         {
             ImmutableArray<string> cells = row.Cells;

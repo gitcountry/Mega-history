@@ -32,6 +32,16 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
 
         private static AuthoredLine Crosses(params string[] cells)
         {
+            AuthoredLine line = CrossesMapped(cells);
+            Assert.Equal(cells[1], line.Target);
+            return line;
+        }
+
+        //◆ Same raw-cell/coordinate preservation as Crosses, for a row whose own Target is computed from
+        //◆  several raw cells rather than copied from cells[1] (the company id aliases): the caller checks
+        //◆  Target against its own expected mapping instead.
+        private static AuthoredLine CrossesMapped(params string[] cells)
+        {
             ScriptRowRequest row = Row(cells);
             Assert.Null(FitSharpVocabulary.Refusal(row));
             AuthoredLine line = FitSharpVocabulary.Translate(row);
@@ -41,7 +51,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(cells, line.OriginalFields.ToArray());
             Assert.Equal("group-g", line.Group);
             Assert.Equal("page-p", line.Page);
-            Assert.Equal(cells[1], line.Target);
             return line;
         }
 
@@ -497,7 +506,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         [Fact]
         public void CompanyIdAliases_CrossToTheMappedTarget_PreserveTheirRawCellsVerbatim_AndRefuseInvalidIdUsage()
         {
-            AuthoredLine click = Crosses("HWidgetClickOnElementIdentifiedBy", "ListPage", "Row", "save-3");
+            AuthoredLine click = CrossesMapped("HWidgetClickOnElementIdentifiedBy", "ListPage", "Row", "save-3");
             Assert.Equal(CommandIntent.ActivateTarget, click.Intent);
             Assert.Equal("//*[(@testId='ListPage-Row-save-3' or @data-testid='ListPage-Row-save-3' or @data-automation-id='ListPage-Row-save-3' or @id='ListPage-Row-save-3') and " +
                 "not(ancestor-or-self::*[@hidden or (contains(@class, 'idden') and (not(contains(@class, 'scrollbar-hidden')) or " +
@@ -505,7 +514,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 click.Target);
             Assert.Equal("", click.ProtectedValue);
             Assert.Equal(new[] { "HWidgetClickOnElementIdentifiedBy", "ListPage", "Row", "save-3" }, click.OriginalFields.ToArray());
-            AuthoredLine setText = Crosses("HWidgetElementIdentifiedBySetText", "ListPage", "", "", "Ada");
+            AuthoredLine setText = CrossesMapped("HWidgetElementIdentifiedBySetText", "ListPage", "", "", "Ada");
             Assert.Equal(CommandIntent.ReplaceText, setText.Intent);
             Assert.Equal("//*[(@testId='ListPage' or @data-testid='ListPage' or @data-automation-id='ListPage' or @id='ListPage') and " +
                 "not(ancestor-or-self::*[@hidden or (contains(@class, 'idden') and (not(contains(@class, 'scrollbar-hidden')) or " +
@@ -580,11 +589,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             AuthoredLine password = steps[5].Line;
             Assert.Equal(CommandIntent.ReplaceText, password.Intent);
             Assert.Equal("#txtNewUserPass", password.Target);
-            //◆ Mike's explicit fake-data authorization (round25) is what keeps this verbatim: no null slot.
+            //◆ Approved fake-data scope keeps this verbatim: no null slot.
             Assert.Equal("s3cr3t", password.ProtectedValue);
             Assert.Equal(CommandIntent.ActivateTarget, steps[6].Line.Intent);
-            //◆ One-wait-budget disposition (Nov 7): no SetOperationTimeout/ResetOperationTimeout step at all --
-            //◆  only the wait itself carries a timeout, and no other step in this course does.
+            //◆ No SetOperationTimeout/ResetOperationTimeout step at all -- only the wait itself carries a
+            //◆  timeout, and no other step in this course does.
             Assert.DoesNotContain(steps, step => step.Line.Intent == CommandIntent.SetOperationTimeout);
             Assert.DoesNotContain(steps, step => step.Line.Intent == CommandIntent.ResetOperationTimeout);
             for (int at = 0; at < steps.Length - 1; at++) Assert.Null(steps[at].Line.OperationTimeout);
