@@ -681,7 +681,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
 
         //◆ Independent expected value: the full composed target, re-typed from CommonLocators.cs' own
         //◆  Grid.row/Grid.column/Waits["LoadingCell"]/Grid.cellGetClickable literals (minus cellGetClickable's
-        //◆  trailing [1]) rather than produced by calling the function under test.
+        //◆  trailing [1]) rather than produced by calling the function under test. Root's final ruling: one
+        //◆  supported table relation (self::table | table, positively unique), direct (not descendant)
+        //◆  tbody/tr/td coordinates, and a whole-cell [not(.//table)] gate -- a cell carrying any nested
+        //◆  table dispatches no click and offers no bare-cell fallback, rather than a per-candidate
+        //◆  nearest-ancestor ownership count.
         [Fact]
         public void CompanyTargetMapping_BuildsTheGridCellClickTarget_AsTheUnionOfOneClickableOrTheBareCell()
         {
@@ -691,10 +695,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 "contains(substring-after(@class, 'scrollbar-hidden'), 'idden')))])";
             const string grid = "//*[(@testId='Page-Grid-Grid1' or @data-testid='Page-Grid-Grid1' or " +
                 "@data-automation-id='Page-Grid-Grid1' or @id='Page-Grid-Grid1') and " + notHidden + "]";
-            const string cell = "(" + grid + "//tbody//tr[not(contains(@class,'placeholder'))])[2]" +
-                "//td[not(contains(@class,'show-in-sm-cell'))][3]" +
+            const string table = "(" + grid + "/self::table | " + grid + "/table)";
+            const string cell = table +
+                "/tbody/tr[not(contains(@class,'placeholder'))][2]" +
+                "/td[not(contains(@class,'show-in-sm-cell'))][3]" +
                 "[count(" + grid + ")=1]" +
-                "[not(" + grid + "//*[@*[contains(.,'loading-cell')]])]";
+                "[count(" + table + ")=1]" +
+                "[not(" + grid + "//*[@*[contains(.,'loading-cell')]])]" +
+                "[not(.//table)]";
             const string clickable = cell + "/descendant-or-self::*[@*[contains(.,'lickable') or " +
                 "contains(.,'moreVert') or contains(.,'LinkButton') or contains(.,'input') or " +
                 "contains(.,'checkbox-base-module__evrCheckbox')] or self::button or @type='button']";

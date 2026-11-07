@@ -84,8 +84,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private const string DropDownClickCommand = "HDropDownClickOnValue";
         private const string DropDownClickPartialCommand = "HDropDownClickOnPartialValue";
         private const string DropDownClickNoPauseCommand = "HDropDownClickOnValueNoBuiltInPause";
-        //◆ The one numeric I2 action signature this slice supports: row/column are each required to be a
-        //◆  canonical positive one-based decimal, matching PFBN's own 1-based addressing exactly.
         private const string GridClickByCoordCommand = "HWidgetGridClickCellByRowNumberColumnNumber";
         private const string LoginCompanyIdTarget = "#txtCompanyId";
         private const string LoginUserNameTarget = "#txtNewUserName";
@@ -128,8 +126,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                     ?? (XmlBlank(target) ? "missing value field for " + command : null);
             if (Is(command, GridClickByCoordCommand))
             {
-                string shape = Exactly(cells, 5, command);
-                if (shape != null) return shape;
+                string gridShape = Exactly(cells, 5, command);
+                if (gridShape != null) return gridShape;
                 if (string.IsNullOrEmpty(cells[1])) return "missing pageName field for " + command;
                 if (string.IsNullOrEmpty(cells[2])) return "missing gridName field for " + command;
                 if (PositiveOneBasedIndex(cells[3]) < 1) return "malformed rowNumber field for " + command;
@@ -489,11 +487,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return value;
         }
 
-        //◆ A canonical positive one-based decimal: a single '0' is never one (PFBN's own row/column numbers
-        //◆  start at 1), so the first digit must be '1'-'9' and every digit after it '0'-'9', representable
-        //◆  within MaximumMilliseconds; -1 for anything else (empty, a sign, a leading zero, a fraction, a
-        //◆  separator or too large). Mirrors PageLifecycle's own CanonicalCount discipline for the same reason:
-        //◆  one host-independent parse, not a culture-sensitive conversion.
+        //◆ A strict positive one-based index: the first digit must be '1'-'9' (no sign, no leading
+        //◆  zero, no fraction, not empty); -1 for anything else, same discipline as Milliseconds/
+        //◆  PageLifecycle.CanonicalCount -- never a silently-clamped or truncated row/column number.
         private static long PositiveOneBasedIndex(string field)
         {
             if (string.IsNullOrEmpty(field)) return -1;

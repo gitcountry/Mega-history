@@ -97,6 +97,53 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("Released: Succeeded", fresh.Answers[4]);
         }
 
+        //◆ Row 4, column 2: a would-be eligible outer button sits beside a nested table that itself carries
+        //◆  one real clickable. Root's final ruling (superseding an earlier nearest-table-ownership design):
+        //◆  a cell carrying ANY nested table never dispatches a click and never falls back to the bare cell --
+        //◆  a physical click on the containing cell could still land on nested content -- so it reaches the
+        //◆  strict core's own zero-target refusal (a poll to Expired under a short ambient timeout, never a
+        //◆  guess at either button) and stops the script, same as the separate genuine-tie proof above.
+        [Fact]
+        public void CompanyGridClick_RefusesACellWithAnyNestedTable_NoClickNoFallback_AndStopsTheScript()
+        {
+            const string testName = "company-grid-click-nested-table";
+            var fixture = new StockRunnerCase();
+            string page = Page(fixture);
+
+            SlimRun run = fixture.Run(
+                StockRunnerCase.Step("make", "chromenogui", testName),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", "Grid", "1", "Session", "EstablishSession", page),
+                //◆ Baseline: neither button has fired before the attempted click.
+                StockRunnerCase.Step("call", "HGetElementAttributeAndAttributeName", "#chosen", "textContent"),
+                //◆ A short ambient timeout keeps this row's own zero-target poll-to-Expired fast.
+                StockRunnerCase.Step("call", "HSetPollingTimeout", "1"),
+                StockRunnerCase.Step("call", Command, "GridPage", "Cells", "4", "2"),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"));
+
+            Completed(run);
+            Assert.Equal(6, run.Answers.Length);
+            Assert.Equal(PassedRow, run.Answers[1]);
+            //◆ The baseline read: #chosen is still unset, no handler fired on page load.
+            Assert.Equal("", run.Answers[2]);
+            Assert.Equal(PassedRow, run.Answers[3]);
+            //◆ The refusal itself: a thrown row, not a false pass and not a click on either button.
+            Assert.StartsWith("__EXCEPTION__:", run.Answers[4], StringComparison.Ordinal);
+            Assert.Equal("Released: Failed", run.Answers[5]);
+
+            List<JsonElement> commands = Commands(fixture, testName);
+            JsonElement refusal = commands.Single(command =>
+                Meaning(command).GetProperty("originalCommand").GetString() == Command
+                && Meaning(command).GetProperty("originalFields")[3].GetString() == "4");
+            Assert.Equal("ActivateTarget", Meaning(refusal).GetProperty("intent").GetString());
+            Assert.Equal(new[] { Command, "GridPage", "Cells", "4", "2" },
+                Meaning(refusal).GetProperty("originalFields").EnumerateArray()
+                    .Select(cell => cell.GetString()).ToArray());
+            JsonElement result = refusal.GetProperty("result");
+            Assert.NotEqual("Succeeded", result.GetProperty("kind").GetString());
+            Assert.False(result.GetProperty("observations").GetProperty("effectObserved").GetBoolean());
+        }
+
         private static void Completed(SlimRun run)
         {
             Assert.True(run.Launch.NormalCompletion, run.Describe());
@@ -168,6 +215,15 @@ namespace Mega.Tests.ProductGoals
                 + "<tr><td>plain3</td><td class='show-in-sm-cell'>skip3</td><td>"
                 + "<button id='btn-r3a' onclick=\"document.getElementById('chosen').textContent='btn-r3a'\">A</button>"
                 + "<button id='btn-r3b' onclick=\"document.getElementById('chosen').textContent='btn-r3b'\">B</button>"
+                + "</td></tr>"
+                //◆ Row 4's target cell carries a WOULD-BE eligible outer button alongside a nested table that
+                //◆  itself carries one real clickable: Root's final ruling refuses the whole cell (no click on
+                //◆  either button, no bare-cell fallback) rather than filtering by nearest-table ownership.
+                + "<tr><td>plain4</td><td class='show-in-sm-cell'>skip4</td><td id='nested-cell-r4'>"
+                + "<button id='would-be-r4' onclick=\"document.getElementById('chosen').textContent='would-be-r4'\">Would-be</button>"
+                + "<table><tbody><tr><td>"
+                + "<button id='nested-btn-r4' onclick=\"document.getElementById('chosen').textContent='nested-btn-r4'\">Nested</button>"
+                + "</td></tr></tbody></table>"
                 + "</td></tr>"
                 + "</tbody></table></div><div id='chosen'></div>"
                 + "<script>setTimeout(function(){document.getElementById('loader').remove();}, 300);</script>"

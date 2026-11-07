@@ -47,41 +47,35 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return DropDownScope + compare + "]]";
         }
 
-        //◆ The company grid's own row/column predicates (CommonLocators.cs Grid.row/Grid.column), unchanged
-        //◆  from the real source: a placeholder-excluded tbody row, then a show-in-sm-cell-excluded td, each
-        //◆  addressed by its own one-based position. Reused verbatim rather than narrowed to a named direct
-        //◆  axis: the real Dayforce DOM's exact grid-root-to-tbody shape is not commissioned here, so this
-        //◆  does not assert a structure beyond what the company's own locator already asserts.
-        private const string GridRowAxis = "//tbody//tr[not(contains(@class,'placeholder'))]";
-        private const string GridColumnAxis = "//td[not(contains(@class,'show-in-sm-cell'))]";
-        //◆ The grid's own loading marker (CommonLocators.cs Waits["LoadingCell"]), scoped under this one
-        //◆  grid root exactly as HWaitForGridFinishLoading scopes it, folded into the one authored target so
-        //◆  Mega's existing poll-until-resolved loop waits it out inside the row's own single cut -- no new
-        //◆  wait step, no second effect.
+        private const string GridRowAxis = "/tbody/tr[not(contains(@class,'placeholder'))]";
+        private const string GridColumnAxis = "/td[not(contains(@class,'show-in-sm-cell'))]";
         private const string LoadingMarker = "//*[@*[contains(.,'loading-cell')]]";
-        //◆ The company's own inner-clickable-descendant predicate (CommonLocators.cs Grid.cellGetClickable),
-        //◆  minus its trailing [1]: that bracket is PFBN's own first-match-wins, which this slice does not
-        //◆  reproduce (Raised in the owning report).
+        private const string NoNestedTable = "[not(.//table)]";
         private const string ClickableDescendant =
             "/descendant-or-self::*[@*[contains(.,'lickable') or contains(.,'moreVert') or " +
             "contains(.,'LinkButton') or contains(.,'input') or " +
             "contains(.,'checkbox-base-module__evrCheckbox')] or self::button or @type='button']";
 
-        //◆ Precondition: pageName/gridName non-empty, row/column each a canonical positive one-based decimal
-        //◆  (Refusal). The cell itself is already unique by construction (one fixed row position, then one
-        //◆  fixed column position, under one grid already required unique below) -- the only real ambiguity
-        //◆  left is the cell's own inner clickable candidates, so this is the one place strict refusal is
-        //◆  actually needed. Returns the union of "the one clickable descendant, when exactly one qualifies"
-        //◆  and "the cell itself, when none do": a genuine tie (two or more qualifying descendants, including
-        //◆  one reached through a nested widget's own cell content) makes BOTH branches empty, so the whole
-        //◆  target resolves to zero matches -- Mega's existing poll-then-refuse path, never a guessed [1] and
-        //◆  never a click reaching through to nested cell content.
+        //◆ Precondition: pageName, gridName, row and column are already Refusal-validated (non-empty
+        //◆  pageName/gridName; strict positive one-based row/column). One supported table relation: the
+        //◆  matched grid itself (self::table) or its one direct table child, positively unique -- an
+        //◆  unsupported/ambiguous shape never silently resolves into or past it. Direct tbody/tr/td axes
+        //◆  (not descendant) resolve the coordinate past any nested table's own rows/cells. A cell that
+        //◆  carries ANY nested table (not(.//table)) never dispatches a click and never falls back to the
+        //◆  bare cell -- a physical click on the containing cell could still land on nested content -- so
+        //◆  it reaches the strict core's own zero-target refusal instead, same as a genuine tie among the
+        //◆  cell's own non-nested candidates (count(clickable)=1 decides that directly, no second/ownership
+        //◆  count). The legacy plain-cell fallback applies only when the cell has no nested table and no
+        //◆  qualifying clickable descendant.
         internal static string BuildGridCellClickTarget(string pageName, string gridName, string row, string column)
         {
             string grid = BuildTestIdTarget(pageName, "Grid", gridName);
-            string cell = "(" + grid + GridRowAxis + ")[" + row + "]" + GridColumnAxis + "[" + column + "]"
+            string table = "(" + grid + "/self::table | " + grid + "/table)";
+            string cell = table + GridRowAxis + "[" + row + "]" + GridColumnAxis + "[" + column + "]"
                 + "[count(" + grid + ")=1]"
-                + "[not(" + grid + LoadingMarker + ")]";
+                + "[count(" + table + ")=1]"
+                + "[not(" + grid + LoadingMarker + ")]"
+                + NoNestedTable;
             string clickable = cell + ClickableDescendant;
             return "(" + clickable + "[count(" + clickable + ")=1]) | (" + cell + "[count(" + clickable + ")=0])";
         }
