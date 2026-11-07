@@ -110,6 +110,38 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(BrowserReadKind.TextContent, verificationWait.Meaning.ReadSelection.Kind);
             Assert.Equal(EffectiveClassification.ContinuationPermitted, verificationWait.Classification);
 
+            //◆ A counted wait is classified by its WaitIntent and nothing else, exactly as every other wait
+            //◆ shape is: Neutral is neutral and Verification is continuation-permitted, over the same authored
+            //◆ count. What an expiry means for the caller is therefore this line's own WaitIntent, decided here;
+            //◆ the browser box carries no wait intent and reports only that the wait expired.
+            //◇ Asserted over a count because the classification rule reads the intent pair and never the read
+            //◇ kind: a later change that made it kind-sensitive would fail here rather than silently reclassify
+            //◇ the converted company waits.
+            foreach (WaitIntent intent in new[] { WaitIntent.Neutral, WaitIntent.Verification })
+            {
+                CommandPreparation countedWait = AuthoredCommandRules.Prepare(
+                    Line(CommandIntent.WaitCondition, wait: intent,
+                        expectedValues: ImmutableArray.Create("0"),
+                        readSelection: new BrowserReadSelection(BrowserReadKind.SelectorMatchCount, null, null,
+                            ImmutableArray<string>.Empty)),
+                    "s", TimeSpan.FromSeconds(10), "src", currentPoint: false);
+                Assert.Equal(intent, countedWait.Meaning.WaitIntent);
+                Assert.Equal(BrowserReadKind.SelectorMatchCount, countedWait.Meaning.ReadSelection.Kind);
+                Assert.Equal(intent == WaitIntent.Neutral
+                    ? EffectiveClassification.Neutral : EffectiveClassification.ContinuationPermitted,
+                    countedWait.Classification);
+                Assert.Equal(RefusalExplanation.None, countedWait.Refusal);
+                //◆ A wait is not frozen single by its own shape or by the ambient point, so a counted wait
+                //◆ polls: that is what lets the browser box observe a changing number at all.
+                Assert.False(countedWait.Meaning.SingleObservation);
+                Assert.False(AuthoredCommandRules.Prepare(
+                    Line(CommandIntent.WaitCondition, wait: intent,
+                        expectedValues: ImmutableArray.Create("0"),
+                        readSelection: new BrowserReadSelection(BrowserReadKind.SelectorMatchCount, null, null,
+                            ImmutableArray<string>.Empty)),
+                    "s", TimeSpan.FromSeconds(10), "src", currentPoint: true).Meaning.SingleObservation);
+            }
+
             CommandPreparation verifyText = AuthoredCommandRules.Prepare(
                 Line(CommandIntent.VerifyProperty, expectedValues: ImmutableArray.Create("ExpectedA", "ExpectedB"),
                     readSelection: new BrowserReadSelection(BrowserReadKind.TextContent, null, null,

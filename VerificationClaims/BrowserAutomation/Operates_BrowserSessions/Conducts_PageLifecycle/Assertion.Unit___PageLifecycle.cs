@@ -1133,6 +1133,125 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     CancellationToken.None).Conclusion);
         }
 
+        //◆ A polling count wait settles on a LATER poll when the page's own count changes to the awaited one,
+        //◆ and the first number is witnessed unsatisfied before that: one poll recorded against an observed
+        //◆ count that is not the awaited one, then a second against one that is. Both directions are proved on
+        //◆ real observed numbers -- a removal awaiting zero, and an appearance awaiting not-zero -- because a
+        //◆ count wait that only ever settled on its first read, or that read the clock instead of the page,
+        //◆ would show as one poll here.
+        //◇ The whole cut is this world's own budget and the clock is advanced exactly once, by the authored
+        //◇ interval, so the second read happens because the interval elapsed and not because anything slept.
+        //◇ The expected numbers are literals authored here; nothing computes them from the subject.
+        [Fact]
+        public void PageLifecycle_SettlesACountWaitOnTheLaterPoll_AfterWitnessingTheFirstNumberUnsatisfied()
+        {
+            var counting = new BrowserReadSelection(BrowserReadKind.SelectorMatchCount, null, null,
+                ImmutableArray<string>.Empty);
+            TimeSpan interval = TimeSpan.FromMilliseconds(100);
+
+            //◆ A removal: three matches, then none, awaiting zero.
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed,
+                call.Index == 1 ? "3" : "0");
+            PerformRequest gone = CountWait(world, session, counting, ImmutableArray.Create("0"), false,
+                interval, Budget);
+            var run = new Background<EffectFacts>(() => world.Pages.Perform(gone, CancellationToken.None));
+            world.Clock.AwaitArmed(interval, 1);
+            world.Clock.Advance(interval);
+            EffectFacts facts = run.Result();
+            Assert.Equal(EffectStatus.Concluded, facts.Status);
+            Assert.Equal(ObjectiveResultKind.Succeeded, facts.Conclusion);
+            Assert.False(facts.BudgetExpired);
+            Assert.Equal(2, facts.Polls.Length);
+            Assert.False(facts.Polls[0].Satisfied);
+            Assert.True(facts.Polls[1].Satisfied);
+            Assert.Equal(2, world.Log.Count("page1.Observe:SelectorMatchCount"));
+            //◆ The settling observation is the changed count, compared against the authored one.
+            ComparisonCell settled = Assert.Single(Assert.Single(facts.Details).Cells);
+            Assert.Equal("0", settled.ProtectedObserved);
+            Assert.Equal("0", settled.ProtectedExpected);
+            Assert.True(settled.Matched);
+            Assert.True(facts.CompletionObserved);
+            Assert.False(facts.DeliveryObserved);
+
+            //◆ An appearance: none, then two, awaiting NOT zero. The negated polarity is this wait's whole
+            //◆ condition, and an observed zero is what must leave it unsatisfied on the first poll.
+            var appearing = World();
+            var second = new ScriptedPage(appearing.Log, "page1");
+            appearing.Chrome.Prepare(second);
+            SessionRef other = appearing.Established();
+            second.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed,
+                call.Index == 1 ? "0" : "2");
+            PerformRequest appeared = CountWait(appearing, other, counting, ImmutableArray.Create("0"), true,
+                interval, Budget);
+            var appearRun = new Background<EffectFacts>(() =>
+                appearing.Pages.Perform(appeared, CancellationToken.None));
+            appearing.Clock.AwaitArmed(interval, 1);
+            appearing.Clock.Advance(interval);
+            EffectFacts appearFacts = appearRun.Result();
+            Assert.Equal(ObjectiveResultKind.Succeeded, appearFacts.Conclusion);
+            Assert.Equal(2, appearFacts.Polls.Length);
+            Assert.False(appearFacts.Polls[0].Satisfied);
+            Assert.True(appearFacts.Polls[1].Satisfied);
+            ComparisonCell appearedCell = Assert.Single(Assert.Single(appearFacts.Details).Cells);
+            Assert.Equal("2", appearedCell.ProtectedObserved);
+            Assert.True(appearedCell.Matched);
+        }
+
+        //◆ A count wait whose number never arrives is decided by its own cut, not by a settled negative: the
+        //◆ single-observation shortcut cannot fire on a polling request, so the mismatch is observed and the
+        //◆ wait then expires. This box reports that as WaitExpired with the budget recorded expired and the
+        //◆ last observed count kept, under either polarity; what an expiry MEANS for the caller is the authored
+        //◆ line's own WaitIntent rule, which this request does not carry and this box never decides.
+        //◇ The clock is advanced by the whole bound exactly once, so the expiry is the cut's and the recorded
+        //◇ poll is a real completed read of a real number -- a wait that expired without observing anything, or
+        //◇ one that turned the mismatch into a settled failure, would each differ here.
+        [Fact]
+        public void PageLifecycle_ExpiresACountWaitOnAPersistentMismatch_KeepingItsObservedCount()
+        {
+            var counting = new BrowserReadSelection(BrowserReadKind.SelectorMatchCount, null, null,
+                ImmutableArray<string>.Empty);
+            foreach (bool negated in new[] { false, true })
+            {
+                var world = World();
+                var page = new ScriptedPage(world.Log, "page1");
+                //◆ The one number this page ever reports, and the authored one it never equals.
+                page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed,
+                    negated ? "0" : "3");
+                world.Chrome.Prepare(page);
+                SessionRef session = world.Established();
+                TimeSpan bound = TimeSpan.FromSeconds(1);
+                var run = new Background<EffectFacts>(() => world.Pages.Perform(CountWait(world, session,
+                    counting, ImmutableArray.Create("0"), negated, bound, bound), CancellationToken.None));
+                world.Clock.AwaitArmed(bound, 1);
+                world.Clock.Advance(bound);
+                EffectFacts facts = run.Result();
+                Assert.Equal(EffectStatus.Concluded, facts.Status);
+                Assert.Equal(ObjectiveResultKind.WaitExpired, facts.Conclusion);
+                Assert.True(facts.BudgetExpired);
+                //◆ The mismatch was observed: one completed poll, unsatisfied, over a real counted cell.
+                Assert.False(Assert.Single(facts.Polls).Satisfied);
+                Assert.True(facts.CompletionObserved);
+                ComparisonCell mismatched = Assert.Single(Assert.Single(facts.Details).Cells);
+                Assert.Equal(negated ? "0" : "3", mismatched.ProtectedObserved);
+                Assert.Equal("0", mismatched.ProtectedExpected);
+                Assert.False(mismatched.Matched);
+                Assert.Equal(1, world.Log.Count("page1.Observe:SelectorMatchCount"));
+            }
+        }
+
+        //◆ One polling selector-count wait with the stated authored count, polarity, interval and whole bound.
+        private static PerformRequest CountWait(PageLifecycleWorld world, SessionRef session,
+            BrowserReadSelection counting, ImmutableArray<string> expected, bool negated, TimeSpan interval,
+            TimeSpan bound)
+        {
+            return new PerformRequest(session, CommandIntent.WaitCondition, "#rows", null, expected, null,
+                interval, world.Cut(bound), counting, false, MatchRule.OrdinalEquals, negated);
+        }
+
         //◆ One selector-count request on the stated intent, expectation, rule and polarity.
         private static PerformRequest Counted(PageLifecycleWorld world, SessionRef session,
             BrowserReadSelection counting, CommandIntent intent, ImmutableArray<string> expected,
