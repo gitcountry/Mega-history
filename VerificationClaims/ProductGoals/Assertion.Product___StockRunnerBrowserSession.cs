@@ -539,6 +539,125 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
+        //◆ The clear command is reached the way a company script reaches it: the stock runner's own binder
+        //◆ calls it by name on this fixture object, routed through the already-owned strict single-target
+        //◆ ReplaceText with an empty desired value (same company target mapping and validation as
+        //◆ HWidgetElementIdentifiedBySetText, Component.Computation___FitSharpVocabulary.cs). The seeded value
+        //◆ is set and read back through the same real session before the clear, so the later empty read is a
+        //◆ true readback and not an assumed default; the row after it still passes, which is this course's
+        //◆ healthy-progress witness into release.
+        //◇ #field is the fixture page's own empty text input; "*field" is its literal company id
+        //◇ (CompanyTargetMapping.BuildTestIdTarget's leading-* form), the same id form the unit assertions use.
+        [Fact]
+        public void StockRunnerScript_ClearsASeededFieldThroughThePfbnMember_AndReadsItBackEmpty()
+        {
+            var runnerCase = new StockRunnerCase();
+            SlimRun run = runnerCase.Run(
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecution", "ct-attempt-1", "", "ct-invocation-1",
+                    "ct-runner-1", "ct-script-1", "", "", ""),
+                StockRunnerCase.Step("await-host-exit", runnerCase.RuntimeImage, "200"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
+                    "EstablishSession", runnerCase.Page),
+                StockRunnerCase.Step("call", "HWidgetElementIdentifiedBySetText", "*field", "", "", "seeded-value"),
+                StockRunnerCase.Step("call", "HGetElementAttributeAndAttributeName", "#field", "value"),
+                StockRunnerCase.Step("call", "HWidgetElementIdentifiedByClearText", "*field", "", ""),
+                StockRunnerCase.Step("call", "HGetElementAttributeAndAttributeName", "#field", "value"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "2", CourseGroup,
+                    "VerifyProperty", "#greeting\ttext\tHello Mega"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "3", CourseGroup, "EndSession", ""),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"),
+                StockRunnerCase.Step("await-host-exit", runnerCase.RuntimeImage, "20000"));
+
+            Assert.True(run.Launch.NormalCompletion, run.Describe());
+            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
+            Assert.Equal(11, run.Answers.Length);
+            Assert.Equal("0", run.RunnerExit);
+            Assert.True(run.Drained, run.Describe());
+
+            Assert.Equal(PassedRow, run.Answers[2]);
+            Assert.Equal(Void, run.Answers[3]);
+            Assert.Equal("seeded-value", run.Answers[4]);
+            Assert.Equal(Void, run.Answers[5]);
+            Assert.Equal("", run.Answers[6]);
+            Assert.Equal(PassedRow, run.Answers[7]);
+            Assert.Equal(PassedRow, run.Answers[8]);
+            Assert.Contains(run.Answers[9], new[] { "Released: Succeeded", "Released: outcome unknown" });
+            Assert.Equal(Void, run.Answers[10]);
+
+            List<HostExit> hostExits = ReadHostExits(run);
+            Assert.Equal(2, hostExits.Count);
+            Assert.Equal("running", hostExits[0].Standing);
+            Assert.NotNull(hostExits[0].Pid);
+            Assert.NotNull(hostExits[0].Created);
+            Assert.Equal("exited", hostExits[1].Standing);
+            Assert.Equal("0", hostExits[1].ExitCode);
+            Assert.Equal(hostExits[0].Pid, hostExits[1].Pid);
+            Assert.Equal(hostExits[0].Created, hostExits[1].Created);
+
+            //◆ The public record of the seed and the clear: each one's own exact raw cells (REQ-022) and its
+            //◆ own accepted (Succeeded) effect, read with the same status/fault check an partial page still
+            //◆ satisfies (Assertion.Product___BrowserReadSelection.cs), since both rows sit in this one request.
+            Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
+            CommandRun locate = runnerCase.Command(environment, "--mega-review", "locate", "--test", "ct-script-1",
+                "--format", "json");
+            Assert.True(locate.Launch.NormalCompletion && locate.Launch.SingleProcess, locate.Describe());
+            Assert.Equal(0, locate.Launch.ExitCode);
+            string executionId, activationId;
+            using (JsonDocument document = JsonDocument.Parse(locate.Output))
+            {
+                JsonElement items = document.RootElement.GetProperty("answer").GetProperty("items");
+                Assert.Equal(1, items.GetArrayLength());
+                JsonElement binding = items[0].GetProperty("binding");
+                executionId = binding.GetProperty("executionId").GetString();
+                activationId = binding.GetProperty("activationId").GetString();
+            }
+            CommandRun finalWait = runnerCase.Command(environment, "--mega-final-wait", "--report-file",
+                runnerCase.NewFile("clear-text-final-wait.txt"), "--execution", executionId, activationId,
+                "--timeout-seconds", "30", "--poll-ms", "500");
+            Assert.True(finalWait.Launch.NormalCompletion && finalWait.Launch.SingleProcess, finalWait.Describe());
+            Assert.Equal(0, finalWait.Launch.ExitCode);
+
+            CommandRun rows = runnerCase.Command(environment, "--mega-review", "rows", "--execution", executionId,
+                "--activation", activationId, "--format", "json", "--max-items", "50", "--max-bytes", "1048576");
+            Assert.True(rows.Launch.NormalCompletion && rows.Launch.SingleProcess, rows.Describe());
+            Assert.Equal(0, rows.Launch.ExitCode);
+            JsonElement seedRow = default(JsonElement), clearRow = default(JsonElement);
+            bool seedFound = false, clearFound = false;
+            using (JsonDocument document = JsonDocument.Parse(rows.Output))
+            {
+                JsonElement answer = document.RootElement.GetProperty("answer");
+                string status = answer.GetProperty("status").GetString();
+                Assert.True(status == "Found" || status == "Partial", "an unhealthy rows page: " + status);
+                Assert.Equal("None", answer.GetProperty("fault").GetString());
+                Assert.Equal("0", answer.GetProperty("unknownExcluded").GetString());
+                foreach (JsonElement entry in answer.GetProperty("timeline").EnumerateArray())
+                {
+                    JsonElement command;
+                    if (!entry.TryGetProperty("command", out command) || command.ValueKind == JsonValueKind.Null) continue;
+                    if (command.GetProperty("result").ValueKind == JsonValueKind.Null) continue;
+                    string originalCommand = command.GetProperty("admission").GetProperty("meaning")
+                        .GetProperty("originalCommand").GetString();
+                    if (originalCommand == "HWidgetElementIdentifiedBySetText") { seedRow = command.Clone(); seedFound = true; }
+                    else if (originalCommand == "HWidgetElementIdentifiedByClearText") { clearRow = command.Clone(); clearFound = true; }
+                }
+            }
+            Assert.True(seedFound, "the public record names no HWidgetElementIdentifiedBySetText row");
+            Assert.True(clearFound, "the public record names no HWidgetElementIdentifiedByClearText row");
+            AssertOriginalRow(seedRow, "HWidgetElementIdentifiedBySetText", "*field", "", "", "seeded-value");
+            AssertOriginalRow(clearRow, "HWidgetElementIdentifiedByClearText", "*field", "", "");
+        }
+
+        private static void AssertOriginalRow(JsonElement command, params string[] originalFields)
+        {
+            var fields = new List<string>();
+            foreach (JsonElement cell in command.GetProperty("admission").GetProperty("meaning")
+                .GetProperty("originalFields").EnumerateArray()) fields.Add(cell.GetString());
+            Assert.Equal(originalFields, fields.ToArray());
+            Assert.Equal("Succeeded", command.GetProperty("result").GetProperty("kind").GetString());
+        }
+
         //◆ Two real stock Slim constructions on the same owned data/deployment route, sharing one testName, run
         //◆  one after the other: the runtime's own Activate refuses a second execution while an earlier one on
         //◆  the same runner scope is not yet settled (PredecessorUnsettled, confirmed by a real run), so this

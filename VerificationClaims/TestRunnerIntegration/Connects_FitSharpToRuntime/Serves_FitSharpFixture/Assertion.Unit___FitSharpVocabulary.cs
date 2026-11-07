@@ -673,6 +673,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 "contains(substring-before(@class, 'scrollbar-hidden'), 'idden') or contains(substring-after(@class, 'scrollbar-hidden'), 'idden')))])]",
                 setText.Target);
             Assert.Equal("Ada", setText.ProtectedValue);
+            //◆ Same company target mapping as HWidgetElementIdentifiedBySetText, routed to the same
+            //◆  CommandIntent.ReplaceText, but with an empty ProtectedValue: the owned clear, never a
+            //◆  synthetic SetText row.
+            AuthoredLine clearText = CrossesMapped("HWidgetElementIdentifiedByClearText", "ListPage", "", "");
+            Assert.Equal(CommandIntent.ReplaceText, clearText.Intent);
+            Assert.Equal(setText.Target, clearText.Target);
+            Assert.Equal("", clearText.ProtectedValue);
             Refused("HWidgetClickOnElementIdentifiedBy", "", "Row", "save-3");
             Refused("HWidgetClickOnElementIdentifiedBy", "ListPage", "", "save-3");
             Refused("HWidgetClickOnElementIdentifiedBy", "ListPage", "Row");
@@ -680,6 +687,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Refused("HWidgetElementIdentifiedBySetText", "", "Row", "save-3", "Ada");
             Refused("HWidgetElementIdentifiedBySetText", "ListPage", "", "save-3", "Ada");
             Refused("HWidgetElementIdentifiedBySetText", "ListPage", "Row", "save-3");
+            Refused("HWidgetElementIdentifiedByClearText", "", "Row", "save-3");
+            Refused("HWidgetElementIdentifiedByClearText", "ListPage", "", "save-3");
+            Refused("HWidgetElementIdentifiedByClearText", "ListPage", "Row");
+            Refused("HWidgetElementIdentifiedByClearText", "ListPage", "Row", "save-3", "extra");
         }
 
         [Fact]

@@ -92,6 +92,13 @@ namespace Mega.Automation.RunnerIntegration
             SubmitCompany(ImmutableArray.Create("HWidgetElementIdentifiedBySetText", pageName, type, identifier, text));
         }
 
+        //◆ Same company target forwarding as HWidgetElementIdentifiedBySetText, with no text cell: the
+        //◆  fixture-serving vocabulary routes this to the already-owned strict ReplaceText with an empty value.
+        public void HWidgetElementIdentifiedByClearText(string pageName, string type, string identifier)
+        {
+            SubmitCompany(ImmutableArray.Create("HWidgetElementIdentifiedByClearText", pageName, type, identifier));
+        }
+
         //◆ Close ends the active UI session. EndExecution remains the explicit execution boundary.
         //◇ The legacy elapsed-time return is replaced by the recorded command timings.
         public void Close()
