@@ -110,9 +110,24 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 + "<div id=turkish>ıstanbul KELVINK Ä</div>"
                 + "<div id=quoted>it's \"fine\"</div>"
                 + "<p class=twin>dup</p><p class=twin>dup</p>"
-                + "<div id=unreadable><span id=throws></span></div>"
-                + "<script>Object.defineProperty(document.getElementById('throws'),'textContent',"
-                + "{get(){throw new Error('selected getter');}});</script>", page =>
+                + "<div id=unreadable>x</div>"
+                //◆ The page makes the ONE evaluation this case needs to be unreadable fail, and only that one:
+                //◆  an own property on the document object itself shadows the real evaluate, throws when the
+                //◆  context node is #unreadable, and delegates to the captured real implementation for every
+                //◆  other node. #unreadable's own text would otherwise satisfy the probe below, so the arm
+                //◆  distinguishes "the query could not be run" from both answers it could have given.
+                //◇ Overriding the document INSTANCE rather than Document.prototype is what makes this
+                //◇ realm-independent: the own property belongs to the one shared document object, so the
+                //◇ provider's in-page function sees it whichever JavaScript realm that function is compiled in,
+                //◇ while a prototype patch would only be visible in the realm it was applied to. The earlier
+                //◇ shape of this arm overrode a JS textContent getter, which XPath never calls -- it reads the
+                //◇ node's string value from the tree -- so the real provider correctly answered Completed and
+                //◇ the arm was asserting a premise the production path does not have.
+                + "<script>(function(){var real=document.evaluate.bind(document);"
+                + "Object.defineProperty(document,'evaluate',{configurable:true,writable:true,"
+                + "value:function(expression,node){"
+                + "if(node&&node.id==='unreadable'){throw new Error('selected evaluate failure');}"
+                + "return real.apply(null,arguments);}});})();</script>", page =>
             {
                 //◆ normalize-space collapses interior runs and strips the XML whitespace at both ends, so the
                 //◆ probe is the collapsed form and the raw form does not match.
@@ -191,10 +206,20 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ProviderObservation ambiguous = Probe(page, BrowserReadKind.TextProbeFull, ".twin", "dup", "dup");
                 Assert.Equal(ProviderOperationStatus.Failed, ambiguous.Status);
                 Assert.Equal("read:target-duplicate", ambiguous.ProviderCode);
+                //◆ An evaluation that could not be run is unknown, and says so in the same shape every other
+                //◆ unreadable query in this provider does: one Unavailable detail carrying no cell at all. The
+                //◆ probe asks for this element's own text, which the predicate would have matched, so neither
+                //◆ "true" nor a completed "false" could be mistaken for this answer.
                 ProviderObservation unreadable = Probe(page, BrowserReadKind.TextProbeFull, "#unreadable", "x",
                     "x");
                 Assert.Equal(ProviderOperationStatus.CompletionUnknown, unreadable.Status);
-                Assert.Empty(unreadable.Details);
+                Assert.Equal("read:query-unreadable", unreadable.ProviderCode);
+                Assert.Equal(Disposition.Unavailable, Assert.Single(unreadable.Details).Observation);
+                Assert.Empty(unreadable.Details[0].Cells);
+                //◆ And the override is confined to that one node: the same predicate over a different element
+                //◆ still evaluates, so nothing above was answered by a globally broken engine.
+                Assert.Equal("true", Actual(Probe(page, BrowserReadKind.TextProbeFull, "#host", "Hello Mega",
+                    "Hello Mega")));
 
                 //◆ A probe missing either side names no predicate and is refused before any evaluation.
                 Assert.Equal(ProviderOperationStatus.Failed,

@@ -15,6 +15,7 @@ namespace Mega.Tests.ProductGoals
         //◇ The fixture retains the status separator even when its detail message is empty.
         private const string PassedRow = "Passed: ";
         private const string Void = "/__VOID__/";
+        private const string SlimException = "__EXCEPTION__:";
 
         [Fact]
         public void StockRunner_NeutralWaitExpiresNormally_AndLaterProgressEndsSucceeded()
@@ -236,11 +237,19 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(PassedRow, run.Answers[5]);
             //◆ The mismatch row actually failed, and it failed as a continued failure rather than stopping the
             //◆  page: the rows after it ran and passed, which is this course's healthy-progress witness.
-            Assert.StartsWith("FailedContinue", run.Answers[6], StringComparison.Ordinal);
+            //◆ A supported failure is reported by this fixture as a thrown ArgumentException carrying the row's
+            //◆  own message, so the stock Slim answer for it is an exception cell rather than a status cell. The
+            //◆  assertion is on that message EXACTLY -- the mapped status name, then ": " and the runtime's own
+            //◆  (here empty) message -- so a different status, or a failure arriving as anything but this
+            //◆  fixture's own supported throw, fails here.
+            Assert.Equal("FailedContinue: ", Thrown(run.Answers[6]));
             Assert.Equal(PassedRow, run.Answers[7]);
             Assert.Equal(PassedRow, run.Answers[8]);
             Assert.Equal(PassedRow, run.Answers[9]);
-            Assert.Contains(run.Answers[10], new[] { "Released: Succeeded", "Released: outcome unknown" });
+            //◆ One row of this course really failed, so its execution's own release outcome is Failed. That is
+            //◆  this course's terminal, not a degradation: the release itself answered, and the rows after the
+            //◆  failure passed.
+            Assert.Equal("Released: Failed", run.Answers[10]);
             Assert.Equal(Void, run.Answers[11]);
             Assert.Equal("0", run.RunnerExit);
             Assert.True(run.Drained, run.Describe());
@@ -309,7 +318,27 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("Succeeded", FindCommand(timeline, coursePage, courseGroup, "7")
                 .GetProperty("result").GetProperty("kind").GetString());
 
-            AssertPublished(runnerCase, environment, executionId, activationId);
+            //◆ Published and verified like any other course, with this one's own Failed terminal: the failed row
+            //◆  is a recorded verdict, and publication, the final wait and cleanup are unaffected by it.
+            AssertPublished(runnerCase, environment, executionId, activationId, "Failed");
+        }
+
+        //◆ The whole message of the ArgumentException a Slim exception answer carries, or null for any other
+        //◆  answer. FitSharp reports a thrown row as "__EXCEPTION__:" then the exception's own text, and the
+        //◆  fixture member is reached by reflection, so the supported throw arrives wrapped and its own type and
+        //◆  message appear inside that text; the message ends at the first line break before the stack.
+        //◇ The same accessor shape Assertion.Product___FixtureEntry.cs already uses for this exact
+        //◇ representation, kept local to this file rather than shared: it reads one known answer format and is
+        //◇ not a parser for anything else.
+        private static string Thrown(string answer)
+        {
+            const string Marker = "System.ArgumentException: ";
+            int at = answer != null && answer.StartsWith(SlimException, StringComparison.Ordinal)
+                ? answer.IndexOf(Marker, StringComparison.Ordinal) : -1;
+            if (at < 0) return null;
+            string text = answer.Substring(at + Marker.Length);
+            int end = text.IndexOf("\r\n", StringComparison.Ordinal);
+            return end < 0 ? text : text.Substring(0, end);
         }
 
         //◆ The one compared cell of one observation detail of a recorded command row.
@@ -495,8 +524,11 @@ namespace Mega.Tests.ProductGoals
         //◆ No FailureVideo/VerificationStills obligation is declared for this case's settings, so a completed
         //◆  publication never claims an MP4 here; readiness alone names the selected profile's actual expected
         //◆  output as ready, and Verified binds this exact execution/activation, not merely a path.
+        //◆ outcome is the execution's own terminal outcome, which a course containing a real failed row reports
+        //◆  as Failed rather than Succeeded. Readiness and the verified local publication are the same either
+        //◆  way: a failed row is a recorded verdict, not a publication fault.
         private static void AssertPublished(StockRunnerCase runnerCase, Dictionary<string, string> environment,
-            string executionId, string activationId)
+            string executionId, string activationId, string outcome = "Succeeded")
         {
             CommandRun overview = runnerCase.Command(environment, "--mega-review", "overview", "--execution",
                 executionId, "--activation", activationId, "--format", "json");
@@ -508,7 +540,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal("Found", answer.GetProperty("status").GetString());
                 Assert.Equal("Published", answer.GetProperty("readiness").GetProperty("kind").GetString());
                 JsonElement overviewBody = answer.GetProperty("overview");
-                Assert.Equal("Succeeded", overviewBody.GetProperty("terminal").GetProperty("outcome").GetString());
+                Assert.Equal(outcome, overviewBody.GetProperty("terminal").GetProperty("outcome").GetString());
                 JsonElement local = overviewBody.GetProperty("localPublication");
                 Assert.NotEqual(JsonValueKind.Null, local.ValueKind);
                 Assert.Equal("Verified", local.GetProperty("standing").GetString());
