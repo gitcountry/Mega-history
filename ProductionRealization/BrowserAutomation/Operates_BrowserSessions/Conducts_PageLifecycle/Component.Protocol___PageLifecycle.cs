@@ -55,7 +55,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         public SessionAnswer EstablishSession(EstablishSessionRequest request, CancellationToken cancellation)
         {
-            var course = new Course(false);
+            var course = new Course(false, false);
             if (request == null || !Valid(request.Binding) || request.Scope == null || string.IsNullOrEmpty(request.StartLocation) || !Valid(request.Attempt)) return RefusedSession(course, BrowserRefusal.Invalid);
             if (!_cleanup.Admit(request.Binding, request.Scope)) return RefusedSession(course, BrowserRefusal.SessionClosed);
             IOutstandingOperation operation;
@@ -73,7 +73,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         public SessionEndAnswer EndSession(EndSessionRequest request, CancellationToken cancellation)
         {
-            var course = new Course(false);
+            var course = new Course(false, false);
             if (request == null || request.Session == null || string.IsNullOrEmpty(request.Session.SessionId) || request.AuthoredTarget == null || !Valid(request.Attempt)) return EndAnswer(RefusedSession(course, BrowserRefusal.Invalid));
             ExecutionBinding binding;
             PageAdmission found = _pages.FindBinding(request.Session, out binding);
@@ -143,9 +143,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         public EffectFacts Perform(PerformRequest request, CancellationToken cancellation)
         {
-            if (!Valid(request)) return RefusedEffect(new Course(false), BrowserRefusal.Invalid);
+            if (!Valid(request)) return RefusedEffect(new Course(false, false), BrowserRefusal.Invalid);
             bool stateChanging = StateChanging(request.Intent);
-            var course = new Course(request.Intent == CommandIntent.WaitCondition);
+            var course = new Course(request.Intent == CommandIntent.WaitCondition, Counting(request.ReadSelection));
             ExecutionBinding binding;
             PageAdmission found = _pages.FindBinding(request.Session, out binding);
             if (found != PageAdmission.InUse) return RefusedEffect(course, Refusal(found));
@@ -308,6 +308,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 //◆  there. It is NOT a mismatch, so it must not be read as one; it is why this observation left
                 //◆  the comparison unfinished.
                 bool undecided = false;
+                //◆ True when THIS attempt actually established the count a counting read asked about. A
+                //◆  completed provider call is not enough on its own: the count is the one observed cell, so a
+                //◆  call that completed without answering it has established no count to be negative about.
+                bool countObserved = false;
                 if (observed != null)
                 {
                     ImmutableArray<string> expected = ObservedComparison.Expected(request.ReadSelection, request.ExpectedValues);
@@ -338,6 +342,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         && (request.Intent == CommandIntent.ObserveValue
                             ? ObservedComparison.Qualified(details, request.ReadSelection)
                             : ObservedComparison.Satisfied(details, expected));
+                    countObserved = status == ProviderOperationStatus.Completed
+                        && CountEstablished(details, request.ReadSelection);
                     course.ProviderCode = observed.ProviderCode;
                     course.Details = details;
                     course.Collect(observed.Diagnostics, observed.Collection);
@@ -349,12 +355,20 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 //◆  settled the provider's part of it was: the page was read, but what the row asked about it was
                 //◆  never decided, under either polarity. So it is not this operation's negative, and a single
                 //◆  observation of it leaves the conclusion unestablished rather than failing the row.
+                //◆ A COUNTING read has one more requirement here, for the same reason: its negative may rest only
+                //◆  on a count it actually read. A completed call that answered no count cell establishes nothing
+                //◆  about how many targets there are, so a single observation of it is unknown, not "not this
+                //◆  many" -- and under the negated polarity it is not "this many" either.
                 bool settledNegative = request.SingleObservation && status == ProviderOperationStatus.Completed
-                    && !satisfied && !undecided;
+                    && !satisfied && !undecided
+                    && (!Counting(request.ReadSelection) || countObserved);
                 course.Settled(status == ProviderOperationStatus.Completed || status == ProviderOperationStatus.Failed, satisfied, status == ProviderOperationStatus.Failed || settledNegative);
                 //◆ Carried to the one conclusion so the cut's own expiry can tell "this did not match" from "what
                 //◆  the row asked was never decided"; it is the LAST read's, which is the read the answer is of.
                 course.Undecided = undecided;
+                //◆ The same, per attempt: the count this operation may conclude from is the one its LAST
+                //◆  attempted read established, so an attempt that established none replaces an earlier one's.
+                course.CountObserved = countObserved;
                 bool lost = status == ProviderOperationStatus.ConnectionLost || status == ProviderOperationStatus.PageClosed;
                 if (lost)
                 {
@@ -544,8 +558,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◇ Literal reading is untouched by construction: Undecided is set only where an engine was asked,
             //◇  and a literal row asks none, so an ordinary verification's and an ordinary wait's expiry law
             //◇  are both exactly the one above.
+            //◆ A COUNTING read has the same exception for the same reason, on its own fact: a count's negative
+            //◆  may rest only on a count that was read. So an expiry before registration or before the first
+            //◆  read, an operation whose every attempt answered no count, and one whose LAST attempted read
+            //◆  answered none, each conclude nothing -- there is no observed number to be wrong about.
+            //◆ An expiry merely BETWEEN polls after a count was read keeps the ordinary law: that operation has
+            //◆  its observed count, nothing later put it in doubt, and the budget then ran out, which is exactly
+            //◆  WaitExpired. An attempted read that established nothing is what differs from that, not time.
+            //◇ Scoped to this read kind by Counting alone, so no other read, no action and no session path can
+            //◇  reach it; an attempt that satisfied the count never arrives here, because a satisfied read
+            //◇  returns before expiry can be decided, and a count first available after expiry cannot pass.
             if (end == CutEnd.Expired)
-                return course.Undecided
+                return course.Undecided || course.Counting && !course.CountObserved
                     ? Effect(course, EffectStatus.CompletionUnknown, closing.Observed, budgetExpired: true)
                     : Effect(course, EffectStatus.Concluded, closing.Observed, course.Wait ? ObjectiveResultKind.WaitExpired : ObjectiveResultKind.Failed, budgetExpired: true);
             if (!course.ProviderWork)
@@ -810,18 +834,35 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return read != null && read.Kind == BrowserReadKind.SelectorMatchCount;
         }
 
+        //◆ Whether a counting read's own observation actually carries the count. It is the comparison owner's
+        //◆  existing read qualification -- exactly one detail holding exactly one genuinely Observed cell with
+        //◆  text -- and then this box's own existing canonical spelling applied to that cell's observed value.
+        //◆  No second parser and no new carrier: the two rules already in use decide it between them.
+        //◆ So a completed call that answered no cell, more than one cell, a cell this read did not ask for, an
+        //◆  Absent or Unavailable cell, or text that is not a count, each establish NO count. The qualification
+        //◆  is what makes the one cell below reachable by position rather than by search.
+        //◇ Only ever asked of a counting selection; any other read answers false and is left entirely alone.
+        private static bool CountEstablished(ImmutableArray<CommandDetail> details, BrowserReadSelection read)
+        {
+            if (!Counting(read) || !ObservedComparison.Qualified(details, read)) return false;
+            return CanonicalCount(details[0].Cells[0].ProtectedObserved);
+        }
+
         //◆ The one canonical spelling of a count: "0", or a nonzero leading digit then digits, all ASCII, with
         //◆  no sign, space or separator, and representable as a nonnegative Int32. Parsed by this rule rather
         //◆  than by a culture-sensitive conversion, so the admitted set is the same on every host.
-        private static bool CanonicalCount(string expected)
+        //◆ The same rule answers both sides, deliberately: it says which authored value is a count to ask for,
+        //◆  and which observed value is a count that was answered. One spelling, so neither side can be a count
+        //◆  the other would not recognise.
+        private static bool CanonicalCount(string count)
         {
-            if (string.IsNullOrEmpty(expected)) return false;
-            if (expected == "0") return true;
-            if (expected[0] < '1' || expected[0] > '9') return false;
+            if (string.IsNullOrEmpty(count)) return false;
+            if (count == "0") return true;
+            if (count[0] < '1' || count[0] > '9') return false;
             long value = 0;
-            for (int at = 0; at < expected.Length; at++)
+            for (int at = 0; at < count.Length; at++)
             {
-                char digit = expected[at];
+                char digit = count[at];
                 if (digit < '0' || digit > '9') return false;
                 value = value * 10 + (digit - '0');
                 if (value > int.MaxValue) return false;
@@ -960,9 +1001,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             private int _observedSpans;
             private int _attachedSpans;
 
-            internal Course(bool wait)
+            internal Course(bool wait, bool counting)
             {
                 Wait = wait;
+                Counting = counting;
                 Members = ImmutableArray<ProcessRef>.Empty;
                 Details = ImmutableArray<CommandDetail>.Empty;
             }
@@ -979,6 +1021,16 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆  Assigned per observation rather than accumulated, because the conclusion is the LAST read's: a
             //◆  poll that was undecided and a later one that decided leave a decided operation.
             internal bool Undecided { get; set; }
+            //◆ This request reads a selector count, decided once from its own selection. A count's negative may
+            //◆  rest only on a count that was actually read, so the conclusion needs to know which kind of read
+            //◆  this was; every other read is unaffected by the two members below.
+            internal bool Counting { get; }
+            //◆ The LAST attempted read established this request's own count: the provider completed AND answered
+            //◆  the one canonically spelled count cell. False until an attempt does that, so an operation that
+            //◆  expired before registration or before its first read has it false with nothing to undo.
+            //◆ Assigned per attempt, never accumulated: an earlier read's count is not this attempt's answer, so
+            //◆  a prior miss cannot turn a later attempted unknown into a current known result.
+            internal bool CountObserved { get; set; }
             internal IssueStatus? IssueAnswer { get; set; }
             internal EffectIssuance Issued { get; set; }
             internal ObservationTime Started { get; set; }
