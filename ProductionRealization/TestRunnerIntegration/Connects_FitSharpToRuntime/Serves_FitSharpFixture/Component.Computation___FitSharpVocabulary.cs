@@ -431,8 +431,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return null;
         }
 
-        //◆ The two spellings of that set which assert their comparison does NOT hold; every other admitted
-        //◆ spelling asserts that it does.
+        //◆ These spellings invert the result of their selected comparison.
         private static bool NegatedBy(string field)
         {
             return Is(field, "NotEquals") || Is(field, "NotContains") || Is(field, "NotMatches");
@@ -450,8 +449,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private const int PatternCellMinimumLength = 7;
         private const string PatternCellPrefix = "REGEX(";
 
-        //◆ Legacy's own REGEX(p) spelling: p is the bare pattern, taken literally between the fixed wrapper.
-        //◆  Any other cell, including "REGEX()" with nothing inside, fails this and stays/is refused literal.
+        //◆ Recognizes the exact REGEX(p) wrapper. Refusal rejects an empty pattern before translation.
         private static bool IsPatternCell(string cell)
         {
             if (cell == null || cell.Length < PatternCellMinimumLength || cell[cell.Length - 1] != ')') return false;
