@@ -42,8 +42,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //◆  retirement looks at it again — announce, pin, one challenge, verify — once per admitted pass and without
     //◆  waiting, inside the one lease its first admitted cut opened, and always before the disposal that would end
     //◆  the subject. A start that staged no channel at all can only be honestly Owed, and says so.
-    //◇ The old no-Node restriction was this file's own SDK-specific rule, not a product guarantee; Root's
-    //◇  Playwright choice supersedes it, and the driver is named here instead of being dropped.
     //◆ One launch attempt per provider: once a launch was submitted, whatever its outcome (refused, failed,
     //◆  expired, unknown, or a browser later lost), no later Open launches again; those Opens answer Failed
     //◆  (browser-not-connected) or Closed (browser-lost). A new browser needs a new provider.
@@ -110,9 +108,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private readonly TimeProvider _time;
         private readonly Func<string> _witnessAsset;
         private readonly object _gate = new object();
-        //◆ TEMPORARY instrumentation, to be removed with the repair it is diagnosing: each entry carries the
-        //◆  task and the name of the member that submitted it. The ledger's own rules are unchanged - one entry
-        //◆  per Own call, duplicates kept, and each settlement removing exactly one matching entry.
+        //◆ each entry carries the task and the name of the member that submitted it (the name is diagnostic
+        //◆  only); the ledger's own rules: one entry per Own call, duplicates kept, and each settlement removes
+        //◆  exactly one matching entry.
         private readonly List<KeyValuePair<Task, string>> _pending = new List<KeyValuePair<Task, string>>();
         private readonly List<SdkPage> _pages = new List<SdkPage>();
         private readonly List<Profile> _profiles = new List<Profile>();
@@ -2185,7 +2183,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         }
 
         //◆ origin is the compiler-supplied name of the member that asked for this work, carried only so a
-        //◆  surviving entry can be named. It is TEMPORARY instrumentation: nothing reads it to decide anything.
+        //◆  surviving entry can be named; diagnostic only, nothing reads it to decide anything.
         private void Own(Task task, [CallerMemberName] string origin = null)
         {
             lock (_gate)
