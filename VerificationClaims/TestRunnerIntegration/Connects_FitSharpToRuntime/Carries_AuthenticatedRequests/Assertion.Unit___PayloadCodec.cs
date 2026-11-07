@@ -195,6 +195,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         //◇ would survive: a one-byte intent code is written as an int32, so the low byte alone states it.
         private const byte UndeclaredIntentCode = 0xFF;
 
+        //◆ The same kind of sentinel for the read selection's kind bound, and for the same reason: reserved by no
+        //◆  member, far above the bound rather than one past it, so appending a kind cannot legalise it.
+        private const byte UndeclaredKindCode = 0xFF;
+
         [Fact]
         public void DecodeExecute_RefusesAnUndeclaredIntent_AndALineTruncatedBeforeItsTimeout()
         {
@@ -320,6 +324,22 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Null(older.ProbeValue);
             Assert.Null(older.ProbeText);
 
+            //◆ The appended selector-count kind crosses this version and adds no field: a counting selection
+            //◆ carries not one byte more than any other non-probe kind, so it encodes to the same length as the
+            //◆ attribute vector's selection shape and differs from it only in the kind code.
+            var countingLine = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray.Create("3"), null, null, default(ImmutableArray<string>), null, new BrowserReadSelection(BrowserReadKind.SelectorMatchCount, null, null, ImmutableArray<string>.Empty));
+            var textLine = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray.Create("3"), null, null, default(ImmutableArray<string>), null, new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty));
+            ImmutableArray<byte> countingBytes = Codec.EncodeExecute(new ExecuteRequest(null, "id", countingLine));
+            ImmutableArray<byte> textBytes = Codec.EncodeExecute(new ExecuteRequest(null, "id", textLine));
+            Assert.False(countingBytes.IsDefault);
+            Assert.Equal(textBytes.Length, countingBytes.Length);
+            BrowserReadSelection countedBack = Codec.DecodeExecute(countingBytes, "id").Line.ReadSelection;
+            Assert.Equal(BrowserReadKind.SelectorMatchCount, countedBack.Kind);
+            Assert.Null(countedBack.AttributeName);
+            Assert.Null(countedBack.ProbeValue);
+            Assert.Null(countedBack.ProbeText);
+            Assert.Equal("3", Assert.Single(Codec.DecodeExecute(countingBytes, "id").Line.ExpectedValues));
+
             //◆ Both probe kinds cross and are read back as themselves; the first code above them is refused.
             foreach (BrowserReadKind kind in new[] { BrowserReadKind.TextProbeFull, BrowserReadKind.TextProbePartial })
             {
@@ -333,8 +353,16 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.Equal("it's", back.ProbeValue);
                 Assert.Equal(" x", back.ProbeText);
             }
-            var beyond = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, new BrowserReadSelection((BrowserReadKind)9, null, null, ImmutableArray<string>.Empty));
+            //◆ A code this schema's kind bound does not admit is refused on both sides, and the bound's own last
+            //◆ admitted code still crosses, so the refusal is the bound's and not a refusal of every high code.
+            //◇ The sentinel is far above the bound, not one past it: it WAS one past, at the then-maximum, and
+            //◇ appending a kind made that exact value legal, so the control stopped controlling anything.
+            var beyond = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, new BrowserReadSelection((BrowserReadKind)UndeclaredKindCode, null, null, ImmutableArray<string>.Empty));
             Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", beyond)).IsDefault);
+            //◇ The probe vector's own recorded kind offset is used for the decode half, because that offset is
+            //◇ fixed by a hand-written vector rather than by whatever an encoder happened to lay out.
+            Assert.Null(Codec.DecodeExecute(Changed(PayloadVectors.ExecuteProbeFull,
+                PayloadVectors.ExecuteProbeValueOffset - 20, UndeclaredKindCode), "id"));
 
             //◆ The writer refuses a probe kind missing either side, so a half predicate never reaches the wire.
             foreach (BrowserReadSelection half in new[]

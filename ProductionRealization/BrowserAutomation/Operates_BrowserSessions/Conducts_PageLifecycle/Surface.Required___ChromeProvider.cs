@@ -145,6 +145,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  A ChildElementCount selection answers one Observed cell "childElementCount" holding the target's own
         //◆  immediate element children as invariant decimal text: no text node and no deeper descendant is counted,
         //◆  and an element with none observes "0" rather than an absence.
+        //◆  A SelectorMatchCount selection answers one Observed cell "selectorMatchCount" holding how many
+        //◆  elements the authored target itself matched, as invariant nonnegative decimal text. It is answered
+        //◆  from the same one evaluation before any single-element rule, so zero matches observes "0" rather
+        //◆  than a missing target and several matches observes that number rather than a refused ambiguity;
+        //◆  hidden matches are counted and no visibility or control state enters it. An evaluation that could
+        //◆  not be run stays unknown and never answers zero.
         //◆  A TextProbeFull or TextProbePartial selection names both probe sides and refuses an absent one. It
         //◆  answers one Observed cell, "selfOrChildValueOrTextFull" or "selfOrChildValueOrTextPartial", holding
         //◆  "true" or "false": whether any node of the target's descendant-or-self carries ProbeValue as its

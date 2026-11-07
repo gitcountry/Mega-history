@@ -834,15 +834,16 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         //◆ The read kinds, the attribute-name field and the two probe texts a stream's own stated format
         //◆  establishes: V3 and V4 reach TableRow and hold no attribute name at all, V5 reaches
-        //◆  ChildElementCount and holds the name but no probe, and only V6 reaches the two probe kinds and holds
-        //◆  their texts. Each format's retained bytes are therefore read exactly as they were written, a code
+        //◆  ChildElementCount and holds the name but neither probe nor count, and only V6 reaches the two probe
+        //◆  kinds and the selector count, holding the probe texts. Each format's retained bytes are therefore
+        //◆  read exactly as they were written, a code
         //◆  above its own set is damage rather than a new kind, and a probe text is never sought where the
         //◆  format or the row's own kind says there is none.
         private static BrowserReadSelection TakeSelection(BinaryReader reader, int cap, RecordFormat format)
         {
             if (!reader.ReadBoolean()) return null;
             var kind = (BrowserReadKind)TakeCode(reader, format == RecordFormat.V6
-                ? (int)BrowserReadKind.TextProbePartial
+                ? (int)BrowserReadKind.SelectorMatchCount
                 : format == RecordFormat.V5 ? (int)BrowserReadKind.ChildElementCount : (int)BrowserReadKind.TableRow);
             string keyColumn = TakeText(reader, cap);
             string rowKey = TakeText(reader, cap);
