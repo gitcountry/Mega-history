@@ -308,9 +308,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 //◆  there. It is NOT a mismatch, so it must not be read as one; it is why this observation left
                 //◆  the comparison unfinished.
                 bool undecided = false;
-                //◆ True when THIS attempt actually established the count a counting read asked about. A
-                //◆  completed provider call is not enough on its own: the count is the one observed cell, so a
-                //◆  call that completed without answering it has established no count to be negative about.
+                //◆ True when THIS attempt established a count this operation may still conclude from, by
+                //◆  CountEstablished's rule and within this operation's own cut. Both halves below.
                 bool countObserved = false;
                 if (observed != null)
                 {
@@ -342,8 +341,16 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         && (request.Intent == CommandIntent.ObserveValue
                             ? ObservedComparison.Qualified(details, request.ReadSelection)
                             : ObservedComparison.Satisfied(details, expected));
+                    //◆ A count is usable only if this operation's own cut still permitted the reading that
+                    //◆  closes the attempt that read it. A number that first arrives AT expiry is kept as
+                    //◆  evidence in the details below, but it establishes neither polarity: the operation was
+                    //◆  already over, so "this many" and "not this many" are both claims about a page state
+                    //◆  nobody was still entitled to read. Elapsed only, so a withdrawal is decided where
+                    //◆  withdrawals are decided and cancellation keeps exactly its own answer.
                     countObserved = status == ProviderOperationStatus.Completed
-                        && CountEstablished(details, request.ReadSelection);
+                        && CountEstablished(details, request.ReadSelection)
+                        && reading != null
+                        && !cut.Lapsed(_time.GetElapsedTime(cut.EntryTimestamp, reading.Timestamp));
                     course.ProviderCode = observed.ProviderCode;
                     course.Details = details;
                     course.Collect(observed.Diagnostics, observed.Collection);
@@ -355,10 +362,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 //◆  settled the provider's part of it was: the page was read, but what the row asked about it was
                 //◆  never decided, under either polarity. So it is not this operation's negative, and a single
                 //◆  observation of it leaves the conclusion unestablished rather than failing the row.
-                //◆ A COUNTING read has one more requirement here, for the same reason: its negative may rest only
-                //◆  on a count it actually read. A completed call that answered no count cell establishes nothing
-                //◆  about how many targets there are, so a single observation of it is unknown, not "not this
-                //◆  many" -- and under the negated polarity it is not "this many" either.
+                //◆ A COUNTING read's negative rests on the same countObserved above, polarity-blind: with no
+                //◆  usable count this single observation is unknown, not "not this many", and not "this many".
                 bool settledNegative = request.SingleObservation && status == ProviderOperationStatus.Completed
                     && !satisfied && !undecided
                     && (!Counting(request.ReadSelection) || countObserved);
@@ -366,9 +371,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 //◆ Carried to the one conclusion so the cut's own expiry can tell "this did not match" from "what
                 //◆  the row asked was never decided"; it is the LAST read's, which is the read the answer is of.
                 course.Undecided = undecided;
-                //◆ The same, per attempt: the count this operation may conclude from is the one its LAST
-                //◆  attempted read established, so an attempt that established none replaces an earlier one's.
+                //◆ The same, per attempt: an attempt that established no usable count replaces an earlier one's.
                 course.CountObserved = countObserved;
+                //◆ A definite provider failure on a COUNTING read has settled something, but not a count: the
+                //◆  provider states it could not carry out the evaluation, which is an inability to observe, not
+                //◆  an answer about how many targets there are. It is this operation's conclusion either way, so
+                //◆  it is kept as a fact of the last attempted read rather than left to the cut to interpret.
+                course.CountUnobservable = course.Counting && status == ProviderOperationStatus.Failed;
                 bool lost = status == ProviderOperationStatus.ConnectionLost || status == ProviderOperationStatus.PageClosed;
                 if (lost)
                 {
@@ -558,16 +567,29 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◇ Literal reading is untouched by construction: Undecided is set only where an engine was asked,
             //◇  and a literal row asks none, so an ordinary verification's and an ordinary wait's expiry law
             //◇  are both exactly the one above.
-            //◆ A COUNTING read has the same exception for the same reason, on its own fact: a count's negative
-            //◆  may rest only on a count that was read. So an expiry before registration or before the first
-            //◆  read, an operation whose every attempt answered no count, and one whose LAST attempted read
-            //◆  answered none, each conclude nothing -- there is no observed number to be wrong about.
-            //◆ An expiry merely BETWEEN polls after a count was read keeps the ordinary law: that operation has
-            //◆  its observed count, nothing later put it in doubt, and the budget then ran out, which is exactly
-            //◆  WaitExpired. An attempted read that established nothing is what differs from that, not time.
+            //◆ A COUNTING read answers one further conclusion of its own, BEFORE the cut is consulted at all: a
+            //◆  definite provider failure. The provider has settled that it could not carry out the evaluation,
+            //◆  which is an inability to OBSERVE, not an answer about how many targets there are -- so it is
+            //◆  neither a count predicate nor an unknown, and the same provider answer must not become one
+            //◆  thing inside the budget and another at its edge. Unobservable states exactly that, carries the
+            //◆  observations the read did make, and states the budget's own fact as it actually stands.
+            //◇ Decided first so a coincident expiry cannot overwrite it, and scoped by Counting, so a text read,
+            //◇  an action and a session keep the Failed conclusion a provider failure has always given them.
+            if (course.CountUnobservable)
+                return Effect(course, EffectStatus.Concluded, closing.Observed,
+                    ObjectiveResultKind.Unobservable, budgetExpired: end == CutEnd.Expired);
+            //◆ A COUNTING read also has the same expiry exception for the same reason, on its own fact: a
+            //◆  count's negative may rest only on a count this operation may conclude from. So an expiry before
+            //◆  registration or before the first read, an operation whose every attempt answered no count, one
+            //◆  whose LAST attempted read answered none, and one whose number first arrived at expiry each
+            //◆  conclude nothing -- there is no usable observed number to be wrong about.
+            //◆ An expiry merely BETWEEN polls after a count was read within the cut keeps the ordinary law: that
+            //◆  operation has its observed count, nothing later put it in doubt, and the budget then ran out,
+            //◆  which is exactly WaitExpired. What differs from that is a read, not the passage of time.
             //◇ Scoped to this read kind by Counting alone, so no other read, no action and no session path can
-            //◇  reach it; an attempt that satisfied the count never arrives here, because a satisfied read
-            //◇  returns before expiry can be decided, and a count first available after expiry cannot pass.
+            //◇  reach it. A SATISFIED count needs no exclusion here: one read within the cut never reaches this
+            //◇  branch, because the branch is decided from that same reading; one whose number first arrived at
+            //◇  expiry has CountObserved false and is deliberately unknown rather than a pass.
             if (end == CutEnd.Expired)
                 return course.Undecided || course.Counting && !course.CountObserved
                     ? Effect(course, EffectStatus.CompletionUnknown, closing.Observed, budgetExpired: true)
@@ -1021,16 +1043,16 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆  Assigned per observation rather than accumulated, because the conclusion is the LAST read's: a
             //◆  poll that was undecided and a later one that decided leave a decided operation.
             internal bool Undecided { get; set; }
-            //◆ This request reads a selector count, decided once from its own selection. A count's negative may
-            //◆  rest only on a count that was actually read, so the conclusion needs to know which kind of read
-            //◆  this was; every other read is unaffected by the two members below.
+            //◆ This request reads a selector count, decided once from its own selection. It is what scopes the
+            //◆  three count facts here to that read kind; no other read, action or session path sets them.
             internal bool Counting { get; }
-            //◆ The LAST attempted read established this request's own count: the provider completed AND answered
-            //◆  the one canonically spelled count cell. False until an attempt does that, so an operation that
-            //◆  expired before registration or before its first read has it false with nothing to undo.
-            //◆ Assigned per attempt, never accumulated: an earlier read's count is not this attempt's answer, so
-            //◆  a prior miss cannot turn a later attempted unknown into a current known result.
+            //◆ The LAST attempted read established a count this operation may conclude from. False until an
+            //◆  attempt does, so an expiry before registration or before the first read has it false with
+            //◆  nothing to undo; assigned per attempt, never accumulated. Observe states the rule.
             internal bool CountObserved { get; set; }
+            //◆ The LAST attempted read of a counting request ended in a definite provider failure, which is a
+            //◆  settled inability to observe rather than any answer about the count. Observe states the rule.
+            internal bool CountUnobservable { get; set; }
             internal IssueStatus? IssueAnswer { get; set; }
             internal EffectIssuance Issued { get; set; }
             internal ObservationTime Started { get; set; }

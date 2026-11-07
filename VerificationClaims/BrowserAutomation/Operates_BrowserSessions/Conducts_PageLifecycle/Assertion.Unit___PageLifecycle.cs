@@ -1663,9 +1663,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◆ That last one is the distinction this Fact exists for. A prior miss is not this operation's current
         //◆ answer: a later attempted read that came back unresolved leaves the comparison unestablished, because
         //◆ the count it may conclude from is the one its last attempted read established.
-        //◆ Expiry merely BETWEEN polls after an observed miss, with no later attempted read, keeps P29's
-        //◆ WaitExpired and its recorded count -- asserted here beside the others so the two are told apart in
-        //◆ one place. And a count that arrives only as the budget ends cannot pass.
+        //◆ Expiry merely BETWEEN polls after a miss observed WITHIN the cut, with no later attempted read, keeps
+        //◆ P29's WaitExpired and its recorded count -- asserted here beside the others so the two are told
+        //◆ apart in one place. A count whose number first arrives AT expiry is the other side of that same
+        //◆ line: it is retained as evidence and establishes neither polarity, match or miss.
         //◇ Every leg ends by the same cut and differs in ONE thing: whether a count was read, and when. The
         //◇ unresolved polls take the two shapes a real provider gives -- a settled-looking cell under an
         //◇ unsettled status, and an answer carrying no cell -- so neither the status gate nor the observed-cell
@@ -1778,8 +1779,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal("3", Assert.Single(Assert.Single(expired.Details).Cells).ProtectedObserved);
             }
 
-            //◆ And a count available only as the budget ends cannot pass: the matching number was read, so this
-            //◆ is not an unknown, but the cut is read elapsed-first and the row does not succeed on it.
+            //◆ And a count whose number first arrives AT expiry establishes NEITHER polarity. The operation was
+            //◆ already over, so "this many" and "not this many" are both claims about a page state nobody was
+            //◆ still entitled to read -- and that holds whether the late number matches or misses. It is kept as
+            //◆ evidence: the cell, its observed value and the match it would have made all read back.
+            foreach (string authored in new[] { "0", "1" })
             {
                 var world = World();
                 var page = new ScriptedPage(world.Log, "page1");
@@ -1791,10 +1795,93 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 world.Chrome.Prepare(page);
                 SessionRef session = world.Established();
                 EffectFacts late = world.Pages.Perform(world.SingleVerification(session, "#rows",
-                    ImmutableArray.Create("0"), Budget, selection: counting), CancellationToken.None);
-                Assert.Equal(EffectStatus.Concluded, late.Status);
-                Assert.Equal(ObjectiveResultKind.Failed, late.Conclusion);
+                    ImmutableArray.Create(authored), Budget, selection: counting), CancellationToken.None);
+                Assert.Equal(EffectStatus.CompletionUnknown, late.Status);
+                Assert.Null(late.Conclusion);
                 Assert.True(late.BudgetExpired);
+                //◆ Retained, not discarded: the number that arrived is still this fact's own observation.
+                ComparisonCell lateCell = Assert.Single(Assert.Single(late.Details).Cells);
+                Assert.Equal("0", lateCell.ProtectedObserved);
+                Assert.Equal(authored, lateCell.ProtectedExpected);
+                Assert.Equal(authored == "0", lateCell.Matched);
+            }
+        }
+
+        //◆ A definite provider FAILURE on a count has settled something, and it is not a count: the provider
+        //◆ states it could not carry the evaluation out, which is an inability to observe. So the conclusion is
+        //◆ Unobservable, carrying the observations the read did make, and it is the same conclusion whether the
+        //◆ cut had lapsed or not -- only BudgetExpired differs, because that is a fact about the budget rather
+        //◆ than about the count. The same provider answer must not mean one thing inside the budget and another
+        //◆ at its edge, which is what it did when the expiry branch reached it first.
+        //◆ Every other intent keeps the Failed a provider failure has always given it; this is the counting
+        //◆ kind's own conclusion and nothing else reaches it.
+        //◇ Three legs, one variable: whether the cut had lapsed when the failure was answered, and whether the
+        //◇ read is a count at all. The expired leg advances the clock inside the observe call, so the failure
+        //◇ and the expiry are coincident rather than ordered -- the case in which the old answer flipped.
+        [Fact]
+        public void PageLifecycle_ConcludesACountUnobservable_WhenItsProviderDefinitelyFailed()
+        {
+            var counting = new BrowserReadSelection(BrowserReadKind.SelectorMatchCount, null, null,
+                ImmutableArray<string>.Empty);
+            var text = new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                ImmutableArray<string>.Empty);
+
+            //◆ Inside the budget: Unobservable, with the budget's own fact false.
+            {
+                var world = World();
+                var page = new ScriptedPage(world.Log, "page1");
+                page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Failed);
+                world.Chrome.Prepare(page);
+                SessionRef session = world.Established();
+                EffectFacts failed = world.Pages.Perform(world.SingleVerification(session, "#rows",
+                    ImmutableArray.Create("0"), Budget, selection: counting), CancellationToken.None);
+                Assert.Equal(EffectStatus.Concluded, failed.Status);
+                Assert.Equal(ObjectiveResultKind.Unobservable, failed.Conclusion);
+                Assert.False(failed.BudgetExpired);
+                //◆ The observations the read did make are carried, and the provider's own completion fact stands.
+                Assert.True(failed.CompletionObserved);
+                Assert.Single(failed.Polls);
+                Assert.Single(failed.Details);
+            }
+
+            //◆ Coincident with expiry: the SAME conclusion, with the budget's own fact true.
+            {
+                var world = World();
+                var page = new ScriptedPage(world.Log, "page1");
+                page.OnObserve = call =>
+                {
+                    world.Clock.Advance(Budget + TimeSpan.FromSeconds(1));
+                    return ScriptedPage.Observation(ProviderOperationStatus.Failed);
+                };
+                world.Chrome.Prepare(page);
+                SessionRef session = world.Established();
+                EffectFacts expired = world.Pages.Perform(world.SingleVerification(session, "#rows",
+                    ImmutableArray.Create("0"), Budget, selection: counting), CancellationToken.None);
+                Assert.Equal(EffectStatus.Concluded, expired.Status);
+                Assert.Equal(ObjectiveResultKind.Unobservable, expired.Conclusion);
+                Assert.True(expired.BudgetExpired);
+                Assert.True(expired.CompletionObserved);
+                Assert.Single(expired.Polls);
+            }
+
+            //◆ And the control: a text read's provider failure is still that row's Failed, inside the budget and
+            //◆ at its edge alike. One variable differs from the legs above -- the read kind.
+            foreach (bool advance in new[] { false, true })
+            {
+                var world = World();
+                var page = new ScriptedPage(world.Log, "page1");
+                page.OnObserve = call =>
+                {
+                    if (advance) world.Clock.Advance(Budget + TimeSpan.FromSeconds(1));
+                    return ScriptedPage.Observation(ProviderOperationStatus.Failed);
+                };
+                world.Chrome.Prepare(page);
+                SessionRef session = world.Established();
+                EffectFacts literal = world.Pages.Perform(world.SingleVerification(session, "#status",
+                    ImmutableArray.Create("ready"), Budget, selection: text), CancellationToken.None);
+                Assert.Equal(EffectStatus.Concluded, literal.Status);
+                Assert.Equal(ObjectiveResultKind.Failed, literal.Conclusion);
+                Assert.Equal(advance, literal.BudgetExpired);
             }
         }
 

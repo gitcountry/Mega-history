@@ -96,7 +96,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆ True when the supplied operation cut decided expiry at the closing reading.
         public bool BudgetExpired { get; }
         //◆ the operation's objective conclusion, decided once from its closing reading, elapsed first;
-        //◆  null unless Concluded. Satisfied or matched within the cut: Succeeded. A provider failure, or the cut
+        //◆  null unless Concluded. Satisfied or matched within the cut: Succeeded. A provider failure (except on a
+        //◆  selector count, stated below), or the cut
         //◆  lapsing for an action or a verification (before or after its provider work, before issuance included, with
         //◆  zero samples allowed): Failed; a late provider Done is still Failed. The cut lapsing for a standalone wait:
         //◆  WaitExpired, distinct from an observed failed wait.
@@ -108,9 +109,17 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆  and under every WaitIntent but Neutral that policy reduces it to a definite failure.
         //◆ A literal read cannot reach this: it asks no engine, so its own lapse is Failed, or WaitExpired for a wait,
         //◆  exactly as stated above.
-        //◆ Unobservable is never concluded here. A conclusion
-        //◆  reached before the cut stays as reached whatever the caller's later continuation, and a loss also observed
-        //◆  never removes it; no consumer redecides it from a later reading.
+        //◆ A SELECTOR COUNT read is the one intent that concludes Unobservable, and only on a definite provider
+        //◆  failure of its own evaluation: the provider has settled that it could not carry the count out, which is an
+        //◆  inability to observe and not an answer about how many targets there are. It is that conclusion whether the
+        //◆  cut had lapsed or not, with BudgetExpired stating the budget's own fact as it actually stands, so the same
+        //◆  provider answer cannot mean one thing inside the budget and another at its edge. Every other intent keeps
+        //◆  the Failed a provider failure has always given it, and no other route concludes Unobservable.
+        //◆ A count also concludes nothing when the number it would answer from was never usable: none read at all, or
+        //◆  one that first arrived at expiry, which is retained in Details as evidence but establishes neither
+        //◆  polarity. A count read within the cut and then merely outlived by its budget keeps WaitExpired.
+        //◆ A conclusion reached before the cut stays as reached whatever the caller's later continuation, and a loss
+        //◆  also observed never removes it; no consumer redecides it from a later reading.
         public ObjectiveResultKind? Conclusion { get; }
         //◆ this invocation's provider mutation was actually observed delivered (the provider's own answer);
         //◆  distinct from FreshIssued, which is permission, and from Started; false when not observed and for a
