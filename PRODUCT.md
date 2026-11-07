@@ -460,7 +460,7 @@ Confidence: H
 
 Area: [Evidence capture](#area-evidence-capture)
 
-Capture begins before authentication for synthetic or explicitly approved QA activity. Authored command arguments may retain credentials for explicitly approved synthetic or fake-data QA activity; apart from that recording, Mega avoids deliberate plaintext password, token, cookie, authorization-header, or equivalent access-material extraction and serialization without creating scanning, redaction, sanitization, or confidentiality machinery.
+Capture begins before authentication for synthetic or explicitly approved QA activity. Authored command arguments may retain an authored password for explicitly approved synthetic or fake-data QA activity; apart from that retention, Mega avoids deliberate plaintext password, token, cookie, authorization-header, or equivalent access-material extraction and serialization without creating scanning, redaction, sanitization, or confidentiality machinery.
 
 ### REQ-033
 
