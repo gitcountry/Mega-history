@@ -812,40 +812,23 @@ namespace Mega.Tests.ProductGoals
             return path;
         }
 
-        //◆ A Commands-only prefix may spend the read budget before Evidence. Keep following its
-        //◆  exact cursor until one complete Evidence page can support the job and artifact counts.
+        //◆ Read this course's media in one complete source view. A continuation cannot establish cardinality.
         private static CommandRun VideoRows(StockRunnerCase runnerCase, Dictionary<string, string> read,
             string execution, string activation, string role)
         {
-            var arguments = new List<string> { "--mega-review", "rows", "--execution", execution,
+            CommandRun rows = runnerCase.Command(read, "--mega-review", "rows", "--execution", execution,
                 "--activation", activation, "--role", role, "--max-items", RowPageItems,
-                "--max-bytes", "1048576", "--format", "json" };
-            var cursors = new HashSet<string>(StringComparer.Ordinal);
-            for (int page = 0; page < 8; page++)
+                "--max-bytes", "4194304", "--format", "json");
+            Assert.True(rows.Launch.NormalCompletion && rows.Launch.SingleProcess, rows.Describe());
+            Assert.Equal(0, rows.Launch.ExitCode);
+            using (JsonDocument document = JsonDocument.Parse(rows.Output))
             {
-                CommandRun rows = runnerCase.Command(read, arguments.ToArray());
-                Assert.True(rows.Launch.NormalCompletion && rows.Launch.SingleProcess, rows.Describe());
-                Assert.Equal(0, rows.Launch.ExitCode);
-                using (JsonDocument document = JsonDocument.Parse(rows.Output))
-                {
-                    JsonElement answer = document.RootElement.GetProperty("answer");
-                    Assert.Equal("None", answer.GetProperty("fault").GetString());
-                    string after = answer.GetProperty("after").GetString();
-                    if (after == null)
-                    {
-                        Assert.Equal("Found", answer.GetProperty("status").GetString());
-                        return rows;
-                    }
-                    Assert.Equal("Partial", answer.GetProperty("status").GetString());
-                    Assert.Equal(JsonValueKind.Null, answer.GetProperty("index").ValueKind);
-                    Assert.Equal(JsonValueKind.Null, answer.GetProperty("jobs").ValueKind);
-                    Assert.Equal(JsonValueKind.Null, answer.GetProperty("gaps").ValueKind);
-                    Assert.True(cursors.Add(after), "the command prefix repeated its cursor");
-                    if (page == 0) { arguments.Add("--after"); arguments.Add(after); }
-                    else arguments[arguments.Count - 1] = after;
-                }
+                JsonElement answer = document.RootElement.GetProperty("answer");
+                Assert.Equal("Found", answer.GetProperty("status").GetString());
+                Assert.Equal("None", answer.GetProperty("fault").GetString());
+                Assert.Equal(JsonValueKind.Null, answer.GetProperty("after").ValueKind);
             }
-            throw new InvalidOperationException("No complete Evidence page for " + role + " within eight rows pages.");
+            return rows;
         }
 
         //◆ These courses need a new physical frame during the original verification call.
