@@ -182,10 +182,14 @@ if($Course -eq 'LocalHttp'){
  $caseFiles=@(Get-ChildItem -LiteralPath $caseRoot.FullName -Recurse -File -ErrorAction SilentlyContinue)
  $stillFiles=@($caseFiles|Where-Object{$_.Extension -ceq '.jpg' -or $_.Extension -ceq '.jpeg' -or $_.Extension -ceq '.png'})
  function CaseMediaLink($Files){ if(@($Files).Count -ne 1){return $null}; $caseFolderRelative+'/'+$Files[0].FullName.Substring($caseRoot.FullName.Length+1).Replace('\','/') }
+ $resourcePages=@(Get-ChildItem -LiteralPath $caseRoot.FullName -File -Filter 'review-series-*.out' |
+  Where-Object { $_.Name -cmatch '^review-series-[1-9][0-9]{0,8}\.out$' } |
+  Sort-Object { [int]$_.BaseName.Substring('review-series-'.Length) } |
+  ForEach-Object { $caseFolderRelative+'/'+$_.Name })
  $links=[ordered]@{
   video=(GigaLeafLink 'soft-failure-video.mp4');still=(CaseMediaLink $stillFiles)
   rows=(GigaLeafLink 'giga-course-rows.txt');overview=(GigaLeafLink 'giga-course-overview.txt')
-  resources=(GigaLeafLink 'giga-course-series.txt')
+  resources=(GigaLeafLink 'giga-course-series.txt');resourcePages=$resourcePages
   finalWait=(GigaLeafLink 'giga-course-final.txt');transcript=(GigaLeafLink 'giga-walking-course.txt')
   oracleRecord=if(@($oracleFiles).Count -eq 1){'giga-temp/'+$oracleFiles[0].Name}else{$null}
   launcherStdout=if(@($launcherOut).Count -eq 1){'giga-temp/'+$launcherOut[0].Name}else{$null}
@@ -232,7 +236,14 @@ if($Course -eq 'LocalHttp'){
  [void]$html.Append((EvidenceLine 'Public timeline and browser diagnostics (session and observation times)' $links.rows))
  [void]$html.Append((EvidenceLine 'Overview' $links.overview))
  # Resource samples have their own public series view, separate from rows and overview.
- [void]$html.Append((EvidenceLine 'Resource observations (public series, including clocks and gaps)' $links.resources))
+ [void]$html.Append((EvidenceLine 'Resource observations (all returned pages as text)' $links.resources))
+ if($links.resourcePages.Count){
+  [void]$html.Append('<li>Resource JSON responses, in read order. Follow all pages. An empty page alone does not establish that no samples were recorded.<ol>')
+  foreach($page in $links.resourcePages){
+   [void]$html.Append((EvidenceLine (Split-Path $page -Leaf) $page))
+  }
+  [void]$html.Append('</ol></li>')
+ }
  [void]$html.Append((EvidenceLine 'GIGA business oracle record' $links.oracleRecord))
  [void]$html.Append((EvidenceLine 'Actual test result (TRX)' $links.testResult))
  [void]$html.Append((EvidenceLine 'Acceptance receipt' $links.receipt))
