@@ -245,6 +245,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◆ pattern. A scalar row's blank cell is untouched by any of this.
         //◇ One row carries all four cases at once -- blank, nonempty literal, pattern, and an unread cell --
         //◇ because the whole point is that they coexist in one row and that one of them failing fails the row.
+        //◇ The narrowing is asked for by the read's own typed selection, so every leg states which one it is:
+        //◇ the table and the scalar are the two cases, and the recorded matcher is asserted beside the verdict
+        //◇ because a cell that matched under a rule it does not name is the defect this distinction exists for.
         [Fact]
         public void Compare_KeepsABlankPartialCellAsEquality_BesideLiteralAndPatternCellsInOneRow()
         {
@@ -259,7 +262,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             ImmutableArray<CommandDetail> row = Row(new[] { "", "Grace Hopper", "88", null },
                 new[] { Disposition.Observed, Disposition.Observed, Disposition.Observed, Disposition.Absent });
             ImmutableArray<CommandDetail> compared = ObservedComparison.Compare(row, expected,
-                MatchRule.Contains, false, flags, decisions);
+                MatchRule.Contains, false, flags, decisions, Table);
             ImmutableArray<ComparisonCell> cells = Assert.Single(compared).Cells;
             Assert.True(cells[0].Matched);
             Assert.Equal(ObservedComparison.Matcher, cells[0].Matcher);
@@ -275,7 +278,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.False(Assert.Single(ObservedComparison.Compare(
                 Row(new[] { "x", "Grace Hopper", "88", "unread" },
                     new[] { Disposition.Observed, Disposition.Observed, Disposition.Observed, Disposition.Observed }),
-                expected, MatchRule.Contains, false, flags, decisions)).Cells[0].Matched);
+                expected, MatchRule.Contains, false, flags, decisions, Table)).Cells[0].Matched);
 
             //◆ And an undecided pattern cell is not a mismatch: it matches under neither polarity, so a negated
             //◆ pattern can never pass on it.
@@ -285,7 +288,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                         new[] { Disposition.Observed, Disposition.Observed, Disposition.Observed, Disposition.Observed }),
                     expected, MatchRule.Contains, negated, flags,
                     ImmutableArray.Create(TextPatternDecision.Undecided, TextPatternDecision.Undecided,
-                        TextPatternDecision.Undecided, TextPatternDecision.Undecided))).Cells[2].Matched);
+                        TextPatternDecision.Undecided, TextPatternDecision.Undecided), Table)).Cells[2].Matched);
 
             //◆ A scalar row is untouched: its blank expected value still compares by whatever rule it states,
             //◆ and with no flags at all the whole comparison is exactly what it was before patterns existed.
@@ -295,7 +298,37 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(ObservedComparison.Matcher, Cell(scalar).Matcher);
             Assert.False(Cell(ObservedComparison.Compare(One(Disposition.Observed, "x"),
                 ImmutableArray.Create(""))).Matched);
+
+            //◆ And a scalar row's blank Contains keeps the documented literal meaning: it holds of ANY value,
+            //◆ including a nonempty one, and records the rule it actually applied rather than equality. This is
+            //◆ the leg the table narrowing must not reach -- a legitimate authored input whose meaning stands.
+            foreach (string observedText in new[] { "", "x" })
+            {
+                ImmutableArray<CommandDetail> blank = ObservedComparison.Compare(
+                    One(Disposition.Observed, observedText), ImmutableArray.Create(""), MatchRule.Contains,
+                    false, default(ImmutableArray<bool>), default(ImmutableArray<TextPatternDecision>), Scalar);
+                Assert.True(Cell(blank).Matched);
+                Assert.Equal(ObservedComparison.ContainsMatcher, Cell(blank).Matcher);
+                //◆ Under the negated polarity it therefore holds of nothing, which is the same rule read back.
+                ImmutableArray<CommandDetail> negatedBlank = ObservedComparison.Compare(
+                    One(Disposition.Observed, observedText), ImmutableArray.Create(""), MatchRule.Contains,
+                    true, default(ImmutableArray<bool>), default(ImmutableArray<TextPatternDecision>), Scalar);
+                Assert.False(Cell(negatedBlank).Matched);
+                Assert.Equal(ObservedComparison.NotContainsMatcher, Cell(negatedBlank).Matcher);
+            }
+
+            //◆ No selection at all narrows nothing either, so every caller written before this distinction
+            //◆ existed keeps the rule it stated.
+            Assert.True(Cell(ObservedComparison.Compare(One(Disposition.Observed, "x"),
+                ImmutableArray.Create(""), MatchRule.Contains)).Matched);
         }
+
+        //◆ The two selections this comparison distinguishes, each stating only its kind, which is all the
+        //◆ comparison reads of it.
+        private static readonly BrowserReadSelection Table = new BrowserReadSelection(BrowserReadKind.TableRow,
+            "key", "r1", ImmutableArray.Create("c0", "c1", "c2", "c3"));
+        private static readonly BrowserReadSelection Scalar = new BrowserReadSelection(
+            BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty);
 
         //◆ The paired observed values this owner's one pairing rule produces, which is what lets the Protocol
         //◆ evaluate only the pattern positions without a second pairing rule of its own.

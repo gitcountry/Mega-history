@@ -3617,6 +3617,26 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.False(RecordFactPayloads.DecodeCommand(ImmutableArray.Create(beyondCoded), 1L,
                     format).Valid);
 
+            //◆ One claim stated over the format the writer ACTUALLY uses, rather than over a version literal:
+            //◆ whatever that format is, it reaches this unit's own newest selection bound and keeps the probe
+            //◆ rule that goes with it. A bound that named the current formats instead of the retained ones
+            //◆ would hand the newest stream the oldest bound -- reading a counted or probing row as damage in a
+            //◆ stream that must hold it -- and would still compile, which is why the claim is made here.
+            byte[] countedCurrent = WithPatternVector(countCoded, 1);
+            RecordedCommandDecode currentCount = RecordFactPayloads.DecodeCommand(
+                ImmutableArray.Create(countedCurrent), 1L, RecordFactPayloads.WriteFormat);
+            Assert.True(currentCount.Valid);
+            ProtectedCommandMeaning counting = currentCount.Fact.Command.Admission.Meaning;
+            Assert.Equal(BrowserReadKind.SelectorMatchCount, counting.ReadSelection.Kind);
+            Assert.Equal(new[] { true }, counting.ExpectedPatternFlags);
+            //◆ A code above that bound stays damage under the write format: it is no more permissive than V6.
+            //◇ The probe rule under this same format is proved by rows this cut's own writer wrote, below,
+            //◇ rather than by recoding a V5 payload: changing a kind code there shifts every field after the
+            //◇ selection, so a refusal would not be attributable to the probe rule alone.
+            Assert.False(RecordFactPayloads.DecodeCommand(
+                ImmutableArray.Create(WithPatternVector(beyondCoded, 1)), 1L,
+                RecordFactPayloads.WriteFormat).Valid);
+
             //◆ The replacing intent is bounded the same way, at the same seam: its code is a V6 row's own and is
             //◆ damage in a V5 stream, so a replacement is never derived from a layout written before it existed.
             byte[] replacingCoded = (byte[])RetainedV5AdmissionPayload.Clone();
@@ -3728,7 +3748,10 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             Assert.Equal(new[] { true },
                 asSeven.Fact.Command.Admission.Meaning.ExpectedPatternFlags);
 
-            //◆ An impossible stated length is damage: zero, negative, and one beyond the payload.
+            //◆ An impossible stated length is damage: zero, negative, and one beyond the payload. Zero belongs
+            //◆ here because this layout's presence byte is what tells a V7 row from the retained row it extends:
+            //◆ admitting a present vector of no positions would read an older row's next field as a vector
+            //◆ stating nothing. The producing codec refuses that shape too, so the two agree.
             foreach (int impossible in new[] { 0, -1, int.MaxValue, 64 })
             {
                 byte[] bad = (byte[])patternedBytes.Clone();
@@ -3736,11 +3759,37 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.False(RecordFactPayloads.DecodeCommand(ImmutableArray.Create(bad), 1L,
                     RecordFormat.V7).Valid);
             }
-            //◆ A noncanonical flag byte is damage too.
+            //◆ A noncanonical flag byte is damage too. The framework's own boolean read would have taken 2 as
+            //◆ true and handed back a plausible DIFFERENT vector, so this seam reads the byte itself.
             byte[] noncanonical = (byte[])patternedBytes.Clone();
+            Assert.Equal(0x01, noncanonical[138]);
             noncanonical[138] = 2;
             Assert.False(RecordFactPayloads.DecodeCommand(ImmutableArray.Create(noncanonical), 1L,
                 RecordFormat.V7).Valid);
+            //◆ A noncanonical PRESENCE byte is damage by the same rule, at the one byte before the length.
+            byte[] noncanonicalPresence = (byte[])patternedBytes.Clone();
+            noncanonicalPresence[133] = 2;
+            Assert.False(RecordFactPayloads.DecodeCommand(ImmutableArray.Create(noncanonicalPresence), 1L,
+                RecordFormat.V7).Valid);
+
+            //◆ A WELL-FRAMED vector the rules owner will refuse is a different thing, and this record keeps it:
+            //◆ an admission is written before that rule runs, so the vector of a refused line has already been
+            //◆ recorded by then, and reading it back is how the record says what was asked for and refused --
+            //◆ exactly as a refused timeout's requested number is kept. Here that is an all-literal vector,
+            //◆ which marks no pattern and so cannot be executed, yet reads back verbatim with the whole row.
+            //◇ The refusal itself is asserted where shapes are judged (AuthoredCommandRulesTest); this leg
+            //◇ asserts only the half that is this unit's: it survives the round trip rather than being damage.
+            byte[] allLiteral = (byte[])patternedBytes.Clone();
+            allLiteral[138] = 0;
+            RecordedCommandDecode refusedShape = RecordFactPayloads.DecodeCommand(
+                ImmutableArray.Create(allLiteral), 1L, RecordFormat.V7);
+            Assert.True(refusedShape.Valid);
+            ProtectedCommandMeaning kept = refusedShape.Fact.Command.Admission.Meaning;
+            Assert.Equal(new[] { false }, kept.ExpectedPatternFlags);
+            Assert.Equal(CommandIntent.VerifyProperty, kept.Intent);
+            Assert.Equal(MatchRule.Contains, kept.Match);
+            Assert.True(kept.Negated);
+            Assert.Equal("v", kept.ReadSelection.AttributeName);
             //◆ And the same bytes are no V6 row: V6 has no place for this vector, so its presence byte and what
             //◆ follows are read as the fields that come after a meaning and refused.
             Assert.False(RecordFactPayloads.DecodeCommand(ImmutableArray.Create(patternedBytes), 1L,

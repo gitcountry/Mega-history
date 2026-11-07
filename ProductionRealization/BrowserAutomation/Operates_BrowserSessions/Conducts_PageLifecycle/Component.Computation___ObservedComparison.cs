@@ -38,7 +38,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  framework's own, asked for ordinally by name.
         //◆ A null expected or observed value matches nothing under any rule: it is no text to compare, not an
         //◆  empty one. An empty expected value is legitimate and every rule answers it exactly: equality only
-        //◆  against another empty value, Contains and StartsWith against any value at all.
+        //◆  against another empty value, Contains and StartsWith against any value at all. This function is
+        //◆  the rule it is given and narrows nothing; the one place a stated rule is narrowed before reaching
+        //◆  it is Literal below, which says exactly when, and the matcher a cell records is that same rule.
         //◆ Every declared rule has its own branch and ANY other code matches nothing. There is no fallback rule,
         //◆  so an undeclared code is never quietly read as one of these and no later member could inherit
         //◆  another's comparison; a caller refuses such a code before it reaches an operation at all.
@@ -114,10 +116,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  Protocol's to call: this owner keeps the one pairing law and reads a decision rather than making it.
         //◆  An Undecided position is not a mismatch, so it matches under NEITHER polarity -- the same rule an
         //◆  unread cell already has, which is what stops an unestablished reading becoming a negated pass.
+        //◆ selection is the read's own typed selection, supplied so Literal can tell a collection row from a
+        //◆  scalar one. Absent it, no rule is narrowed, which is the behaviour every read had before patterns.
         internal static ImmutableArray<CommandDetail> Compare(ImmutableArray<CommandDetail> observed,
             ImmutableArray<string> expected, MatchRule rule = MatchRule.OrdinalEquals, bool negated = false,
             ImmutableArray<bool> patternFlags = default(ImmutableArray<bool>),
-            ImmutableArray<TextPatternDecision> patternDecisions = default(ImmutableArray<TextPatternDecision>))
+            ImmutableArray<TextPatternDecision> patternDecisions = default(ImmutableArray<TextPatternDecision>),
+            BrowserReadSelection selection = null)
         {
             if (observed.IsDefault) return ImmutableArray<CommandDetail>.Empty;
             if (expected.IsDefault || expected.Length == 0) return observed;
@@ -139,11 +144,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     bool read = paired < expected.Length && wanted != null && cell != null
                         && cell.Observation == Disposition.Observed && cell.ProtectedObserved != null;
                     bool pattern = Patterned(patternFlags, paired);
+                    MatchRule applied = Literal(rule, wanted, selection);
                     bool held = pattern
                         ? Decided(patternDecisions, paired)
-                        : read && Matches(Literal(rule, wanted), cell.ProtectedObserved, wanted);
+                        : read && Matches(applied, cell.ProtectedObserved, wanted);
                     bool matched = read && (!pattern || Settled(patternDecisions, paired)) && held != negated;
-                    cells[c] = cell == null ? null : new ComparisonCell(cell.Row, cell.Column, wanted, cell.Observation, cell.ProtectedObserved, pattern ? MatcherOfPattern(negated) : MatcherOf(Literal(rule, wanted), negated), matched);
+                    cells[c] = cell == null ? null : new ComparisonCell(cell.Row, cell.Column, wanted, cell.Observation, cell.ProtectedObserved, pattern ? MatcherOfPattern(negated) : MatcherOf(applied, negated), matched);
                     paired++;
                 }
                 details[d] = new CommandDetail(detail.Identity, detail.ParentIdentity, detail.Stage, detail.Observation, detail.Observed, ImmutableArray.Create(cells));
@@ -198,12 +204,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 && decisions[at] == TextPatternDecision.Matched;
         }
 
-        //◆ A partial collection row still compares an EMPTY authored cell by equality: "contains nothing" holds
-        //◆  of every value, so a blank cell in a partial row would otherwise assert nothing at all. This is the
-        //◆  one place the row's stated rule is narrowed, and only for a value that is itself empty.
-        private static MatchRule Literal(MatchRule rule, string wanted)
+        //◆ A partial COLLECTION row compares an EMPTY authored cell by equality: "contains nothing" holds of
+        //◆  every value, so a blank cell in a partial table row would otherwise assert nothing at all. This is
+        //◆  the one place a row's stated rule is narrowed, and only for a table row's own empty cell.
+        //◆ A scalar row is NOT narrowed: there an empty expected value under Contains keeps the documented
+        //◆  meaning stated above, matching any value at all, because that is a legitimate authored input whose
+        //◆  meaning this slice was not granted leave to change.
+        //◆ Contains is the ONLY partial rule a collection row admits -- the caller refuses every other rule and
+        //◆  the negated polarity on one -- so there is no second blank to narrow here and none is guessed at.
+        private static MatchRule Literal(MatchRule rule, string wanted, BrowserReadSelection selection)
         {
             return rule == MatchRule.Contains && wanted != null && wanted.Length == 0
+                && selection != null && selection.Kind == BrowserReadKind.TableRow
                 ? MatchRule.OrdinalEquals : rule;
         }
 

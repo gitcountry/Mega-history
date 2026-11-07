@@ -558,12 +558,15 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         //◆  values already carry the one authoritative count, so no count is serialized beside them: a vector
         //◆  whose length would disagree with them is not representable on this wire at all. A sender refuses to
         //◆  write a vector of any other length rather than writing a shape its receiver must reject.
+        //◆ A line with NO expected value can therefore state no vector at all: a present one there would be a
+        //◆  vector of no positions, which marks nothing, so it is refused here rather than carried as presence
+        //◆  with an empty body.
         private void WritePatternFlags(MemoryStream s, BinaryWriter w, ImmutableArray<string> expected,
             ImmutableArray<bool> flags)
         {
             if (flags.IsDefault) { WriteFlag(s, w, false); return; }
             int count = expected.IsDefault ? 0 : expected.Length;
-            if (flags.Length != count) throw new ArgumentException("pattern flags");
+            if (count == 0 || flags.Length != count) throw new ArgumentException("pattern flags");
             WriteFlag(s, w, true);
             for (int at = 0; at < flags.Length; at++) WriteFlag(s, w, flags[at]);
         }
@@ -571,10 +574,15 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         //◆ The mirror: absent, or exactly as many canonical flag bytes as there are expected values. A
         //◆  noncanonical byte is refused by ReadFlag itself, and a truncated tail by the reader, so a damaged
         //◆  vector is no request rather than a short or defaulted one.
+        //◆ Presence with no expected value is refused for the same reason the writer refuses it: it would make
+        //◆  an empty, nondefault vector, which is a shape that marks nothing and that the record cannot frame at
+        //◆  all. Refusing it here is what keeps the one shape out of the system rather than letting a request
+        //◆  that no sender of this codec could have produced be admitted and then recorded unreadably.
         private static ImmutableArray<bool> ReadPatternFlags(BinaryReader r, ImmutableArray<string> expected)
         {
             if (!ReadFlag(r)) return default(ImmutableArray<bool>);
             int count = expected.IsDefault ? 0 : expected.Length;
+            if (count == 0) throw new ArgumentException("pattern flags");
             bool[] flags = new bool[count];
             for (int at = 0; at < count; at++) flags[at] = ReadFlag(r);
             return ImmutableArray.Create(flags);

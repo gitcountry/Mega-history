@@ -322,9 +322,16 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     //◆  rather than before: the recorded observation time and the elapsed-first cut decision
                     //◆  below must both account for the time the evaluation actually took. A literal read asks
                     //◆  the engine nothing, so its reading stays exactly the one it always was.
-                    if (!decisions.IsDefault) reading = _observation.ReadClock() ?? reading;
+                    //◆ A failed re-read leaves NO reading rather than the pre-engine one. Keeping that one would
+                    //◆  decide this operation's cut on a clock taken before real external work ran, so a budget
+                    //◆  that has in fact lapsed could read as remaining; an unreadable clock is already this
+                    //◆  box's own unknown, reached below with the observation it did make.
+                    if (!decisions.IsDefault) reading = _observation.ReadClock();
+                    //◆ The read's own typed selection goes with them, because one narrowing of a stated rule is
+                    //◆  a collection row's alone and the comparison owner has no other way to know which it is.
                     ImmutableArray<CommandDetail> details = ObservedComparison.Compare(observed.Details, expected,
-                        request.Match, request.Negated, request.ExpectedPatternFlags, decisions);
+                        request.Match, request.Negated, request.ExpectedPatternFlags, decisions,
+                        request.ReadSelection);
                     //◆ A pure read has no expectation to satisfy, so it qualifies on the observation's own shape
                     //◆  instead; every comparing read keeps the one matcher rule.
                     satisfied = status == ProviderOperationStatus.Completed
@@ -345,6 +352,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 bool settledNegative = request.SingleObservation && status == ProviderOperationStatus.Completed
                     && !satisfied && !undecided;
                 course.Settled(status == ProviderOperationStatus.Completed || status == ProviderOperationStatus.Failed, satisfied, status == ProviderOperationStatus.Failed || settledNegative);
+                //◆ Carried to the one conclusion so the cut's own expiry can tell "this did not match" from "what
+                //◆  the row asked was never decided"; it is the LAST read's, which is the read the answer is of.
+                course.Undecided = undecided;
                 bool lost = status == ProviderOperationStatus.ConnectionLost || status == ProviderOperationStatus.PageClosed;
                 if (lost)
                 {
@@ -518,7 +528,21 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private EffectFacts DecideEffectAt(Course course, MonotonicCut cut, CancellationToken cancellation, ClockReading closing)
         {
             CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp, closing.Timestamp), cancellation.IsCancellationRequested);
-            if (end == CutEnd.Expired) return Effect(course, EffectStatus.Concluded, closing.Observed, course.Wait ? ObjectiveResultKind.WaitExpired : ObjectiveResultKind.Failed, budgetExpired: true);
+            //◆ An expired cut concludes this operation, and for a verification that conclusion is Failed: the
+            //◆  budget ran out without the comparison holding, which is the established law and is exactly what
+            //◆  an unread, unreachable or mismatching page gives. A standalone wait says so as WaitExpired.
+            //◆ The ONE exception is an operation whose last read asked the engine about a position and got
+            //◆  nothing back. There the budget ending says nothing about the row: the page was read and the
+            //◆  value observed, but what was asked of it was never decided, under either polarity. Concluding
+            //◆  Failed would record a mismatch that was never established, so it stays this box's own existing
+            //◆  uncertainty -- still carrying the observation, the polls and the expired budget itself.
+            //◆ A wait is NOT excepted: WaitExpired already claims only that the wait expired.
+            //◇ Literal reading is untouched by construction: Undecided is set only where an engine was asked,
+            //◇  and a literal row asks none, so an ordinary verification's own expiry law is the one above.
+            if (end == CutEnd.Expired)
+                return course.Undecided && !course.Wait
+                    ? Effect(course, EffectStatus.CompletionUnknown, closing.Observed, budgetExpired: true)
+                    : Effect(course, EffectStatus.Concluded, closing.Observed, course.Wait ? ObjectiveResultKind.WaitExpired : ObjectiveResultKind.Failed, budgetExpired: true);
             if (!course.ProviderWork)
             {
                 if (end == CutEnd.Withdrawn) return Effect(course, EffectStatus.Cancelled, closing.Observed);
@@ -594,10 +618,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return new SessionEndAnswer(status, null, answer.Started, answer.DeliveryObserved, answer.CompletionObserved, answer.Observed, answer.Refusal, answer.IssueAnswer, answer.Issued, answer.EndedByLoss, answer.Diagnostics, answer.DiagnosticsCollection, answer.BudgetExpired);
         }
 
-        private EffectFacts Effect(Course course, EffectStatus status, ObservationTime ended)
+        //◆ An answer with no objective conclusion. It still states whether the cut decided expiry, because that
+        //◆  is a fact about the budget rather than about the objective, and the caller's own execution-deadline
+        //◆  rule reads it: an unconcluded expiry that dropped it would be read as an ordinary unknown instead.
+        private EffectFacts Effect(Course course, EffectStatus status, ObservationTime ended, bool budgetExpired = false)
         {
             FinishDiagnostics(course);
-            return new EffectFacts(status, null, course.DeliveryObserved, course.CompletionObserved, course.ProviderCode, course.Details, course.Diagnostics(), course.Collection(), course.Polls(), course.Started, ended, BrowserRefusal.None, course.IssueAnswer, course.Issued, course.EndedByLoss);
+            return new EffectFacts(status, null, course.DeliveryObserved, course.CompletionObserved, course.ProviderCode, course.Details, course.Diagnostics(), course.Collection(), course.Polls(), course.Started, ended, BrowserRefusal.None, course.IssueAnswer, course.Issued, course.EndedByLoss, budgetExpired);
         }
 
         private EffectFacts Effect(Course course, EffectStatus status, ObservationTime ended, ObjectiveResultKind conclusion, bool budgetExpired = false)
@@ -943,6 +970,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             internal bool NotStarted { get; set; }
             internal bool IssuanceUnknown { get; set; }
             internal bool ReadingFailed { get; set; }
+            //◆ The last observation asked the engine about a position and the engine established nothing there.
+            //◆  Assigned per observation rather than accumulated, because the conclusion is the LAST read's: a
+            //◆  poll that was undecided and a later one that decided leave a decided operation.
+            internal bool Undecided { get; set; }
             internal IssueStatus? IssueAnswer { get; set; }
             internal EffectIssuance Issued { get; set; }
             internal ObservationTime Started { get; set; }

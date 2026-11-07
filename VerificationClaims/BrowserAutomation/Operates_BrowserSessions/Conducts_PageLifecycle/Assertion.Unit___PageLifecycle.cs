@@ -1212,6 +1212,120 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ImmutableArray.Create("^rea.y$"), false), CancellationToken.None).Conclusion);
         }
 
+        //◆ The budget ending does not decide what a pattern never decided. A verification whose own read asked
+        //◆ the engine about a position and had nothing established there concludes NOTHING when its cut expires:
+        //◆ the page was read and the value observed, but what the row asked of it was never settled, so a
+        //◆ mismatch at expiry would be a claim no evaluation supports.
+        //◆ The literal expiry law beside it is untouched, which is the behaviour real runs depend on: a literal
+        //◆ verification that expired is Failed whether its value mismatched OR would have matched, and a
+        //◆ standalone wait that expired is still WaitExpired. Every leg still states the expired budget itself,
+        //◆ because the caller's own execution-deadline rule reads that fact.
+        //◇ The clock is advanced INSIDE the observe call, so the budget ends after the page was read and before
+        //◇ the comparison -- the one ordering in which the old rule turned an unestablished reading into a
+        //◇ settled failure. The pattern used here genuinely MATCHES the observed value, so neither a mismatch
+        //◇ nor a bad pattern can account for the outcome: only the fact that it was never asked.
+        [Fact]
+        public void PageLifecycle_ConcludesNothingForAnUndecidedPattern_WhenTheBudgetEndedBeforeItWasAsked()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            var text = new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                ImmutableArray<string>.Empty);
+            page.OnObserve = call =>
+            {
+                world.Clock.Advance(Budget + TimeSpan.FromSeconds(1));
+                return ScriptedPage.Observation(ProviderOperationStatus.Completed, "ready");
+            };
+
+            foreach (bool negated in new[] { false, true })
+            {
+                EffectFacts expired = world.Pages.Perform(Patterned(world, session, text,
+                    ImmutableArray.Create("^ready$"), negated), CancellationToken.None);
+                Assert.Equal(EffectStatus.CompletionUnknown, expired.Status);
+                Assert.Null(expired.Conclusion);
+                //◆ The expired budget is still stated: it is a fact about the budget, not about the objective.
+                Assert.True(expired.BudgetExpired);
+                //◆ The page WAS read, and the one cell matched under neither polarity.
+                Assert.True(expired.CompletionObserved);
+                Assert.False(Assert.Single(Assert.Single(expired.Details).Cells).Matched);
+            }
+
+            //◆ A literal verification expiring the same way is Failed, exactly as it always was -- both when its
+            //◆ value mismatched and when it would have matched, because the cut is read elapsed-first.
+            foreach (string observedText in new[] { "loading", "ready" })
+            {
+                page.OnObserve = call =>
+                {
+                    world.Clock.Advance(Budget + TimeSpan.FromSeconds(1));
+                    return ScriptedPage.Observation(ProviderOperationStatus.Completed, observedText);
+                };
+                EffectFacts literal = world.Pages.Perform(world.SingleVerification(session, "#status",
+                    ImmutableArray.Create("ready"), Budget, selection: text), CancellationToken.None);
+                Assert.Equal(EffectStatus.Concluded, literal.Status);
+                Assert.Equal(ObjectiveResultKind.Failed, literal.Conclusion);
+                Assert.True(literal.BudgetExpired);
+            }
+
+            //◆ And a standalone wait keeps WaitExpired even with an undecided pattern: that conclusion already
+            //◆ claims only that the wait expired, so it asserts nothing about the comparison.
+            page.OnObserve = call =>
+            {
+                world.Clock.Advance(Budget + TimeSpan.FromSeconds(1));
+                return ScriptedPage.Observation(ProviderOperationStatus.Completed, "ready");
+            };
+            EffectFacts waited = world.Pages.Perform(new PerformRequest(session, CommandIntent.WaitCondition,
+                "#status", null, ImmutableArray.Create("^ready$"), null, TimeSpan.FromMilliseconds(10),
+                world.Cut(Budget), text, false, MatchRule.OrdinalEquals, false,
+                ImmutableArray.Create(true)), CancellationToken.None);
+            Assert.Equal(EffectStatus.Concluded, waited.Status);
+            Assert.Equal(ObjectiveResultKind.WaitExpired, waited.Conclusion);
+            Assert.True(waited.BudgetExpired);
+        }
+
+        //◆ The reading that closes a pattern evaluation is taken AFTER the engine, and if it cannot be taken
+        //◆ there is no reading -- not the one from before the engine ran. Falling back to that earlier one would
+        //◆ decide this operation's cut from a clock taken before real external work, so a budget that has in
+        //◆ fact lapsed could be read as remaining and the comparison concluded as though it were in time.
+        //◆ An unreadable clock is already this box's own unknown, and it still carries the observation it made.
+        //◇ Only the reading after the engine is scripted unreadable, and the threshold is calibrated from the
+        //◇ count observed INSIDE the observe call, so the case does not depend on counting the reads this
+        //◇ Protocol makes before it. The pattern genuinely matches the observed value, so the same request with
+        //◇ every reading available concludes Succeeded -- which is exactly what the old fallback would have
+        //◇ concluded here, from a clock that no longer stood for when the comparison happened.
+        [Fact]
+        public void PageLifecycle_KeepsNoReadingAtAll_WhenTheClockAfterThePatternEngineCannotBeRead()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            var text = new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                ImmutableArray<string>.Empty);
+            page.OnObserve = call =>
+            {
+                int atObserve = world.Host.Readings;
+                world.Host.Unreadable = reading => reading > atObserve + 1;
+                return ScriptedPage.Observation(ProviderOperationStatus.Completed, "ready");
+            };
+
+            EffectFacts unread = world.Pages.Perform(Patterned(world, session, text,
+                ImmutableArray.Create("^ready$"), false), CancellationToken.None);
+            Assert.Equal(EffectStatus.CompletionUnknown, unread.Status);
+            Assert.Null(unread.Conclusion);
+            Assert.Null(unread.Ended);
+            Assert.False(unread.BudgetExpired);
+            //◆ The observation it did make is still carried: this is an unknown about the clock, not about the page.
+            Assert.Single(Assert.Single(unread.Details).Cells);
+
+            //◆ The discriminator: with every reading available the same request concludes Succeeded.
+            world.Host.Unreadable = null;
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "ready");
+            Assert.Equal(ObjectiveResultKind.Succeeded, world.Pages.Perform(Patterned(world, session, text,
+                ImmutableArray.Create("^ready$"), false), CancellationToken.None).Conclusion);
+        }
+
         //◆ A multi-cell row one of whose positions was never decided is unestablished as a whole, however well
         //◆ the others went: a row is satisfied only when every position is, and an undecided one is not a
         //◆ mismatch this operation may settle on.

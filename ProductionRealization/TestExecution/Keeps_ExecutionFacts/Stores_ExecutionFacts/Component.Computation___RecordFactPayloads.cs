@@ -836,17 +836,23 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         //◆ The read kinds, the attribute-name field and the two probe texts a stream's own stated format
         //◆  establishes: V3 and V4 reach TableRow and hold no attribute name at all, V5 reaches
-        //◆  ChildElementCount and holds the name but neither probe nor count, and only V6 reaches the two probe
+        //◆  ChildElementCount and holds the name but neither probe nor count, and V6 and V7 reach the two probe
         //◆  kinds and the selector count, holding the probe texts. Each format's retained bytes are therefore
         //◆  read exactly as they were written, a code
         //◆  above its own set is damage rather than a new kind, and a probe text is never sought where the
         //◆  format or the row's own kind says there is none.
+        //◇ Each of the three conditions below names the RETAINED formats and lets every other fall through to
+        //◇  the current set, rather than naming the current ones: a format added later then reads with this
+        //◇  unit's own newest bound, which is the only one its rows can have been written under. Naming the
+        //◇  current formats instead would hand the NEWEST stream the OLDEST bound and read a counted or probing
+        //◇  row as damage -- silently, since it compiles either way.
         private static BrowserReadSelection TakeSelection(BinaryReader reader, int cap, RecordFormat format)
         {
             if (!reader.ReadBoolean()) return null;
-            var kind = (BrowserReadKind)TakeCode(reader, format == RecordFormat.V6 || format == RecordFormat.V7
-                ? (int)BrowserReadKind.SelectorMatchCount
-                : format == RecordFormat.V5 ? (int)BrowserReadKind.ChildElementCount : (int)BrowserReadKind.TableRow);
+            var kind = (BrowserReadKind)TakeCode(reader, format == RecordFormat.V3 || format == RecordFormat.V4
+                ? (int)BrowserReadKind.TableRow
+                : format == RecordFormat.V5 ? (int)BrowserReadKind.ChildElementCount
+                : (int)BrowserReadKind.SelectorMatchCount);
             string keyColumn = TakeText(reader, cap);
             string rowKey = TakeText(reader, cap);
             ImmutableArray<string> columns = TakeTexts(reader, cap);
@@ -902,26 +908,49 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆  the length the only truthful representation here, and it is not redundant with anything.
         //◇ The wire is different and keeps its own shape: an Execute frame carries the expected values
         //◇  themselves, so there the count IS derivable and serializing one would be redundant.
+        //◇ A present vector of no entries is refused rather than written, exactly as a half probe is above: its
+        //◇  own reader calls that shape damage, so writing one would commit a row this unit could not read back.
         private static void PutPatternFlags(BinaryWriter writer, ImmutableArray<bool> flags)
         {
             if (flags.IsDefault) { writer.Write(false); return; }
+            if (flags.Length == 0)
+                throw new InvalidDataException("A recorded pattern vector states no position at all.");
             writer.Write(true);
             writer.Write(flags.Length);
             for (int at = 0; at < flags.Length; at++) writer.Write(flags[at]);
         }
 
         //◆ The exact mirror, bounded by the same payload cap every other framed count is: a negative or
-        //◆  oversized length is damage, a truncated tail is damage, and a present vector of no flags is damage
-        //◆  too, because a present vector always states at least one position.
+        //◆  oversized length is damage, a truncated tail is damage, a byte that is neither 0 nor 1 is damage,
+        //◆  and a PRESENT vector of no flags is damage too, because a present vector always states at least one
+        //◆  position. That last one matters beyond tidiness: this layout's presence byte is what tells a V7 row
+        //◆  from the retained row it extends, so admitting an empty one would make an older row's next field
+        //◆  readable as a vector stating nothing.
+        //◇ A shape the rules owner will REFUSE is a different thing and is kept, not rejected: an admission is
+        //◇  written before that rule runs, so a vector with no true entry, or one whose length does not match
+        //◇  the row's expected values, reads back here exactly as it was asked for -- as a refused timeout's
+        //◇  requested number does. Only a vector no writer could have produced is damage.
         private static ImmutableArray<bool> TakePatternFlags(BinaryReader reader, int cap)
         {
-            if (!reader.ReadBoolean()) return default(ImmutableArray<bool>);
+            if (!TakeFlag(reader)) return default(ImmutableArray<bool>);
             int count = reader.ReadInt32();
             if (count <= 0 || count > cap)
                 throw new InvalidDataException("A framed pattern vector states an impossible length.");
             bool[] flags = new bool[count];
-            for (int at = 0; at < count; at++) flags[at] = reader.ReadBoolean();
+            for (int at = 0; at < count; at++) flags[at] = TakeFlag(reader);
             return ImmutableArray.Create(flags);
+        }
+
+        //◆ One flag byte, exactly 0 or 1. BinaryReader.ReadBoolean admits ANY nonzero byte as true, so a damaged
+        //◆  byte would read back as a plausible different vector rather than as damage. V7's own field states
+        //◆  canonical bytes, so it is the one that enforces them, here, where the claim is made.
+        //◇ The readers of the formats already in retained streams keep ReadBoolean unchanged: those bytes were
+        //◇  written under that rule and tightening it now would reject streams that are not damaged.
+        private static bool TakeFlag(BinaryReader reader)
+        {
+            byte value = reader.ReadByte();
+            if (value > 1) throw new InvalidDataException("A framed flag byte is neither false nor true.");
+            return value == 1;
         }
 
         //◆ The intents, the single-observation rule, the comparison and the pattern vector a stream's own stated
@@ -959,8 +988,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             //◆ The pattern vector is V7's own addition: one presence flag and, when present, its own length
             //◆  then that many flags. A V6 or earlier row states none, so it reads back all-literal from its own
             //◆  bytes and nothing of a newer field is sought in it.
-            ImmutableArray<bool> patternFlags = format == RecordFormat.V7
-                ? TakePatternFlags(reader, cap) : default(ImmutableArray<bool>);
+            //◇ Named as the retained formats that LACK it, for the same reason the selection's bounds are: a
+            //◇  format added later carries this unit's current fields, and asking for V7 by name would quietly
+            //◇  read a newer row's vector as the bytes of whatever follows it.
+            ImmutableArray<bool> patternFlags = format == RecordFormat.V5 || format == RecordFormat.V6
+                ? default(ImmutableArray<bool>) : TakePatternFlags(reader, cap);
             return new ProtectedCommandMeaning(authoredId, row, intent, originalCommand, originalTarget, group,
                 sessionId, protectedInputDigest, waitIntent, page, originalFields, collectionRowKey, effectiveTimeout,
                 timeoutSource, selection, singleObservation, match, negated, patternFlags);

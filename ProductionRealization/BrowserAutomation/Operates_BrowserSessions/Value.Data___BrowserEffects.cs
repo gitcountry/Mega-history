@@ -99,7 +99,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆  null unless Concluded. Satisfied or matched within the cut: Succeeded. A provider failure, or the cut
         //◆  lapsing for an action or a verification (before or after its provider work, before issuance included, with
         //◆  zero samples allowed): Failed; a late provider Done is still Failed. The cut lapsing for a standalone wait:
-        //◆  WaitExpired, distinct from an observed failed wait. Unobservable is never concluded here. A conclusion
+        //◆  WaitExpired, distinct from an observed failed wait.
+        //◆ One lapse concludes nothing at all: a verification whose last read asked a pattern engine about a position
+        //◆  and had nothing established there. The page was read and the value observed, but what the row asked of it
+        //◆  was never decided under either polarity, so the lapse is no evidence of a mismatch and the answer is
+        //◆  CompletionUnknown with BudgetExpired still true. A literal verification cannot reach this: it asks no
+        //◆  engine, so its own lapse is Failed exactly as stated above.
+        //◆ Unobservable is never concluded here. A conclusion
         //◆  reached before the cut stays as reached whatever the caller's later continuation, and a loss also observed
         //◆  never removes it; no consumer redecides it from a later reading.
         public ObjectiveResultKind? Conclusion { get; }

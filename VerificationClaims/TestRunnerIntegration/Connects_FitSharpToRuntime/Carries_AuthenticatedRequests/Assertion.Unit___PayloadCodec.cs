@@ -375,6 +375,20 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id",
                     Flagged(twoValues, wrong))).IsDefault);
 
+            //◆ A line with NO expected value can state no vector at all, on either side. A present vector there
+            //◆ would mark no position: it says nothing, and it is the one shape the record cannot frame, so it
+            //◆ is kept out of the system here rather than admitted and then recorded unreadably.
+            //◇ The probe line above has no expected value and its own exact vector ends with the absent
+            //◇ presence flag, so flipping that single last byte is this shape precisely, at an offset fixed by
+            //◇ the layout rather than searched for.
+            var noValues = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null,
+                "#t", "p", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, probe,
+                expectedPatternFlags: ImmutableArray<bool>.Empty);
+            Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", noValues)).IsDefault);
+            Assert.Equal(0, PayloadVectors.ExecuteProbeFull[PayloadVectors.ExecuteProbeFull.Length - 1]);
+            Assert.Null(Codec.DecodeExecute(Changed(PayloadVectors.ExecuteProbeFull,
+                PayloadVectors.ExecuteProbeFull.Length - 1, 0x01), "r9"));
+
             //◆ The appended selector-count kind crosses this version and adds no field: a counting selection
             //◆ carries not one byte more than any other non-probe kind, so it encodes to the same length as the
             //◆ attribute vector's selection shape and differs from it only in the kind code.
