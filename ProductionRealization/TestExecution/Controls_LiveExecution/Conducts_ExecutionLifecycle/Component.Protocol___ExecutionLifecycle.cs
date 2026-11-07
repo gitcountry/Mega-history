@@ -2099,9 +2099,19 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
+        //◆ Capture orders local frame receipts against the first locally chosen closure point.
+        //◇ The clock read defines this cutoff. Keep its UTC bracket for external provider loss.
+        private static ObservationTime CaptureCutoff(ObservationTime closure)
+        {
+            if (closure == null || closure.SourceKnown || string.IsNullOrEmpty(closure.ClockDomain)
+                || closure.Shape != TimeShape.Point || closure.Precision.Ticks < 1) return closure;
+            return new ObservationTime(closure.ClockDomain, true, closure.ReceiptTick, closure.ReceiptTick,
+                closure.UtcDisposition, closure.UtcBefore, closure.UtcAfter, closure.Shape, closure.Precision);
+        }
+
         private void StopCaptureSourcesQuietly(ObservationTime cutoff)
         {
-            try { _capture.StopCaptureSources(cutoff); }
+            try { _capture.StopCaptureSources(CaptureCutoff(cutoff)); }
             catch (Exception error) { RememberFault(CategoryOf(error), LifecycleFaultStep.CaptureStopRequest); }
         }
 
@@ -2147,7 +2157,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         private CaptureAnswer RetireCaptureQuietly(TerminalSnapshot terminal, ObservationTime cutoff,
             MonotonicCut cut, CancellationToken cancellation)
         {
-            try { return _capture.RetireCapture(terminal, cutoff, cut, cancellation); }
+            try { return _capture.RetireCapture(terminal, CaptureCutoff(cutoff), cut, cancellation); }
             catch (Exception error)
             {
                 RememberFault(CategoryOf(error), LifecycleFaultStep.CaptureRetirement);

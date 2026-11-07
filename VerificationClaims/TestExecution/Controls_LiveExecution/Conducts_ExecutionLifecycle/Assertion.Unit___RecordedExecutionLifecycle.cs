@@ -514,6 +514,64 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
+        [Fact]
+        public void End_UsesTheFirstLocalClosurePointForCapture_WithoutChangingTheLifecycleObservation()
+        {
+            using (LifecycleUnderTest arranged = new LifecycleUnderTest())
+            {
+                Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
+                arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                    LifecycleValues.Summary(0, false, 0),
+                    LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 800, BasisKind.Lifecycle, "end"));
+
+                arranged.Host.ClockIsReceiptOnly = true;
+                arranged.Time.Advance(TimeSpan.FromMilliseconds(250));
+                var lapsed = new MonotonicCut(arranged.Time.GetTimestamp(), TimeSpan.Zero);
+                EndAnswer first = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
+                    lapsed, false), CancellationToken.None);
+                Assert.Equal(EndStatus.Expired, first.Status);
+                ObservationTime closure = arranged.Standing.ReadAdmissionClosure();
+                Assert.False(closure.SourceKnown);
+
+                //◇ Frame ingress compares represented receipt points without UTC to the local capture cutoff.
+                var earlierFrame = new ObservationTime(closure.ClockDomain, true, closure.ReceiptTick - 100,
+                    closure.ReceiptTick - 100, Disposition.Unavailable, default(DateTimeOffset),
+                    default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
+                ObservationTime cutoff = Assert.Single(arranged.Cleanup.CaptureStopRequests);
+                Assert.Equal(OccurrenceOrder.Before, ObservedOrder.Compare(earlierFrame, cutoff));
+                Assert.Equal(closure.ReceiptTick, cutoff.SourceTick);
+                Assert.Equal(closure.UtcDisposition, cutoff.UtcDisposition);
+                Assert.Equal(closure.UtcBefore, cutoff.UtcBefore);
+                Assert.Equal(closure.UtcAfter, cutoff.UtcAfter);
+                Assert.Equal(closure.Precision, cutoff.Precision);
+
+                var laterFrame = new ObservationTime(closure.ClockDomain, true, closure.ReceiptTick + 100,
+                    closure.ReceiptTick + 100, Disposition.Unavailable, default(DateTimeOffset),
+                    default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
+                Assert.Equal(OccurrenceOrder.After, ObservedOrder.Compare(laterFrame, cutoff));
+                var foreignFrame = new ObservationTime("foreign", true, earlierFrame.SourceTick,
+                    earlierFrame.ReceiptTick, Disposition.Unavailable, default(DateTimeOffset),
+                    default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
+                Assert.Equal(OccurrenceOrder.Unordered, ObservedOrder.Compare(foreignFrame, cutoff));
+
+                arranged.Time.Advance(TimeSpan.FromSeconds(1));
+                EndAnswer second = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
+                Assert.Equal(EndStatus.TerminalReported, second.Status);
+                Assert.Equal(2, arranged.Cleanup.CaptureStopRequests.Count);
+                Assert.Equal(cutoff.SourceTick, arranged.Cleanup.CaptureStopRequests[1].SourceTick);
+                Assert.Same(closure, arranged.Standing.ReadAdmissionClosure());
+
+                arranged.Subject.AdvanceLifecycle();
+                RunRetireAnswer retired = arranged.Subject.Retire(new RunRetireRequest(
+                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+                Assert.Equal(RunRetireStatus.Retired, retired.Status);
+                Assert.NotEmpty(arranged.Cleanup.CaptureRetireCutoffs);
+                Assert.All(arranged.Cleanup.CaptureRetireCutoffs, observed =>
+                    Assert.Equal(OccurrenceOrder.Before, ObservedOrder.Compare(earlierFrame, observed)));
+            }
+        }
+
         //◆ Request stop first; a lapsed cut, cancellation or failing record port cannot postpone it.
         [Fact]
         public void End_StopsSourcesBeforeFallibleRecordIoOrCancellation()
