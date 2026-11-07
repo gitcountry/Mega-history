@@ -86,6 +86,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private const string LoginCommand = "LoginWithWebAddressClientNameUserNamePassword";
         private const string HWidgetClickCommand = "HWidgetClickOnElementIdentifiedBy";
         private const string HWidgetSetTextCommand = "HWidgetElementIdentifiedBySetText";
+        private const string HWidgetPresenceCommand = "HWidgetElementIsDisplayingByIdentifiers";
+        private const string HWidgetAbsenceCommand = "HWidgetElementIsNotDisplayingByIdentifiers";
         //◇ The no-pause spelling shares the full-value target; Browser owns the action budget.
         private const string DropDownClickCommand = "HDropDownClickOnValue";
         private const string DropDownClickPartialCommand = "HDropDownClickOnPartialValue";
@@ -122,7 +124,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             string target = cells[1];
             if (Is(command, LoginCommand))
                 return Required(target, command) ?? Exactly(cells, 5, command);
-            if (Is(command, HWidgetClickCommand))
+            if (Is(command, HWidgetClickCommand) || Is(command, HWidgetPresenceCommand)
+                || Is(command, HWidgetAbsenceCommand))
                 return Exactly(cells, 4, command) ?? CompanyIdRefusal(cells, command);
             if (Is(command, HWidgetSetTextCommand))
                 return Exactly(cells, 5, command) ?? CompanyIdRefusal(cells, command);
@@ -306,6 +309,16 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 return Line(row, authoredId, CommandIntent.EnterText, WaitIntent.NotAWait, null, target, cells[2], none, null, Selection(BrowserReadKind.None));
             if (Is(command, "ReplaceText"))
                 return Line(row, authoredId, CommandIntent.ReplaceText, WaitIntent.NotAWait, null, target, cells[2], none, null, Selection(BrowserReadKind.None));
+            //◆ Presence uses the current polling setting. Absence always takes one count observation.
+            if (Is(command, HWidgetPresenceCommand) || Is(command, HWidgetAbsenceCommand))
+            {
+                bool presence = Is(command, HWidgetPresenceCommand);
+                return new AuthoredLine(authoredId, row.Row, command, CommandIntent.VerifyProperty,
+                    WaitIntent.NotAWait, null, CompanyTargetMapping.BuildTestIdTarget(cells[1], cells[2], cells[3]),
+                    "", ImmutableArray.Create("0"), row.Group, row.Page, cells, null,
+                    Selection(BrowserReadKind.SelectorMatchCount), singleObservationRequested: !presence,
+                    negated: presence);
+            }
             if (Is(command, HWidgetClickCommand))
                 return Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null,
                     CompanyTargetMapping.BuildTestIdTarget(cells[1], cells[2], cells[3]), "", none, null, Selection(BrowserReadKind.None));

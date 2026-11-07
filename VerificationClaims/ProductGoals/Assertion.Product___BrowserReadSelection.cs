@@ -18,6 +18,88 @@ namespace Mega.Tests.ProductGoals
         private const string SlimException = "__EXCEPTION__:";
 
         [Fact]
+        public void StockRunner_AnswersCompanyPresenceAndAbsenceFromTheObservedMatchCount()
+        {
+            var fixture = new StockRunnerCase();
+            string page = fixture.NewFile("company-count.html");
+            File.WriteAllText(page, "<!doctype html><div id='Roster-Row-present'>first</div>"
+                + "<div data-testid='Roster-Row-present'>second</div>"
+                + "<section hidden><div id='Roster-Row-hidden'>hidden by ancestor</div></section>",
+                new UTF8Encoding(false));
+            const string presence = "HWidgetElementIsDisplayingByIdentifiers";
+            const string absence = "HWidgetElementIsNotDisplayingByIdentifiers";
+            SlimRun run = fixture.Run(
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecution", "count-attempt", "", "count-invocation",
+                    "count-runner", "count-script", "", "", ""),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", "CompanyCount", "1", "Verification",
+                    "EstablishSession", new Uri(page).AbsoluteUri),
+                StockRunnerCase.Step("call", presence, "Roster", "Row", "present"),
+                StockRunnerCase.Step("call", absence, "Roster", "Row", "hidden"),
+                StockRunnerCase.Step("call", absence, "Roster", "Row", "present"),
+                StockRunnerCase.Step("call", presence, "Roster", "Row", "present"),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"));
+
+            Assert.True(run.Launch.NormalCompletion, run.Describe());
+            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
+            Assert.Equal("0", run.RunnerExit);
+            Assert.True(run.Drained, run.Describe());
+            Assert.Equal(9, run.Answers.Length);
+            Assert.Equal(PassedRow, run.Answers[2]);
+            Assert.Equal("true", run.Answers[3], ignoreCase: true);
+            Assert.Equal("true", run.Answers[4], ignoreCase: true);
+            Assert.Equal("false", run.Answers[5], ignoreCase: true);
+            Assert.Equal("true", run.Answers[6], ignoreCase: true);
+            Assert.Equal("Released: Failed", run.Answers[7]);
+            Assert.Equal(Void, run.Answers[8]);
+
+            Dictionary<string, string> environment = fixture.CompleteEnvironment();
+            Locate(fixture, environment, "count-runner", "count-script", "count-attempt",
+                out string executionId, out string activationId);
+            FinalWait(fixture, environment, "company-count", executionId, activationId);
+            List<JsonElement> timeline = ReadTimeline(fixture, environment, executionId, activationId);
+            var counts = new Dictionary<string, string> { ["hidden"] = "0", ["present"] = "2" };
+            var seen = new HashSet<string>();
+            foreach (JsonElement entry in timeline)
+            {
+                if (!entry.TryGetProperty("command", out JsonElement command) || command.ValueKind == JsonValueKind.Null)
+                    continue;
+                JsonElement meaning = command.GetProperty("admission").GetProperty("meaning");
+                string name = meaning.GetProperty("originalCommand").GetString();
+                if (name != presence && name != absence) continue;
+                string id = meaning.GetProperty("originalFields")[3].GetString();
+                Assert.Equal(name == absence, meaning.GetProperty("singleObservation").GetBoolean());
+                Assert.Equal(name == presence, meaning.GetProperty("negated").GetBoolean());
+                Assert.Equal(counts[id], Cell(command).GetProperty("protectedObserved").GetString());
+                seen.Add(name + "/" + id);
+            }
+            Assert.Equal(3, seen.Count);
+            AssertPublished(fixture, environment, executionId, activationId, "Failed");
+        }
+
+        [Fact]
+        public void StockRunner_ThrowsForCompanyAbsenceBeforeSession_AndReleasesTheFailedExecution()
+        {
+            var fixture = new StockRunnerCase();
+            SlimRun run = fixture.Run(
+                StockRunnerCase.Step("make", "chromenogui", "company-absence-before-session"),
+                StockRunnerCase.Step("call", "HWidgetElementIsNotDisplayingByIdentifiers", "Roster", "Row", "missing"),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"));
+
+            Assert.True(run.Launch.NormalCompletion, run.Describe());
+            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
+            Assert.Equal("0", run.RunnerExit);
+            Assert.True(run.Drained, run.Describe());
+            Assert.Equal(4, run.Answers.Length);
+            Assert.StartsWith(SlimException, run.Answers[1], StringComparison.Ordinal);
+            Assert.Contains("Unestablished", run.Answers[1]);
+            Assert.Equal("Released: Failed", run.Answers[2]);
+            Assert.Equal(Void, run.Answers[3]);
+        }
+
+        [Fact]
         public void StockRunner_RecordsScalarWaitAndMixedTablePatterns_WhilePlainCellsStayLiteral()
         {
             var fixture = new StockRunnerCase();

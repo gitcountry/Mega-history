@@ -566,6 +566,31 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         [Fact]
+        public void CompanyPresenceAliases_CrossAsOppositeCountChecks_AndOnlyAbsenceRequestsOneObservation()
+        {
+            AssertCompanyCount("HWidgetElementIsDisplayingByIdentifiers", presence: true);
+            AssertCompanyCount("HWidgetElementIsNotDisplayingByIdentifiers", presence: false);
+        }
+
+        private static void AssertCompanyCount(string command, bool presence)
+        {
+            AuthoredLine line = CrossesMapped(command, "Roster", "Row", "save");
+            Assert.Equal(CommandIntent.VerifyProperty, line.Intent);
+            Assert.Equal(WaitIntent.NotAWait, line.WaitIntent);
+            Assert.Equal(BrowserReadKind.SelectorMatchCount, line.ReadSelection.Kind);
+            Assert.Equal(MatchRule.OrdinalEquals, line.Match);
+            Assert.Equal(presence, line.Negated);
+            Assert.Equal(!presence, line.SingleObservationRequested);
+            Assert.Equal(new[] { "0" }, line.ExpectedValues.ToArray());
+            Assert.Equal(new[] { command, "Roster", "Row", "save" }, line.OriginalFields.ToArray());
+            Assert.Equal(CrossesMapped("HWidgetClickOnElementIdentifiedBy", "Roster", "Row", "save").Target,
+                line.Target);
+            Refused(command, "Roster", "", "save");
+            Refused(command, "Roster", "Row");
+            Refused(command, "Roster", "Row", "save", "extra");
+        }
+
+        [Fact]
         public void CompanyIdAliases_CrossToTheMappedTarget_PreserveTheirRawCellsVerbatim_AndRefuseInvalidIdUsage()
         {
             AuthoredLine click = CrossesMapped("HWidgetClickOnElementIdentifiedBy", "ListPage", "Row", "save-3");

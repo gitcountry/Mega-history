@@ -11,8 +11,7 @@ namespace Mega.Automation.RunnerIntegration
 {
     //◆ The company's own PFBN member spellings, on the one fixture object FitNesse already binds. Each runs the
     //◆  same IScriptExecution row port, under the same budgets, bootstrap, session and host identity as the
-    //◆  packed row member, and keeps this entry's visible-refusal rule: a typed Passed row returns, and every
-    //◆  other status throws ArgumentException carrying that row's own message.
+    //◆  packed row member. Actions require Passed. Predicates may return false for a settled continuing failure.
     //◆ These are development spellings of the measured calls, not a commissioned PFBN compatibility claim: no
     //◆  other company member, overload or argument form is offered, and none is inferred from one of these.
     public sealed partial class Mega
@@ -125,12 +124,29 @@ namespace Mega.Automation.RunnerIntegration
                 rowNumber.ToString(CultureInfo.InvariantCulture), columnNumber.ToString(CultureInfo.InvariantCulture)));
         }
 
+        public bool HWidgetElementIsDisplayingByIdentifiers(string pageName, string type, string identifier)
+        {
+            return VerificationPassed(SubmitRawRow(ImmutableArray.Create(
+                "HWidgetElementIsDisplayingByIdentifiers", pageName, type, identifier)));
+        }
+
+        public bool HWidgetElementIsNotDisplayingByIdentifiers(string pageName, string type, string identifier)
+        {
+            return VerificationPassed(SubmitRawRow(ImmutableArray.Create(
+                "HWidgetElementIsNotDisplayingByIdentifiers", pageName, type, identifier)));
+        }
+
         private void SubmitCompany(ImmutableArray<string> cells)
         {
-            if (_rowsRefused) throw new ArgumentException(RowsStopped);
-            ScriptRowAnswer answer = Execution.Execute(
-                new ScriptRowRequest(UnnumberedRow, cells, null, null, _budgets.Row), CancellationToken.None);
+            ScriptRowAnswer answer = SubmitRawRow(cells);
             if (answer.Status != ScriptRowStatus.Passed) throw new ArgumentException(answer.Message);
+        }
+
+        private ScriptRowAnswer SubmitRawRow(ImmutableArray<string> cells)
+        {
+            if (_rowsRefused) throw new ArgumentException(RowsStopped);
+            return Execution.Execute(new ScriptRowRequest(UnnumberedRow, cells, null, null, _budgets.Row),
+                CancellationToken.None);
         }
 
         //◆ Reads one named property of the one element the CSS selector resolves, and returns that read's own
@@ -236,7 +252,11 @@ namespace Mega.Automation.RunnerIntegration
             if (string.IsNullOrEmpty(cssSelector)) throw StopRowsAndRefuse("cssSelector is empty");
             if (string.IsNullOrEmpty(attributeName)) throw StopRowsAndRefuse("attributeName is empty");
             if (expected == null) throw StopRowsAndRefuse("expected is absent");
-            ScriptRowAnswer answer = Submit(VerifyPropertyCommand, cssSelector, attributeName, rule, expected);
+            return VerificationPassed(Submit(VerifyPropertyCommand, cssSelector, attributeName, rule, expected));
+        }
+
+        private static bool VerificationPassed(ScriptRowAnswer answer)
+        {
             if (answer.Status == ScriptRowStatus.Passed) return true;
             if (answer.Status == ScriptRowStatus.FailedContinue && answer.ContinueScript)
                 return false;
@@ -253,8 +273,7 @@ namespace Mega.Automation.RunnerIntegration
                 ? field == null ? ImmutableArray.Create(command, target)
                     : ImmutableArray.Create(command, target, field)
                 : ImmutableArray.Create(command, target, field, rule, expected);
-            return Execution.Execute(new ScriptRowRequest(UnnumberedRow, cells, null, null, _budgets.Row),
-                CancellationToken.None);
+            return SubmitRawRow(cells);
         }
 
         //◆ Acts: this call's own arguments are wrong, so nothing is sent and every later row of this fixture is
