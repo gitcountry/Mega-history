@@ -344,7 +344,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //◆ soft count or terminal the fact owner elected.
         private static LineStatus Status(CommandFact fact, ContinuationKind continuation)
         {
-            if (fact == null || fact.Uncertainty != UncertaintyKind.None || fact.Result == null)
+            if (fact == null || fact.Uncertainty != UncertaintyKind.None || fact.Result == null
+                || fact.Result.Kind == ObjectiveResultKind.Unobservable)
                 return LineStatus.Unestablished;
             if (fact.Result.Kind == ObjectiveResultKind.Succeeded) return LineStatus.Passed;
             //◆ REQ-023: a pure standalone wait's expiry is neutral and elects nothing; a verification-only wait's
@@ -449,7 +450,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             //◆ A wait that stated its own out-of-range timeout is refused for that, and says so in the same
             //◆ words a refused authored setting uses, so one recorded reason never stands in for the other.
             if (prepared.Refusal != RefusalExplanation.None)
-                return Local(ObjectiveResultKind.Failed,
+                return Local(RefusalResult(line),
                     AuthoredCommandRules.TimeoutOverrideRefused(line)
                         ? "the authored operation timeout is outside the accepted bounds"
                         : "this authored operation does not accept the verification inputs this line carries",
@@ -458,7 +459,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 return Established(binding, line, reference, lineCut, arrival, cancellation);
             ObservedSession current = _state.CurrentSession;
             if (current == null)
-                return Local(ObjectiveResultKind.Failed, "no UI session is established for this authored line",
+                return Local(RefusalResult(line), "no UI session is established for this authored line",
                     arrival);
             if (line.Intent == CommandIntent.EndSession)
                 return Ended(binding, line, reference, current, lineCut, arrival, cancellation);
@@ -577,7 +578,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 answer.CompletionObserved, _time.GetElapsedTime(arrival.Timestamp), answer.Ended);
             return Settlement(Outcome(answer.Status), answer.Conclusion, answer.DeliveryObserved,
                 answer.EndedByLoss, answer.IssueAnswer, IssuedAttempt(answer.Issued), !readOnly, observations,
-                answer.Ended, answer.Started != null, answer.BudgetExpired);
+                answer.Ended, answer.Started != null, answer.BudgetExpired, RefusalResult(line));
+        }
+
+        //◆ A refused count check establishes no comparison. The record still owns the admitted failure.
+        private static ObjectiveResultKind RefusalResult(AuthoredLine line)
+        {
+            return line.ReadSelection?.Kind == BrowserReadKind.SelectorMatchCount
+                ? ObjectiveResultKind.Unobservable : ObjectiveResultKind.Failed;
         }
 
         //◆ R1: the settlement fact names an attempt only where the record's own issuance receipt establishes one.
@@ -601,7 +609,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //◆ grant. A possible or existing issuance never permits another state-changing effect.
         private LineWork Settlement(ProviderOutcome outcome, ObjectiveResultKind? conclusion, bool delivery,
             long loss, IssueStatus? issue, string issuedAttempt, bool askedIssuance,
-            CommandObservations observations, ObservationTime observed, bool performed, bool budgetExpired)
+            CommandObservations observations, ObservationTime observed, bool performed, bool budgetExpired,
+            ObjectiveResultKind refusedResult = ObjectiveResultKind.Failed)
         {
             LineWork work = new LineWork();
             work.AttemptId = issuedAttempt;
@@ -619,7 +628,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             }
             if (outcome == ProviderOutcome.Refused)
             {
-                work.Result = new ObjectiveResult(ObjectiveResultKind.Failed, observations);
+                work.Result = new ObjectiveResult(refusedResult, observations);
                 work.Note = "the provider refused this authored operation before any effect";
                 return work;
             }
