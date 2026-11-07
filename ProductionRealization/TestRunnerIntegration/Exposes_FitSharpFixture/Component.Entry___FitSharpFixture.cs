@@ -63,16 +63,21 @@ namespace Mega.Automation.RunnerIntegration
         private bool _rowsRefused;
         private string _executionId;
 
-        //◆ binds this fixture object to RunnerComposition.CreateFixture(Root), the runner scope's one
-        //◆  fixture execution, or throws the cached HostConfigurationRefusal (ArgumentException, ParamName = the
-        //◆  refused subject, which is now only ever the deployed host image).
-        public Mega()
+        //◆ The one bootstrap every public constructor shares: binds this fixture object to
+        //◆  RunnerComposition.CreateFixture(Root), the runner scope's one fixture execution, or throws the
+        //◆  cached HostConfigurationRefusal (ArgumentException, ParamName = the refused subject, which is now
+        //◆  only ever the deployed host image). Private so every caller reaches it through a public constructor's
+        //◆  own chain, never a second acquisition path.
+        private Mega(RootOrRefusal root)
         {
-            RootOrRefusal root = Root.Value;
             if (root.Refusal != null) throw Refused(root.Refusal);
             _budgets = root.Budgets;
             _randomness = root.Composition.Randomness;
             Execution = RunnerComposition.CreateFixture(root.Composition);
+        }
+
+        public Mega() : this(Root.Value)
+        {
         }
 
         internal IScriptExecution Execution { get; }

@@ -543,12 +543,18 @@ namespace Mega.Tests.ProductGoals
 
         //◆ A real controlled failure after a native start was actually sent (the deployment's own derived host
         //◆  image is genuinely absent, WithoutHostPackage), reusing the same controlled route the no-arg
-        //◆  constructor's own begin-failure case already establishes. The thrown message is exactly the
-        //◆  primary StartOwnedRuntime failure with no owed-retirement suffix, which only holds if the existing
-        //◆  Retire this constructor now attempts once actually ran and answered Retired rather than throwing or
-        //◆  being skipped; no host process is ever observed, and the failed attempt leaves nothing located.
+        //◆  constructor's own begin-failure case already establishes. What this proves: the primary
+        //◆  StartOwnedRuntime refusal reaches the caller unchanged, no host or browser process is ever observed,
+        //◆  and the failed attempt leaves nothing located.
+        //◆ What this does NOT prove, traced not assumed: StartOwnedRuntime's own failure branch
+        //◆  (Component.Protocol___FixtureEndpoint.cs) already calls _channel.Close/_launch.Retire itself and
+        //◆  discards their result before returning Failed, so the constructor's later Execution.Retire call
+        //◆  closes/retires an already-closed channel and an already-retired launch, which answer Retired again
+        //◆  by idempotence either way. The thrown message carries no owed suffix identically whether the
+        //◆  constructor's own Retire-once branch ran at all or were deleted outright; this case cannot
+        //◆  discriminate that branch or a genuine Owed outcome, and does not claim to.
         [Fact]
-        public void StockRunnerScript_FailedConstructionAfterANativeStart_RetiresOnceAndPreservesThePrimaryFailure()
+        public void StockRunnerScript_FailedConstructionAfterANativeStart_PreservesThePrimaryStartRefusalWithNoHostLaunchedAndNothingLocated()
         {
             const string TestName = "sb-negative-start-1";
             StockRunnerCase runnerCase = StockRunnerCase.WithoutHostPackage();
