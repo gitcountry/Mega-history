@@ -656,6 +656,45 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         [Fact]
+        public void CompanyWaitAliases_CrossAsAnAmbientSelectorCountWait_WithNegationForAppear_AndRefuseMalformedSeconds()
+        {
+            AssertCompanyWait("HWaitForWidgetElementIdentifiedByAppearWithTimeout", appear: true);
+            AssertCompanyWait("HWaitForWidgetElementIdentifiedByGoneWithTimeout", appear: false);
+        }
+
+        private static void AssertCompanyWait(string command, bool appear)
+        {
+            AuthoredLine line = CrossesMapped(command, "Roster", "Row", "save", "5");
+            Assert.Equal(CommandIntent.WaitCondition, line.Intent);
+            Assert.Equal(WaitIntent.Neutral, line.WaitIntent);
+            Assert.Equal(TimeSpan.FromSeconds(5), line.OperationTimeout);
+            Assert.Equal(BrowserReadKind.SelectorMatchCount, line.ReadSelection.Kind);
+            Assert.Equal(MatchRule.OrdinalEquals, line.Match);
+            Assert.Equal(appear, line.Negated);
+            Assert.False(line.SingleObservationRequested);
+            Assert.Equal(new[] { "0" }, line.ExpectedValues.ToArray());
+            Assert.Equal(new[] { command, "Roster", "Row", "save", "5" }, line.OriginalFields.ToArray());
+            Assert.Equal(CrossesMapped("HWidgetClickOnElementIdentifiedBy", "Roster", "Row", "save").Target,
+                line.Target);
+            //◆ 0 and a representable over-90 value are not malformed here; the existing OperationTimeout
+            //◆  admission refuses them later (root-disposition), same as SetOperationTimeout's own bound.
+            Assert.Equal(TimeSpan.Zero, CrossesMapped(command, "Roster", "Row", "save", "0").OperationTimeout);
+            Assert.Equal(TimeSpan.FromSeconds(91), CrossesMapped(command, "Roster", "Row", "save", "91").OperationTimeout);
+            Assert.Equal(TimeSpan.FromSeconds(int.MaxValue),
+                CrossesMapped(command, "Roster", "Row", "save", "2147483647").OperationTimeout);
+            Refused(command, "Roster", "", "save", "5");
+            Refused(command, "Roster", "Row", "save");
+            Refused(command, "Roster", "Row", "save", "5", "extra");
+            Refused(command, "", "Row", "save", "5");
+            Refused(command, "Roster", "Row", "save", "-1");
+            Refused(command, "Roster", "Row", "save", "+5");
+            Refused(command, "Roster", "Row", "save", "1.5");
+            Refused(command, "Roster", "Row", "save", "");
+            Refused(command, "Roster", "Row", "save", " 5");
+            Refused(command, "Roster", "Row", "save", "2147483648");
+        }
+
+        [Fact]
         public void CompanyIdAliases_CrossToTheMappedTarget_PreserveTheirRawCellsVerbatim_AndRefuseInvalidIdUsage()
         {
             AuthoredLine click = CrossesMapped("HWidgetClickOnElementIdentifiedBy", "ListPage", "Row", "save-3");

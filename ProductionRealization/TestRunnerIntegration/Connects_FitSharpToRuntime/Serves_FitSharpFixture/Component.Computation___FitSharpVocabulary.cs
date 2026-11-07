@@ -87,6 +87,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private const string HWidgetClickCommand = "HWidgetClickOnElementIdentifiedBy";
         private const string HWidgetSetTextCommand = "HWidgetElementIdentifiedBySetText";
         private const string HWidgetClearTextCommand = "HWidgetElementIdentifiedByClearText";
+        private const string HWaitForAppearCommand = "HWaitForWidgetElementIdentifiedByAppearWithTimeout";
+        private const string HWaitForGoneCommand = "HWaitForWidgetElementIdentifiedByGoneWithTimeout";
         private const string HWidgetPresenceCommand = "HWidgetElementIsDisplayingByIdentifiers";
         private const string HWidgetAbsenceCommand = "HWidgetElementIsNotDisplayingByIdentifiers";
         private const string WidgetTextFullCommand = "HWidgetElementIsDisplayingTextByIdentifiers";
@@ -141,6 +143,14 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             }
             if (Is(command, HWidgetSetTextCommand))
                 return Exactly(cells, 5, command) ?? CompanyIdRefusal(cells, command);
+            //◆ 0 and a representable over-90 value are not malformed here; the existing
+            //◆  OperationTimeout admission refuses them.
+            if (Is(command, HWaitForAppearCommand) || Is(command, HWaitForGoneCommand))
+            {
+                string shape = Exactly(cells, 5, command) ?? CompanyIdRefusal(cells, command);
+                if (shape != null) return shape;
+                return WholeSeconds(cells[4]) < 0 ? "malformed seconds field for " + command : null;
+            }
             if (Is(command, DropDownClickCommand) || Is(command, DropDownClickPartialCommand)
                 || Is(command, DropDownClickNoPauseCommand))
                 return Exactly(cells, 2, command)
@@ -357,6 +367,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (Is(command, HWidgetClearTextCommand))
                 return Line(row, authoredId, CommandIntent.ReplaceText, WaitIntent.NotAWait, null,
                     CompanyTargetMapping.BuildTestIdTarget(cells[1], cells[2], cells[3]), "", none, null, Selection(BrowserReadKind.None));
+            if (Is(command, HWaitForAppearCommand) || Is(command, HWaitForGoneCommand))
+                return CompanyWaitCheck(row, authoredId, CompanyTargetMapping.BuildTestIdTarget(cells[1], cells[2], cells[3]),
+                    new TimeSpan(WholeSeconds(cells[4]) * TimeSpan.TicksPerSecond), negated: Is(command, HWaitForAppearCommand));
             if (Is(command, DropDownClickCommand) || Is(command, DropDownClickNoPauseCommand))
                 return Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null,
                     CompanyTargetMapping.BuildDropDownValueTarget(target, partial: false), "", none, null, Selection(BrowserReadKind.None));
@@ -479,6 +492,16 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return new AuthoredLine(authoredId, row.Row, row.Cells[0], CommandIntent.VerifyProperty,
                 WaitIntent.NotAWait, null, target, "", ImmutableArray.Create("0"), row.Group, row.Page, row.Cells,
                 null, Selection(BrowserReadKind.SelectorMatchCount), negated: expectMatch);
+        }
+
+        //◆ Gone keeps the equals-zero comparison (passes once the count returns to zero); Appear
+        //◆  negates it (passes once the count is nonzero).
+        private static AuthoredLine CompanyWaitCheck(ScriptRowRequest row, string authoredId, string target,
+            TimeSpan timeout, bool negated)
+        {
+            return new AuthoredLine(authoredId, row.Row, row.Cells[0], CommandIntent.WaitCondition,
+                WaitIntent.Neutral, timeout, target, "", ImmutableArray.Create("0"), row.Group, row.Page, row.Cells,
+                null, Selection(BrowserReadKind.SelectorMatchCount), negated: negated);
         }
 
         internal static ScriptRowAnswer Answer(LineAnswer answer)
@@ -639,9 +662,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return string.IsNullOrEmpty(target) ? null : "unused Target field for " + command + " is not empty";
         }
 
-        //◆ the whole milliseconds of one or more invariant decimal digits whose ticks are representable;
-        //◆  -1 for anything else (empty, a sign, a fraction, a separator, another digit form, or too large).
-        private static long Milliseconds(string field)
+        //◆ whole decimal digits at most bound; -1 for anything else (empty, a sign, a fraction,
+        //◆  a separator, another digit form, or too large). Shared by Milliseconds and WholeSeconds,
+        //◆  whose only difference is the bound.
+        private static long Digits(string field, long bound)
         {
             if (string.IsNullOrEmpty(field)) return -1;
             long value = 0;
@@ -650,10 +674,17 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 char digit = field[at];
                 if (digit < '0' || digit > '9') return -1;
                 long next = digit - '0';
-                if (value > (MaximumMilliseconds - next) / 10) return -1;
+                if (value > (bound - next) / 10) return -1;
                 value = value * 10 + next;
             }
             return value;
+        }
+
+        //◆ the whole milliseconds of one or more invariant decimal digits whose ticks are representable;
+        //◆  -1 for anything else, same discipline as Digits above (the long-standing bound here).
+        private static long Milliseconds(string field)
+        {
+            return Digits(field, MaximumMilliseconds);
         }
 
         //◆ A strict positive one-based index: the first digit must be '1'-'9' (no sign, no leading
@@ -674,5 +705,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             }
             return value;
         }
+
+        //◆ The legacy int domain: whole seconds, same discipline as Digits above with int.MaxValue
+        //◆  as the bound.
+        private static long WholeSeconds(string field)
+        {
+            return Digits(field, int.MaxValue);
+        }
+
     }
 }
