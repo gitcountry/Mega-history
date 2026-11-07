@@ -53,7 +53,8 @@ namespace Mega.Tests.ProductGoals
             string root = Environment.GetEnvironmentVariable("PLAYWRIGHT_BROWSERS_PATH");
             if (root != null && root.Length == 0) throw new InvalidOperationException(
                 "PLAYWRIGHT_BROWSERS_PATH is explicitly set empty; refused, no fallback to the default root");
-            string image = Path.Combine(root ?? DefaultRoot, PinnedRelativePath);
+            //◆ Use the Windows path spelling returned by owned process observations.
+            string image = Path.GetFullPath(Path.Combine(root ?? DefaultRoot, PinnedRelativePath));
             string actual;
             using (SHA256 hash = SHA256.Create())
             using (FileStream stream = File.OpenRead(image))
