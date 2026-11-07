@@ -1,4 +1,4 @@
-//◆ Verifies a Neutral wait's real expiry, a real named-row/field table read and a real company-shaped text probe.
+//◆ Verifies authored browser reads, regex and table meaning, and Neutral wait expiry through the stock runner.
 //◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
 //◇ Minimal sufficiency: One local page needs no external application-server dependency.
 using System;
@@ -16,6 +16,92 @@ namespace Mega.Tests.ProductGoals
         private const string PassedRow = "Passed: ";
         private const string Void = "/__VOID__/";
         private const string SlimException = "__EXCEPTION__:";
+
+        [Fact]
+        public void StockRunner_RecordsScalarWaitAndMixedTablePatterns_WhilePlainCellsStayLiteral()
+        {
+            var fixture = new StockRunnerCase();
+            string page = fixture.NewFile("raw-patterns.html");
+            File.WriteAllText(page, "<!doctype html><div id='status'>Ready</div><table id='roster'>"
+                + "<tr><th>id</th><th>name</th><th>note</th><th>label</th><th>text</th></tr>"
+                + "<tr><td>r2</td><td>Ada</td><td></td><td>stable</td><td>REGEX(z)</td></tr></table>",
+                new UTF8Encoding(false));
+            const string coursePage = "RawPatterns";
+            const string group = "Verification";
+            SlimRun run = fixture.Run(
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecution", "rp-attempt", "", "rp-invocation",
+                    "rp-runner", "rp-script", "", "", ""),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "1", group,
+                    "EstablishSession", new Uri(page).AbsoluteUri),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "2", group,
+                    "VerifyProperty", "#status\ttextContent\tMatches\t^R.ady$"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "3", group,
+                    "VerifyProperty", "#status\ttextContent\tNotMatches\t^Busy$"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "4", group,
+                    "WaitCondition", "#status\tVerification\ttext_matches/v1\t^Re.dy$"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "5", group,
+                    "SetOperationTimeout", "\t300"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "6", group,
+                    "WaitCondition", "#status\tNeutral\ttext_matches/v1\t^Busy$"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "7", group,
+                    "ResetOperationTimeout", ""),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "8", group,
+                    "VerifyCollectionMatches", "#roster\tid\tr2\tname\tREGEX(^A.a$)\tnote\t\tlabel\tstable"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "9", group,
+                    "VerifyCollection", "#roster\tid\tr2\ttext\tREGEX(z)"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "10", group, "EndSession", ""),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"));
+
+            Assert.True(run.Launch.NormalCompletion, run.Describe());
+            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
+            Assert.Equal("0", run.RunnerExit);
+            Assert.True(run.Drained, run.Describe());
+            Assert.Equal(14, run.Answers.Length);
+            for (int at = 2; at <= 11; at++)
+                if (at == 7) Assert.StartsWith("Neutral: ", run.Answers[at]);
+                else Assert.Equal(PassedRow, run.Answers[at]);
+            Assert.Equal("Released: Succeeded", run.Answers[12]);
+            Assert.Equal(Void, run.Answers[13]);
+
+            Dictionary<string, string> environment = fixture.CompleteEnvironment();
+            Locate(fixture, environment, "rp-runner", "rp-script", "rp-attempt",
+                out string executionId, out string activationId);
+            FinalWait(fixture, environment, "raw-patterns", executionId, activationId);
+            List<JsonElement> timeline = ReadTimeline(fixture, environment, executionId, activationId);
+            foreach (string id in new[] { "2", "3", "4", "6" })
+            {
+                JsonElement command = FindCommand(timeline, coursePage, group, id);
+                JsonElement meaning = command.GetProperty("admission").GetProperty("meaning");
+                JsonElement flags = meaning.GetProperty("expectedPatternFlags");
+                Assert.Equal(1, flags.GetArrayLength());
+                Assert.True(flags[0].GetBoolean());
+                Assert.Equal(id == "3", meaning.GetProperty("negated").GetBoolean());
+                Assert.Equal(id == "6" ? "WaitExpired" : "Succeeded",
+                    command.GetProperty("result").GetProperty("kind").GetString());
+                Assert.Equal(0, command.GetProperty("softFailureCount").GetInt32());
+            }
+
+            JsonElement mixed = FindCommand(timeline, coursePage, group, "8");
+            JsonElement mixedMeaning = mixed.GetProperty("admission").GetProperty("meaning");
+            Assert.Equal("VerifyCollectionMatches", mixedMeaning.GetProperty("originalCommand").GetString());
+            Assert.Equal("REGEX(^A.a$)", mixedMeaning.GetProperty("originalFields")[5].GetString());
+            JsonElement mixedFlags = mixedMeaning.GetProperty("expectedPatternFlags");
+            Assert.Equal(3, mixedFlags.GetArrayLength());
+            Assert.True(mixedFlags[0].GetBoolean());
+            Assert.False(mixedFlags[1].GetBoolean());
+            Assert.False(mixedFlags[2].GetBoolean());
+            JsonElement blank = mixed.GetProperty("result").GetProperty("observations")
+                .GetProperty("details")[0].GetProperty("cells")[1];
+            Assert.Equal("note", blank.GetProperty("column").GetString());
+            Assert.Equal("", blank.GetProperty("protectedObserved").GetString());
+            Assert.True(blank.GetProperty("matched").GetBoolean());
+            JsonElement literal = FindCommand(timeline, coursePage, group, "9");
+            Assert.False(literal.GetProperty("admission").GetProperty("meaning").TryGetProperty("expectedPatternFlags", out _));
+            Assert.Equal("REGEX(z)", Cell(literal).GetProperty("protectedObserved").GetString());
+            AssertPublished(fixture, environment, executionId, activationId);
+        }
 
         [Fact]
         public void StockRunner_NeutralWaitExpiresNormally_AndLaterProgressEndsSucceeded()

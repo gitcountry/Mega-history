@@ -321,7 +321,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal("", Assert.Single(Crosses("VerifyProperty", "#f", "value", "Equals", "")
                 .ExpectedValues));
 
-            Refused("VerifyProperty", "#cell", "textContent", "Matches", "x");
             Refused("VerifyProperty", "#cell", "textContent", "equals", "x");
             Refused("VerifyProperty", "#cell", "textContent", "", "x");
             Refused("VerifyProperty", "#cell", "textContent", "=~/x/", "x");
@@ -340,6 +339,69 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 Crosses("VerifyProperty", "#field", "value", "actual").ReadSelection.Kind);
             Refused("VerifyProperty", "#field", "textContent", "actual value");
             Refused("VerifyProperty", "#field", "text");
+        }
+
+        //◆ Matches/NotMatches ask for a pattern decision over the same closed Property set and OrdinalEquals
+        //◆ rule as Equals/NotEquals, flagged by ExpectedPatternFlags=[true] rather than a new MatchRule or Rule
+        //◆ grammar; the pattern text itself is the untouched Expected cell. A text wait's own Condition has the
+        //◆ same bare-pattern positive-only alias, text_matches/v1. VerifyCollectionMatches admits the legacy
+        //◆ REGEX(p) spelling per Expected cell on the identical VerifyCollection shape; plain VerifyCollection
+        //◆ never reads that spelling. An empty actual pattern is refused on every one of the three paths.
+        [Fact]
+        public void PatternPaths_CrossWithTheirOwnFlagsOnTheExistingShapes_AndRefuseEmptyOrIncompatiblePatterns()
+        {
+            AuthoredLine matches = Crosses("VerifyProperty", "#cell", "textContent", "Matches", "a.c");
+            Assert.Equal(CommandIntent.VerifyProperty, matches.Intent);
+            Assert.Equal(MatchRule.OrdinalEquals, matches.Match);
+            Assert.False(matches.Negated);
+            Assert.Equal(new[] { true }, matches.ExpectedPatternFlags.ToArray());
+            Assert.Equal("a.c", Assert.Single(matches.ExpectedValues));
+            Assert.True(matches.SingleObservationRequested);
+
+            AuthoredLine notMatches = Crosses("VerifyProperty", "#cell", "value", "NotMatches", "a.c");
+            Assert.Equal(MatchRule.OrdinalEquals, notMatches.Match);
+            Assert.True(notMatches.Negated);
+            Assert.Equal(new[] { true }, notMatches.ExpectedPatternFlags.ToArray());
+
+            //◆ Every literal Rule, and the existing four-cell shape, still carry no pattern flags at all.
+            Assert.True(Crosses("VerifyProperty", "#cell", "textContent", "Equals", "x").ExpectedPatternFlags.IsDefault);
+            Assert.True(Crosses("VerifyProperty", "#field", "text", "actual value").ExpectedPatternFlags.IsDefault);
+
+            Refused("VerifyProperty", "#cell", "textContent", "Matches", "");
+            Refused("VerifyProperty", "#cell", "textContent", "NotMatches", "");
+            Refused("VerifyProperty", "#cell", "childElementCount", "Matches", "[0-9]+");
+            Refused("VerifyProperty", "#cell", "childElementCount", "NotMatches", "[0-9]+");
+
+            AuthoredLine wait = Crosses("WaitCondition", "#status", "Verification", "text_matches/v1", "Do.e");
+            Assert.Equal(CommandIntent.WaitCondition, wait.Intent);
+            Assert.Equal(WaitIntent.Verification, wait.WaitIntent);
+            Assert.Equal(BrowserReadKind.TextContent, wait.ReadSelection.Kind);
+            Assert.Equal(new[] { "Do.e" }, wait.ExpectedValues.ToArray());
+            Assert.Equal(new[] { true }, wait.ExpectedPatternFlags.ToArray());
+            Assert.True(Crosses("WaitCondition", "#spinner", "Neutral", "visible/v1").ExpectedPatternFlags.IsDefault);
+            Assert.True(Crosses("WaitCondition", "#status", "Verification", "text_equals/v1", "Done")
+                .ExpectedPatternFlags.IsDefault);
+            Refused("WaitCondition", "#status", "Verification", "text_matches/v1", "");
+            Refused("WaitCondition", "#status", "Verification", "text_matches/v1");
+            Refused("WaitCondition", "#status", "Verification", "text_matches/v1", "a", "extra");
+
+            AuthoredLine mixed = Crosses("VerifyCollectionMatches", "#grid", "Id", "row-3",
+                "Name", "Ada", "Note", "", "Code", "REGEX(a.c)");
+            Assert.Equal(CommandIntent.VerifyCollection, mixed.Intent);
+            Assert.Equal(new[] { "Ada", "", "a.c" }, mixed.ExpectedValues.ToArray());
+            Assert.Equal(new[] { false, false, true }, mixed.ExpectedPatternFlags.ToArray());
+
+            //◆ No REGEX cell at all: the flags vector stays absent, same as plain VerifyCollection.
+            Assert.True(Crosses("VerifyCollectionMatches", "#grid", "Id", "row-3", "Name", "Ada")
+                .ExpectedPatternFlags.IsDefault);
+
+            //◆ Plain VerifyCollection never reads the REGEX(...) spelling: it crosses as the literal text.
+            Assert.Equal(new[] { "REGEX(a.c)" },
+                Crosses("VerifyCollection", "#grid", "Id", "row-3", "Code", "REGEX(a.c)").ExpectedValues.ToArray());
+
+            Refused("VerifyCollectionMatches", "#grid", "Id", "row-3", "Code", "REGEX()");
+            Refused("VerifyCollectionMatches", "#grid", "row-3");
+            Refused("VerifyCollectionMatches", "#grid", "Id", "row-3", "Name", "a", "orphan");
         }
 
         //◆ The text-probe shape: also five cells, told from the comparing shape by its Property cell alone, with
