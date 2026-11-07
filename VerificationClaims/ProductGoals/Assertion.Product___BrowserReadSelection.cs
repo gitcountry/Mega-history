@@ -111,14 +111,22 @@ namespace Mega.Tests.ProductGoals
             FinalWait(fixture, environment, "grid-count", executionId, activationId);
             var observed = new List<string>();
             var laterTimeouts = new List<string>();
+            string resetSource = null;
             foreach (JsonElement entry in ReadTimeline(fixture, environment, executionId, activationId))
             {
                 if (!entry.TryGetProperty("command", out JsonElement command) || command.ValueKind == JsonValueKind.Null
                     || command.GetProperty("result").ValueKind == JsonValueKind.Null) continue;
                 JsonElement meaning = command.GetProperty("admission").GetProperty("meaning");
-                if (meaning.GetProperty("originalCommand").GetString() != count) continue;
-                JsonElement fields = meaning.GetProperty("originalFields");
                 JsonElement result = command.GetProperty("result");
+                string commandName = meaning.GetProperty("originalCommand").GetString();
+                if (commandName == "ResetOperationTimeout")
+                {
+                    Assert.Null(resetSource);
+                    Assert.Equal("Succeeded", result.GetProperty("kind").GetString());
+                    resetSource = meaning.GetProperty("authoredId").GetString();
+                }
+                if (commandName != count) continue;
+                JsonElement fields = meaning.GetProperty("originalFields");
                 JsonElement cell = Cell(command);
                 Assert.Equal("selectorMatchCount", cell.GetProperty("column").GetString());
                 bool later = fields[1].GetString() == "Later";
@@ -127,7 +135,11 @@ namespace Mega.Tests.ProductGoals
                 {
                     if (laterTimeouts.Count == 0)
                         Assert.True(result.GetProperty("observations").GetProperty("polls").GetArrayLength() > 1);
-                    else Assert.Equal("1", meaning.GetProperty("timeoutSource").GetString());
+                    else
+                    {
+                        Assert.NotNull(resetSource);
+                        Assert.Equal(resetSource, meaning.GetProperty("timeoutSource").GetString());
+                    }
                     laterTimeouts.Add(meaning.GetProperty("effectiveTimeoutTicks").GetString());
                 }
                 observed.Add(fields[1].GetString() + "/" + fields[3].GetString() + "/"
