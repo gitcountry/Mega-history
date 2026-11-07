@@ -18,7 +18,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         internal static string BuildTestIdTarget(string pageName, string type, string identifier)
         {
             string id = pageName;
-            if (pageName[0] == '*') id = pageName.Substring(1);
+            if (pageName[0] == '*')
+            {
+                char[] literalId = new char[pageName.Length - 1];
+                for (int at = 0; at < literalId.Length; at++) literalId[at] = pageName[at + 1];
+                id = new string(literalId);
+            }
             else if (type != "Grid" || !string.IsNullOrEmpty(identifier))
             {
                 if (!string.IsNullOrEmpty(type)) id += "-" + type;
