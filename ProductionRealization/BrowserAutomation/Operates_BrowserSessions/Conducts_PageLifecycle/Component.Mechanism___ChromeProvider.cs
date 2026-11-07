@@ -1770,9 +1770,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆ Called under the gate. The ledger's own count with its entries grouped by their ACTUAL reported
         //◆  TaskStatus, so a receipt can say whether this provider's submitted SDK work is waiting to run,
         //◆  running or already settled while the ledger still holds it.
-        //◆ Each entry is grouped as its submitting member's name with that status, TEMPORARILY, so a
-        //◆  surviving entry can be named instead of guessed. The name is the compiler's own caller name at the
-        //◆  point the work was submitted to this ledger, and that is ALL it says: it names which member asked,
+        //◆ Each entry is grouped by its submitting member's name and status.
+        //◆ The compiler supplies that name when the work is submitted to the ledger. It names which member asked,
         //◆  never when the SDK admitted the request, never any ordering against another thread's state, and
         //◆  never an outcome. Two members of this file may share a simple name; the name is read as written.
         //◆  The admission fact above (cutAdmitted) remains separate and is not evidence about any entry.
