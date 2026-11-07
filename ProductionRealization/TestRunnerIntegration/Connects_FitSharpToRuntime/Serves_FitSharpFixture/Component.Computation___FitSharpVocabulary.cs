@@ -57,6 +57,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //◆  that spelling.
     //◆  WaitCondition: Command, Target, Neutral|Verification, visible/v1 (no Expected), text_equals/v1 (Expected
     //◆  literal) or text_matches/v1 (Expected a non-empty pattern, positive only).
+    //◆  RequireVisibleWithin: Command, Target, Milliseconds (whole, invariant decimal digits only) -- the one
+    //◆   authored login-prerequisite spelling; it crosses to the existing WaitCondition/Verification/
+    //◆   visible/v1 shape with this line's own OperationTimeout, and FixtureEndpoint's own row latch stops
+    //◆   the script on this one spelling's own non-Passed reply.
     //◆  SetVerificationPoint: Command, Target(empty).
     //◆  ObserveValue: Command, Target, Property. Property is the closed alias set below and no Expected cell
     //◆   is carried, because this row observes and compares nothing.
@@ -84,6 +88,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆ The one company Login spelling this vertical supports, and the fixed course it expands to: this
         //◆  name alone selects TranslateLoginCourse instead of the single-line Translate fast path.
         private const string LoginCommand = "LoginWithWebAddressClientNameUserNamePassword";
+        private const string RequireVisibleCommand = "RequireVisibleWithin";
         private const string HWaitForAppearCommand = "HWaitForWidgetElementIdentifiedByAppearWithTimeout";
         private const string HWaitForGoneCommand = "HWaitForWidgetElementIdentifiedByGoneWithTimeout";
         private const string WidgetTextFullCommand = "HWidgetElementIsDisplayingTextByIdentifiers";
@@ -170,6 +175,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 string shape = Unused(target, command) ?? Exactly(cells, 3, command);
                 if (shape != null) return shape;
                 return Milliseconds(cells[2]) < 0 ? "malformed Milliseconds field for SetOperationTimeout" : null;
+            }
+            if (Is(command, RequireVisibleCommand))
+            {
+                string shape = Required(target, command) ?? Exactly(cells, 3, command);
+                if (shape != null) return shape;
+                return Milliseconds(cells[2]) < 0 ? "malformed Milliseconds field for " + command : null;
             }
             if (Is(command, "ConfigureViewport")) return Unused(target, command) ?? Exactly(cells, 3, command);
             if (Is(command, "EnterText") || Is(command, "SelectOption") || Is(command, "ReplaceText"))
@@ -271,6 +282,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                     return Line(row, authoredId, CommandIntent.SetVerificationPoint, WaitIntent.NotAWait, null, "", "", none, null, Selection(BrowserReadKind.None));
                 TimeSpan setting = new TimeSpan(seconds * TimeSpan.TicksPerSecond);
                 return Line(row, authoredId, CommandIntent.SetOperationTimeout, WaitIntent.NotAWait, setting, "", "", none, null, Selection(BrowserReadKind.None));
+            }
+            if (Is(command, RequireVisibleCommand))
+            {
+                TimeSpan setting = new TimeSpan(Milliseconds(cells[2]) * TimeSpan.TicksPerMillisecond);
+                return Line(row, authoredId, CommandIntent.WaitCondition, WaitIntent.Verification, setting, target, "visible/v1", none, null, Selection(BrowserReadKind.Visibility));
             }
             if (Is(command, "WaitCondition"))
             {
@@ -386,6 +402,14 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         internal static bool IsLoginCourse(ScriptRowRequest row)
         {
             return Is(row.Cells[0], LoginCommand);
+        }
+
+        //◆ True only for the one authored spelling FixtureEndpoint's row latch must force to stop on a
+        //◆  non-Passed reply (the login prerequisite), regardless of this shape's own ordinarily
+        //◆  continuing Verification classification.
+        internal static bool IsRequireVisibleCommand(string command)
+        {
+            return Is(command, RequireVisibleCommand);
         }
 
         //◆ Precondition: Refusal(row) is null and IsLoginCourse(row). One source row -> a finite, fixed

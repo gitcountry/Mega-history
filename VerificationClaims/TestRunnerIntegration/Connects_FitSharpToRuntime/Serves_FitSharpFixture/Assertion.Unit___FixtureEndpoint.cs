@@ -1025,6 +1025,57 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(PredecessorStanding.None, c.Gate.Read().Standing);
         }
 
+        //◆ RequireVisibleWithin's own WaitCondition/Verification shape is ordinarily continuation-permitted
+        //◆ (REQ-023): a decoded FailedContinue with ContinuationKind.Continue would otherwise let the script
+        //◆ carry on. This row latch forces ContinueScript false for this one spelling's own non-Passed reply,
+        //◆ keeping its actual Status and Message, and a later row is then refused with nothing sent -- the same
+        //◆ latch an explicit stop already uses.
+        [Fact]
+        public void Execute_RequireVisibleWithin_ForcesStopOnItsOwnNonPassedReply_ButLeavesAnOrdinaryVerificationContinuing()
+        {
+            var c = new Case();
+            c.Activated();
+            c.Answer(new LineAnswer(LineStatus.FailedContinue, "the wait condition did not settle", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+            ScriptRowAnswer answer = c.Subject.Execute(Row("RequireVisibleWithin", "#toolbar", "1500"), CancellationToken.None);
+            Assert.Equal(ScriptRowStatus.FailedContinue, answer.Status);
+            Assert.False(answer.Passed);
+            Assert.False(answer.ContinueScript);
+            Assert.Equal("FailedContinue: the wait condition did not settle", answer.Message);
+            ScriptRowAnswer later = c.Subject.Execute(Row("ActivateTarget", "#next"), CancellationToken.None);
+            Assert.Equal(ScriptRowStatus.Refused, later.Status);
+            Assert.False(later.ContinueScript);
+            Assert.Equal("Refused: an earlier row stopped the script; nothing was sent", later.Message);
+            Assert.Equal(1, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
+
+            //◆ An ordinary (non-prerequisite) Verification mismatch is unaffected: the same decoded answer still
+            //◆ continues for any other command.
+            var ordinary = new Case();
+            ordinary.Activated();
+            ordinary.Answer(new LineAnswer(LineStatus.FailedContinue, "mismatch", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+            ScriptRowAnswer ordinaryAnswer = ordinary.Subject.Execute(Row("VerifyProperty", "#total", "text", "42"), CancellationToken.None);
+            Assert.False(ordinaryAnswer.Passed);
+            Assert.True(ordinaryAnswer.ContinueScript);
+            ordinary.Answer(new LineAnswer(LineStatus.Passed, "ok", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+            Assert.True(ordinary.Subject.Execute(Row("EnterText", "#name", "Ada"), CancellationToken.None).Passed);
+        }
+
+        //◆ A Passed reply for RequireVisibleWithin never latches: the next row under the prior/ambient timeout
+        //◆ is sent normally.
+        [Fact]
+        public void Execute_RequireVisibleWithin_PassedReply_DoesNotLatch_AndTheNextRowIsSentNormally()
+        {
+            var c = new Case();
+            c.Activated();
+            c.Answer(new LineAnswer(LineStatus.Passed, "visible", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+            ScriptRowAnswer answer = c.Subject.Execute(Row("RequireVisibleWithin", "#toolbar", "1500"), CancellationToken.None);
+            Assert.True(answer.Passed);
+            Assert.True(answer.ContinueScript);
+            c.Answer(new LineAnswer(LineStatus.Passed, "ok", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+            ScriptRowAnswer next = c.Subject.Execute(Row("ActivateTarget", "#next"), CancellationToken.None);
+            Assert.True(next.Passed);
+            Assert.Equal(2, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
+        }
+
         [Fact]
         public void Execute_AnsweredUndelivered_IsUnestablishedStop_AndNeitherItNorALaterRowIsSentAgain()
         {

@@ -213,6 +213,30 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(TimeSpan.FromTicks(922337203685477L * TimeSpan.TicksPerMillisecond), Crosses("SetOperationTimeout", "", "922337203685477").OperationTimeout);
         }
 
+        //◆ RequireVisibleWithin crosses to the existing WaitCondition/Verification/visible/v1 shape, but with
+        //◆ this line's own OperationTimeout from its own Milliseconds cell -- reusing SetOperationTimeout's
+        //◆ parser, never a new one -- and carries no ExpectedValues (visible/v1 admits none).
+        [Fact]
+        public void RequireVisibleWithin_CrossesToWaitConditionVerificationVisible_WithItsOwnTimeout_AndRefusesMalformedOrWrongArity()
+        {
+            AuthoredLine line = Crosses("RequireVisibleWithin", "#toolbar", "1500");
+            Assert.Equal(CommandIntent.WaitCondition, line.Intent);
+            Assert.Equal(WaitIntent.Verification, line.WaitIntent);
+            Assert.Equal(TimeSpan.FromMilliseconds(1500), line.OperationTimeout);
+            Assert.Equal("visible/v1", line.ProtectedValue);
+            Assert.Equal(BrowserReadKind.Visibility, line.ReadSelection.Kind);
+            Assert.Empty(line.ExpectedValues);
+            Assert.Equal(TimeSpan.FromMilliseconds(100), Crosses("RequireVisibleWithin", "#toolbar", "100").OperationTimeout);
+            Assert.Equal(TimeSpan.FromSeconds(90), Crosses("RequireVisibleWithin", "#toolbar", "90000").OperationTimeout);
+            Refused("RequireVisibleWithin", "#toolbar");
+            Refused("RequireVisibleWithin", "", "1500");
+            Refused("RequireVisibleWithin", "#toolbar", "1500", "extra");
+            Refused("RequireVisibleWithin", "#toolbar", "-1");
+            Refused("RequireVisibleWithin", "#toolbar", "1.5");
+            Refused("RequireVisibleWithin", "#toolbar", "");
+            Refused("RequireVisibleWithin", "#toolbar", "99999999999999999999");
+        }
+
         //◆ The pure read's Property field is a closed alias set: three named spellings select their own read kind
         //◆ and carry no attribute name, and every other spelling is the DOM attribute of exactly that name. The
         //◆ row consumes its Property as the protected value and no expected value at all.
