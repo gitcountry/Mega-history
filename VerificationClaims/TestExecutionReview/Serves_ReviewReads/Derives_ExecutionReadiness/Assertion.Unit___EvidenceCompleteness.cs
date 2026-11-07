@@ -900,6 +900,17 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 jobProgress: ImmutableArray.Create(okJob),
                 resourceSamples: 1, captureClosed: true, sourcesComplete: true));
             Assert.Equal(CoverageStanding.Complete, Find(completeCase, EvidenceSourceKind.FailureVideo).Standing);
+
+            //◆ A completed artifact cannot satisfy a required window that selected zero source frames.
+            WindowCoverage empty = new WindowCoverage("w1", Ref("c1"), satisfied.Obligation,
+                0, At(1), At(3), ImmutableArray.Create("job-ok"));
+            CoverageItem emptyVideo = Find(_subject.Assess(Facts(Policy(satisfied.Obligation),
+                windows: ImmutableArray.Create(empty), jobProgress: ImmutableArray.Create(okJob),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true)), EvidenceSourceKind.FailureVideo);
+            Assert.Equal(1, emptyVideo.Expected);
+            Assert.Equal(0, emptyVideo.Present);
+            Assert.Equal(1, emptyVideo.Missing);
+            Assert.Equal(CoverageStanding.Missing, emptyVideo.Standing);
         }
 
         //◆ Worker can derive completeness before finalization; Review derives the same result from the same facts.
