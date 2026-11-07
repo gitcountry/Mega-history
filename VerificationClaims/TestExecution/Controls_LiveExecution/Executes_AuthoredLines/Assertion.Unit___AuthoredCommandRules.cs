@@ -253,6 +253,104 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(RefusalExplanation.None, reset.Refusal);
         }
 
+        //◆ A verification wait that states its own operation timeout freezes exactly that value as this command's
+        //◆ effective timeout, with its own line as the winning source -- the same provenance an authored setting
+        //◆ gets -- and is judged by the same inclusive 100 ms to 90 s range, a value outside it staying in the
+        //◆ frozen meaning while the preparation is refused.
+        //◆ Nothing else changes meaning: a neutral wait, and every other intent, keep the ambient setting and the
+        //◆ ambient source whatever their line carries, so no previously accepted input is refused now and no
+        //◆ previously ambient line moves onto its own number.
+        //◇ Both halves matter. The source is what shows the value was admitted as THIS line's own rather than
+        //◇ coincidentally equal to the ambient one, and the unchanged intents are what show the rule is narrow:
+        //◇ a condition that admitted any present timeout, or any wait, fails one of them.
+        [Fact]
+        public void Prepare_FreezesAVerificationWaitsOwnStatedTimeout_AndLeavesEveryOtherInputAmbient()
+        {
+            AuthoredLine waiting = Line(CommandIntent.WaitCondition, WaitIntent.Verification,
+                TimeSpan.FromSeconds(60), authoredId: "22", command: "WaitCondition", target: "#toolbar",
+                protectedValue: "visible/v1",
+                readSelection: new BrowserReadSelection(BrowserReadKind.Visibility, null, null,
+                    ImmutableArray<string>.Empty));
+            CommandPreparation stated = AuthoredCommandRules.Prepare(waiting, "s", TimeSpan.FromSeconds(5),
+                "ambient-src", currentPoint: false);
+            Assert.Equal(TimeSpan.FromSeconds(60), stated.Meaning.EffectiveTimeout);
+            Assert.Equal("22", stated.Meaning.TimeoutSource);
+            Assert.Equal(RefusalExplanation.None, stated.Refusal);
+            //◆ It stays a wait, and it is still continuation-permitted: only its budget came from its own line.
+            Assert.Equal(CommandIntent.WaitCondition, stated.Meaning.Intent);
+            Assert.Equal(WaitIntent.Verification, stated.Meaning.WaitIntent);
+            Assert.Equal(EffectiveClassification.ContinuationPermitted, stated.Classification);
+
+            //◆ Both ends of the range are accepted, and either side of them is refused with the requested number
+            //◆ still frozen, exactly as a refused authored setting's is.
+            foreach (TimeSpan accepted in new[] { TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(90) })
+            {
+                CommandPreparation edge = AuthoredCommandRules.Prepare(With(waiting, accepted), "s",
+                    TimeSpan.FromSeconds(5), "ambient-src", currentPoint: false);
+                Assert.Equal(accepted, edge.Meaning.EffectiveTimeout);
+                Assert.Equal(RefusalExplanation.None, edge.Refusal);
+            }
+            foreach (TimeSpan rejected in new[] { TimeSpan.FromMilliseconds(99), TimeSpan.FromSeconds(91),
+                TimeSpan.Zero })
+            {
+                CommandPreparation outside = AuthoredCommandRules.Prepare(With(waiting, rejected), "s",
+                    TimeSpan.FromSeconds(5), "ambient-src", currentPoint: false);
+                Assert.Equal(rejected, outside.Meaning.EffectiveTimeout);
+                Assert.Equal("22", outside.Meaning.TimeoutSource);
+                Assert.Equal(RefusalExplanation.Invalid, outside.Refusal);
+            }
+
+            //◆ A verification wait stating nothing keeps the ambient setting and the ambient source.
+            CommandPreparation silent = AuthoredCommandRules.Prepare(With(waiting, null), "s",
+                TimeSpan.FromSeconds(5), "ambient-src", currentPoint: false);
+            Assert.Equal(TimeSpan.FromSeconds(5), silent.Meaning.EffectiveTimeout);
+            Assert.Equal("ambient-src", silent.Meaning.TimeoutSource);
+            Assert.Equal(RefusalExplanation.None, silent.Refusal);
+
+            //◆ A neutral wait, and every other intent, keep the ambient setting even while carrying one -- the
+            //◆ retained meaning of every authored input that existed before this rule.
+            foreach (AuthoredLine ambient in new[]
+            {
+                Line(CommandIntent.WaitCondition, WaitIntent.Neutral, TimeSpan.FromSeconds(60),
+                    authoredId: "23", target: "#toolbar", protectedValue: "visible/v1",
+                    readSelection: new BrowserReadSelection(BrowserReadKind.Visibility, null, null,
+                        ImmutableArray<string>.Empty)),
+                Line(CommandIntent.ActivateTarget, operationTimeout: TimeSpan.FromSeconds(60), authoredId: "24"),
+                Line(CommandIntent.EnterText, operationTimeout: TimeSpan.FromSeconds(60), authoredId: "25"),
+                Line(CommandIntent.ReplaceText, operationTimeout: TimeSpan.FromSeconds(60), authoredId: "26"),
+                Line(CommandIntent.Navigate, operationTimeout: TimeSpan.FromSeconds(60), authoredId: "27"),
+                Line(CommandIntent.ObserveValue, operationTimeout: TimeSpan.FromSeconds(60), authoredId: "28",
+                    protectedValue: "text",
+                    readSelection: new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                        ImmutableArray<string>.Empty)),
+                //◆ Out of range on an intent that does not admit one is not refused either: that line's
+                //◆ carried number has never meant anything, and this rule does not give it a meaning.
+                Line(CommandIntent.ActivateTarget, operationTimeout: TimeSpan.Zero, authoredId: "29")
+            })
+            {
+                CommandPreparation kept = AuthoredCommandRules.Prepare(ambient, "s", TimeSpan.FromSeconds(5),
+                    "ambient-src", currentPoint: false);
+                Assert.Equal(TimeSpan.FromSeconds(5), kept.Meaning.EffectiveTimeout);
+                Assert.Equal("ambient-src", kept.Meaning.TimeoutSource);
+                Assert.Equal(RefusalExplanation.None, kept.Refusal);
+            }
+
+            //◆ A stated override is part of the frozen meaning, so a re-ask stating a different one is a
+            //◆ different request and never re-drives the accepted operation.
+            Assert.False(AuthoredCommandRules.SameRequest(stated.Meaning,
+                AuthoredCommandRules.Prepare(With(waiting, TimeSpan.FromSeconds(30)), "s",
+                    TimeSpan.FromSeconds(5), "ambient-src", currentPoint: false).Meaning));
+        }
+
+        //◆ The same authored line with one stated operation timeout, or none; nothing else about it moves.
+        private static AuthoredLine With(AuthoredLine line, TimeSpan? stated)
+        {
+            return new AuthoredLine(line.AuthoredId, line.Row, line.Command, line.Intent, line.WaitIntent,
+                stated, line.Target, line.ProtectedValue, line.ExpectedValues, line.Group, line.Page,
+                line.OriginalFields, line.CollectionRowKey, line.ReadSelection,
+                line.SingleObservationRequested, line.Match, line.Negated);
+        }
+
         //◆ An EstablishSession line creates the session it will own and selects none, so its frozen meaning binds
         //◆ the canonical empty session whatever the execution's current session is; every other intent, the
         //◆ authored end of that same session included, consumes the actually selected one.

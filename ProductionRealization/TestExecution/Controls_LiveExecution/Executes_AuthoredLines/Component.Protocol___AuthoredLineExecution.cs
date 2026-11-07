@@ -440,9 +440,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             //◆ refused setting it is an admitted, recorded local failure: no session is needed for it, no browser
             //◆ is called and no issuance is fabricated, so a misplaced input can never reach an act or a
             //◆ collection verification and be performed with the input quietly dropped.
+            //◆ A wait that stated its own out-of-range timeout is refused for that, and says so in the same
+            //◆ words a refused authored setting uses, so one recorded reason never stands in for the other.
             if (prepared.Refusal != RefusalExplanation.None)
                 return Local(ObjectiveResultKind.Failed,
-                    "this authored operation does not accept the verification inputs this line carries", arrival);
+                    AuthoredCommandRules.TimeoutOverrideRefused(line)
+                        ? "the authored operation timeout is outside the accepted bounds"
+                        : "this authored operation does not accept the verification inputs this line carries",
+                    arrival);
             if (line.Intent == CommandIntent.EstablishSession)
                 return Established(binding, line, reference, lineCut, arrival, cancellation);
             ObservedSession current = _state.CurrentSession;
