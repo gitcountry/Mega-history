@@ -57,7 +57,7 @@ namespace Mega.Automation.RunnerIntegration
         private const string UnchangedCode = "";
 
         private readonly FixtureBudgets _budgets;
-        private readonly ILaunchSecrets _secrets;
+        private readonly IFixtureRandomness _randomness;
         private bool _started;
         private bool _acknowledged;
         private bool _rowsRefused;
@@ -71,7 +71,7 @@ namespace Mega.Automation.RunnerIntegration
             RootOrRefusal root = Root.Value;
             if (root.Refusal != null) throw Refused(root.Refusal);
             _budgets = root.Budgets;
-            _secrets = root.Composition.Secrets;
+            _randomness = root.Composition.Randomness;
             Execution = RunnerComposition.CreateFixture(root.Composition);
         }
 
@@ -383,8 +383,8 @@ namespace Mega.Automation.RunnerIntegration
         {
             if (_started) return AlreadyStarted;
             if (terms.Refusal != null) return "Mega begin refused: " + terms.Refusal;
-            string credential = _secrets.Draw();
-            var bootstrap = new LaunchBootstrap(EndpointPrefix + _secrets.Draw(), credential, ValueDigest.Of(ImmutableArray.Create(credential)));
+            string credential = _randomness.DrawLaunchSecret();
+            var bootstrap = new LaunchBootstrap(EndpointPrefix + _randomness.DrawLaunchSecret(), credential, ValueDigest.Of(ImmutableArray.Create(credential)));
             _started = true;
             StartRuntimeAnswer start = Execution.StartOwnedRuntime(new StartRuntimeRequest(terms.ScriptIdentity, _budgets.Start, bootstrap), CancellationToken.None);
             if (start.Status != StartRuntimeStatus.Started) return "Mega runtime did not start: " + start.Status;
