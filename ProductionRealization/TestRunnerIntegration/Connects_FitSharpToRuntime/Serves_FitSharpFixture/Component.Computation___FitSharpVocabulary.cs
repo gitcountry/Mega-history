@@ -46,11 +46,17 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //◆   XML-whitespace-only side is refused. Neither a Rule nor an Expected cell is carried, and this shape
     //◆   polls like the retry it replaces rather than asking for one observation.
     //◆ The Rule aliases, closed and exact: "Equals", "Contains", "StartsWith" and "EqualsIgnoreCase" assert that
-    //◆  comparison holds; "NotEquals" and "NotContains" assert the same comparison does not hold. Each maps to one
-    //◆  MatchRule and one polarity and nothing else: no spelling is a pattern, and an expected cell is literal
-    //◆  text, so no "=~/.../" or other expression syntax is read anywhere in this boundary.
-    //◆  VerifyCollection: Command, Target, KeyColumn, RowKey, (Column, Expected)+.
-    //◆  WaitCondition: Command, Target, Neutral|Verification, visible/v1 (no Expected), or text_equals/v1, Expected.
+    //◆  comparison holds; "NotEquals" and "NotContains" assert the same comparison does not hold; "Matches" and
+    //◆  "NotMatches" assert the same, but as a .NET regex pattern (CultureInvariant, case-sensitive) against the
+    //◆  Expected cell instead of a literal text comparison, refused for childElementCount or an empty pattern.
+    //◆  Each maps to one MatchRule (pattern rules keep OrdinalEquals) and one polarity; only Matches/NotMatches
+    //◆  read their Expected cell as a pattern.
+    //◆  VerifyCollection: Command, Target, KeyColumn, RowKey, (Column, Expected)+. VerifyCollectionMatches is the
+    //◆  identical shape; an Expected cell spelled "REGEX(p)" is a pattern (p literal between the fixed wrapper,
+    //◆  non-empty), every other cell literal (blank still means equality). Plain VerifyCollection never reads
+    //◆  that spelling.
+    //◆  WaitCondition: Command, Target, Neutral|Verification, visible/v1 (no Expected), text_equals/v1 (Expected
+    //◆  literal) or text_matches/v1 (Expected a non-empty pattern, positive only).
     //◆  SetVerificationPoint: Command, Target(empty).
     //◆  ObserveValue: Command, Target, Property. Property is the closed alias set below and no Expected cell
     //◆   is carried, because this row observes and compares nothing.
@@ -154,6 +160,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                     if (ProbeKind(cells[2]).HasValue)
                         return XmlBlank(cells[3]) || XmlBlank(cells[4])
                             ? "blank probe field for VerifyProperty" : null;
+                    if (PatternRule(cells[3]))
+                    {
+                        if (Is(cells[2], "childElementCount")) return "unsupported Property field for a pattern Rule";
+                        return string.IsNullOrEmpty(cells[4]) ? "empty pattern field for VerifyProperty" : null;
+                    }
                     return RuleOf(cells[3]).HasValue ? null : "unsupported Rule field";
                 }
                 string shape = Exactly(cells, 4, command);
@@ -166,11 +177,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 if (shape != null) return shape;
                 return string.IsNullOrEmpty(cells[2]) ? "missing Property field for ObserveValue" : null;
             }
-            if (Is(command, "VerifyCollection"))
+            if (Is(command, "VerifyCollection") || Is(command, "VerifyCollectionMatches"))
             {
                 string shape = Required(target, command);
                 if (shape != null) return shape;
-                if (cells.Length < 6 || (cells.Length - 4) % 2 != 0) return "VerifyCollection needs KeyColumn, RowKey and Column/Expected pairs";
+                if (cells.Length < 6 || (cells.Length - 4) % 2 != 0) return command + " needs KeyColumn, RowKey and Column/Expected pairs";
                 if (string.IsNullOrEmpty(cells[2])) return "missing KeyColumn field";
                 for (int at = 4; at < cells.Length; at += 2)
                 {
@@ -178,6 +189,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                     for (int prior = 4; prior < at; prior += 2)
                         if (string.Equals(cells[prior], cells[at])) return "duplicate Column field";
                 }
+                if (Is(command, "VerifyCollectionMatches"))
+                    for (int at = 5; at < cells.Length; at += 2)
+                        //◆ Length alone tells "REGEX()" apart from a real pattern; no substring is built just
+                        //◆  to check it here, and Translate below decodes the real one exactly once.
+                        if (IsPatternCell(cells[at]) && cells[at].Length == PatternCellMinimumLength)
+                            return "empty pattern field for VerifyCollectionMatches";
                 return null;
             }
             if (Is(command, "WaitCondition"))
@@ -187,6 +204,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 if (!Is(cells[2], "Neutral") && !Is(cells[2], "Verification")) return "malformed wait kind for WaitCondition";
                 if (Is(cells[3], "visible/v1")) return Exactly(cells, 4, command);
                 if (Is(cells[3], "text_equals/v1")) return Exactly(cells, 5, command);
+                if (Is(cells[3], "text_matches/v1"))
+                {
+                    string waitShape = Exactly(cells, 5, command);
+                    if (waitShape != null) return waitShape;
+                    return string.IsNullOrEmpty(cells[4]) ? "empty pattern field for WaitCondition" : null;
+                }
                 return "unsupported Condition field";
             }
             return "unsupported command " + command;
@@ -212,7 +235,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             {
                 WaitIntent wait = Is(cells[2], "Neutral") ? WaitIntent.Neutral : WaitIntent.Verification;
                 BrowserReadKind kind = Is(cells[3], "visible/v1") ? BrowserReadKind.Visibility : BrowserReadKind.TextContent;
-                return Line(row, authoredId, CommandIntent.WaitCondition, wait, null, target, cells[3], Tail(cells, 4), null, Selection(kind));
+                ImmutableArray<bool> waitFlags = Is(cells[3], "text_matches/v1") ? ImmutableArray.Create(true) : default(ImmutableArray<bool>);
+                return Line(row, authoredId, CommandIntent.WaitCondition, wait, null, target, cells[3], Tail(cells, 4), null, Selection(kind), waitFlags);
             }
             //◆ The probe shape polls like the legacy retry it replaces, so it asks for no single observation of
             //◆  its own; the execution's ambient verification point still makes it one read. It supplies no
@@ -226,7 +250,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 return new AuthoredLine(authoredId, row.Row, command, CommandIntent.VerifyProperty,
                     WaitIntent.NotAWait, null, target, cells[2], Tail(cells, 4), row.Group, row.Page, row.Cells,
                     null, ObservedProperty(cells[2]), singleObservationRequested: true,
-                    match: RuleOf(cells[3]).Value, negated: NegatedBy(cells[3]));
+                    match: RuleOf(cells[3]).Value, negated: NegatedBy(cells[3]),
+                    expectedPatternFlags: PatternRule(cells[3]) ? ImmutableArray.Create(true) : default(ImmutableArray<bool>));
             if (Is(command, "VerifyProperty"))
                 return Line(row, authoredId, CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, target, cells[2], Tail(cells, 3), null,
                     Selection(Is(cells[2], "text") ? BrowserReadKind.TextContent : BrowserReadKind.ControlValue));
@@ -235,9 +260,35 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                     ObservedProperty(cells[2]));
             if (Is(command, "SetVerificationPoint"))
                 return Line(row, authoredId, CommandIntent.SetVerificationPoint, WaitIntent.NotAWait, null, target, "", none, null, Selection(BrowserReadKind.None));
-            if (Is(command, "VerifyCollection"))
+            if (Is(command, "VerifyCollection") || Is(command, "VerifyCollectionMatches"))
+            {
+                //◆ One shared row construction for the literal command and its pattern-decoding alias: the
+                //◆  literal fast path hands its own Alternating result straight through, untouched and with
+                //◆  no flags, exactly as before this alias existed; only VerifyCollectionMatches decodes.
+                ImmutableArray<string> expectedRaw = Alternating(cells, 5);
+                ImmutableArray<string> expectedValues = expectedRaw;
+                ImmutableArray<bool> patternFlags = default(ImmutableArray<bool>);
+                if (Is(command, "VerifyCollectionMatches"))
+                {
+                    string[] decoded = new string[expectedRaw.Length];
+                    bool[] flags = new bool[expectedRaw.Length];
+                    bool anyPattern = false;
+                    for (int at = 0; at < expectedRaw.Length; at++)
+                    {
+                        if (IsPatternCell(expectedRaw[at])) { decoded[at] = PatternOf(expectedRaw[at]); flags[at] = true; anyPattern = true; }
+                        else decoded[at] = expectedRaw[at];
+                    }
+                    if (anyPattern)
+                    {
+                        expectedValues = ImmutableArray.Create(decoded);
+                        patternFlags = ImmutableArray.Create(flags);
+                    }
+                }
                 return Line(row, authoredId, CommandIntent.VerifyCollection, WaitIntent.NotAWait, null, target, cells[3],
-                    Alternating(cells, 5), cells[3], new BrowserReadSelection(BrowserReadKind.TableRow, cells[2], cells[3], Alternating(cells, 4)));
+                    expectedValues, cells[3],
+                    new BrowserReadSelection(BrowserReadKind.TableRow, cells[2], cells[3], Alternating(cells, 4)),
+                    patternFlags);
+            }
             if (Is(command, "ConfigureViewport"))
                 return Line(row, authoredId, CommandIntent.ConfigureViewport, WaitIntent.NotAWait, null, target, cells[2], none, null, Selection(BrowserReadKind.None));
             if (Is(command, "EnterText"))
@@ -357,9 +408,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             }
         }
 
-        private static AuthoredLine Line(ScriptRowRequest row, string authoredId, CommandIntent intent, WaitIntent wait, TimeSpan? timeout, string target, string value, ImmutableArray<string> expected, string rowKey, BrowserReadSelection selection)
+        private static AuthoredLine Line(ScriptRowRequest row, string authoredId, CommandIntent intent, WaitIntent wait, TimeSpan? timeout, string target, string value, ImmutableArray<string> expected, string rowKey, BrowserReadSelection selection, ImmutableArray<bool> expectedPatternFlags = default(ImmutableArray<bool>))
         {
-            return new AuthoredLine(authoredId, row.Row, row.Cells[0], intent, wait, timeout, target, value, expected, row.Group, row.Page, row.Cells, rowKey, selection);
+            return new AuthoredLine(authoredId, row.Row, row.Cells[0], intent, wait, timeout, target, value, expected, row.Group, row.Page, row.Cells, rowKey, selection, expectedPatternFlags: expectedPatternFlags);
         }
 
         private static BrowserReadSelection Selection(BrowserReadKind kind)
@@ -368,11 +419,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         }
 
         //◆ The closed alias set of the Rule field: the one comparison that spelling names, and absent for every
-        //◆ other text, which is what makes an unsupported spelling a refusal rather than a default. Nothing here
-        //◆ is a pattern and nothing is trimmed, folded or defaulted.
+        //◆ other text, which is what makes an unsupported spelling a refusal rather than a default. Matches and
+        //◆ NotMatches ask for a pattern decision (PatternRule), not a different MatchRule; nothing here is
+        //◆ trimmed, folded or defaulted.
         private static MatchRule? RuleOf(string field)
         {
-            if (Is(field, "Equals") || Is(field, "NotEquals")) return MatchRule.OrdinalEquals;
+            if (Is(field, "Equals") || Is(field, "NotEquals") || Is(field, "Matches") || Is(field, "NotMatches")) return MatchRule.OrdinalEquals;
             if (Is(field, "Contains") || Is(field, "NotContains")) return MatchRule.Contains;
             if (Is(field, "StartsWith")) return MatchRule.StartsWith;
             if (Is(field, "EqualsIgnoreCase")) return MatchRule.EqualsAsciiIgnoreCase;
@@ -383,7 +435,38 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆ spelling asserts that it does.
         private static bool NegatedBy(string field)
         {
-            return Is(field, "NotEquals") || Is(field, "NotContains");
+            return Is(field, "NotEquals") || Is(field, "NotContains") || Is(field, "NotMatches");
+        }
+
+        //◆ Matches/NotMatches keep the OrdinalEquals rule above but ask for a pattern decision instead of a
+        //◆  literal one; this names only that intent, not a new MatchRule member.
+        private static bool PatternRule(string field)
+        {
+            return Is(field, "Matches") || Is(field, "NotMatches");
+        }
+
+        //◆ "REGEX(" + ")" wrapping nothing: the shortest a pattern cell can be, so Refusal tells that empty
+        //◆  case apart from a real pattern by length alone, with no substring built just to check it.
+        private const int PatternCellMinimumLength = 7;
+        private const string PatternCellPrefix = "REGEX(";
+
+        //◆ Legacy's own REGEX(p) spelling: p is the bare pattern, taken literally between the fixed wrapper.
+        //◆  Any other cell, including "REGEX()" with nothing inside, fails this and stays/is refused literal.
+        private static bool IsPatternCell(string cell)
+        {
+            if (cell == null || cell.Length < PatternCellMinimumLength || cell[cell.Length - 1] != ')') return false;
+            for (int at = 0; at < PatternCellPrefix.Length; at++) if (cell[at] != PatternCellPrefix[at]) return false;
+            return true;
+        }
+
+        //◆ Precondition: IsPatternCell(cell). The bare pattern between the fixed wrapper, built one code
+        //◆  unit at a time into a fresh local buffer (a pure Computation kind admits no Substring).
+        private static string PatternOf(string cell)
+        {
+            int prefixLength = PatternCellPrefix.Length;
+            char[] buffer = new char[cell.Length - prefixLength - 1];
+            for (int at = 0; at < buffer.Length; at++) buffer[at] = cell[prefixLength + at];
+            return new string(buffer);
         }
 
         //◆ The closed alias set of the Property field: the three named reads select their own kind
