@@ -104,6 +104,61 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("Released: Succeeded", fresh.Answers[5]);
         }
 
+        //◆ Exact match folds the same way the click mapping does; partial-only proves a substring that is
+        //◆  not itself an option; the real-zero partial check runs inside this same established menu, never
+        //◆  a closed/unobserved page mistaken for proof of absence. The read after every check stays empty:
+        //◆  a presence read never clicks.
+        [Fact]
+        public void CompanyDropdownPresence_DistinguishesExactFromPartialAndRealZero_WithNoClickEffectAndNormalDrain()
+        {
+            const string testName = "company-dropdown-presence";
+            var fixture = new StockRunnerCase();
+            string page = Page(fixture);
+
+            SlimRun run = fixture.Run(
+                StockRunnerCase.Step("make", "chromenogui", testName),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", "Dropdown", "1", "Session", "EstablishSession", page),
+                StockRunnerCase.Step("call", "HDropDownElementIsDisplayingByValue", "ReGULar HOurs"),
+                StockRunnerCase.Step("call", "HDropDownElementIsDisplayingByPartialValue", "overtime-9"),
+                StockRunnerCase.Step("call", "HDropDownElementIsDisplayingByValue", "overtime-9"),
+                StockRunnerCase.Step("call", "HDropDownElementIsDisplayingByPartialValue", "nonexistent-xyz"),
+                StockRunnerCase.Step("call", "HGetElementAttributeAndAttributeName", "#chosen", "textContent"),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"));
+
+            Completed(run);
+            Assert.Equal(9, run.Answers.Length);
+            Assert.Equal(PassedRow, run.Answers[1]);
+            Assert.Equal("true", run.Answers[2], ignoreCase: true);
+            Assert.Equal("true", run.Answers[3], ignoreCase: true);
+            Assert.Equal("false", run.Answers[4], ignoreCase: true);
+            Assert.Equal("false", run.Answers[5], ignoreCase: true);
+            Assert.Equal("", run.Answers[6]);
+            Assert.Equal("Released: Failed", run.Answers[7]);
+            Assert.Equal(Void, run.Answers[8]);
+
+            List<JsonElement> commands = Commands(fixture, testName);
+            AssertPresenceRow(commands, "HDropDownElementIsDisplayingByValue", "ReGULar HOurs", true);
+            AssertPresenceRow(commands, "HDropDownElementIsDisplayingByPartialValue", "overtime-9", true);
+            AssertPresenceRow(commands, "HDropDownElementIsDisplayingByValue", "overtime-9", false);
+            AssertPresenceRow(commands, "HDropDownElementIsDisplayingByPartialValue", "nonexistent-xyz", false);
+        }
+
+        //◆ The one settled row naming this exact command and value (its own second raw cell).
+        private static void AssertPresenceRow(List<JsonElement> commands, string command, string value, bool matched)
+        {
+            JsonElement row = commands.Single(c =>
+                Meaning(c).GetProperty("originalCommand").GetString() == command
+                && Meaning(c).GetProperty("originalFields")[1].GetString() == value);
+            Assert.Equal("VerifyProperty", Meaning(row).GetProperty("intent").GetString());
+            Assert.Equal(new[] { command, value }, Meaning(row).GetProperty("originalFields")
+                .EnumerateArray().Select(cell => cell.GetString()).ToArray());
+            Assert.Equal(matched ? "Succeeded" : "Failed", row.GetProperty("result").GetProperty("kind").GetString());
+            JsonElement cell = row.GetProperty("result").GetProperty("observations")
+                .GetProperty("details")[0].GetProperty("cells")[0];
+            Assert.Equal(matched ? "1" : "0", cell.GetProperty("protectedObserved").GetString());
+        }
+
         private static void Completed(SlimRun run)
         {
             Assert.True(run.Launch.NormalCompletion, run.Describe());

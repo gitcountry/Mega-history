@@ -134,6 +134,18 @@ namespace Mega.Automation.RunnerIntegration
             SubmitCompany(ImmutableArray.Create("HDropDownClickOnValueNoBuiltInPause", value));
         }
 
+        public bool HDropDownElementIsDisplayingByValue(string value)
+        {
+            return VerificationPassed(SubmitRawRow(ImmutableArray.Create(
+                "HDropDownElementIsDisplayingByValue", value)));
+        }
+
+        public bool HDropDownElementIsDisplayingByPartialValue(string value)
+        {
+            return VerificationPassed(SubmitRawRow(ImmutableArray.Create(
+                "HDropDownElementIsDisplayingByPartialValue", value)));
+        }
+
         public void HWidgetGridClickCellByRowNumberColumnNumber(string pageName, string gridName, int rowNumber,
             int columnNumber)
         {

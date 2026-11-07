@@ -856,6 +856,36 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         [Fact]
+        public void DropDownPresenceAliases_CrossAsANonzeroCountOverTheSameMappedPredicate_AndRefuseBlankValues()
+        {
+            AuthoredLine full = CrossesMapped("HDropDownElementIsDisplayingByValue", "ReGULar HOurs");
+            Assert.Equal(CommandIntent.VerifyProperty, full.Intent);
+            Assert.Equal(BrowserReadKind.SelectorMatchCount, full.ReadSelection.Kind);
+            Assert.Equal(MatchRule.OrdinalEquals, full.Match);
+            Assert.True(full.Negated);
+            Assert.False(full.SingleObservationRequested);
+            Assert.Equal(new[] { "0" }, full.ExpectedValues.ToArray());
+            Assert.Equal(new[] { "HDropDownElementIsDisplayingByValue", "ReGULar HOurs" }, full.OriginalFields.ToArray());
+            //◆ Exact same predicate the click command maps, never a second locator for the same value.
+            Assert.Equal(CrossesMapped("HDropDownClickOnValue", "ReGULar HOurs").Target, full.Target);
+
+            AuthoredLine partial = CrossesMapped("HDropDownElementIsDisplayingByPartialValue", "overtime-9");
+            Assert.Equal(CommandIntent.VerifyProperty, partial.Intent);
+            Assert.True(partial.Negated);
+            Assert.Equal(CrossesMapped("HDropDownClickOnPartialValue", "overtime-9").Target, partial.Target);
+            Assert.NotEqual(full.Target, partial.Target);
+
+            foreach (string command in new[]
+                { "HDropDownElementIsDisplayingByValue", "HDropDownElementIsDisplayingByPartialValue" })
+            {
+                Refused(command);
+                Refused(command, "");
+                Refused(command, " ");
+                Refused(command, "value", "extra");
+            }
+        }
+
+        [Fact]
         public void LoginCourse_RequiresExactlyFiveCellsAndANonEmptyWebAddress()
         {
             Refused("LoginWithWebAddressClientNameUserNamePassword", "", "acme", "ada", "secret");

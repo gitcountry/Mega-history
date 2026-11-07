@@ -101,6 +101,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private const string DropDownClickCommand = "HDropDownClickOnValue";
         private const string DropDownClickPartialCommand = "HDropDownClickOnPartialValue";
         private const string DropDownClickNoPauseCommand = "HDropDownClickOnValueNoBuiltInPause";
+        private const string DropDownPresenceCommand = "HDropDownElementIsDisplayingByValue";
+        private const string DropDownPartialPresenceCommand = "HDropDownElementIsDisplayingByPartialValue";
         private const string GridClickByCoordCommand = "HWidgetGridClickCellByRowNumberColumnNumber";
         private const string GridRowCountCommand = "HWidgetGridRowCountIs";
         private const string LoginCompanyIdTarget = "#txtCompanyId";
@@ -160,7 +162,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                     ? "unsupported states field for " + command + ": " + cells[4] : null;
             }
             if (Is(command, DropDownClickCommand) || Is(command, DropDownClickPartialCommand)
-                || Is(command, DropDownClickNoPauseCommand))
+                || Is(command, DropDownClickNoPauseCommand) || Is(command, DropDownPresenceCommand)
+                || Is(command, DropDownPartialPresenceCommand))
                 return Exactly(cells, 2, command)
                     ?? (XmlBlank(target) ? "missing value field for " + command : null);
             if (Is(command, GridRowCountCommand))
@@ -387,6 +390,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (Is(command, DropDownClickPartialCommand))
                 return Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null,
                     CompanyTargetMapping.BuildDropDownValueTarget(target, partial: true), "", none, null, Selection(BrowserReadKind.None));
+            if (Is(command, DropDownPresenceCommand) || Is(command, DropDownPartialPresenceCommand))
+                return CompanyTargetCheck(row, authoredId,
+                    CompanyTargetMapping.BuildDropDownValueTarget(target, partial: Is(command, DropDownPartialPresenceCommand)),
+                    expectMatch: true);
             if (Is(command, GridClickByCoordCommand))
                 return Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null,
                     CompanyTargetMapping.BuildGridCellClickTarget(cells[1], cells[2], cells[3], cells[4]), "", none, null, Selection(BrowserReadKind.None));
