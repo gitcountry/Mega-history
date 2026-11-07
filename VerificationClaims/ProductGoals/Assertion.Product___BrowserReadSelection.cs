@@ -82,6 +82,9 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", "GridCount", "2", "Session",
                     "ActivateTarget", "#prepare"),
                 StockRunnerCase.Step("call", count, "Later", "Rows", "1"),
+                StockRunnerCase.Step("call", "HSetPollingTimeout", "0"),
+                StockRunnerCase.Step("call", "HResetPollingTimeout"),
+                StockRunnerCase.Step("call", count, "Later", "Rows", "1"),
                 StockRunnerCase.Step("call", "EndExecution"),
                 StockRunnerCase.Step("call", "Dispose"));
 
@@ -89,21 +92,25 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
             Assert.Equal("0", run.RunnerExit);
             Assert.True(run.Drained, run.Describe());
-            Assert.Equal(15, run.Answers.Length);
+            Assert.Equal(18, run.Answers.Length);
             Assert.Equal(PassedRow, run.Answers[2]);
             Assert.Equal("true", run.Answers[4], ignoreCase: true);
             Assert.Equal("true", run.Answers[5], ignoreCase: true);
             for (int at = 6; at <= 9; at++) Assert.Equal("false", run.Answers[at], ignoreCase: true);
             Assert.Equal(PassedRow, run.Answers[11]);
             Assert.Equal("true", run.Answers[12], ignoreCase: true);
-            Assert.Equal("Released: Failed", run.Answers[13]);
-            Assert.Equal(Void, run.Answers[14]);
+            Assert.Equal(PassedRow, run.Answers[13]);
+            Assert.Equal(PassedRow, run.Answers[14]);
+            Assert.Equal("true", run.Answers[15], ignoreCase: true);
+            Assert.Equal("Released: Failed", run.Answers[16]);
+            Assert.Equal(Void, run.Answers[17]);
 
             Dictionary<string, string> environment = fixture.CompleteEnvironment();
             Locate(fixture, environment, "grid-runner", "grid-script", "grid-attempt",
                 out string executionId, out string activationId);
             FinalWait(fixture, environment, "grid-count", executionId, activationId);
             var observed = new List<string>();
+            var laterTimeouts = new List<string>();
             foreach (JsonElement entry in ReadTimeline(fixture, environment, executionId, activationId))
             {
                 if (!entry.TryGetProperty("command", out JsonElement command) || command.ValueKind == JsonValueKind.Null
@@ -116,12 +123,20 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal("selectorMatchCount", cell.GetProperty("column").GetString());
                 bool later = fields[1].GetString() == "Later";
                 Assert.Equal(!later, meaning.GetProperty("singleObservation").GetBoolean());
-                if (later) Assert.True(result.GetProperty("observations").GetProperty("polls").GetArrayLength() > 1);
+                if (later)
+                {
+                    if (laterTimeouts.Count == 0)
+                        Assert.True(result.GetProperty("observations").GetProperty("polls").GetArrayLength() > 1);
+                    else Assert.Equal("1", meaning.GetProperty("timeoutSource").GetString());
+                    laterTimeouts.Add(meaning.GetProperty("effectiveTimeoutTicks").GetString());
+                }
                 observed.Add(fields[1].GetString() + "/" + fields[3].GetString() + "/"
                     + result.GetProperty("kind").GetString() + "/" + cell.GetProperty("protectedObserved").GetString());
             }
             Assert.Equal(new[] { "Empty/0/Succeeded/1", "Rows/2/Succeeded/1", "Rows/3/Failed/0",
-                "Missing/0/Failed/0", "Loading/0/Failed/0", "Tie/0/Failed/0", "Later/1/Succeeded/1" }, observed);
+                "Missing/0/Failed/0", "Loading/0/Failed/0", "Tie/0/Failed/0", "Later/1/Succeeded/1",
+                "Later/1/Succeeded/1" }, observed);
+            Assert.Equal(new[] { "30000000", "100000000" }, laterTimeouts);
             AssertPublished(fixture, environment, executionId, activationId, "Failed");
         }
 
