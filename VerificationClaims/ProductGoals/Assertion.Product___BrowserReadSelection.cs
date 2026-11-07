@@ -71,7 +71,7 @@ namespace Mega.Tests.ProductGoals
                     "grid-runner", "grid-script", "", "", ""),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", "GridCount", "1", "Session",
                     "EstablishSession", new Uri(page).AbsoluteUri),
-                StockRunnerCase.Step("call", "HSetPollingTimeout", "1"),
+                StockRunnerCase.Step("call", "HSetPollingTimeout", "0"),
                 StockRunnerCase.Step("call", count, "Empty", "Rows", "0"),
                 StockRunnerCase.Step("call", count, "Rows", "Data", "2"),
                 StockRunnerCase.Step("call", count, "Rows", "Data", "3"),
@@ -114,6 +114,9 @@ namespace Mega.Tests.ProductGoals
                 JsonElement result = command.GetProperty("result");
                 JsonElement cell = Cell(command);
                 Assert.Equal("selectorMatchCount", cell.GetProperty("column").GetString());
+                bool later = fields[1].GetString() == "Later";
+                Assert.Equal(!later, meaning.GetProperty("singleObservation").GetBoolean());
+                if (later) Assert.True(result.GetProperty("observations").GetProperty("polls").GetArrayLength() > 1);
                 observed.Add(fields[1].GetString() + "/" + fields[3].GetString() + "/"
                     + result.GetProperty("kind").GetString() + "/" + cell.GetProperty("protectedObserved").GetString());
             }
