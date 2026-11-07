@@ -18,14 +18,14 @@ namespace Mega.Tests.ProductGoals
         private const string Command = "HWidgetGridClickCellByRowNumberColumnNumber";
 
         //◆ One local grid: a placeholder row excluded from row counting, a responsive (show-in-sm-cell)
-        //◆  column excluded from column counting, a loading marker removed only after a delay (proving the
-        //◆  wait happens inside the row's own single cut), row 1's target cell holding exactly one real
-        //◆  clickable descendant (strict unique click lands on IT, not the cell), row 2's target cell
-        //◆  holding none (legacy fallback clicks the cell itself), and row 3's target cell holding two
-        //◆  qualifying descendants (a genuine tie -- no click fires, strict refusal, never a guessed first).
-        //◆  Each clickable element's own handler records its own id in #chosen, independently of the locator.
+        //◆  column excluded from column counting, a loading marker removed only after a delay, row 1's
+        //◆  target cell holding exactly one real clickable descendant (strict unique click lands on IT, not
+        //◆  the cell), row 2's target cell holding none (legacy fallback clicks the cell itself), and row 3's
+        //◆  target cell holding two qualifying descendants (a genuine tie -- no click fires, strict refusal,
+        //◆  never a guessed first). Each clickable element's own handler records its own id in #chosen,
+        //◆  independently of the locator. Every step's own reply is accounted for, including Dispose's.
         [Fact]
-        public void CompanyGridClick_WaitsOutLoading_ClicksStrictOrFallsBack_StopsOnATie_AndLetsAFreshExecutionProceed()
+        public void CompanyGridClick_ClicksStrictOrFallsBack_StopsOnATie_AndLetsAFreshExecutionProceed()
         {
             const string testName = "company-grid-click-first-slice";
             var fixture = new StockRunnerCase();
@@ -34,8 +34,10 @@ namespace Mega.Tests.ProductGoals
             SlimRun run = fixture.Run(
                 StockRunnerCase.Step("make", "chromenogui", testName),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", "Grid", "1", "Session", "EstablishSession", page),
-                //◆ Row 1, column 2: the loading marker is still present when this dispatches and clears
-                //◆  300ms later -- the SAME authored target waits it out inside one poll-until-resolved cut.
+                //◆ Row 1, column 2: this case proves the strict unique click lands correctly once the page
+                //◆  has settled. The loading-marker predicate itself (a loading-cell marker under the grid
+                //◆  blocks resolution to zero candidates until it clears) is proved separately by local
+                //◆  XPath control, not by this run's wall-clock timing.
                 StockRunnerCase.Step("call", Command, "GridPage", "Cells", "1", "2"),
                 StockRunnerCase.Step("call", "HGetElementAttributeAndAttributeName", "#chosen", "textContent"),
                 //◆ Row 2, column 2: no qualifying descendant -- the legacy plain-cell fallback fires.
@@ -51,7 +53,11 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call", "Dispose"));
 
             Completed(run);
-            Assert.Equal(10, run.Answers.Length);
+            //◆ Every one of the 11 authored steps replies exactly once, Dispose included (its own reply is
+            //◆  the Void sentinel, confirmed against the retained real run and the passing dropdown
+            //◆  precedent's identical Dispose-reply check): make, EstablishSession, 2 healthy click/read
+            //◆  pairs, HSetPollingTimeout, the tie click, the refused read, EndExecution, Dispose.
+            Assert.Equal(11, run.Answers.Length);
             Assert.Equal(PassedRow, run.Answers[1]);
             foreach (int at in new[] { 2, 4 }) Assert.Equal(Void, run.Answers[at]);
             Assert.Equal("btn-r1", run.Answers[3]);
@@ -62,6 +68,8 @@ namespace Mega.Tests.ProductGoals
             Assert.StartsWith("__EXCEPTION__:", run.Answers[8], StringComparison.Ordinal);
             Assert.Contains("an earlier row stopped the script; nothing was sent", run.Answers[8]);
             Assert.Equal("Released: Failed", run.Answers[9]);
+            //◆ Dispose's own reply, at its real ordinal: cleanup itself still answers, it is simply Void.
+            Assert.Equal(Void, run.Answers[10]);
 
             List<JsonElement> commands = Commands(fixture, testName);
             JsonElement tie = commands.Single(command =>
@@ -90,19 +98,22 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call", "EndExecution"),
                 StockRunnerCase.Step("call", "Dispose"));
             Completed(fresh);
+            //◆ All 6 authored steps reply, Dispose included.
             Assert.Equal(6, fresh.Answers.Length);
             Assert.Equal(PassedRow, fresh.Answers[1]);
             Assert.Equal(Void, fresh.Answers[2]);
             Assert.Equal("btn-r1", fresh.Answers[3]);
             Assert.Equal("Released: Succeeded", fresh.Answers[4]);
+            //◆ Dispose's own reply, at its real ordinal.
+            Assert.Equal(Void, fresh.Answers[5]);
         }
 
         //◆ Row 4, column 2: a would-be eligible outer button sits beside a nested table that itself carries
-        //◆  one real clickable. Root's final ruling (superseding an earlier nearest-table-ownership design):
-        //◆  a cell carrying ANY nested table never dispatches a click and never falls back to the bare cell --
-        //◆  a physical click on the containing cell could still land on nested content -- so it reaches the
-        //◆  strict core's own zero-target refusal (a poll to Expired under a short ambient timeout, never a
-        //◆  guess at either button) and stops the script, same as the separate genuine-tie proof above.
+        //◆  one real clickable. A cell carrying ANY nested table never dispatches a click and never falls
+        //◆  back to the bare cell -- a physical click on the containing cell could still land on nested
+        //◆  content -- so it reaches the strict core's own zero-target refusal (a poll to Expired under a
+        //◆  short ambient timeout, never a guess at either button) and stops the script, same as the
+        //◆  separate genuine-tie proof above.
         [Fact]
         public void CompanyGridClick_RefusesACellWithAnyNestedTable_NoClickNoFallback_AndStopsTheScript()
         {
@@ -122,7 +133,8 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call", "Dispose"));
 
             Completed(run);
-            Assert.Equal(6, run.Answers.Length);
+            //◆ All 7 authored steps reply, Dispose included (its own reply is the Void sentinel).
+            Assert.Equal(7, run.Answers.Length);
             Assert.Equal(PassedRow, run.Answers[1]);
             //◆ The baseline read: #chosen is still unset, no handler fired on page load.
             Assert.Equal("", run.Answers[2]);
@@ -130,6 +142,8 @@ namespace Mega.Tests.ProductGoals
             //◆ The refusal itself: a thrown row, not a false pass and not a click on either button.
             Assert.StartsWith("__EXCEPTION__:", run.Answers[4], StringComparison.Ordinal);
             Assert.Equal("Released: Failed", run.Answers[5]);
+            //◆ Dispose's own reply, at its real ordinal: cleanup itself still answers, it is simply Void.
+            Assert.Equal(Void, run.Answers[6]);
 
             List<JsonElement> commands = Commands(fixture, testName);
             JsonElement refusal = commands.Single(command =>
@@ -217,8 +231,8 @@ namespace Mega.Tests.ProductGoals
                 + "<button id='btn-r3b' onclick=\"document.getElementById('chosen').textContent='btn-r3b'\">B</button>"
                 + "</td></tr>"
                 //◆ Row 4's target cell carries a WOULD-BE eligible outer button alongside a nested table that
-                //◆  itself carries one real clickable: Root's final ruling refuses the whole cell (no click on
-                //◆  either button, no bare-cell fallback) rather than filtering by nearest-table ownership.
+                //◆  itself carries one real clickable: the whole cell refuses (no click on either button, no
+                //◆  bare-cell fallback) rather than filtering by nearest-table ownership.
                 + "<tr><td>plain4</td><td class='show-in-sm-cell'>skip4</td><td id='nested-cell-r4'>"
                 + "<button id='would-be-r4' onclick=\"document.getElementById('chosen').textContent='would-be-r4'\">Would-be</button>"
                 + "<table><tbody><tr><td>"
