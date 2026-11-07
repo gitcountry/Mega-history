@@ -86,6 +86,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private const string LoginCommand = "LoginWithWebAddressClientNameUserNamePassword";
         private const string HWidgetClickCommand = "HWidgetClickOnElementIdentifiedBy";
         private const string HWidgetSetTextCommand = "HWidgetElementIdentifiedBySetText";
+        private const string HWidgetClearTextCommand = "HWidgetElementIdentifiedByClearText";
         private const string HWidgetPresenceCommand = "HWidgetElementIsDisplayingByIdentifiers";
         private const string HWidgetAbsenceCommand = "HWidgetElementIsNotDisplayingByIdentifiers";
         private const string WidgetTextFullCommand = "HWidgetElementIsDisplayingTextByIdentifiers";
@@ -131,7 +132,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (Is(command, LoginCommand))
                 return Required(target, command) ?? Exactly(cells, 5, command);
             if (Is(command, HWidgetClickCommand) || Is(command, HWidgetPresenceCommand)
-                || Is(command, HWidgetAbsenceCommand))
+                || Is(command, HWidgetAbsenceCommand) || Is(command, HWidgetClearTextCommand))
                 return Exactly(cells, 4, command) ?? CompanyIdRefusal(cells, command);
             if (CompanyWidgetText(command))
             {
@@ -351,6 +352,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (Is(command, HWidgetSetTextCommand))
                 return Line(row, authoredId, CommandIntent.ReplaceText, WaitIntent.NotAWait, null,
                     CompanyTargetMapping.BuildTestIdTarget(cells[1], cells[2], cells[3]), cells[4], none, null, Selection(BrowserReadKind.None));
+            //◆ Same strict single-target ReplaceText as HWidgetElementIdentifiedBySetText, with an empty
+            //◆  desired value, never a synthetic SetText row or an implicit first match.
+            if (Is(command, HWidgetClearTextCommand))
+                return Line(row, authoredId, CommandIntent.ReplaceText, WaitIntent.NotAWait, null,
+                    CompanyTargetMapping.BuildTestIdTarget(cells[1], cells[2], cells[3]), "", none, null, Selection(BrowserReadKind.None));
             if (Is(command, DropDownClickCommand) || Is(command, DropDownClickNoPauseCommand))
                 return Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null,
                     CompanyTargetMapping.BuildDropDownValueTarget(target, partial: false), "", none, null, Selection(BrowserReadKind.None));
