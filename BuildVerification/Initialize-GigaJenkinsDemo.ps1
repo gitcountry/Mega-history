@@ -44,8 +44,13 @@ function Fetch([string]$url,[string]$dest,[string]$expectedHex,[string]$algo){
  if(Test-Path -LiteralPath $dest){ if((Sha $dest $algo) -ne $expectedHex.ToLowerInvariant()){throw ('cached file hash mismatch, refusing overwrite: '+$dest)}; return }
  if(-not $PrepareDependencies){throw ('missing tool and -PrepareDependencies not set: '+$dest)}
  [IO.Directory]::CreateDirectory((Split-Path $dest -Parent))|Out-Null
- Invoke-WebRequest -Uri $url -OutFile $dest -UseBasicParsing
- if((Sha $dest $algo) -ne $expectedHex.ToLowerInvariant()){Remove-Item -LiteralPath $dest -Force; throw ('downloaded file hash mismatch: '+$url)}
+ try {
+  Invoke-WebRequest -Uri $url -OutFile $dest -UseBasicParsing
+  if((Sha $dest $algo) -ne $expectedHex.ToLowerInvariant()){throw ('downloaded file hash mismatch: '+$url)}
+ } catch {
+  if(Test-Path -LiteralPath $dest -PathType Leaf){Remove-Item -LiteralPath $dest -Force}
+  throw
+ }
 }
 function Install-PinnedSdk([string]$cand){
  $metaPath=Join-Path $ToolsRoot ('dotnet-releases-'+$SdkChannel+'.json')

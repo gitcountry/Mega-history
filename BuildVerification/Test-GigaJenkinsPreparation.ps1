@@ -118,6 +118,22 @@ try {
     Fetch 'https://cdn.playwright.dev/builds/cft/149.0.7827.55/win64/chrome-win64.zip' $correctCached $correctHash 'SHA256'
   }
 
+  # A newly-created partial download is ours to remove; an existing bad cache above is not.
+  $partialDownload = Join-Path $fetchWork 'partial-download.zip'
+  $PrepareDependencies = $true
+  function Invoke-WebRequest {
+    param($Uri, $OutFile, [switch]$UseBasicParsing)
+    [IO.File]::WriteAllText($OutFile, 'an incomplete new download')
+    throw 'synthetic test-local download failure'
+  }
+  try {
+    CheckThrows 'NewDownloadFailurePreservesItsOriginalError' {
+      Fetch 'https://cdn.playwright.dev/builds/cft/149.0.7827.55/win64/chrome-win64.zip' $partialDownload 'ebc0c2b75e2ea98151a7f18ff47037bfcbab44a8660e79b9ffa6520f9b7607ab' 'SHA256'
+    } 'synthetic test-local download failure'
+  } finally { Remove-Item Function:\Invoke-WebRequest -ErrorAction SilentlyContinue }
+  $onlyNewPartialRemoved = -not (Test-Path -LiteralPath $partialDownload) -and (Get-FileHash -LiteralPath $wrongCached -Algorithm SHA256).Hash -ceq $wrongCachedBefore
+  Record 'NewDownloadFailureRemovesOnlyItsNewPartialFile' $onlyNewPartialRemoved $true $onlyNewPartialRemoved
+
   # Group C: Resolve-Browsers, against the one pre-verified real archive copied into this control's own
   # owned Workspace (never the archive's original location, never the existing browser cache).
   $archiveHashExpected = 'ebc0c2b75e2ea98151a7f18ff47037bfcbab44a8660e79b9ffa6520f9b7607ab'
