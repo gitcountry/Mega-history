@@ -891,33 +891,34 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             writer.Write(value.SingleObservation);
             writer.Write((int)value.Match);
             writer.Write(value.Negated);
-            //◆ One presence flag, then exactly one flag per original field this row records as its expected
-            //◆  values. The fields already carry the one count, so none is written beside the flags, and a
-            //◆  vector of any other length is refused rather than recorded in a shape its reader must reject.
-            PutPatternFlags(writer, value.OriginalFields, value.ExpectedPatternFlags);
+            PutPatternFlags(writer, value.ExpectedPatternFlags);
         }
 
-        //◆ One presence flag, then exactly as many canonical flag bytes as there are recorded fields.
-        private static void PutPatternFlags(BinaryWriter writer, ImmutableArray<string> fields,
-            ImmutableArray<bool> flags)
+        //◆ One presence flag and, when present, this vector's own length then that many canonical flag bytes.
+        //◆  The length is serialized here because a recorded meaning has nothing to derive it from: it keeps the
+        //◆  authored raw cells, which hold the command, the target and every other field beside the expected
+        //◆  values, and it keeps no expected-values array at all. A real scalar verification records several raw
+        //◆  cells and exactly one flag, so no count on this row can stand in for the vector's own. That makes
+        //◆  the length the only truthful representation here, and it is not redundant with anything.
+        //◇ The wire is different and keeps its own shape: an Execute frame carries the expected values
+        //◇  themselves, so there the count IS derivable and serializing one would be redundant.
+        private static void PutPatternFlags(BinaryWriter writer, ImmutableArray<bool> flags)
         {
             if (flags.IsDefault) { writer.Write(false); return; }
-            int count = fields.IsDefault ? 0 : fields.Length;
-            if (flags.Length != count)
-                throw new InvalidDataException("A recorded pattern vector states the wrong number of flags.");
             writer.Write(true);
+            writer.Write(flags.Length);
             for (int at = 0; at < flags.Length; at++) writer.Write(flags[at]);
         }
 
-        //◆ The exact mirror. The count is this row's own already-read fields, never a serialized number, so the
-        //◆  two sides cannot disagree about how many flags there are; a truncated tail is damage, not a short
-        //◆  vector, and a row recording no fields can carry no present vector at all.
-        private static ImmutableArray<bool> TakePatternFlags(BinaryReader reader, ImmutableArray<string> fields)
+        //◆ The exact mirror, bounded by the same payload cap every other framed count is: a negative or
+        //◆  oversized length is damage, a truncated tail is damage, and a present vector of no flags is damage
+        //◆  too, because a present vector always states at least one position.
+        private static ImmutableArray<bool> TakePatternFlags(BinaryReader reader, int cap)
         {
             if (!reader.ReadBoolean()) return default(ImmutableArray<bool>);
-            int count = fields.IsDefault ? 0 : fields.Length;
-            if (count == 0)
-                throw new InvalidDataException("A framed pattern vector states flags for no recorded field.");
+            int count = reader.ReadInt32();
+            if (count <= 0 || count > cap)
+                throw new InvalidDataException("A framed pattern vector states an impossible length.");
             bool[] flags = new bool[count];
             for (int at = 0; at < count; at++) flags[at] = reader.ReadBoolean();
             return ImmutableArray.Create(flags);
@@ -955,11 +956,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             bool singleObservation = reader.ReadBoolean();
             var match = (MatchRule)TakeCode(reader, (int)MatchRule.EqualsAsciiIgnoreCase);
             bool negated = reader.ReadBoolean();
-            //◆ The pattern vector is V7's own addition: one presence flag, then exactly one flag per original
-            //◆  field this row recorded as an expected value. A V6 or earlier row states none, so it reads back
-            //◆  all-literal from its own bytes and nothing of a newer field is sought in it.
+            //◆ The pattern vector is V7's own addition: one presence flag and, when present, its own length
+            //◆  then that many flags. A V6 or earlier row states none, so it reads back all-literal from its own
+            //◆  bytes and nothing of a newer field is sought in it.
             ImmutableArray<bool> patternFlags = format == RecordFormat.V7
-                ? TakePatternFlags(reader, originalFields) : default(ImmutableArray<bool>);
+                ? TakePatternFlags(reader, cap) : default(ImmutableArray<bool>);
             return new ProtectedCommandMeaning(authoredId, row, intent, originalCommand, originalTarget, group,
                 sessionId, protectedInputDigest, waitIntent, page, originalFields, collectionRowKey, effectiveTimeout,
                 timeoutSource, selection, singleObservation, match, negated, patternFlags);

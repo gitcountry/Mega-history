@@ -9,7 +9,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //◆  that was actually read. Undecided is every unestablished reading -- the engine's own ceiling reached, or
     //◆  the operation's budget or the caller's withdrawal ending it -- and is never a mismatch: a comparison
     //◆  owner may not read it as false, so it cannot become a negated pass.
-    internal enum TextPatternDecision { Matched, NotMatched, Undecided }
+    //◇ Undecided is deliberately the zero value, so a vector entry nobody wrote says nothing was established
+    //◇ there rather than claiming a match. An enum whose default asserted the strongest outcome would make a
+    //◇ position that was never evaluated indistinguishable from one that was.
+    internal enum TextPatternDecision { Undecided, Matched, NotMatched }
 
     //◆ One stateless pattern engine. Validation and evaluation are separate on purpose: a pattern this engine
     //◆  cannot compile must be known before any page is used, which an evaluation taken after an observation

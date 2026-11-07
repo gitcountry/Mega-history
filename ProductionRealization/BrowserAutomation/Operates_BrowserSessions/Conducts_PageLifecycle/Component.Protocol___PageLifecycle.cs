@@ -304,6 +304,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 ClockReading reading = _observation.ReadClock();
                 ProviderOperationStatus status = observed == null ? ProviderOperationStatus.CompletionUnknown : observed.Status;
                 bool satisfied = false;
+                //◆ True when this read asked the engine about a position and the engine established nothing
+                //◆  there. It is NOT a mismatch, so it must not be read as one; it is why this observation left
+                //◆  the comparison unfinished.
+                bool undecided = false;
                 if (observed != null)
                 {
                     ImmutableArray<string> expected = ObservedComparison.Expected(request.ReadSelection, request.ExpectedValues);
@@ -313,7 +317,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     //◆  owner may not do: the owner supplies the one pairing, this box evaluates only the
                     //◆  flagged positions that actually read text, and the owner then pairs the decisions.
                     ImmutableArray<TextPatternDecision> decisions = Decide(request, observed.Details, expected,
-                        cut, cancellation);
+                        cut, cancellation, out undecided);
+                    //◆ The engine is real external work, so the closing reading of this poll is taken AFTER it
+                    //◆  rather than before: the recorded observation time and the elapsed-first cut decision
+                    //◆  below must both account for the time the evaluation actually took. A literal read asks
+                    //◆  the engine nothing, so its reading stays exactly the one it always was.
+                    if (!decisions.IsDefault) reading = _observation.ReadClock() ?? reading;
                     ImmutableArray<CommandDetail> details = ObservedComparison.Compare(observed.Details, expected,
                         request.Match, request.Negated, request.ExpectedPatternFlags, decisions);
                     //◆ A pure read has no expectation to satisfy, so it qualifies on the observation's own shape
@@ -329,7 +338,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 //◆ One observation decides, so a settled provider answer that did not qualify is this operation's
                 //◆  own negative rather than an unknown: a positively observed missing or unqualified target is a
                 //◆  fact, not uncertainty. An unsettled answer still leaves the conclusion unestablished.
-                bool settledNegative = request.SingleObservation && status == ProviderOperationStatus.Completed && !satisfied;
+                //◆ A read whose own pattern evaluation established nothing is such an unsettled answer, however
+                //◆  settled the provider's part of it was: the page was read, but what the row asked about it was
+                //◆  never decided, under either polarity. So it is not this operation's negative, and a single
+                //◆  observation of it leaves the conclusion unestablished rather than failing the row.
+                bool settledNegative = request.SingleObservation && status == ProviderOperationStatus.Completed
+                    && !satisfied && !undecided;
                 course.Settled(status == ProviderOperationStatus.Completed || status == ProviderOperationStatus.Failed, satisfied, status == ProviderOperationStatus.Failed || settledNegative);
                 bool lost = status == ProviderOperationStatus.ConnectionLost || status == ProviderOperationStatus.PageClosed;
                 if (lost)
@@ -808,30 +822,49 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆ The whole batch shares this operation's one cut: the remaining budget is recomputed for each call so
         //◆  a slow pattern cannot outlive the operation, and the cut and the caller's withdrawal are read
         //◆  elapsed-first before and after each evaluation. Once ended, the rest stays Undecided.
+        //◆ undecided answers whether any position this read actually ASKED about came back unestablished. A
+        //◆  flagged position whose cell read no text was never asked, so it is not that: it stays the unread
+        //◆  cell it already was, under the same law a literal unread cell has.
+        //◇ Every slot is Undecided until an evaluation writes it, which is also the enum's own zero value. That
+        //◇ matters at the break below: positions after it were never evaluated, and some of them DID read text,
+        //◇ so a default that asserted a match would have made them false match evidence.
         private ImmutableArray<TextPatternDecision> Decide(PerformRequest request,
             ImmutableArray<CommandDetail> observed, ImmutableArray<string> expected, MonotonicCut cut,
-            CancellationToken cancellation)
+            CancellationToken cancellation, out bool undecided)
         {
+            undecided = false;
             ImmutableArray<bool> flags = request.ExpectedPatternFlags;
             if (flags.IsDefault || flags.Length == 0 || expected.IsDefault || expected.Length == 0)
                 return default(ImmutableArray<TextPatternDecision>);
             ImmutableArray<string> paired = ObservedComparison.PairedValues(observed, expected);
             var decisions = new TextPatternDecision[expected.Length];
             for (int at = 0; at < decisions.Length; at++)
+                decisions[at] = TextPatternDecision.Undecided;
+            bool anyUnestablished = false;
+            for (int at = 0; at < decisions.Length; at++)
             {
                 if (at >= flags.Length || !flags[at] || paired[at] == null) continue;
-                if (Ended(cut, cancellation.IsCancellationRequested)) break;
-                decisions[at] = _patterns.Decide(expected[at], paired[at],
-                    cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp)));
-                if (Ended(cut, cancellation.IsCancellationRequested)
-                    && decisions[at] != TextPatternDecision.Undecided)
+                if (Ended(cut, cancellation.IsCancellationRequested))
                 {
-                    //◆ A decision that returned only because the budget had already ended is not this
-                    //◆  operation's own answer, so it is withdrawn rather than kept.
-                    decisions[at] = TextPatternDecision.Undecided;
+                    //◆ The budget ended before this position was asked, and every position after it is in the
+                    //◆  same state: each read text and none of them was evaluated, so this observation did not
+                    //◆  establish what the row asked.
+                    anyUnestablished = true;
                     break;
                 }
+                TextPatternDecision answer = _patterns.Decide(expected[at], paired[at],
+                    cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp)));
+                if (Ended(cut, cancellation.IsCancellationRequested))
+                {
+                    //◆ An answer that arrived only after the budget ended is not this operation's own, so it is
+                    //◆  withdrawn rather than kept, and the rest stays unevaluated.
+                    anyUnestablished = true;
+                    break;
+                }
+                decisions[at] = answer;
+                if (answer == TextPatternDecision.Undecided) anyUnestablished = true;
             }
+            undecided = anyUnestablished;
             return ImmutableArray.Create(decisions);
         }
 

@@ -1147,6 +1147,104 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 CancellationToken.None).Conclusion);
         }
 
+        //◆ A single observation whose own pattern evaluation established nothing leaves the conclusion
+        //◆ UNESTABLISHED, under both polarities, even though the provider's part of the read completed. The
+        //◆ page was read; what the row asked about it was never decided, so this is not the operation's own
+        //◆ negative and the single-observation shortcut must not make it one.
+        //◆ The literal laws it must not weaken are checked beside it: a literal mismatch on one observation is
+        //◆ still a settled Failed, and a flagged position whose cell read NO text is still the unread cell it
+        //◆ always was, which a single observation still settles.
+        //◇ The real engine's own ceiling ends the evaluation while the operation cut is still wide open, so the
+        //◇ unestablished answer is the engine's cap rather than the operation's expiry -- which is exactly the
+        //◇ state in which a settled negative would have been wrong. The pattern is a real catastrophic
+        //◇ backtracker against a real non-matching value; no sleep and no clock ordinal is used.
+        [Fact]
+        public void PageLifecycle_LeavesOneObservationUnestablished_WhenItsOwnPatternWasNeverDecided()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            var text = new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                ImmutableArray<string>.Empty);
+            const string Catastrophic = "^(a+)+$";
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed,
+                new string('a', 40) + "!");
+
+            foreach (bool negated in new[] { false, true })
+            {
+                EffectFacts undecided = world.Pages.Perform(Patterned(world, session, text,
+                    ImmutableArray.Create(Catastrophic), negated), CancellationToken.None);
+                //◆ Unestablished, not a settled negative: no conclusion at all, and the budget did not expire.
+                Assert.Equal(EffectStatus.CompletionUnknown, undecided.Status);
+                Assert.Null(undecided.Conclusion);
+                Assert.False(undecided.BudgetExpired);
+                //◆ The provider's own part of the read did complete, which is what makes the old rule's
+                //◆ settled-negative tempting and wrong.
+                Assert.True(undecided.CompletionObserved);
+                Assert.False(Assert.Single(Assert.Single(undecided.Details).Cells).Matched);
+            }
+
+            //◆ The literal law is untouched: one observation of a real mismatch is still a settled Failed.
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "loading");
+            EffectFacts literal = world.Pages.Perform(world.SingleVerification(session, "#status",
+                ImmutableArray.Create("ready"), Budget, selection: text), CancellationToken.None);
+            Assert.Equal(EffectStatus.Concluded, literal.Status);
+            Assert.Equal(ObjectiveResultKind.Failed, literal.Conclusion);
+
+            //◆ And a flagged position whose cell read no text was never asked, so it keeps the unread cell's own
+            //◆ law: one observation of it is still settled, under both polarities.
+            page.OnObserve = call => ScriptedPage.AbsentCell("text");
+            foreach (bool negated in new[] { false, true })
+            {
+                EffectFacts unread = world.Pages.Perform(Patterned(world, session, text,
+                    ImmutableArray.Create("^ready$"), negated), CancellationToken.None);
+                Assert.Equal(EffectStatus.Concluded, unread.Status);
+                Assert.Equal(ObjectiveResultKind.Failed, unread.Conclusion);
+            }
+
+            //◆ Healthy afterwards: the same page answers an ordinary literal verification and a decided pattern.
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "ready");
+            Assert.Equal(ObjectiveResultKind.Succeeded, world.Pages.Perform(world.SingleVerification(session,
+                "#status", ImmutableArray.Create("ready"), Budget, selection: text),
+                CancellationToken.None).Conclusion);
+            Assert.Equal(ObjectiveResultKind.Succeeded, world.Pages.Perform(Patterned(world, session, text,
+                ImmutableArray.Create("^rea.y$"), false), CancellationToken.None).Conclusion);
+        }
+
+        //◆ A multi-cell row one of whose positions was never decided is unestablished as a whole, however well
+        //◆ the others went: a row is satisfied only when every position is, and an undecided one is not a
+        //◆ mismatch this operation may settle on.
+        //◇ The first position is the catastrophic pattern, so the engine's own cap ends it unestablished; the
+        //◇ other two are patterns that genuinely DO match their values, so the row's failure to pass can only
+        //◇ come from the first. This is also the shape in which a decision vector left at its own default would
+        //◇ have been dangerous: a position the evaluation never reached still read text, so `read` is true for
+        //◇ it and a default asserting a match would have become real match evidence.
+        [Fact]
+        public void PageLifecycle_RecordsNoMatchForAPositionItNeverAsked_WhenEvaluationStopsPartway()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            var row = new BrowserReadSelection(BrowserReadKind.TableRow, "Key", "r1",
+                ImmutableArray.Create("a", "b", "c"));
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed,
+                new string('a', 40) + "!", "second", "third");
+
+            EffectFacts partial = world.Pages.Perform(new PerformRequest(session,
+                CommandIntent.VerifyCollection, "#table", null,
+                ImmutableArray.Create("^(a+)+$", "^second$", "^third$"), null, TimeSpan.Zero,
+                world.Cut(Budget), row, true, MatchRule.OrdinalEquals, false,
+                ImmutableArray.Create(true, true, true)), CancellationToken.None);
+
+            //◆ The row is not satisfied, and it is not a settled negative either: its own evaluation did not
+            //◆ finish, so nothing about it was established.
+            Assert.NotEqual(ObjectiveResultKind.Succeeded, partial.Conclusion);
+            Assert.Equal(EffectStatus.CompletionUnknown, partial.Status);
+            Assert.Null(partial.Conclusion);
+        }
+
         //◆ One single-observation property verification whose one expected value is a pattern.
         private static PerformRequest Patterned(PageLifecycleWorld world, SessionRef session,
             BrowserReadSelection selection, ImmutableArray<string> expected, bool negated)
