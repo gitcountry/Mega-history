@@ -557,21 +557,25 @@ namespace Mega.Tests.ProductGoals
                 Assert.NotEmpty(ownedWindows);
                 List<JsonElement> inputs = Roles(answer, "VideoInput");
                 Assert.True(inputs.Count > 0, "the accepted job named no source frame among the indexed inputs");
-                JsonElement refresh = Assert.Single(answer.GetProperty("timeline").EnumerateArray(), entry =>
-                    entry.GetProperty("command").ValueKind != JsonValueKind.Null
-                    && entry.GetProperty("command").GetProperty("admission").GetProperty("meaning").GetProperty("originalCommand")
-                        .GetString() == "ActivateTarget"
-                    && entry.GetProperty("command").GetProperty("result").ValueKind != JsonValueKind.Null)
-                    .GetProperty("command");
+                JsonElement refresh = Assert.Single(answer.GetProperty("timeline").EnumerateArray(), timelineEntry =>
+                {
+                    JsonElement command = timelineEntry.GetProperty("command");
+                    return command.ValueKind != JsonValueKind.Null
+                        && command.GetProperty("result").ValueKind != JsonValueKind.Null
+                        && command.GetProperty("admission").GetProperty("meaning")
+                            .GetProperty("originalCommand").GetString() == "ActivateTarget";
+                }).GetProperty("command");
                 JsonElement refreshStart = refresh.GetProperty("result").GetProperty("observations")
                     .GetProperty("effectStarted");
                 string refreshDomain = refreshStart.GetProperty("clockDomain").GetString();
-                long refreshTick = long.Parse(refreshStart.GetProperty("receiptTick").GetString(), CultureInfo.InvariantCulture);
+                long refreshTick = long.Parse(refreshStart.GetProperty("receiptTick").GetString(),
+                    CultureInfo.InvariantCulture);
                 Assert.Contains(inputs, input =>
                 {
                     JsonElement observed = input.GetProperty("rawFrame").GetProperty("source");
-                    return observed.GetProperty("clockDomain").GetString() == refreshDomain
-                        && long.Parse(observed.GetProperty("receiptTick").GetString(), CultureInfo.InvariantCulture) >= refreshTick;
+                    long observedTick = long.Parse(observed.GetProperty("receiptTick").GetString(),
+                        CultureInfo.InvariantCulture);
+                    return observed.GetProperty("clockDomain").GetString() == refreshDomain && observedTick >= refreshTick;
                 });
                 foreach (JsonElement input in inputs)
                 {
