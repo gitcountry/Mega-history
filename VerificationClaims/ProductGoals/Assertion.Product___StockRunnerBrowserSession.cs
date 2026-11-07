@@ -539,15 +539,7 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ The clear command is reached the way a company script reaches it: the stock runner's own binder
-        //◆ calls it by name on this fixture object, routed through the already-owned strict single-target
-        //◆ ReplaceText with an empty desired value (same company target mapping and validation as
-        //◆ HWidgetElementIdentifiedBySetText, Component.Computation___FitSharpVocabulary.cs). The seeded value
-        //◆ is set and read back through the same real session before the clear, so the later empty read is a
-        //◆ true readback and not an assumed default; the row after it still passes, which is this course's
-        //◆ healthy-progress witness into release.
-        //◇ #field is the fixture page's own empty text input; "*field" is its literal company id
-        //◇ (CompanyTargetMapping.BuildTestIdTarget's leading-* form), the same id form the unit assertions use.
+        //◆ A seeded field reads back empty after the real fixture clear, and the next row still passes.
         [Fact]
         public void StockRunnerScript_ClearsASeededFieldThroughThePfbnMember_AndReadsItBackEmpty()
         {
@@ -596,9 +588,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(hostExits[0].Pid, hostExits[1].Pid);
             Assert.Equal(hostExits[0].Created, hostExits[1].Created);
 
-            //◆ The public record of the seed and the clear: each one's own exact raw cells (REQ-022) and its
-            //◆ own accepted (Succeeded) effect, read with the same status/fault check an partial page still
-            //◆ satisfies (Assertion.Product___BrowserReadSelection.cs), since both rows sit in this one request.
+            //◆ A complete record of this execution has exactly one settled seed row and one settled clear row.
             Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
             CommandRun locate = runnerCase.Command(environment, "--mega-review", "locate", "--test", "ct-script-1",
                 "--format", "json");
@@ -619,34 +609,70 @@ namespace Mega.Tests.ProductGoals
             Assert.True(finalWait.Launch.NormalCompletion && finalWait.Launch.SingleProcess, finalWait.Describe());
             Assert.Equal(0, finalWait.Launch.ExitCode);
 
-            CommandRun rows = runnerCase.Command(environment, "--mega-review", "rows", "--execution", executionId,
-                "--activation", activationId, "--format", "json", "--max-items", "50", "--max-bytes", "1048576");
-            Assert.True(rows.Launch.NormalCompletion && rows.Launch.SingleProcess, rows.Describe());
-            Assert.Equal(0, rows.Launch.ExitCode);
-            JsonElement seedRow = default(JsonElement), clearRow = default(JsonElement);
-            bool seedFound = false, clearFound = false;
-            using (JsonDocument document = JsonDocument.Parse(rows.Output))
+            CommandRun overview = runnerCase.Command(environment, "--mega-review", "overview", "--execution",
+                executionId, "--activation", activationId, "--format", "json");
+            Assert.True(overview.Launch.NormalCompletion && overview.Launch.SingleProcess, overview.Describe());
+            Assert.Equal(0, overview.Launch.ExitCode);
+            string commands, evidence;
+            using (JsonDocument document = JsonDocument.Parse(overview.Output))
             {
                 JsonElement answer = document.RootElement.GetProperty("answer");
-                string status = answer.GetProperty("status").GetString();
-                Assert.True(status == "Found" || status == "Partial", "an unhealthy rows page: " + status);
-                Assert.Equal("None", answer.GetProperty("fault").GetString());
-                Assert.Equal("0", answer.GetProperty("unknownExcluded").GetString());
-                foreach (JsonElement entry in answer.GetProperty("timeline").EnumerateArray())
-                {
-                    JsonElement command;
-                    if (!entry.TryGetProperty("command", out command) || command.ValueKind == JsonValueKind.Null) continue;
-                    if (command.GetProperty("result").ValueKind == JsonValueKind.Null) continue;
-                    string originalCommand = command.GetProperty("admission").GetProperty("meaning")
-                        .GetProperty("originalCommand").GetString();
-                    if (originalCommand == "HWidgetElementIdentifiedBySetText") { seedRow = command.Clone(); seedFound = true; }
-                    else if (originalCommand == "HWidgetElementIdentifiedByClearText") { clearRow = command.Clone(); clearFound = true; }
-                }
+                Assert.Equal("Found", answer.GetProperty("status").GetString());
+                JsonElement body = answer.GetProperty("overview");
+                Assert.Equal("Succeeded", body.GetProperty("terminal").GetProperty("outcome").GetString());
+                JsonElement source = body.GetProperty("source");
+                commands = source.GetProperty("commands").GetRawText();
+                evidence = source.GetProperty("evidence").GetRawText();
             }
+
+            bool seedFound = false, clearFound = false;
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            string after = null;
+            do
+            {
+                var arguments = new List<string> { "--mega-review", "rows", "--execution", executionId,
+                    "--activation", activationId, "--format", "json", "--max-items", "50", "--max-bytes", "1048576" };
+                if (after != null) { arguments.Add("--after"); arguments.Add(after); }
+                CommandRun rows = runnerCase.Command(environment, arguments.ToArray());
+                Assert.True(rows.Launch.NormalCompletion && rows.Launch.SingleProcess, rows.Describe());
+                Assert.Equal(0, rows.Launch.ExitCode);
+                using (JsonDocument document = JsonDocument.Parse(rows.Output))
+                {
+                    JsonElement answer = document.RootElement.GetProperty("answer");
+                    JsonElement source = answer.GetProperty("source");
+                    Assert.Equal(commands, source.GetProperty("commands").GetRawText());
+                    Assert.Equal(evidence, source.GetProperty("evidence").GetRawText());
+                    Assert.Equal("None", answer.GetProperty("fault").GetString());
+                    Assert.Equal("0", answer.GetProperty("unknownExcluded").GetString());
+                    after = answer.GetProperty("after").GetString();
+                    Assert.Equal(after == null ? "Found" : "Partial", answer.GetProperty("status").GetString());
+                    if (after != null)
+                        Assert.True(after.Length > 0 && seen.Add(after) && seen.Count < 10, rows.Describe());
+
+                    foreach (JsonElement entry in answer.GetProperty("timeline").EnumerateArray())
+                    {
+                        if (!entry.TryGetProperty("command", out JsonElement command)
+                            || command.ValueKind == JsonValueKind.Null) continue;
+                        if (command.GetProperty("result").ValueKind == JsonValueKind.Null) continue;
+                        string originalCommand = command.GetProperty("admission").GetProperty("meaning")
+                            .GetProperty("originalCommand").GetString();
+                        if (originalCommand == "HWidgetElementIdentifiedBySetText")
+                        {
+                            Assert.False(seedFound, "duplicate settled seed row");
+                            AssertOriginalRow(command, "HWidgetElementIdentifiedBySetText", "*field", "", "", "seeded-value");
+                            seedFound = true;
+                        }
+                        else if (originalCommand == "HWidgetElementIdentifiedByClearText")
+                        {
+                            Assert.False(clearFound, "duplicate settled clear row");
+                            AssertOriginalRow(command, "HWidgetElementIdentifiedByClearText", "*field", "", "");
+                            clearFound = true;
+                        }
+                    }
+                }
+            } while (after != null);
             Assert.True(seedFound, "the public record names no HWidgetElementIdentifiedBySetText row");
             Assert.True(clearFound, "the public record names no HWidgetElementIdentifiedByClearText row");
-            AssertOriginalRow(seedRow, "HWidgetElementIdentifiedBySetText", "*field", "", "", "seeded-value");
-            AssertOriginalRow(clearRow, "HWidgetElementIdentifiedByClearText", "*field", "", "");
         }
 
         private static void AssertOriginalRow(JsonElement command, params string[] originalFields)
