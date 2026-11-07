@@ -254,6 +254,24 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 EffectiveClassification.ContinuationPermitted, Observed(22345680L), 4L);
         }
 
+        //◆ One admitted text probe: the probe kind and both of its sides, which only the current record format
+        //◆ holds. The two sides differ from each other, and one carries an apostrophe and the other a
+        //◆ non-breaking space, so a row that swapped, dropped, trimmed or folded either side could not read back
+        //◆ as this one. It states no comparison of its own: a probe's expected result is not an authored value.
+        internal CommandAdmission ProbingAdmission(string admissionId, long sequence, string target,
+            BrowserReadKind kind, string probeValue, string probeText)
+        {
+            var meaning = new ProtectedCommandMeaning("authored-" + admissionId, 17,
+                CommandIntent.VerifyProperty, "VerifyProperty", target, "group-A", "session-1", "input-digest-9",
+                WaitIntent.NotAWait, "LoginPage",
+                ImmutableArray.Create("VerifyProperty", target, kind.ToString(), probeValue, probeText), null,
+                TimeSpan.FromSeconds(30), "authored",
+                new BrowserReadSelection(kind, null, null, ImmutableArray<string>.Empty, null, probeValue,
+                    probeText));
+            return new CommandAdmission(new CommandReference(ExecutionId, admissionId, sequence), meaning,
+                EffectiveClassification.ContinuationPermitted, Observed(22345681L), 4L);
+        }
+
         internal OperationBinding Operation(string target)
         {
             return new OperationBinding(Binding, CommandIntent.EnterText, "session-1", target, "input-digest-9");

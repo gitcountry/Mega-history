@@ -152,6 +152,21 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Empty(enterText.Meaning.ReadSelection.Columns);
             Assert.False(enterText.Meaning.OriginalFields.IsDefault);
             Assert.Equal(EffectiveClassification.Blocking, enterText.Classification);
+
+            //◆ A replacement is an acting line like the typing it is built from: Blocking, no wait, no read
+            //◆ selector, and not frozen single. A page whose field could not be replaced does not go on.
+            CommandPreparation replaceText = AuthoredCommandRules.Prepare(
+                Line(CommandIntent.ReplaceText, target: "#field", protectedValue: "typed"),
+                "s", TimeSpan.FromSeconds(10), "src", currentPoint: false);
+            Assert.Equal(EffectiveClassification.Blocking, replaceText.Classification);
+            Assert.Equal(CommandIntent.ReplaceText, replaceText.Meaning.Intent);
+            Assert.Equal(BrowserReadKind.None, replaceText.Meaning.ReadSelection.Kind);
+            Assert.False(replaceText.Meaning.SingleObservation);
+            //◆ The ambient verification point reaches verifications alone, so it does not make an acting
+            //◆ replacement observe once.
+            Assert.False(AuthoredCommandRules.Prepare(
+                Line(CommandIntent.ReplaceText, target: "#field", protectedValue: "typed"),
+                "s", TimeSpan.FromSeconds(10), "src", currentPoint: true).Meaning.SingleObservation);
         }
 
         //◆ Use independently justified literals for ordinary values, timeout settings and session-line empty
@@ -325,6 +340,28 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.True(AuthoredCommandRules.SameRequest(named,
                 Meaning(readSelection: new BrowserReadSelection(BrowserReadKind.Attribute, null, null,
                     ImmutableArray<string>.Empty, "data-a"))));
+            //◆ Both probe sides are frozen meaning as well: the predicate a row asked for is part of what makes
+            //◆ it that row, and the input digest covers only the consumed value and expected values, so without
+            //◆ this a re-ask probing for different text would re-drive the accepted operation.
+            ProtectedCommandMeaning probing = Meaning(readSelection: new BrowserReadSelection(
+                BrowserReadKind.TextProbeFull, null, null, ImmutableArray<string>.Empty, null, "v", "t"));
+            Assert.True(AuthoredCommandRules.SameRequest(probing,
+                Meaning(readSelection: new BrowserReadSelection(BrowserReadKind.TextProbeFull, null, null,
+                    ImmutableArray<string>.Empty, null, "v", "t"))));
+            Assert.False(AuthoredCommandRules.SameRequest(probing,
+                Meaning(readSelection: new BrowserReadSelection(BrowserReadKind.TextProbeFull, null, null,
+                    ImmutableArray<string>.Empty, null, "other", "t"))));
+            Assert.False(AuthoredCommandRules.SameRequest(probing,
+                Meaning(readSelection: new BrowserReadSelection(BrowserReadKind.TextProbeFull, null, null,
+                    ImmutableArray<string>.Empty, null, "v", "other"))));
+            //◆ The two sides are not interchangeable: swapping them is a different predicate, not the same one.
+            Assert.False(AuthoredCommandRules.SameRequest(probing,
+                Meaning(readSelection: new BrowserReadSelection(BrowserReadKind.TextProbeFull, null, null,
+                    ImmutableArray<string>.Empty, null, "t", "v"))));
+            //◆ And neither is the partial predicate the full one.
+            Assert.False(AuthoredCommandRules.SameRequest(probing,
+                Meaning(readSelection: new BrowserReadSelection(BrowserReadKind.TextProbePartial, null, null,
+                    ImmutableArray<string>.Empty, null, "v", "t"))));
             //◆ The comparison and its polarity are frozen meaning too: two rows alike in every other field but
             //◆ one of these are different requests, so neither re-drives the other's accepted proposal.
             foreach (MatchRule rule in new[] { MatchRule.Contains, MatchRule.StartsWith,

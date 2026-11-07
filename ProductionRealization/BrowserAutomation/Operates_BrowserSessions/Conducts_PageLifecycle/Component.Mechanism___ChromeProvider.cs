@@ -2490,6 +2490,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     case CommandIntent.ActivateTarget:
                     case CommandIntent.EnterText:
                     case CommandIntent.SelectOption:
+                    case CommandIntent.ReplaceText:
                         //◆ The resolution is a read that costs a round trip, so this call is re-admitted on
                         //◆  its own original cut and token afterwards and its remaining budget is read again before
                         //◆  anything is dispatched. A lapse or withdrawal in that round trip dispatches nothing and is
@@ -2503,6 +2504,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         ProviderOperationStatus stillHeld = Lost();
                         if (stillHeld != ProviderOperationStatus.Completed) return Outcome(stillHeld, false, "lost-after-resolve");
                         timeout = _owner.Milliseconds(cut);
+                        //◆ A replacement is its own bounded course of several dispatches, so it answers from
+                        //◆  there rather than through the single-call settlement below.
+                        if (intent == CommandIntent.ReplaceText) return Replaced(authoredTarget, value, cut, cancellation);
                         //◆ one strict dispatch through the same locator the resolution counted, so the
                         //◆  authored text means exactly one thing in this call and the act cannot quietly take a
                         //◆  first match of several.
@@ -2531,6 +2535,56 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 return Outcome(Classify(call.Exception, cut), false, "call:" + Describe(call.Exception));
             }
 
+            //◆ One bounded replacement over the one locator the resolution already counted: focus it with a
+            //◆  strict click, select its whole contents, delete that selection, then type the authored text as
+            //◆  key events. Four dispatches, in that order, each once.
+            //◆ Before every step after the first, this browser's liveness and the caller's ORIGINAL cut and token
+            //◆  are read again and the remaining budget is recomputed from that same cut, so a loss, a lapse or a
+            //◆  withdrawal between steps dispatches nothing further. The first step that does not complete ends
+            //◆  the course as itself: nothing is retried, nothing is replayed, no later step is attempted, and no
+            //◆  pause is inserted anywhere.
+            //◆ Delivery is this course's own observation, not an inference from having dispatched: the click and
+            //◆  the selection mutate nothing, so a course that ends before the deletion completes observed no
+            //◆  mutation at all, which is a different fact from a deletion that landed and a typing step that
+            //◆  then lapsed. The latter reports the mutation observed BESIDE its unsettled status, so a partly
+            //◆  replaced field is never reported as an untouched one.
+            //◇ Each step is dispatched through Target(...) afresh for the same reason the single acts are: the
+            //◇ locator is the pinned grammar over the authored text, and resolving once more would be a second
+            //◇ count this course does not make and must not be read as pinning the DOM.
+            private ProviderOperationOutcome Replaced(string authoredTarget, string value, MonotonicCut cut, CancellationToken cancellation)
+            {
+                bool mutated = false;
+                for (int step = 0; step < 4; step++)
+                {
+                    if (step > 0)
+                    {
+                        ProviderOperationStatus held = Lost();
+                        if (held != ProviderOperationStatus.Completed) return Outcome(held, mutated, "replace:lost-before-" + step);
+                        ProviderOperationStatus again = Admitted(cut, cancellation);
+                        if (again != ProviderOperationStatus.Completed) return Outcome(again, mutated, "replace:not-admitted-before-" + step);
+                    }
+                    int remaining = _owner.Milliseconds(cut);
+                    ILocator target = Target(authoredTarget);
+                    Task call = step == 0
+                        ? _owner.Run(() => target.ClickAsync(new LocatorClickOptions { Timeout = remaining }))
+                        : step == 1
+                        ? _owner.Run(() => target.PressAsync("Control+a", new LocatorPressOptions { Timeout = remaining }))
+                        : step == 2
+                        ? _owner.Run(() => target.PressAsync("Backspace", new LocatorPressOptions { Timeout = remaining }))
+                        : _owner.Run(() => target.PressSequentiallyAsync(value ?? "", new LocatorPressSequentiallyOptions { Timeout = remaining }));
+                    Ended ended = _owner.Await(call, cut, cancellation);
+                    if (ended != Ended.Completed) Unsettled(call);
+                    if (ended == Ended.Expired) return Outcome(ProviderOperationStatus.Expired, mutated, "replace:Expired-at-" + step);
+                    if (ended == Ended.Cancelled) return Outcome(ProviderOperationStatus.CompletionUnknown, mutated, "replace:Cancelled-at-" + step);
+                    if (call.Status != TaskStatus.RanToCompletion)
+                        return Outcome(Classify(call.Exception, cut), mutated, "replace:" + Describe(call.Exception) + "-at-" + step);
+                    //◆ The deleting and typing steps are the ones that change the field; the focus and the
+                    //◆  selection before them change nothing a page could observe as a value.
+                    if (step >= 2) mutated = true;
+                }
+                return Outcome(ProviderOperationStatus.Completed, true, "completed");
+            }
+
             //◆ A read observes exactly one target. Text is raw textContent; value is only the native
             //◆  INPUT/SELECT/TEXTAREA value; an attribute read is the named DOM attribute of that one element,
             //◆  distinguishing a set attribute from one that is not set there; a child-element-count read is the
@@ -2546,13 +2600,33 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             {
                 ProviderOperationStatus lost = Lost();
                 if (lost != ProviderOperationStatus.Completed) return Observation(lost, ImmutableArray<CommandDetail>.Empty);
+                bool probe = selection != null && (selection.Kind == BrowserReadKind.TextProbeFull
+                    || selection.Kind == BrowserReadKind.TextProbePartial);
                 if (selection == null || selection.Kind == BrowserReadKind.None || selection.Columns.IsDefault
-                    || selection.Kind == BrowserReadKind.Attribute && string.IsNullOrEmpty(selection.AttributeName)) return Observation(ProviderOperationStatus.Failed, ImmutableArray<CommandDetail>.Empty, "read:unsupported-selection");
+                    || selection.Kind == BrowserReadKind.Attribute && string.IsNullOrEmpty(selection.AttributeName)
+                    //◆ A probe with either side missing names no predicate, so this provider refuses it here
+                    //◆  rather than evaluating an expression built from an absent operand.
+                    || probe && (selection.ProbeValue == null || selection.ProbeText == null)) return Observation(ProviderOperationStatus.Failed, ImmutableArray<CommandDetail>.Empty, "read:unsupported-selection");
                 ProviderOperationStatus previous = AwaitPrevious(cut, cancellation);
                 if (previous != ProviderOperationStatus.Completed) return Observation(previous, ImmutableArray<CommandDetail>.Empty);
                 ProviderOperationStatus admitted = Admitted(cut, cancellation);
                 if (admitted != ProviderOperationStatus.Completed) return Observation(admitted, ImmutableArray<CommandDetail>.Empty);
-                const string script = @"(targets, {kind, keyColumn, rowKey, columns, attributeName}) => {
+                //◆ The two probe kinds ask the browser's own XPath 1.0 engine one fixed predicate, built here from
+                //◆  a fixed template: normalize-space of @value or of the node's text, both sides folded by one
+                //◆  translate over A-Z only, compared by equality (Full) or containment (Partial) over
+                //◆  descendant-or-self. The engine performs the whitespace and case rules, so this box authors no
+                //◆  trim, no \s class and no toLowerCase of its own, and the predicate is the same one the source
+                //◆  scripts already rely on.
+                //◆ Each probe side arrives as an argument VALUE and becomes an XPath string literal through one
+                //◆  bounded quoting step: it is split on the apostrophe and rejoined through concat, so an
+                //◆  apostrophe is quoted data and never breaks the expression. The empty tail argument keeps
+                //◆  concat at its required two arguments for a side with no apostrophe at all. No authored text is
+                //◆  concatenated into the evaluated JavaScript source.
+                //◆ A probe therefore answers one boolean cell and only after a completed evaluation: an engine
+                //◆  that is absent, refuses the expression or answers a non-boolean is unreadable, never false.
+                //◇ booleanType is XPathResult.BOOLEAN_TYPE, asked for by its value so the predicate is evaluated
+                //◇ as a boolean rather than materialising any node set.
+                const string script = @"(targets, {kind, keyColumn, rowKey, columns, attributeName, probeValue, probeText}) => {
                     const answer = (Code, Row = -1, Values = []) => ({Code, Row, Values});
                     const text = cell => { const value = cell.textContent; if (typeof value !== 'string') throw new Error('unreadable'); return value; };
                     try {
@@ -2579,6 +2653,30 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                             const children = element.children.length;
                             if (!Number.isInteger(children) || children < 0) return answer('query-unreadable');
                             return answer('observed', 0, [String(children)]);
+                        }
+                        if (kind === 7 || kind === 8) {
+                            const upper = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', lower = 'abcdefghijklmnopqrstuvwxyz';
+                            const apostrophe = String.fromCharCode(39), quoted = String.fromCharCode(34, 39, 34);
+                            const literal = given => {
+                                const parts = given.split(apostrophe);
+                                let built = 'concat(';
+                                for (let at = 0; at < parts.length; at++) {
+                                    if (at > 0) built = built + ',' + quoted + ',';
+                                    built = built + apostrophe + parts[at] + apostrophe;
+                                }
+                                return built + ',' + apostrophe + apostrophe + ')';
+                            };
+                            const fold = given => 'translate(' + given + ',' + apostrophe + upper + apostrophe + ',' + apostrophe + lower + apostrophe + ')';
+                            const side = (axis, given) => kind === 7
+                                ? fold('normalize-space(' + axis + ')') + '=' + fold(literal(given))
+                                : 'contains(' + fold('normalize-space(' + axis + ')') + ',' + fold(literal(given)) + ')';
+                            const expression = 'boolean(descendant-or-self::*[' + side('@value', probeValue) + ' or ' + side('.', probeText) + '])';
+                            const owner = element.ownerDocument;
+                            if (!owner || typeof owner.evaluate !== 'function') return answer('query-unreadable');
+                            const booleanType = 3;
+                            const held = owner.evaluate(expression, element, null, booleanType, null).booleanValue;
+                            if (typeof held !== 'boolean') return answer('query-unreadable');
+                            return answer('observed', 0, [held ? 'true' : 'false']);
                         }
                         if (kind !== 4 || !(element.tagName === 'TABLE' || element.getAttribute('role') === 'table')) return answer('table-unsupported');
                         const tableSelector = 'table,[role=table]', rowSelector = 'tr,[role=row]';
@@ -2626,7 +2724,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     { "columns", selection.Columns.ToArray() },
                     //◆ The attribute name travels as one argument value the script reads, so no authored text is
                     //◆  ever concatenated into the evaluated source.
-                    { "attributeName", selection.AttributeName }
+                    { "attributeName", selection.AttributeName },
+                    { "probeValue", selection.ProbeValue },
+                    { "probeText", selection.ProbeText }
                 };
                 //◆ one atomic evaluation of this read's own locator: the same pinned grammar the acts use
                 //◆  resolves the authored target, in the one round trip that then decides everything below, and
@@ -2664,7 +2764,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 for (int at = 0; at < compared.Length; at++)
                 {
                     if (observed && values[at].ValueKind != JsonValueKind.String) return Observation(ProviderOperationStatus.CompletionUnknown, ImmutableArray<CommandDetail>.Empty, "read:unreadable-response");
-                    string column = selection.Kind == BrowserReadKind.TableRow ? selection.Columns[at] : selection.Kind == BrowserReadKind.Visibility ? "visibility" : selection.Kind == BrowserReadKind.ControlValue ? "value" : selection.Kind == BrowserReadKind.Attribute ? selection.AttributeName : selection.Kind == BrowserReadKind.ChildElementCount ? "childElementCount" : "text";
+                    //◆ Each probe kind names itself, and names the actual predicate: the value OR the text, not
+                    //◆  the text alone, so a recorded cell cannot be read as a plain text observation.
+                    string column = selection.Kind == BrowserReadKind.TableRow ? selection.Columns[at] : selection.Kind == BrowserReadKind.Visibility ? "visibility" : selection.Kind == BrowserReadKind.ControlValue ? "value" : selection.Kind == BrowserReadKind.Attribute ? selection.AttributeName : selection.Kind == BrowserReadKind.ChildElementCount ? "childElementCount" : selection.Kind == BrowserReadKind.TextProbeFull ? "selfOrChildValueOrTextFull" : selection.Kind == BrowserReadKind.TextProbePartial ? "selfOrChildValueOrTextPartial" : "text";
                     compared[at] = new ComparisonCell(row, column, null, observed ? Disposition.Observed : Disposition.Absent, observed ? values[at].GetString() : null, null, false);
                 }
                 var detail = new CommandDetail(selection.Kind == BrowserReadKind.TableRow ? selection.RowKey : authoredTarget, selection.Kind == BrowserReadKind.TableRow ? authoredTarget : null, code, observed ? Disposition.Observed : missing || attributeAbsent ? Disposition.Absent : Disposition.Unavailable, reading == null ? null : reading.Observed, ImmutableArray.Create(compared));

@@ -1,4 +1,4 @@
-//◆ Checks version 4 exact bytes, null/present shape, bounds and malformed/trailing refusal.
+//◆ Checks version 5 exact bytes, null/present shape, bounds and malformed/trailing refusal.
 //◆ Best-known arts: independent golden vectors; adversarial decoder tests.
 //◇ Minimal sufficiency: literal wire expectations, not encoder-generated decisive answers.
 using System;
@@ -150,6 +150,12 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         {
             Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x01), ReceiverCut));
             Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x02), ReceiverCut));
+            //◆ The version immediately before this one is refused at the head like any other: this channel
+            //◆ retains no older grammar, so a peer stating 4 is not read with its own layout and not reinterpreted
+            //◆ under this one. One above is refused for the same reason.
+            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x04), ReceiverCut));
+            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x06), ReceiverCut));
+            Assert.Null(Codec.DecodeExecute(Changed(PayloadVectors.ExecuteProbeFull, 0, 0x04), "r"));
             Assert.Null(Codec.DecodeActivate(Of(PayloadVectors.ExecuteTimeout), ReceiverCut));
             Assert.Null(Codec.DecodeExecute(Of(PayloadVectors.ActivateAcknowledged), "r"));
             Assert.Null(Codec.DecodeActivate(Extended(PayloadVectors.ActivateAcknowledged), ReceiverCut));
@@ -212,6 +218,22 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             ImmutableArray<byte> carried = Codec.EncodeExecute(new ExecuteRequest(null, "id", point));
             Assert.False(carried.IsDefault);
             Assert.Equal(CommandIntent.SetVerificationPoint, Codec.DecodeExecute(carried, "id").Line.Intent);
+
+            //◆ The replacing intent crosses too, and adds no field: its whole input is the target and the value
+            //◆ every acting line already carries, so a replacing line encodes to exactly a typing line's length
+            //◆ with one differing intent code. The first code above it is refused on both sides.
+            var replacing = new AuthoredLine("a", 7, "c", CommandIntent.ReplaceText, WaitIntent.NotAWait, null, "#f", "x", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, BrowserReadSelection.None);
+            var typing = new AuthoredLine("a", 7, "c", CommandIntent.EnterText, WaitIntent.NotAWait, null, "#f", "x", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, BrowserReadSelection.None);
+            ImmutableArray<byte> replaced = Codec.EncodeExecute(new ExecuteRequest(null, "id", replacing));
+            ImmutableArray<byte> typed = Codec.EncodeExecute(new ExecuteRequest(null, "id", typing));
+            Assert.False(replaced.IsDefault);
+            Assert.Equal(typed.Length, replaced.Length);
+            Assert.Equal(CommandIntent.ReplaceText, Codec.DecodeExecute(replaced, "id").Line.Intent);
+            Assert.Equal(CommandIntent.EnterText, Codec.DecodeExecute(typed, "id").Line.Intent);
+            var beyondIntent = new AuthoredLine("a", 7, "c", (CommandIntent)15, WaitIntent.NotAWait, null, "#f", "x", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, BrowserReadSelection.None);
+            Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", beyondIntent)).IsDefault);
+            Assert.Null(Codec.DecodeExecute(Changed(replaced.ToArray(), PayloadVectors.ExecuteIntentOffset, 15),
+                "id"));
         }
 
         //◆ The three verification inputs cross this version at their own exact places and nondefault values, and
@@ -256,6 +278,77 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             //◆ The writer refuses the same range it admits, so an undeclared rule never reaches the wire.
             var undeclared = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "value", ImmutableArray.Create("x"), null, null, default(ImmutableArray<string>), null, attribute, true, (MatchRule)4, false);
             Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", undeclared)).IsDefault);
+        }
+
+        //◆ The two probe texts cross this version at their own exact places, and ONLY where the selection's own
+        //◆ kind is a probe: the hand-written probe vector carries them after a null attribute name, while the
+        //◆ kind-5 vector written before this version existed still decodes whole, which is what shows no probe
+        //◆ text is sought for an older kind. Both probe kinds cross, the kind above them is refused, and a probe
+        //◆ side that is missing or truncated is no request rather than a defaulted null.
+        //◇ The vector, not an encoder round trip, pins the two fields' place; the encoder comparison then shows
+        //◇ the writer agrees. Each refusal is checked at this vector's own recorded probe offset, so a field
+        //◇ silently dropped, reordered or made unconditional would show here.
+        [Fact]
+        public void Execute_CarriesBothProbeTextsOnlyForAProbeKind_AndRefusesAMissingTruncatedOrWrongKindedOne()
+        {
+            var probe = new BrowserReadSelection(BrowserReadKind.TextProbeFull, null, null,
+                ImmutableArray<string>.Empty, null, "v", "t");
+            var line = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, probe);
+            Assert.Equal(PayloadVectors.ExecuteProbeFull, Codec.EncodeExecute(new ExecuteRequest(null, "not-on-wire", line)).ToArray());
+            BrowserReadSelection decoded = Codec.DecodeExecute(Of(PayloadVectors.ExecuteProbeFull), "r9").Line.ReadSelection;
+            Assert.Equal(BrowserReadKind.TextProbeFull, decoded.Kind);
+            Assert.Equal("v", decoded.ProbeValue);
+            Assert.Equal("t", decoded.ProbeText);
+            Assert.Null(decoded.AttributeName);
+
+            //◆ A kind-5 selection carries neither text and still decodes with nothing left over, so the two
+            //◆ fields are conditional in fact and not merely unused.
+            BrowserReadSelection older = Codec.DecodeExecute(Of(PayloadVectors.ExecuteObserveAttribute), "r9").Line.ReadSelection;
+            Assert.Equal(BrowserReadKind.Attribute, older.Kind);
+            Assert.Null(older.ProbeValue);
+            Assert.Null(older.ProbeText);
+
+            //◆ Both probe kinds cross and are read back as themselves; the first code above them is refused.
+            foreach (BrowserReadKind kind in new[] { BrowserReadKind.TextProbeFull, BrowserReadKind.TextProbePartial })
+            {
+                var each = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, new BrowserReadSelection(kind, null, null, ImmutableArray<string>.Empty, null, "it's", " x"));
+                ImmutableArray<byte> bytes = Codec.EncodeExecute(new ExecuteRequest(null, "id", each));
+                Assert.False(bytes.IsDefault);
+                BrowserReadSelection back = Codec.DecodeExecute(bytes, "id").Line.ReadSelection;
+                Assert.Equal(kind, back.Kind);
+                //◆ Neither side is quoted, folded or normalized on this wire: an apostrophe and a non-breaking
+                //◆ space arrive as the exact code units they were written as.
+                Assert.Equal("it's", back.ProbeValue);
+                Assert.Equal(" x", back.ProbeText);
+            }
+            var beyond = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, new BrowserReadSelection((BrowserReadKind)9, null, null, ImmutableArray<string>.Empty));
+            Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", beyond)).IsDefault);
+
+            //◆ The writer refuses a probe kind missing either side, so a half predicate never reaches the wire.
+            foreach (BrowserReadSelection half in new[]
+            {
+                new BrowserReadSelection(BrowserReadKind.TextProbeFull, null, null, ImmutableArray<string>.Empty, null, null, "t"),
+                new BrowserReadSelection(BrowserReadKind.TextProbeFull, null, null, ImmutableArray<string>.Empty, null, "v", null)
+            })
+            {
+                var lacking = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, half);
+                Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", lacking)).IsDefault);
+            }
+
+            byte[] vector = PayloadVectors.ExecuteProbeFull;
+            //◆ A null count where a probe side must be is refused, not read as an absent side. Only the count's
+            //◆ own four bytes are disturbed, so every other field of the frame still stands.
+            byte[] absent = (byte[])vector.Clone();
+            for (int at = 0; at < 4; at++) absent[PayloadVectors.ExecuteProbeValueOffset + at] = 0xFF;
+            Assert.Null(Codec.DecodeExecute(Of(absent), "id"));
+            //◆ Any truncation from the first probe count onward is no request either.
+            for (int length = PayloadVectors.ExecuteProbeValueOffset; length < vector.Length; length++)
+                Assert.Null(Codec.DecodeExecute(Cut(vector, length), "id"));
+            //◆ Turning this selection's kind back to an older one makes its two probe texts the bytes of the
+            //◆ fields that follow a selection, so the frame is refused rather than read as an older-kinded
+            //◆ selection carrying two ignored fields.
+            Assert.Null(Codec.DecodeExecute(Changed(vector, PayloadVectors.ExecuteProbeValueOffset - 20,
+                (byte)BrowserReadKind.Attribute), "id"));
         }
 
         [Fact]

@@ -3203,17 +3203,88 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
         };
 
+        //◆ The same kind of evidence for the layout this step retires. Hand-written V5 bytes, in that format's
+        //◆ own order, carrying every field V5 holds at a NONDEFAULT value so none of them could be mistaken for a
+        //◆ derived default: selection kind 5 (Attribute) with attribute name "v", then the meaning's own
+        //◆ single-observation true, Contains (1) and negated true -- and NOTHING MORE, because the V5 layout has
+        //◆ no place for a probe text. Its fields, in order: code 2 (Admission+1); identity "a"; no terminal;
+        //◆  fact present; admission present; reference present, execution "e", admission "a", sequence 1;
+        //◆  meaning present: authored "1", row 2, intent 9 (VerifyProperty), command "c", target "#t", no group,
+        //◆   session "s", digest "d", wait 0, no page, fields absent (-1), no collection row key,
+        //◆   timeout 100000000 ticks (10 s), source "t", selection present, kind 5, no key column, no row key,
+        //◆   zero columns, attribute name "v"; then single true, Match 1, negated true;
+        //◆  classification 1, no start reading, revision 4; stage 0; no issuance; no result; uncertainty 0; no
+        //◆  observations; continuation 0; soft failures 0; revision 4. 173 bytes.
+        private static readonly byte[] RetainedV5AdmissionPayload =
+        {
+            0x02, 0x00, 0x00, 0x00,
+            0x01, 0x01, 0x00, 0x00, 0x00, 0x61, 0x00,
+            0x00,
+            0x01,
+            0x01,
+            0x01,
+            0x01, 0x01, 0x00, 0x00, 0x00, 0x65, 0x00,
+            0x01, 0x01, 0x00, 0x00, 0x00, 0x61, 0x00,
+            0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x01,
+            0x01, 0x01, 0x00, 0x00, 0x00, 0x31, 0x00,
+            0x02, 0x00, 0x00, 0x00,
+            0x09, 0x00, 0x00, 0x00,
+            0x01, 0x01, 0x00, 0x00, 0x00, 0x63, 0x00,
+            0x01, 0x02, 0x00, 0x00, 0x00, 0x23, 0x00, 0x74, 0x00,
+            0x00,
+            0x01, 0x01, 0x00, 0x00, 0x00, 0x73, 0x00,
+            0x01, 0x01, 0x00, 0x00, 0x00, 0x64, 0x00,
+            0x00, 0x00, 0x00, 0x00,
+            0x00,
+            0xFF, 0xFF, 0xFF, 0xFF,
+            0x00,
+            0x00, 0xE1, 0xF5, 0x05, 0x00, 0x00, 0x00, 0x00,
+            0x01, 0x01, 0x00, 0x00, 0x00, 0x74, 0x00,
+            0x01,
+            0x05, 0x00, 0x00, 0x00,
+            0x00,
+            0x00,
+            0x00, 0x00, 0x00, 0x00,
+            0x01, 0x01, 0x00, 0x00, 0x00, 0x76, 0x00,
+            0x01,
+            0x01, 0x00, 0x00, 0x00,
+            0x01,
+            0x01, 0x00, 0x00, 0x00,
+            0x00,
+            0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00,
+            0x00,
+            0x00,
+            0x00, 0x00, 0x00, 0x00,
+            0x00,
+            0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00,
+            0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        };
+
+        //◆ The selection kind int32's offset in that payload, so a control may put a code the V5 layout cannot
+        //◆  hold where its kind is and watch the read refuse it instead of inventing a probe.
+        private const int RetainedV5SelectionKindOffset = 110;
+
+        //◆ The meaning's intent int32's own offset in that same payload, so a control may put an intent code the
+        //◆  V5 layout cannot hold where its intent is.
+        private const int RetainedV5IntentOffset = 49;
+
         //◆ A retained V4 Commands stream reads back the meaning its own bytes carry, and derives exactly the
         //◆ defaults the V4 layout was written under for the three fields it has no room for: ordinary ordinal
         //◆ equality, not negated and not single. Nothing in it is reinterpreted and nothing is migrated.
-        //◆ The same course then writes and reads a current row carrying all three at nondefault values, so the
-        //◆ fields are durable where the format holds them and derived where it does not.
-        //◇ The admission row here is the independent hand-written retained payload above -- not this cut's own
-        //◇ bytes under an older head -- which is the only way a read of the older layout can be evidence at all.
-        //◇ Its activation row is this cut's own, because an activation payload is the same under every format and
-        //◇ is not what this case claims.
+        //◆ A retained V5 stream then reads back ITS own four fields at nondefault values and still derives no
+        //◆ probe, because that layout has no place for one; and a probe kind code put where its selection kind is
+        //◆ refuses the row as damage rather than reading two of its later bytes as probe texts.
+        //◆ The same course finally writes and reads a current row carrying all three verification fields and both
+        //◆ probe texts, so every field is durable where its format holds it and derived where it does not.
+        //◇ Each retained admission row is an independent hand-written payload above -- not this cut's own bytes
+        //◇ under an older head -- which is the only way a read of an older layout can be evidence at all. Each
+        //◇ activation row is this cut's own, because an activation payload is the same under every format and is
+        //◇ not what this case claims.
         [Fact]
-        public void OpenCommands_DerivesTheOldDefaultsFromGenuineRetainedBytes_AndKeepsTheNewFieldsAtV5()
+        public void OpenCommands_DerivesTheOldDefaultsFromGenuineRetainedBytes_AndKeepsTheNewFieldsAtV6()
         {
             using (var arrangement = new RecordCourseArrangement("format-retained-verification"))
             {
@@ -3258,6 +3329,71 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(retained, BytesAfter("the retained read", arrangement.CommandsPath));
             }
 
+            //◆ The layout this step retires, proved the same way: its own four fields read back as written, and
+            //◆ no probe is derived, because the format states there is none rather than that there is an absent one.
+            using (var arrangement = new RecordCourseArrangement("format-retained-v5"))
+            {
+                byte[] retained = RetainedStreamWithPayload(arrangement,
+                    arrangement.Activation("meaning-V5-retained"), RetainedV5AdmissionPayload, (byte)'5');
+                Directory.CreateDirectory(Path.GetDirectoryName(arrangement.CommandsPath));
+                File.WriteAllBytes(arrangement.CommandsPath, retained);
+
+                IRecordRead read;
+                arrangement.Course(out _, out _, out read);
+                SourceRead sources = read.ReadSources(arrangement.Root, arrangement.Binding, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, sources.Status);
+                ICommandFactReader reader;
+                Assert.Equal(RecordReadStatus.Read, read.OpenCommands(arrangement.Root, sources.Commands,
+                    out reader, arrangement.Cut(), CancellationToken.None));
+                arrangement.Retain(reader);
+                CommandPage page = reader.ReadNext(8, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, page.Status);
+                Assert.Equal(2, page.Facts.Length);
+                ProtectedCommandMeaning five = page.Facts[1].Command.Admission.Meaning;
+                //◆ Every field the V5 layout does hold, at the nondefault value its own bytes carry.
+                Assert.Equal(BrowserReadKind.Attribute, five.ReadSelection.Kind);
+                Assert.Equal("v", five.ReadSelection.AttributeName);
+                Assert.True(five.SingleObservation);
+                Assert.Equal(MatchRule.Contains, five.Match);
+                Assert.True(five.Negated);
+                //◆ And no probe, because that layout has no place for one.
+                Assert.Null(five.ReadSelection.ProbeValue);
+                Assert.Null(five.ReadSelection.ProbeText);
+                Assert.Equal(ReaderCloseStatus.Retired,
+                    reader.Close(arrangement.Cut(), CancellationToken.None).Status);
+                Assert.Equal(retained, BytesAfter("the retained V5 read", arrangement.CommandsPath));
+            }
+
+            //◆ The same bytes decoded at the exact seam that owns the format rule, so each outcome is
+            //◆ attributable to the stated format alone: as V5 they are a valid row with no probe, and a probe
+            //◆ kind code in the same place makes them NO row rather than a kind that layout cannot hold whose
+            //◆ two following bytes would be read as probe texts. The same code is admitted under V6, so the
+            //◆ refusal is the format's doing and not a rejection of the code itself.
+            ImmutableArray<byte> fiveBytes = ImmutableArray.Create(RetainedV5AdmissionPayload);
+            RecordedCommandDecode asFive = RecordFactPayloads.DecodeCommand(fiveBytes, 1L, RecordFormat.V5);
+            Assert.True(asFive.Valid);
+            Assert.Null(asFive.Fact.Command.Admission.Meaning.ReadSelection.ProbeText);
+            byte[] probeCoded = (byte[])RetainedV5AdmissionPayload.Clone();
+            probeCoded[RetainedV5SelectionKindOffset] = (byte)BrowserReadKind.TextProbeFull;
+            Assert.False(RecordFactPayloads.DecodeCommand(ImmutableArray.Create(probeCoded), 1L,
+                RecordFormat.V5).Valid);
+            //◆ Nor are those bytes a V6 row: there a probe-coded selection must state both its sides, and these
+            //◆ bytes state only what followed a V5 selection, so the row is refused rather than assembled from
+            //◆ whatever the next fields happened to hold.
+            Assert.False(RecordFactPayloads.DecodeCommand(ImmutableArray.Create(probeCoded), 1L,
+                RecordFormat.V6).Valid);
+
+            //◆ The replacing intent is bounded the same way, at the same seam: its code is a V6 row's own and is
+            //◆ damage in a V5 stream, so a replacement is never derived from a layout written before it existed.
+            byte[] replacingCoded = (byte[])RetainedV5AdmissionPayload.Clone();
+            replacingCoded[RetainedV5IntentOffset] = (byte)CommandIntent.ReplaceText;
+            Assert.Equal(CommandIntent.ReplaceText, RecordFactPayloads.DecodeCommand(
+                ImmutableArray.Create(replacingCoded), 1L, RecordFormat.V6).Fact.Command.Admission.Meaning.Intent);
+            Assert.False(RecordFactPayloads.DecodeCommand(ImmutableArray.Create(replacingCoded), 1L,
+                RecordFormat.V5).Valid);
+
             using (var arrangement = new RecordCourseArrangement("format-current-verification"))
             {
                 CommandAdmission verifying = arrangement.VerifyingAdmission("adm-cmp", 1L, "#combo", "value",
@@ -3289,8 +3425,54 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.True(now.Negated);
                 Assert.True(now.SingleObservation);
                 Assert.Equal("value", now.ReadSelection.AttributeName);
+                //◆ A current attribute row still carries no probe, so the two fields are conditional in the
+                //◆ record as well and not merely unwritten.
+                Assert.Null(now.ReadSelection.ProbeValue);
+                Assert.Null(now.ReadSelection.ProbeText);
                 Assert.Equal(ReaderCloseStatus.Retired,
                     reader.Close(arrangement.Cut(), CancellationToken.None).Status);
+            }
+
+            //◆ And the fields this step adds, written and read by this cut's own current format: both probe
+            //◆ sides, each distinct and each carrying a character no normalization may touch, under both probe
+            //◆ kinds. A row that swapped the sides, trimmed either, folded either or dropped one could not read
+            //◆ back as the one written.
+            foreach (BrowserReadKind kind in new[] { BrowserReadKind.TextProbeFull, BrowserReadKind.TextProbePartial })
+            {
+                using (var arrangement = new RecordCourseArrangement("format-current-probe-" + (int)kind))
+                {
+                    CommandAdmission probing = arrangement.ProbingAdmission("adm-prb", 1L, "xpath=//*[@id='t']",
+                        kind, "it's", "a b ");
+                    IRecordControl control;
+                    IRecordCommands commands;
+                    IRecordRead read;
+                    arrangement.Course(out control, out commands, out read);
+                    Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                        arrangement.Cut(), CancellationToken.None).Status);
+                    commands.Activate(arrangement.Activation("meaning-PRB"), arrangement.Cut(),
+                        CancellationToken.None);
+                    Assert.Equal(FactWriteStatus.Committed,
+                        commands.Admit(probing, arrangement.Cut(), CancellationToken.None).Write.Status);
+                    control.Close(arrangement.Cut(), CancellationToken.None);
+
+                    IRecordRead reopened;
+                    arrangement.Course(out _, out _, out reopened);
+                    SourceRead sources = reopened.ReadSources(arrangement.Root, arrangement.Binding,
+                        arrangement.Cut(), CancellationToken.None);
+                    ICommandFactReader reader;
+                    Assert.Equal(RecordReadStatus.Read, reopened.OpenCommands(arrangement.Root, sources.Commands,
+                        out reader, arrangement.Cut(), CancellationToken.None));
+                    arrangement.Retain(reader);
+                    CommandPage page = reader.ReadNext(8, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
+                        CancellationToken.None);
+                    BrowserReadSelection back = page.Facts[1].Command.Admission.Meaning.ReadSelection;
+                    Assert.Equal(kind, back.Kind);
+                    Assert.Equal("it's", back.ProbeValue);
+                    Assert.Equal("a b ", back.ProbeText);
+                    Assert.Null(back.AttributeName);
+                    Assert.Equal(ReaderCloseStatus.Retired,
+                        reader.Close(arrangement.Cut(), CancellationToken.None).Status);
+                }
             }
         }
 
@@ -3349,7 +3531,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆ decodes to the meanings it was written with. The new row carries a producer's stated origin, and that
         //◆ origin does NOT appear in the v3 bytes: it reads back unestablished, which is the decided law for a
         //◆ stream whose format has no field for it.
-        //◆ The same append onto a fresh stream, which this cut writes as v5, keeps that origin. That contrast is
+        //◆ The same append onto a fresh stream, which this cut writes as v6, keeps that origin. That contrast is
         //◆ what shows the retained-shape append is the format's own doing and not a lost value everywhere.
         //◇ The retained rows are this format's own v3 payloads, not current payloads relabelled, and the chain is
         //◇ built from genesis because every frame's digest depends on the one before it.
@@ -3546,9 +3728,12 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 int lastCharAt = 9 + (RecordFactPayloads.FormatId.Length - 1) * 2;
                 byte[] older = new byte[current.Length];
                 for (int i = 0; i < current.Length; i++) older[i] = current[i];
-                Assert.Equal((byte)'5', older[lastCharAt]);
+                Assert.Equal((byte)'6', older[lastCharAt]);
                 //◆ Each retained version is read, and is read AS that version: these are the heads older builds
                 //◆ wrote, so each establishes its stream rather than refusing it.
+                older[lastCharAt] = (byte)'5';
+                Assert.True(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(older)).Valid);
+                Assert.False(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(older)).UnsupportedFormat);
                 older[lastCharAt] = (byte)'4';
                 Assert.True(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(older)).Valid);
                 Assert.False(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(older)).UnsupportedFormat);

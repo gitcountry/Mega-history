@@ -194,6 +194,41 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.False(Cell(ObservedComparison.Compare(One(Disposition.Observed, "loading"), expected)).Matched);
         }
 
+        //◆ Both text probes take the fixed true this owner states, exactly as a visibility read does, and every
+        //◆ other kind keeps the author's own values untouched. The fixed value is then actually applied: a probe
+        //◆ cell reading "true" matches and one reading "false" does not, with no authored value supplied at all.
+        //◇ The authored array here is deliberately nonempty and wrong for a probe, so a member that forwarded the
+        //◇ author's values instead of stating the fixed one would fail rather than pass by coincidence.
+        [Fact]
+        public void Expected_StatesTheFixedTrueForBothTextProbes_AndLeavesEveryOtherKindsAuthoredValues()
+        {
+            ImmutableArray<string> authored = ImmutableArray.Create("Hello Mega");
+            foreach (BrowserReadKind kind in new[] { BrowserReadKind.TextProbeFull, BrowserReadKind.TextProbePartial })
+            {
+                var probe = new BrowserReadSelection(kind, null, null, ImmutableArray<string>.Empty, null, "v", "t");
+                Assert.Equal("true", Assert.Single(ObservedComparison.Expected(probe, authored)));
+                Assert.Equal("true", Assert.Single(ObservedComparison.Expected(probe,
+                    ImmutableArray<string>.Empty)));
+                ImmutableArray<string> fixedTrue = ObservedComparison.Expected(probe,
+                    ImmutableArray<string>.Empty);
+                Assert.True(Cell(ObservedComparison.Compare(One(Disposition.Observed, "true"), fixedTrue)).Matched);
+                Assert.False(Cell(ObservedComparison.Compare(One(Disposition.Observed, "false"), fixedTrue)).Matched);
+                //◆ An unread cell satisfies the fixed value under no polarity either: a probe that never ran is
+                //◆ not a probe that answered false.
+                Assert.False(Cell(ObservedComparison.Compare(One(Disposition.Absent, null), fixedTrue)).Matched);
+                Assert.False(Cell(ObservedComparison.Compare(One(Disposition.Unavailable, null), fixedTrue)).Matched);
+            }
+            var visibility = new BrowserReadSelection(BrowserReadKind.Visibility, null, null,
+                ImmutableArray<string>.Empty);
+            Assert.Equal("true", Assert.Single(ObservedComparison.Expected(visibility, authored)));
+            foreach (BrowserReadKind kind in new[] { BrowserReadKind.TextContent, BrowserReadKind.ControlValue,
+                BrowserReadKind.Attribute, BrowserReadKind.ChildElementCount, BrowserReadKind.TableRow })
+            {
+                var other = new BrowserReadSelection(kind, null, null, ImmutableArray<string>.Empty);
+                Assert.Equal(authored, ObservedComparison.Expected(other, authored));
+            }
+        }
+
         private static ImmutableArray<CommandDetail> One(Disposition observation, string observed)
         {
             var cell = new ComparisonCell(0, "value", null, observation, observed, null, false);
