@@ -85,7 +85,7 @@ namespace Mega.Tests.ProductGoals
                 Meaning(command).GetProperty("originalCommand").GetString() == Login).ToArray();
             Assert.Equal(8, login.Length);
             AssertLogin(login, page, wrong);
-            Assert.Equal("Failed", login[7].GetProperty("result").GetProperty("kind").GetString());
+            Assert.Equal("WaitExpired", login[7].GetProperty("result").GetProperty("kind").GetString());
             Assert.Equal("None", login[7].GetProperty("uncertainty").GetString());
             Assert.True(long.Parse(login[7].GetProperty("result").GetProperty("observations")
                 .GetProperty("elapsedTicks").GetString(), CultureInfo.InvariantCulture) >= TimeSpan.FromSeconds(30).Ticks);
@@ -119,6 +119,7 @@ namespace Mega.Tests.ProductGoals
                     meaning.GetProperty("originalFields").EnumerateArray().Select(cell => cell.GetString()).ToArray());
             }
             Assert.Equal("600000000", Meaning(commands[7]).GetProperty("effectiveTimeoutTicks").GetString());
+            Assert.Equal("Verification", Meaning(commands[7]).GetProperty("waitIntent").GetString());
             JsonElement observed = commands[7].GetProperty("result").GetProperty("observations");
             Assert.True(long.Parse(observed.GetProperty("elapsedTicks").GetString(),
                 CultureInfo.InvariantCulture) > 0);
