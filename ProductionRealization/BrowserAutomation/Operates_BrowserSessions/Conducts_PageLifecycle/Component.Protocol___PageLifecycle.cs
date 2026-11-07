@@ -366,18 +366,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 //◆  usable count this single observation is unknown, not "not this many", and not "this many".
                 bool settledNegative = request.SingleObservation && status == ProviderOperationStatus.Completed
                     && !satisfied && !undecided
-                    && (!Counting(request.ReadSelection) || countObserved);
+                    && (!course.Counting || countObserved);
                 course.Settled(status == ProviderOperationStatus.Completed || status == ProviderOperationStatus.Failed, satisfied, status == ProviderOperationStatus.Failed || settledNegative);
                 //◆ Carried to the one conclusion so the cut's own expiry can tell "this did not match" from "what
                 //◆  the row asked was never decided"; it is the LAST read's, which is the read the answer is of.
                 course.Undecided = undecided;
                 //◆ The same, per attempt: an attempt that established no usable count replaces an earlier one's.
                 course.CountObserved = countObserved;
-                //◆ A definite provider failure on a COUNTING read has settled something, but not a count: the
-                //◆  provider states it could not carry out the evaluation, which is an inability to observe, not
-                //◆  an answer about how many targets there are. It is this operation's conclusion either way, so
-                //◆  it is kept as a fact of the last attempted read rather than left to the cut to interpret.
-                course.CountUnobservable = course.Counting && status == ProviderOperationStatus.Failed;
                 bool lost = status == ProviderOperationStatus.ConnectionLost || status == ProviderOperationStatus.PageClosed;
                 if (lost)
                 {
@@ -551,45 +546,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private EffectFacts DecideEffectAt(Course course, MonotonicCut cut, CancellationToken cancellation, ClockReading closing)
         {
             CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp, closing.Timestamp), cancellation.IsCancellationRequested);
-            //◆ An expired cut concludes this operation, and for a verification that conclusion is Failed: the
-            //◆  budget ran out without the comparison holding, which is the established law and is exactly what
-            //◆  an unread, unreachable or mismatching page gives. A wait says so as WaitExpired.
-            //◆ The ONE exception is an operation whose last read asked the engine about a position and got
-            //◆  nothing back. There the budget ending says nothing about the row: the page was read and the
-            //◆  value observed, but what was asked of it was never decided, under either polarity. Concluding
-            //◆  Failed would record a mismatch that was never established, so it stays this box's own existing
-            //◆  uncertainty -- still carrying the observation, the polls and the expired budget itself.
-            //◆ The exception covers a WAIT too, and must. WaitExpired is not neutral on its own: what an expiry
-            //◆  MEANS is the authored line's own policy, and under every WaitIntent but Neutral that policy
-            //◆  reduces WaitExpired to a definite continuation-permitted failure. So an engine that answered
-            //◆  nothing would arrive there as a proven negative. This box states no policy and takes none away;
-            //◆  it declines to conclude what was never decided, and the authored owner keeps its own reduction.
-            //◇ Literal reading is untouched by construction: Undecided is set only where an engine was asked,
-            //◇  and a literal row asks none, so an ordinary verification's and an ordinary wait's expiry law
-            //◇  are both exactly the one above.
-            //◆ A COUNTING read answers one further conclusion of its own, BEFORE the cut is consulted at all: a
-            //◆  definite provider failure. The provider has settled that it could not carry out the evaluation,
-            //◆  which is an inability to OBSERVE, not an answer about how many targets there are -- so it is
-            //◆  neither a count predicate nor an unknown, and the same provider answer must not become one
-            //◆  thing inside the budget and another at its edge. Unobservable states exactly that, carries the
-            //◆  observations the read did make, and states the budget's own fact as it actually stands.
-            //◇ Decided first so a coincident expiry cannot overwrite it, and scoped by Counting, so a text read,
-            //◇  an action and a session keep the Failed conclusion a provider failure has always given them.
-            if (course.CountUnobservable)
+            //◆ A settled negative on a count requires CountObserved. FinalFailed without it means provider failure.
+            if (course.Counting && course.FinalFailed && !course.CountObserved)
                 return Effect(course, EffectStatus.Concluded, closing.Observed,
                     ObjectiveResultKind.Unobservable, budgetExpired: end == CutEnd.Expired);
-            //◆ A COUNTING read also has the same expiry exception for the same reason, on its own fact: a
-            //◆  count's negative may rest only on a count this operation may conclude from. So an expiry before
-            //◆  registration or before the first read, an operation whose every attempt answered no count, one
-            //◆  whose LAST attempted read answered none, and one whose number first arrived at expiry each
-            //◆  conclude nothing -- there is no usable observed number to be wrong about.
-            //◆ An expiry merely BETWEEN polls after a count was read within the cut keeps the ordinary law: that
-            //◆  operation has its observed count, nothing later put it in doubt, and the budget then ran out,
-            //◆  which is exactly WaitExpired. What differs from that is a read, not the passage of time.
-            //◇ Scoped to this read kind by Counting alone, so no other read, no action and no session path can
-            //◇  reach it. A SATISFIED count needs no exclusion here: one read within the cut never reaches this
-            //◇  branch, because the branch is decided from that same reading; one whose number first arrived at
-            //◇  expiry has CountObserved false and is deliberately unknown rather than a pass.
+            //◆ Expiry leaves an undecided pattern or a count without a usable last reading unestablished.
+            //◆ A between-poll expiry retains the last usable count and the ordinary wait or verification result.
             if (end == CutEnd.Expired)
                 return course.Undecided || course.Counting && !course.CountObserved
                     ? Effect(course, EffectStatus.CompletionUnknown, closing.Observed, budgetExpired: true)
@@ -1044,15 +1006,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆  poll that was undecided and a later one that decided leave a decided operation.
             internal bool Undecided { get; set; }
             //◆ This request reads a selector count, decided once from its own selection. It is what scopes the
-            //◆  three count facts here to that read kind; no other read, action or session path sets them.
+            //◆  count decisions to that read kind; no other read, action or session path sets them.
             internal bool Counting { get; }
             //◆ The LAST attempted read established a count this operation may conclude from. False until an
             //◆  attempt does, so an expiry before registration or before the first read has it false with
             //◆  nothing to undo; assigned per attempt, never accumulated. Observe states the rule.
             internal bool CountObserved { get; set; }
-            //◆ The LAST attempted read of a counting request ended in a definite provider failure, which is a
-            //◆  settled inability to observe rather than any answer about the count. Observe states the rule.
-            internal bool CountUnobservable { get; set; }
             internal IssueStatus? IssueAnswer { get; set; }
             internal EffectIssuance Issued { get; set; }
             internal ObservationTime Started { get; set; }
