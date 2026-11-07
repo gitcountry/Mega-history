@@ -73,6 +73,40 @@ namespace Mega.Automation.RunnerIntegration
             return Root.Value;
         }
 
+        //◆ These company calls cross as their exact spelling and raw arguments. The fixture-serving
+        //◆ vocabulary owns their validation, locator mapping, and the bounded login course.
+        public void LoginWithWebAddressClientNameUserNamePassword(string webAddress, string clientName,
+            string userName, string password)
+        {
+            SubmitCompany(ImmutableArray.Create("LoginWithWebAddressClientNameUserNamePassword",
+                webAddress, clientName, userName, password));
+        }
+
+        public void HWidgetClickOnElementIdentifiedBy(string pageName, string type, string identifier)
+        {
+            SubmitCompany(ImmutableArray.Create("HWidgetClickOnElementIdentifiedBy", pageName, type, identifier));
+        }
+
+        public void HWidgetElementIdentifiedBySetText(string pageName, string type, string identifier, string text)
+        {
+            SubmitCompany(ImmutableArray.Create("HWidgetElementIdentifiedBySetText", pageName, type, identifier, text));
+        }
+
+        //◆ Close ends the active UI session. EndExecution remains the explicit execution boundary.
+        //◇ The legacy elapsed-time return is replaced by the recorded command timings.
+        public void Close()
+        {
+            SubmitCompany(ImmutableArray.Create("Close"));
+        }
+
+        private void SubmitCompany(ImmutableArray<string> cells)
+        {
+            if (_rowsRefused) throw new ArgumentException(RowsStopped);
+            ScriptRowAnswer answer = Execution.Execute(
+                new ScriptRowRequest(UnnumberedRow, cells, null, null, _budgets.Row), CancellationToken.None);
+            if (answer.Status != ScriptRowStatus.Passed) throw new ArgumentException(answer.Message);
+        }
+
         //◆ Reads one named property of the one element the CSS selector resolves, and returns that read's own
         //◆  value from its accepted fact: the exact observed text, the empty string when that is what was there,
         //◆  or null for a DOM attribute the element does not set. "textContent", "value" and "childElementCount"
