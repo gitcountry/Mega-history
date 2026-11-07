@@ -3385,6 +3385,27 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             Assert.False(RecordFactPayloads.DecodeCommand(ImmutableArray.Create(probeCoded), 1L,
                 RecordFormat.V6).Valid);
 
+            //◆ The appended selector-count kind is bounded the same way: its code is a V6 row's own, and the
+            //◆ same code in a V5 stream is damage rather than a counted read, so a count is never derived from a
+            //◆ layout written before it existed. It adds no field, so a counting V6 row carries exactly the
+            //◆ bytes any other non-probe kind does and reads back with neither attribute name nor probe side.
+            byte[] countCoded = (byte[])RetainedV5AdmissionPayload.Clone();
+            countCoded[RetainedV5SelectionKindOffset] = (byte)BrowserReadKind.SelectorMatchCount;
+            BrowserReadSelection countedSelection = RecordFactPayloads.DecodeCommand(
+                ImmutableArray.Create(countCoded), 1L, RecordFormat.V6).Fact.Command.Admission.Meaning
+                .ReadSelection;
+            Assert.Equal(BrowserReadKind.SelectorMatchCount, countedSelection.Kind);
+            Assert.Null(countedSelection.ProbeValue);
+            Assert.Null(countedSelection.ProbeText);
+            Assert.False(RecordFactPayloads.DecodeCommand(ImmutableArray.Create(countCoded), 1L,
+                RecordFormat.V5).Valid);
+            //◆ And a code above even the V6 bound is damage in every format.
+            byte[] beyondCoded = (byte[])RetainedV5AdmissionPayload.Clone();
+            beyondCoded[RetainedV5SelectionKindOffset] = 0xFF;
+            foreach (RecordFormat format in new[] { RecordFormat.V5, RecordFormat.V6 })
+                Assert.False(RecordFactPayloads.DecodeCommand(ImmutableArray.Create(beyondCoded), 1L,
+                    format).Valid);
+
             //◆ The replacing intent is bounded the same way, at the same seam: its code is a V6 row's own and is
             //◆ damage in a V5 stream, so a replacement is never derived from a layout written before it existed.
             byte[] replacingCoded = (byte[])RetainedV5AdmissionPayload.Clone();

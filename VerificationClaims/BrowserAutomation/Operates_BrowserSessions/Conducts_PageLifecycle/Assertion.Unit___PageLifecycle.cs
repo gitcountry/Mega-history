@@ -977,6 +977,292 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(1, world.Log.Count("page1.Execute:ReplaceText"));
         }
 
+        //◆ A selector count is admitted on the three reading intents and nowhere else, with the authored count
+        //◆ each of them does or does not carry, and only ever compared by exact equality. The negated polarity
+        //◆ belongs to its comparing intents alone: a pure read compares nothing, so a negated one is refused.
+        //◆ The authored count must be the one spelling this box's provider answers in, so a leading zero, a
+        //◆ sign, a space, a separator, a non-digit and an Int32 overflow are each refused with nothing
+        //◆ dispatched -- a value the provider could never answer would otherwise poll to a settled negative and
+        //◆ read as a real count mismatch.
+        //◇ Every refusal is checked against the scripted port, so one admitted and quietly ignored would show
+        //◇ as a dispatch here rather than as a passing assertion.
+        [Fact]
+        public void PageLifecycle_AdmitsASelectorCountOnItsThreeReadingIntents_AndRefusesANoncanonicalCount()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            var counting = new BrowserReadSelection(BrowserReadKind.SelectorMatchCount, null, null,
+                ImmutableArray<string>.Empty);
+
+            //◆ Admitted: a comparing verification, a wait and a pure read, each with its own expected count.
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "3");
+            Assert.Equal(ObjectiveResultKind.Succeeded, world.Pages.Perform(world.SingleVerification(session,
+                "#rows", ImmutableArray.Create("3"), Budget, selection: counting),
+                CancellationToken.None).Conclusion);
+            Assert.Equal(ObjectiveResultKind.Succeeded, world.Pages.Perform(world.Getter(session, "#rows",
+                counting, Budget), CancellationToken.None).Conclusion);
+            Assert.Equal(2, world.Log.Count("page1.Observe:SelectorMatchCount"));
+
+            //◆ The negated polarity is this count's own condition on its comparing intents.
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "2");
+            Assert.Equal(ObjectiveResultKind.Succeeded, world.Pages.Perform(new PerformRequest(session,
+                CommandIntent.VerifyProperty, "#rows", null, ImmutableArray.Create("0"), null, TimeSpan.Zero,
+                world.Cut(Budget), counting, true, MatchRule.OrdinalEquals, true),
+                CancellationToken.None).Conclusion);
+
+            int dispatched = world.Log.Count("page1.Observe:SelectorMatchCount");
+
+            //◆ A pure read compares nothing, so neither a rule nor a polarity attaches to it.
+            foreach (PerformRequest refused in new[]
+            {
+                //◆ The three searching rules mean nothing over a number, on either comparing intent.
+                Counted(world, session, counting, CommandIntent.VerifyProperty, ImmutableArray.Create("3"),
+                    MatchRule.Contains, false),
+                Counted(world, session, counting, CommandIntent.VerifyProperty, ImmutableArray.Create("3"),
+                    MatchRule.StartsWith, false),
+                Counted(world, session, counting, CommandIntent.WaitCondition, ImmutableArray.Create("3"),
+                    MatchRule.EqualsAsciiIgnoreCase, false),
+                Counted(world, session, counting, CommandIntent.ObserveValue, ImmutableArray<string>.Empty,
+                    MatchRule.OrdinalEquals, true),
+                //◆ And each intent's own expected-count arity stands: a comparing one needs exactly one, a pure
+                //◆ read none, and a collection verification does not admit this kind at all.
+                Counted(world, session, counting, CommandIntent.VerifyProperty, ImmutableArray<string>.Empty,
+                    MatchRule.OrdinalEquals, false),
+                Counted(world, session, counting, CommandIntent.WaitCondition,
+                    ImmutableArray.Create("1", "2"), MatchRule.OrdinalEquals, false),
+                Counted(world, session, counting, CommandIntent.ObserveValue, ImmutableArray.Create("3"),
+                    MatchRule.OrdinalEquals, false),
+                Counted(world, session, counting, CommandIntent.VerifyCollection, ImmutableArray.Create("3"),
+                    MatchRule.OrdinalEquals, false)
+            })
+                Assert.Equal(EffectStatus.Refused,
+                    world.Pages.Perform(refused, CancellationToken.None).Status);
+
+            //◆ Only the canonical spelling crosses; everything else is refused before any provider call.
+            foreach (string noncanonical in new[] { "", " ", "0 ", " 0", "00", "01", "+1", "-1", "1.0", "1,0",
+                "1e3", "one", "١", "2147483648", "99999999999999999999" })
+                Assert.Equal(EffectStatus.Refused, world.Pages.Perform(world.SingleVerification(session, "#rows",
+                    ImmutableArray.Create(noncanonical), Budget, selection: counting),
+                    CancellationToken.None).Status);
+            //◆ Zero, one and the largest Int32 are canonical.
+            foreach (string canonical in new[] { "0", "1", "2147483647" })
+            {
+                page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, canonical);
+                Assert.Equal(ObjectiveResultKind.Succeeded, world.Pages.Perform(world.SingleVerification(session,
+                    "#rows", ImmutableArray.Create(canonical), Budget, selection: counting),
+                    CancellationToken.None).Conclusion);
+            }
+
+            //◆ Not one of the refusals above reached the browser.
+            Assert.Equal(dispatched + 3, world.Log.Count("page1.Observe:SelectorMatchCount"));
+
+            //◆ The negated polarity is still refused for the wait shapes that are not counts, so nothing else
+            //◆ gained it: this admission is the counting kind's own.
+            foreach (BrowserReadKind other in new[] { BrowserReadKind.Visibility, BrowserReadKind.TextContent })
+                Assert.Equal(EffectStatus.Refused, world.Pages.Perform(new PerformRequest(session,
+                    CommandIntent.WaitCondition, "#rows", null,
+                    other == BrowserReadKind.Visibility
+                        ? ImmutableArray<string>.Empty : ImmutableArray.Create("x"),
+                    null, TimeSpan.FromMilliseconds(50), world.Cut(Budget),
+                    new BrowserReadSelection(other, null, null, ImmutableArray<string>.Empty), false,
+                    MatchRule.OrdinalEquals, true), CancellationToken.None).Status);
+        }
+
+        //◆ A selector count is a count, so only a COMPLETED observation decides it: a missing target, an
+        //◆ unreadable evaluation and a lapsed read each keep their own answer, and under the negated polarity
+        //◆ none of them becomes a pass. That is the whole reason zero is a counted value rather than an absence.
+        [Fact]
+        public void PageLifecycle_SettlesASelectorCountOnlyOnACompletedObservation_NeverOnAnUnreadOne()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            var counting = new BrowserReadSelection(BrowserReadKind.SelectorMatchCount, null, null,
+                ImmutableArray<string>.Empty);
+
+            //◆ Zero is an observed count, and it satisfies an authored zero.
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "0");
+            EffectFacts none = world.Pages.Perform(world.SingleVerification(session, "#rows",
+                ImmutableArray.Create("0"), Budget, selection: counting), CancellationToken.None);
+            Assert.Equal(ObjectiveResultKind.Succeeded, none.Conclusion);
+            ComparisonCell counted = Assert.Single(Assert.Single(none.Details).Cells);
+            Assert.Equal("0", counted.ProtectedObserved);
+            Assert.Equal("0", counted.ProtectedExpected);
+            Assert.True(counted.Matched);
+
+            //◆ A different count is a settled mismatch, not an expiry.
+            EffectFacts other = world.Pages.Perform(world.SingleVerification(session, "#rows",
+                ImmutableArray.Create("1"), Budget, selection: counting), CancellationToken.None);
+            Assert.Equal(ObjectiveResultKind.Failed, other.Conclusion);
+            Assert.False(other.BudgetExpired);
+
+            //◆ Under negation an observed zero is the one thing that does NOT pass, and any other observed
+            //◆ count does.
+            Assert.Equal(ObjectiveResultKind.Failed, world.Pages.Perform(Counted(world, session, counting,
+                CommandIntent.VerifyProperty, ImmutableArray.Create("0"), MatchRule.OrdinalEquals, true),
+                CancellationToken.None).Conclusion);
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "4");
+            Assert.Equal(ObjectiveResultKind.Succeeded, world.Pages.Perform(Counted(world, session, counting,
+                CommandIntent.VerifyProperty, ImmutableArray.Create("0"), MatchRule.OrdinalEquals, true),
+                CancellationToken.None).Conclusion);
+
+            //◆ No cell at all, and an unreadable evaluation, each keep their own answer under BOTH polarities:
+            //◆ neither is read as a count, and a negated check is never satisfied by an unread page.
+            page.OnObserve = call => ScriptedPage.NoCell("target-missing");
+            foreach (bool negated in new[] { false, true })
+                Assert.Equal(ObjectiveResultKind.Failed, world.Pages.Perform(Counted(world, session, counting,
+                    CommandIntent.VerifyProperty, ImmutableArray.Create("0"), MatchRule.OrdinalEquals, negated),
+                    CancellationToken.None).Conclusion);
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.CompletionUnknown, "0");
+            foreach (bool negated in new[] { false, true })
+            {
+                EffectFacts unknown = world.Pages.Perform(Counted(world, session, counting,
+                    CommandIntent.VerifyProperty, ImmutableArray.Create("0"), MatchRule.OrdinalEquals, negated),
+                    CancellationToken.None);
+                Assert.Equal(EffectStatus.CompletionUnknown, unknown.Status);
+                Assert.Null(unknown.Conclusion);
+            }
+            //◆ A cell carrying no text establishes no count either, under either polarity.
+            page.OnObserve = call => ScriptedPage.AbsentCell("selectorMatchCount");
+            foreach (bool negated in new[] { false, true })
+                Assert.Equal(ObjectiveResultKind.Failed, world.Pages.Perform(Counted(world, session, counting,
+                    CommandIntent.VerifyProperty, ImmutableArray.Create("0"), MatchRule.OrdinalEquals, negated),
+                    CancellationToken.None).Conclusion);
+        }
+
+        //◆ A polling count wait settles on a LATER poll when the page's own count changes to the awaited one,
+        //◆ and the first number is witnessed unsatisfied before that: one poll recorded against an observed
+        //◆ count that is not the awaited one, then a second against one that is. Both directions are proved on
+        //◆ real observed numbers -- a removal awaiting zero, and an appearance awaiting not-zero -- because a
+        //◆ count wait that only ever settled on its first read, or that read the clock instead of the page,
+        //◆ would show as one poll here.
+        //◇ The whole cut is this world's own budget and the clock is advanced exactly once, by the authored
+        //◇ interval, so the second read happens because the interval elapsed and not because anything slept.
+        //◇ The expected numbers are literals authored here; nothing computes them from the subject.
+        [Fact]
+        public void PageLifecycle_SettlesACountWaitOnTheLaterPoll_AfterWitnessingTheFirstNumberUnsatisfied()
+        {
+            var counting = new BrowserReadSelection(BrowserReadKind.SelectorMatchCount, null, null,
+                ImmutableArray<string>.Empty);
+            TimeSpan interval = TimeSpan.FromMilliseconds(100);
+
+            //◆ A removal: three matches, then none, awaiting zero.
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed,
+                call.Index == 1 ? "3" : "0");
+            PerformRequest gone = CountWait(world, session, counting, ImmutableArray.Create("0"), false,
+                interval, Budget);
+            var run = new Background<EffectFacts>(() => world.Pages.Perform(gone, CancellationToken.None));
+            world.Clock.AwaitArmed(interval, 1);
+            world.Clock.Advance(interval);
+            EffectFacts facts = run.Result();
+            Assert.Equal(EffectStatus.Concluded, facts.Status);
+            Assert.Equal(ObjectiveResultKind.Succeeded, facts.Conclusion);
+            Assert.False(facts.BudgetExpired);
+            Assert.Equal(2, facts.Polls.Length);
+            Assert.False(facts.Polls[0].Satisfied);
+            Assert.True(facts.Polls[1].Satisfied);
+            Assert.Equal(2, world.Log.Count("page1.Observe:SelectorMatchCount"));
+            //◆ The settling observation is the changed count, compared against the authored one.
+            ComparisonCell settled = Assert.Single(Assert.Single(facts.Details).Cells);
+            Assert.Equal("0", settled.ProtectedObserved);
+            Assert.Equal("0", settled.ProtectedExpected);
+            Assert.True(settled.Matched);
+            Assert.True(facts.CompletionObserved);
+            Assert.False(facts.DeliveryObserved);
+
+            //◆ An appearance: none, then two, awaiting NOT zero. The negated polarity is this wait's whole
+            //◆ condition, and an observed zero is what must leave it unsatisfied on the first poll.
+            var appearing = World();
+            var second = new ScriptedPage(appearing.Log, "page1");
+            appearing.Chrome.Prepare(second);
+            SessionRef other = appearing.Established();
+            second.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed,
+                call.Index == 1 ? "0" : "2");
+            PerformRequest appeared = CountWait(appearing, other, counting, ImmutableArray.Create("0"), true,
+                interval, Budget);
+            var appearRun = new Background<EffectFacts>(() =>
+                appearing.Pages.Perform(appeared, CancellationToken.None));
+            appearing.Clock.AwaitArmed(interval, 1);
+            appearing.Clock.Advance(interval);
+            EffectFacts appearFacts = appearRun.Result();
+            Assert.Equal(ObjectiveResultKind.Succeeded, appearFacts.Conclusion);
+            Assert.Equal(2, appearFacts.Polls.Length);
+            Assert.False(appearFacts.Polls[0].Satisfied);
+            Assert.True(appearFacts.Polls[1].Satisfied);
+            ComparisonCell appearedCell = Assert.Single(Assert.Single(appearFacts.Details).Cells);
+            Assert.Equal("2", appearedCell.ProtectedObserved);
+            Assert.True(appearedCell.Matched);
+        }
+
+        //◆ A count wait whose number never arrives is decided by its own cut, not by a settled negative: the
+        //◆ single-observation shortcut cannot fire on a polling request, so the mismatch is observed and the
+        //◆ wait then expires. This box reports that as WaitExpired with the budget recorded expired and the
+        //◆ last observed count kept, under either polarity; what an expiry MEANS for the caller is the authored
+        //◆ line's own WaitIntent rule, which this request does not carry and this box never decides.
+        //◇ The clock is advanced by the whole bound exactly once, so the expiry is the cut's and the recorded
+        //◇ poll is a real completed read of a real number -- a wait that expired without observing anything, or
+        //◇ one that turned the mismatch into a settled failure, would each differ here.
+        [Fact]
+        public void PageLifecycle_ExpiresACountWaitOnAPersistentMismatch_KeepingItsObservedCount()
+        {
+            var counting = new BrowserReadSelection(BrowserReadKind.SelectorMatchCount, null, null,
+                ImmutableArray<string>.Empty);
+            foreach (bool negated in new[] { false, true })
+            {
+                var world = World();
+                var page = new ScriptedPage(world.Log, "page1");
+                //◆ The one number this page ever reports, and the authored one it never equals.
+                page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed,
+                    negated ? "0" : "3");
+                world.Chrome.Prepare(page);
+                SessionRef session = world.Established();
+                TimeSpan bound = TimeSpan.FromSeconds(1);
+                var run = new Background<EffectFacts>(() => world.Pages.Perform(CountWait(world, session,
+                    counting, ImmutableArray.Create("0"), negated, bound, bound), CancellationToken.None));
+                world.Clock.AwaitArmed(bound, 1);
+                world.Clock.Advance(bound);
+                EffectFacts facts = run.Result();
+                Assert.Equal(EffectStatus.Concluded, facts.Status);
+                Assert.Equal(ObjectiveResultKind.WaitExpired, facts.Conclusion);
+                Assert.True(facts.BudgetExpired);
+                //◆ The mismatch was observed: one completed poll, unsatisfied, over a real counted cell.
+                Assert.False(Assert.Single(facts.Polls).Satisfied);
+                Assert.True(facts.CompletionObserved);
+                ComparisonCell mismatched = Assert.Single(Assert.Single(facts.Details).Cells);
+                Assert.Equal(negated ? "0" : "3", mismatched.ProtectedObserved);
+                Assert.Equal("0", mismatched.ProtectedExpected);
+                Assert.False(mismatched.Matched);
+                Assert.Equal(1, world.Log.Count("page1.Observe:SelectorMatchCount"));
+            }
+        }
+
+        //◆ One polling selector-count wait with the stated authored count, polarity, interval and whole bound.
+        private static PerformRequest CountWait(PageLifecycleWorld world, SessionRef session,
+            BrowserReadSelection counting, ImmutableArray<string> expected, bool negated, TimeSpan interval,
+            TimeSpan bound)
+        {
+            return new PerformRequest(session, CommandIntent.WaitCondition, "#rows", null, expected, null,
+                interval, world.Cut(bound), counting, false, MatchRule.OrdinalEquals, negated);
+        }
+
+        //◆ One selector-count request on the stated intent, expectation, rule and polarity.
+        private static PerformRequest Counted(PageLifecycleWorld world, SessionRef session,
+            BrowserReadSelection counting, CommandIntent intent, ImmutableArray<string> expected,
+            MatchRule match, bool negated)
+        {
+            bool single = intent == CommandIntent.VerifyProperty || intent == CommandIntent.ObserveValue;
+            return new PerformRequest(session, intent, "#rows", null, expected, null,
+                single ? TimeSpan.Zero : TimeSpan.FromMilliseconds(50), world.Cut(Budget), counting, single,
+                match, negated);
+        }
+
         //◆ A text probe is decided against the fixed true this box states, and only a COMPLETED observation of
         //◆ "false" is a settled negative. A target that is not there, a cell with no text and an unreadable page
         //◆ each keep their own answer: none of them becomes false, which is the whole reason the predicate is a

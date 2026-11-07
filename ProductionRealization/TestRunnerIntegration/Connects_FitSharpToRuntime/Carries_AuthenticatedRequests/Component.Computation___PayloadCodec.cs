@@ -19,7 +19,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◆ Version 5 is this channel's whole grammar, and both sides speak exactly it: a frame opens with this
     //◆  version byte and its message tag, and a peer that states another version is refused at the head rather
     //◆  than read. Against version 4 it widens the read selection's kind bound to
-    //◆  BrowserReadKind.TextProbePartial and adds, after that selection's AttributeName, the two probe texts --
+    //◆  BrowserReadKind.SelectorMatchCount and adds, after that selection's AttributeName, the two probe texts --
     //◆  but ONLY when that selection's own kind is one of the two probe kinds. The kind is written before them,
     //◆  so their presence is stated by the grammar itself and needs no flag; a selection of any older kind
     //◆  carries not one added byte, and probe bytes following an older kind are trailing bytes, which is no
@@ -30,6 +30,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◆  the line answer's existing ObservedValue, so no answer field was added for it.
     //◆ Every enum this schema carries is written and read within its own declared range, so a sender cannot put a
     //◆  code on the wire that its receiver must refuse, and a received code outside the range is no request at all.
+    //◇ A kind code appended while version 5 is still unreleased widens this version's own bound rather than
+    //◇ opening a sixth: no prior code moved and no field was added. That is not a compatibility claim -- both
+    //◇ sides of this channel are deployed together, and a build speaking an earlier bound is a different grammar
+    //◇ this version neither detects nor tolerates.
     internal sealed class PayloadCodec : IPayloadCodec
     {
         private const byte Version = 5;
@@ -518,7 +522,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         {
             WriteFlag(s, w, value != null);
             if (value == null) return;
-            WriteEnum(s, w, (int)value.Kind, (int)BrowserReadKind.TextProbePartial);
+            WriteEnum(s, w, (int)value.Kind, (int)BrowserReadKind.SelectorMatchCount);
             WriteText(s, w, value.KeyColumn);
             WriteText(s, w, value.RowKey);
             WriteTexts(s, w, value.Columns);
@@ -532,7 +536,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         private static BrowserReadSelection ReadReadSelection(MemoryStream s, BinaryReader r)
         {
             if (!ReadFlag(r)) return null;
-            var kind = (BrowserReadKind)ReadEnum(r, (int)BrowserReadKind.TextProbePartial);
+            var kind = (BrowserReadKind)ReadEnum(r, (int)BrowserReadKind.SelectorMatchCount);
             string keyColumn = ReadText(s, r);
             string rowKey = ReadText(s, r);
             ImmutableArray<string> columns = ReadTexts(s, r);
