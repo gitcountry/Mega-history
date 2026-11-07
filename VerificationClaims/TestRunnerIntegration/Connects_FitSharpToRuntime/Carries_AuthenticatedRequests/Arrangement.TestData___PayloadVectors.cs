@@ -190,6 +190,53 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         };
 
         //◆ Execute: no binding; line "a", row 7, command "c", VerifyProperty (9), NotAWait (0), no
+        //◆  OperationTimeout, target "#t", protected value "value", TWO expected values "^a$" and "b", group
+        //◆  and page null, original fields missing, collection row key null; selection Attribute (5), null
+        //◆  table fields, present empty Columns, AttributeName "value"; a requested single observation, the
+        //◆  Contains rule (1) and the negated polarity, same as ExecuteVerifyNotContains; then this version's
+        //◆  pattern-flags tail PRESENT: one true byte, then exactly one canonical flag per expected value in
+        //◆  that same order -- true for "^a$", false for "b" -- and nothing else. No count precedes or follows
+        //◆  the two flags: the expected-values count already written above is the only count on this wire, so
+        //◆ Execute v6 carries the existing presence byte followed by one flag per expected value.
+        //◇ Against the 115-byte vector, the longer first value adds 4 bytes, the second adds 6, and the flags add 2.
+        internal static readonly byte[] ExecuteVerifyPatternPair =
+        {
+            0x06, 0x02,
+            0x00,
+            0x01,
+            0x01, 0x00, 0x00, 0x00, 0x61, 0x00,
+            0x07, 0x00, 0x00, 0x00,
+            0x01, 0x00, 0x00, 0x00, 0x63, 0x00,
+            0x09, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00,
+            0x00,
+            0x02, 0x00, 0x00, 0x00, 0x23, 0x00, 0x74, 0x00,
+            0x05, 0x00, 0x00, 0x00, 0x76, 0x00, 0x61, 0x00, 0x6C, 0x00, 0x75, 0x00, 0x65, 0x00,
+            0x02, 0x00, 0x00, 0x00,
+            0x03, 0x00, 0x00, 0x00, 0x5E, 0x00, 0x61, 0x00, 0x24, 0x00,
+            0x01, 0x00, 0x00, 0x00, 0x62, 0x00,
+            0xFF, 0xFF, 0xFF, 0xFF,
+            0xFF, 0xFF, 0xFF, 0xFF,
+            0xFF, 0xFF, 0xFF, 0xFF,
+            0xFF, 0xFF, 0xFF, 0xFF,
+            0x01, 0x05, 0x00, 0x00, 0x00,
+            0xFF, 0xFF, 0xFF, 0xFF,
+            0xFF, 0xFF, 0xFF, 0xFF,
+            0x00, 0x00, 0x00, 0x00,
+            0x05, 0x00, 0x00, 0x00, 0x76, 0x00, 0x61, 0x00, 0x6C, 0x00, 0x75, 0x00, 0x65, 0x00,
+            0x01,
+            0x01, 0x00, 0x00, 0x00,
+            0x01,
+            0x01,
+            0x01,
+            0x00,
+        };
+
+        //◆ The pattern-flags presence byte's own offset in that vector, so a control can target it directly:
+        //◆  the two flags that follow it are its own next two bytes and the vector ends there.
+        internal const int ExecuteVerifyPatternPairPresenceOffset = 124;
+
+        //◆ Execute: no binding; line "a", row 7, command "c", VerifyProperty (9), NotAWait (0), no
         //◆  OperationTimeout, target "#t", protected value "p", NO expected value, group and page null, original
         //◆  fields missing, collection row key null; selection TextProbeFull (7), null table fields, present
         //◆  empty Columns, null AttributeName, then -- because and only because that kind is a probe -- the two

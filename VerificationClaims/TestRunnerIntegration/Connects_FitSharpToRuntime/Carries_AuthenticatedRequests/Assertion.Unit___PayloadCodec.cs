@@ -64,8 +64,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             //◇ presence byte, which are the payload's last seven bytes.
             int selection = vector.Length - 28;
             Assert.Null(Codec.DecodeExecute(Changed(vector, selection, 2), "id"));
-            //◆ The kind bound reaches SelectorMatchCount (9). Code 10 is outside the wire.
-            Assert.Null(Codec.DecodeExecute(Changed(vector, selection + 1, 10), "id"));
+            //◆ The kind bound reaches SelectorMatchCount (9). The same far-above reserved code refused
+            //◆  everywhere else in this file is outside it too, and stays outside however many kinds are
+            //◆  later declared.
+            Assert.Null(Codec.DecodeExecute(Changed(vector, selection + 1, UndeclaredKindCode), "id"));
             byte[] oversizedColumns = (byte[])vector.Clone();
             Array.Copy(BitConverter.GetBytes(int.MaxValue), 0, oversizedColumns, oversizedColumns.Length - 15, 4);
             Assert.Null(Codec.DecodeExecute(Of(oversizedColumns), "id"));
@@ -305,6 +307,36 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             //◆ The writer refuses the same range it admits, so an undeclared rule never reaches the wire.
             var undeclared = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "value", ImmutableArray.Create("x"), null, null, default(ImmutableArray<string>), null, attribute, true, (MatchRule)4, false);
             Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", undeclared)).IsDefault);
+        }
+
+        //◆ The pattern-flags tail crosses this version PRESENT, independently of the encoder: two distinct
+        //◆ expected values with mixed flags, so the decode assertion shows each flag lands on its own value by
+        //◆ content and position, not by coincidence of a single-value vector. No count is serialized beside
+        //◆ the two flags: the expected-values count already written for ExpectedValues is the only count on
+        //◆ this wire.
+        //◇ The hand-written vector, not an encoder round trip, is what pins the presence byte and both flags
+        //◇ at their own place; the encoder comparison then shows the writer agrees with it.
+        //◇ ExecuteVerifyNotContains is this vector's own byte-for-byte base through the Negated byte, so the
+        //◇ exact length delta between the two hand-written vectors -- twelve bytes, not sixteen -- is itself an
+        //◇ independent proof that no count precedes or follows the flags; a malformed/truncated present-flags
+        //◇ tail is already proved independently of any one vector's identity in
+        //◇ Execute_CarriesBothProbeTextsOnlyForAProbeKind_AndRefusesAMissingTruncatedOrWrongKindedOne, so it is
+        //◇ not repeated here.
+        [Fact]
+        public void Execute_CarriesAPresentPatternVectorWithMixedFlagsInExpectedOrder_AndNoSerializedCount()
+        {
+            var attribute = new BrowserReadSelection(BrowserReadKind.Attribute, null, null, ImmutableArray<string>.Empty, "value");
+            var line = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "value",
+                ImmutableArray.Create("^a$", "b"), null, null, default(ImmutableArray<string>), null, attribute, true,
+                MatchRule.Contains, true, ImmutableArray.Create(true, false));
+            Assert.Equal(PayloadVectors.ExecuteVerifyPatternPair,
+                Codec.EncodeExecute(new ExecuteRequest(null, "not-on-wire", line)).ToArray());
+            Assert.Equal(PayloadVectors.ExecuteVerifyNotContains.Length + 12, PayloadVectors.ExecuteVerifyPatternPair.Length);
+            Assert.Equal(0x01, PayloadVectors.ExecuteVerifyPatternPair[PayloadVectors.ExecuteVerifyPatternPairPresenceOffset]);
+            AuthoredLine decoded = Codec.DecodeExecute(Of(PayloadVectors.ExecuteVerifyPatternPair), "r9").Line;
+            Assert.Equal(new[] { "^a$", "b" }, decoded.ExpectedValues);
+            Assert.False(decoded.ExpectedPatternFlags.IsDefault);
+            Assert.Equal(new[] { true, false }, decoded.ExpectedPatternFlags);
         }
 
         //◆ The two probe texts cross this version at their own exact places, and ONLY where the selection's own
