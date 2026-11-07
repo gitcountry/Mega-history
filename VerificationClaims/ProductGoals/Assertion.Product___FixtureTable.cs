@@ -392,14 +392,18 @@ namespace Mega.Tests.ProductGoals
             Assert.True(reviewed.Launch.NormalCompletion && reviewed.Launch.ExitCode == 0, reviewed.Describe());
             using (JsonDocument document = JsonDocument.Parse(reviewed.Output))
             {
-                JsonElement[] meanings = document.RootElement.GetProperty("answer").GetProperty("timeline").EnumerateArray()
+                JsonElement answer = document.RootElement.GetProperty("answer");
+                Assert.Equal("Found", answer.GetProperty("status").GetString());
+                Assert.Equal("None", answer.GetProperty("fault").GetString());
+                Assert.Equal(JsonValueKind.Null, answer.GetProperty("after").ValueKind);
+                Assert.Equal("0", answer.GetProperty("unknownExcluded").GetString());
+                JsonElement[] meanings = answer.GetProperty("timeline").EnumerateArray()
                     .Select(entry => entry.GetProperty("command"))
                     .Where(command => command.ValueKind == JsonValueKind.Object && command.GetProperty("stage").GetString() == "Admitted")
                     .Select(command => command.GetProperty("admission").GetProperty("meaning"))
                     .OrderBy(meaning => meaning.GetProperty("row").GetInt32()).ToArray();
-                Assert.All(meanings, meaning => Assert.InRange(meaning.GetProperty("row").GetInt32(), 1, last));
-                Assert.True(meanings.Length >= through, reviewed.Describe());
-                for (int at = 0; at < through; at++)
+                Assert.InRange(meanings.Length, through, last);
+                for (int at = 0; at < meanings.Length; at++)
                 {
                     JsonElement meaning = meanings[at];
                     int row = meaning.GetProperty("row").GetInt32();
