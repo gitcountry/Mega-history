@@ -53,20 +53,48 @@ function Fetch([string]$url,[string]$dest,[string]$expectedHex,[string]$algo){
  }
 }
 function Install-PinnedSdk([string]$cand){
- $metaPath=Join-Path $ToolsRoot ('dotnet-releases-'+$SdkChannel+'.json')
- if(-not(Test-Path -LiteralPath $metaPath)){
-  $u=[Uri]('https://builds.dotnet.microsoft.com/dotnet/release-metadata/'+$SdkChannel+'/releases.json')
-  if($allowedHosts -notcontains $u.Host){throw 'refusing non-official metadata host'}
-  [IO.Directory]::CreateDirectory($ToolsRoot)|Out-Null; Invoke-WebRequest -Uri $u -OutFile $metaPath -UseBasicParsing
- }
- $meta=Get-Content -LiteralPath $metaPath -Raw|ConvertFrom-Json
+ # Every caller already refuses to reach here when dotnet.exe is present at $cand (Resolve-DotnetRoot's own
+ # short-circuit), but that alone does not guarantee $cand is absent: a prior interrupted extraction could
+ # leave other files there without dotnet.exe. Refuse any existing $cand outright here, first, before any
+ # metadata fetch/Fetch/extract.
+ if(Test-Path -LiteralPath $cand){throw ('SDK candidate already exists but is not ready; refusing to extract into it: '+$cand)}
+ # The official release catalog is mutable and is needed only once, directly, while the pinned SDK is
+ # genuinely missing; it is never cached to disk, so a stale, malformed or fake file left at an old on-disk
+ # location can never be read or steer this call, and a failed or malformed fetch leaves no file behind by
+ # construction.
+ $u=[Uri]('https://builds.dotnet.microsoft.com/dotnet/release-metadata/'+$SdkChannel+'/releases.json')
+ if($allowedHosts -notcontains $u.Host){throw 'refusing non-official metadata host'}
+ $meta=(Invoke-WebRequest -Uri $u -UseBasicParsing).Content|ConvertFrom-Json
  $release=$meta.releases|Where-Object{$_.sdk.version -eq $SdkVersion}|Select-Object -First 1
  if(-not $release){throw ('SDK '+$SdkVersion+' not present in the official release metadata')}
  $file=$release.sdk.files|Where-Object{$_.rid -eq 'win-x64' -and $_.name -like '*.zip'}|Select-Object -First 1
  if(-not $file){throw ('no win-x64 zip listed for SDK '+$SdkVersion)}
  $zip=Join-Path $ToolsRoot ('dotnet-sdk-'+$SdkVersion+'-win-x64.zip')
  Fetch $file.url $zip $file.hash 'SHA512'
- [IO.Directory]::CreateDirectory($cand)|Out-Null; Expand-Archive -LiteralPath $zip -DestinationPath $cand -Force
+ $candParent=Split-Path $cand -Parent
+ [IO.Directory]::CreateDirectory($candParent)|Out-Null
+ $candParentFull=(Resolve-Path -LiteralPath $candParent).Path.TrimEnd('\')
+ $candFull=[IO.Path]::GetFullPath($cand)
+ # A fresh, exclusively-owned private stage beside $cand (same volume): extraction and a cheap completed-
+ # layout check happen here, never directly at the final candidate, so a failed/partial extract can never be
+ # mistaken for a ready SDK.
+ $stage=Join-Path $candParent ('.stage-sdk-'+[Guid]::NewGuid().ToString('N'))
+ if(Test-Path -LiteralPath $stage){throw 'owned SDK stage path already exists; refusing to reuse'}
+ [IO.Directory]::CreateDirectory($stage)|Out-Null
+ try{
+  Expand-Archive -LiteralPath $zip -DestinationPath $stage -Force
+  if(-not(Test-Path -LiteralPath (Join-Path $stage 'dotnet.exe') -PathType Leaf) -or -not(Test-Path -LiteralPath (Join-Path $stage ('sdk\'+$SdkVersion)) -PathType Container)){throw 'extracted SDK does not have the expected dotnet.exe/sdk layout; no waiver'}
+  if(-not $candFull.StartsWith($candParentFull+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'resolved SDK publish target escapes its own owned parent; refusing'}
+  [IO.Directory]::Move([IO.Path]::GetFullPath($stage),$candFull)
+ } finally {
+  # Cleanup is scoped to this one owned stage only, and only when its resolved absolute path is confirmed to
+  # be a strict CHILD of $cand's own parent (never the parent itself, never the final target) -- never a
+  # composed deletion string, never the final candidate, never an existing/other tool location.
+  if(Test-Path -LiteralPath $stage){
+   $stageFull=[IO.Path]::GetFullPath($stage)
+   if($stageFull.StartsWith($candParentFull+'\',[StringComparison]::OrdinalIgnoreCase) -and $stageFull -ne $candParentFull -and $stageFull -ne $candFull){Remove-Item -LiteralPath $stageFull -Recurse -Force}
+  }
+ }
 }
 function Resolve-DotnetRoot(){
  if($DotnetRoot){

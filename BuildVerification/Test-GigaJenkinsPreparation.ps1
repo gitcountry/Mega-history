@@ -1,8 +1,8 @@
 # Exercises the actual Initialize-GigaJenkinsDemo.ps1 preparation functions -- the real $allowedHosts
-# assignment plus Sha/Fetch/Resolve-DeclaredPackages/Resolve-PlaywrightPackageRoot/Resolve-Browsers -- in
-# process, without ever invoking the whole script (-GigaRoot, -PrepareDependencies full run, Jenkins,
-# controller or any browser/media execution). Each extracted actual-source AST is run against synthetic
-# repos/env, plus one -ArchivePath real archive (already independently verified and copied into this
+# assignment plus Sha/Fetch/Install-PinnedSdk/Resolve-DeclaredPackages/Resolve-PlaywrightPackageRoot/
+# Resolve-Browsers -- in process, without ever invoking the whole script (-GigaRoot, -PrepareDependencies
+# full run, Jenkins, controller or any browser/media execution). Each extracted actual-source AST is run
+# against synthetic repos/env, plus one -ArchivePath real archive (already independently verified and copied into this
 # control's own owned Workspace, never the existing browser location) for the one positive real-archive
 # publish case. No existing NuGet/USERPROFILE cache, C:\MegaTools\ms-playwright or network state is touched.
 #   -Workspace <fresh folder> -ArchivePath <verified real chrome-win64-149.0.7827.55.zip> [-EvidencePath <json>]
@@ -20,7 +20,7 @@ $subject = Join-Path $PSScriptRoot 'Initialize-GigaJenkinsDemo.ps1'
 $tokens = $null; $parseErrors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile($subject, [ref]$tokens, [ref]$parseErrors)
 if (@($parseErrors).Count) { throw 'preparation source does not parse' }
-foreach ($name in 'Sha', 'Fetch', 'Resolve-DeclaredPackages', 'Resolve-PlaywrightPackageRoot', 'Resolve-Browsers') {
+foreach ($name in 'Sha', 'Fetch', 'Install-PinnedSdk', 'Resolve-DeclaredPackages', 'Resolve-PlaywrightPackageRoot', 'Resolve-Browsers') {
   $functions = @($ast.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true))
   if ($functions.Count -ne 1) { throw "expected exactly one actual preparation function $name" }
   . ([scriptblock]::Create($functions[0].Extent.Text))
@@ -133,6 +133,104 @@ try {
   } finally { Remove-Item Function:\Invoke-WebRequest -ErrorAction SilentlyContinue }
   $onlyNewPartialRemoved = -not (Test-Path -LiteralPath $partialDownload) -and (Get-FileHash -LiteralPath $wrongCached -Algorithm SHA256).Hash -ceq $wrongCachedBefore
   Record 'NewDownloadFailureRemovesOnlyItsNewPartialFile' $onlyNewPartialRemoved $true $onlyNewPartialRemoved
+
+  # Group D: Install-PinnedSdk's own in-memory-only metadata fetch (S06: no on-disk metadata cache) plus its
+  # atomic stage->verify->publish extraction (S06), both exercised against synthetic fixtures/failure stimuli
+  # only -- no real SDK download, no real SDK execution, no masquerading fixture binary as a healthy SDK.
+  $sdkWork = Join-Path $Workspace 'sdk-cases'
+  New-Item -ItemType Directory -Path $sdkWork | Out-Null
+  $ToolsRoot = $sdkWork
+  $SdkChannel = 'test-channel'
+  $SdkVersion = '99.9.9'
+  $legacyMetaPath = Join-Path $sdkWork ('dotnet-releases-' + $SdkChannel + '.json')
+  $zipUrl = 'https://builds.dotnet.microsoft.com/dotnet/Sdk/99.9.9/dotnet-sdk-99.9.9-win-x64.zip'
+
+  # One small, clearly-synthetic SDK zip fixture: a fixture dotnet.exe marker (never executed) plus the
+  # sdk\<version> directory Install-PinnedSdk's own completed-layout check requires. A real Compress-Archive
+  # over real bytes, so the real SHA512 Fetch check below runs honestly against it, never weakened/skipped.
+  $fixtureRoot = Join-Path $sdkWork 'fixture-tree'
+  New-Item -ItemType Directory -Path (Join-Path $fixtureRoot ('sdk\' + $SdkVersion)) -Force | Out-Null
+  [IO.File]::WriteAllText((Join-Path $fixtureRoot 'dotnet.exe'), 'fixture dotnet.exe marker; not a real SDK binary, never executed')
+  [IO.File]::WriteAllText((Join-Path $fixtureRoot ('sdk\' + $SdkVersion + '\marker.txt')), 'fixture sdk layout marker')
+  $fixtureZip = Join-Path $sdkWork 'fixture-sdk.zip'
+  Compress-Archive -Path (Join-Path $fixtureRoot '*') -DestinationPath $fixtureZip
+  $fixtureZipHash = (Get-FileHash -LiteralPath $fixtureZip -Algorithm SHA512).Hash.ToLowerInvariant()
+  $validCatalogJson = @{ releases = @(@{ sdk = @{ version = $SdkVersion; files = @(@{ rid = 'win-x64'; name = 'dotnet-sdk-99.9.9-win-x64.zip'; url = $zipUrl; hash = $fixtureZipHash }) } }) } | ConvertTo-Json -Depth 6
+
+  # Fresh metadata fetch throws: original error propagates, no legacy-shaped cache file is ever created.
+  function Invoke-WebRequest { param($Uri, $OutFile, [switch]$UseBasicParsing) throw 'synthetic test-local metadata fetch failure' }
+  try {
+    CheckThrows 'FreshMetadataFetchFailurePreservesItsOriginalError' {
+      Install-PinnedSdk (Join-Path $sdkWork 'cand-a')
+    } 'synthetic test-local metadata fetch failure'
+  } finally { Remove-Item Function:\Invoke-WebRequest -ErrorAction SilentlyContinue }
+  Record 'FreshMetadataFetchFailureWritesNoCatalogCache' (-not (Test-Path -LiteralPath $legacyMetaPath)) $true (-not (Test-Path -LiteralPath $legacyMetaPath))
+
+  # Fresh metadata fetch "succeeds" but returns invalid JSON: parse error propagates, no cache file appears.
+  function Invoke-WebRequest { param($Uri, $OutFile, [switch]$UseBasicParsing) return [pscustomobject]@{ Content = 'this is not valid json {{{' } }
+  $invalidJsonThrown = ''
+  try { Install-PinnedSdk (Join-Path $sdkWork 'cand-b') } catch { $invalidJsonThrown = $_.Exception.Message } finally { Remove-Item Function:\Invoke-WebRequest -ErrorAction SilentlyContinue }
+  Record 'FreshInvalidMetadataJsonThrows' ($invalidJsonThrown -ne '') 'a parse error' $invalidJsonThrown
+  Record 'FreshInvalidMetadataJsonWritesNoCatalogCache' (-not (Test-Path -LiteralPath $legacyMetaPath)) $true (-not (Test-Path -LiteralPath $legacyMetaPath))
+
+  # A fake, wrong OLD-STYLE cache file at the legacy on-disk path cannot steer anything: the fresh in-memory
+  # response (real synthetic hash) alone decides the outcome, and the stale fake file is left byte-for-byte
+  # untouched -- never read, never deleted. This also doubles as the successful stage->verify->atomic-publish
+  # proof: a real Expand-Archive against the real fixture zip, published whole in one rename.
+  [IO.File]::WriteAllText($legacyMetaPath, '{"releases":[{"sdk":{"version":"99.9.9","files":[{"rid":"win-x64","name":"x.zip","url":"https://builds.dotnet.microsoft.com/dotnet/Sdk/fake/fake.zip","hash":"deadbeef"}]}}]}')
+  $legacyBefore = (Get-FileHash -LiteralPath $legacyMetaPath -Algorithm SHA256).Hash
+  function Invoke-WebRequest {
+    param($Uri, $OutFile, [switch]$UseBasicParsing)
+    if ($Uri -like '*release-metadata*') { return [pscustomobject]@{ Content = $validCatalogJson } }
+    Copy-Item -LiteralPath $fixtureZip -Destination $OutFile -Force
+  }
+  $candC = Join-Path $sdkWork 'cand-c'
+  try { Install-PinnedSdk $candC } finally { Remove-Item Function:\Invoke-WebRequest -ErrorAction SilentlyContinue }
+  $legacyAfter = (Get-FileHash -LiteralPath $legacyMetaPath -Algorithm SHA256).Hash
+  Record 'FakeOldCacheFileNeverSteersTheFreshFetch' (Test-Path -LiteralPath (Join-Path $candC 'dotnet.exe') -PathType Leaf) $true (Test-Path -LiteralPath (Join-Path $candC 'dotnet.exe') -PathType Leaf)
+  Record 'FakeOldCacheFileIsLeftByteForByteUnchanged' ($legacyAfter -ceq $legacyBefore) $legacyBefore $legacyAfter
+  Record 'SuccessfulPublishHasTheExpectedDotnetAndSdkLayout' ((Test-Path -LiteralPath (Join-Path $candC 'dotnet.exe') -PathType Leaf) -and (Test-Path -LiteralPath (Join-Path $candC ('sdk\' + $SdkVersion)) -PathType Container)) $true "dotnet.exe+sdk\$SdkVersion present"
+  $leftoverSdkStagesC = @(Get-ChildItem -LiteralPath $sdkWork -Directory -Filter '.stage-sdk-*' -ErrorAction SilentlyContinue)
+  Record 'SuccessfulPublishLeavesNoLeftoverOwnStage' ($leftoverSdkStagesC.Count -eq 0) 0 $leftoverSdkStagesC.Count
+
+  # An existing (partial/not-ready) $cand refuses before any metadata fetch at all -- network-free, proven by
+  # a downloader sentinel that would itself fail the test if ever reached.
+  $candD = Join-Path $sdkWork 'cand-d'
+  New-Item -ItemType Directory -Path $candD -Force | Out-Null
+  function Invoke-WebRequest { param($Uri, $OutFile, [switch]$UseBasicParsing) throw 'Invoke-WebRequest must never be called when $cand already exists' }
+  try {
+    CheckThrows 'ExistingCandidateRefusesBeforeAnyMetadataFetch' { Install-PinnedSdk $candD } 'already exists but is not ready; refusing to extract into it'
+  } finally { Remove-Item Function:\Invoke-WebRequest -ErrorAction SilentlyContinue }
+  $leftoverSdkStagesD = @(Get-ChildItem -LiteralPath $sdkWork -Directory -Filter '.stage-sdk-*' -ErrorAction SilentlyContinue)
+  Record 'ExistingCandidateRefusalNeverCreatesAnyStage' ($leftoverSdkStagesD.Count -eq 0) 0 $leftoverSdkStagesD.Count
+
+  # A real failed extraction (test-local Expand-Archive shadow writes only dotnet.exe then throws): the
+  # original failure propagates, the final target stays absent, the private stage is gone, and a pre-existing
+  # unrelated sibling is left untouched.
+  $candE = Join-Path $sdkWork 'cand-e'
+  $sentinelE = Join-Path $sdkWork 'sibling-sentinel.txt'
+  [IO.File]::WriteAllText($sentinelE, 'pre-existing sibling, must survive a failed SDK extraction untouched')
+  function Invoke-WebRequest {
+    param($Uri, $OutFile, [switch]$UseBasicParsing)
+    if ($Uri -like '*release-metadata*') { return [pscustomobject]@{ Content = $validCatalogJson } }
+    Copy-Item -LiteralPath $fixtureZip -Destination $OutFile -Force
+  }
+  function Expand-Archive {
+    param($LiteralPath, $DestinationPath, [switch]$Force)
+    [IO.File]::WriteAllText((Join-Path $DestinationPath 'dotnet.exe'), 'partial, synthetic SDK extraction failure')
+    throw 'synthetic test-local SDK extraction failure'
+  }
+  $sdkExtractionThrown = ''
+  try { Install-PinnedSdk $candE } catch { $sdkExtractionThrown = $_.Exception.Message } finally {
+    Remove-Item Function:\Invoke-WebRequest -ErrorAction SilentlyContinue
+    Remove-Item Function:\Expand-Archive -ErrorAction SilentlyContinue
+  }
+  $leftoverSdkStagesE = @(Get-ChildItem -LiteralPath $sdkWork -Directory -Filter '.stage-sdk-*' -ErrorAction SilentlyContinue)
+  Record 'FailedSdkExtractionPreservesItsOriginalError' ($sdkExtractionThrown -clike '*synthetic test-local SDK extraction failure*') 'synthetic test-local SDK extraction failure' $sdkExtractionThrown
+  Record 'FailedSdkExtractionLeavesTheFinalTargetAbsent' (-not (Test-Path -LiteralPath $candE)) $true (-not (Test-Path -LiteralPath $candE))
+  Record 'FailedSdkExtractionCleansUpOnlyItsOwnStage' ($leftoverSdkStagesE.Count -eq 0) 0 $leftoverSdkStagesE.Count
+  $sentinelIntactE = (Test-Path -LiteralPath $sentinelE -PathType Leaf) -and ([IO.File]::ReadAllText($sentinelE) -ceq 'pre-existing sibling, must survive a failed SDK extraction untouched')
+  Record 'FailedSdkExtractionLeavesThePreExistingSiblingIntact' $sentinelIntactE $true $sentinelIntactE
 
   # Group C: Resolve-Browsers, against the one pre-verified real archive copied into this control's own
   # owned Workspace (never the archive's original location, never the existing browser cache).
