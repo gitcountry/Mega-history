@@ -33,17 +33,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         internal const string NotPatternMatcher = "not-pattern-matches";
         private static readonly ImmutableArray<string> Visible = ImmutableArray.Create("true");
 
-        //◆ The one applied comparison. Neither argument is a pattern and neither is normalized, trimmed or
-        //◆  case-folded except exactly as EqualsAsciiIgnoreCase states; the two searching rules are the
-        //◆  framework's own, asked for ordinally by name.
-        //◆ A null expected or observed value matches nothing under any rule: it is no text to compare, not an
-        //◆  empty one. An empty expected value is legitimate and every rule answers it exactly: equality only
-        //◆  against another empty value, Contains and StartsWith against any value at all. This function is
-        //◆  the rule it is given and narrows nothing; the one place a stated rule is narrowed before reaching
-        //◆  it is Literal below, which says exactly when, and the matcher a cell records is that same rule.
-        //◆ Every declared rule has its own branch and ANY other code matches nothing. There is no fallback rule,
-        //◆  so an undeclared code is never quietly read as one of these and no later member could inherit
-        //◆  another's comparison; a caller refuses such a code before it reaches an operation at all.
+        //◆ Null text or an undeclared rule matches nothing. Empty expected text is literal and matches any
+        //◆  non-null text under Contains or StartsWith. Literal chooses the separate table-cell rule.
         internal static bool Matches(MatchRule rule, string observed, string expected)
         {
             if (observed == null || expected == null) return false;
@@ -88,13 +79,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return negated ? NotMatcher : Matcher;
         }
 
-        //◆ The two text probes supply the same fixed true a visibility read does: each answers one boolean
-        //◆  cell, so the authored row carries no expected value and this owner states the only one there is.
         private static string MatcherOfPattern(bool negated)
         {
             return negated ? NotPatternMatcher : PatternMatcher;
         }
 
+        //◆ Visibility and both text probes use the owner's fixed true expectation.
         internal static ImmutableArray<string> Expected(BrowserReadSelection selection, ImmutableArray<string> authored)
         {
             return selection.Kind == BrowserReadKind.Visibility
@@ -102,24 +92,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 || selection.Kind == BrowserReadKind.TextProbePartial ? Visible : authored;
         }
 
-        //◆ each cell keeps the provider's row, column, observation and observed text and gains its paired
-        //◆  expected value (null when unpaired), the matcher this comparison actually applied and Matched: a
-        //◆  genuinely Observed cell whose own text satisfies the supplied rule, or, under the negated polarity,
-        //◆  one whose text does not. A missing (default) detail list compares as empty.
-        //◆ An Absent or Unavailable cell is matched under NEITHER polarity, and neither is an unpaired cell or an
-        //◆  Observed cell holding no text: a negative check is an assertion about a value that was read, not about
-        //◆  the absence of one.
-        //◆ A read the author gave no expectation for is not compared at all: its cells keep the provider's own
-        //◆  observation with no matcher and no match claim, so a pure getter never carries a comparison it never made.
-        //◆ patternFlags, when supplied, marks by position which expected values are patterns; patternDecisions
-        //◆  carries this operation's already-taken decision for each of those positions. The engine is the
-        //◆  Protocol's to call: this owner keeps the one pairing law and reads a decision rather than making it.
-        //◆  An Undecided position is not a mismatch, so it matches under NEITHER polarity -- the same rule an
-        //◆  unread cell already has, which is what stops an unestablished reading becoming a negated pass.
-        //◆ selection is the read's own typed selection, which Literal needs to tell a collection row from a
-        //◆  scalar one. It is REQUIRED and takes no default: a caller that omitted it would silently lose the
-        //◆  collection row's blank-cell rule, and losing a rule by omission is the one mistake this signature
-        //◆  can prevent. A null states, deliberately, that no read is being described and nothing is narrowed.
+        //◆ Preserve the provider observations and record the rule actually applied to each paired cell.
+        //◆ No expectations means no comparison. Unread, unpaired and undecided cells satisfy neither polarity.
+        //◆ Pattern decisions come from the Protocol and align by expectation index.
+        //◇ Selection is explicit because omitting it would lose the table-cell rule. Null leaves the rule as authored.
         internal static ImmutableArray<CommandDetail> Compare(ImmutableArray<CommandDetail> observed,
             ImmutableArray<string> expected, BrowserReadSelection selection,
             MatchRule rule = MatchRule.OrdinalEquals, bool negated = false,
@@ -185,8 +161,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return ImmutableArray.Create(values);
         }
 
-        //◆ Whether this expected position was authored as a pattern. A default or short vector marks nothing,
-        //◆  which is every row written before patterns existed.
         private static bool Patterned(ImmutableArray<bool> flags, int at)
         {
             return !flags.IsDefault && at < flags.Length && flags[at];
@@ -206,14 +180,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 && decisions[at] == TextPatternDecision.Matched;
         }
 
-        //◆ A partial COLLECTION row compares an EMPTY authored cell by equality: "contains nothing" holds of
-        //◆  every value, so a blank cell in a partial table row would otherwise assert nothing at all. This is
-        //◆  the one place a row's stated rule is narrowed, and only for a table row's own empty cell.
-        //◆ A scalar row is NOT narrowed: there an empty expected value under Contains keeps the documented
-        //◆  meaning stated above, matching any value at all, because that is a legitimate authored input whose
-        //◆  meaning this slice was not granted leave to change.
-        //◆ Contains is the ONLY partial rule a collection row admits -- the caller refuses every other rule and
-        //◆  the negated polarity on one -- so there is no second blank to narrow here and none is guessed at.
+        //◆ A blank expected table cell under Contains uses ordinal equality. Scalar rows keep Contains.
+        //◇ Literal containment of an empty string would let every observed table cell pass.
         private static MatchRule Literal(MatchRule rule, string wanted, BrowserReadSelection selection)
         {
             return rule == MatchRule.Contains && wanted != null && wanted.Length == 0
@@ -221,12 +189,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 ? MatchRule.OrdinalEquals : rule;
         }
 
-        //◆ Whether a pure read actually observed the one value it asked for. It has no authored expectation, so
-        //◆  its own shape decides: exactly one detail holding exactly one cell, and that cell either Observed --
-        //◆  any string, the empty one included -- or, for an Attribute read alone, Absent, which the provider
-        //◆  reports only for a real element whose named attribute is not set.
-        //◆ A missing element carries no cell, so it never qualifies here, and no absence is inferred from a
-        //◆  detail list that is missing, empty, longer than one, or carries a cell this read did not ask for.
+        //◆ A pure read needs one cell with observed text, including empty text, or an explicit absent attribute.
+        //◆ A missing element has no cell and cannot establish absence of its attribute.
         internal static bool Qualified(ImmutableArray<CommandDetail> observed, BrowserReadSelection selection)
         {
             if (observed.IsDefault || observed.Length != 1 || selection == null) return false;
