@@ -391,6 +391,111 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(TimeSpan.FromSeconds(5), world.Effects.Requests().Last().Cut.Bound);
         }
 
+        //◆ A verification wait that states its own operation timeout runs on exactly that number, and only that
+        //◆ line does: it is command-local, so it touches no ambient state and the ordinary line after it is still
+        //◆ bounded by whatever the ambient setting was. A stated value outside the accepted range is refused
+        //◆ before any browser call at all, under the same law an authored setting is judged by.
+        //◆ The execution's own deadline still wins: an override longer than the execution has left is bounded by
+        //◆ what remains, so no wait can outlive the original deadline by authoring a bigger number.
+        //◇ The discriminating fact is the budget the scripted port actually received for each line, not the
+        //◇ frozen meaning: an override that never reached the provider, one that leaked into ambient state, one
+        //◇ admitted on a neutral wait, and one allowed past the range each show as a different Cut.Bound or a
+        //◇ different request count here.
+        [Fact]
+        public void Run_GivesAVerificationWaitItsOwnStatedBudget_WithoutDisturbingTheAmbientOneOrTheDeadline()
+        {
+            World world = NewWorld();
+            GiveSession(world, "session-1", 1);
+            AuthoredLine verify = Line(CommandIntent.VerifyProperty, authoredId: "21", command: "VerifyProperty",
+                target: "#status", protectedValue: "text", expectedValues: ImmutableArray.Create("ready"),
+                readSelection: new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                    ImmutableArray<string>.Empty));
+            AuthoredLine waiting = Line(CommandIntent.WaitCondition, authoredId: "22", command: "WaitCondition",
+                wait: WaitIntent.Verification, target: "#toolbar", protectedValue: "visible/v1",
+                expectedValues: ImmutableArray<string>.Empty,
+                readSelection: new BrowserReadSelection(BrowserReadKind.Visibility, null, null,
+                    ImmutableArray<string>.Empty));
+
+            //◆ The ambient setting, established by an authored set, is what an ordinary line runs on.
+            Assert.Equal(LineStatus.Passed, world.Run("r-amb",
+                Line(CommandIntent.SetOperationTimeout, authoredId: "20", command: "SetOperationTimeout",
+                    target: "", operationTimeout: TimeSpan.FromSeconds(5))).Status);
+            world.Effects.Script(ConcludedRead(ObjectiveResultKind.Succeeded));
+            Assert.Equal(LineStatus.Passed, world.Run("r-before", verify).Status);
+            Assert.Equal(TimeSpan.FromSeconds(5), world.Effects.Requests().Last().Cut.Bound);
+
+            //◆ The wait's own stated 60 seconds is the budget its own provider call receives.
+            world.Effects.Script(ConcludedRead(ObjectiveResultKind.Succeeded));
+            Assert.Equal(LineStatus.Passed, world.Run("r-wait",
+                Overriding(waiting, TimeSpan.FromSeconds(60))).Status);
+            Assert.Equal(TimeSpan.FromSeconds(60), world.Effects.Requests().Last().Cut.Bound);
+
+            //◆ And the ordinary line after it is back on the ambient five: the override changed no ambient state.
+            world.Effects.Script(ConcludedRead(ObjectiveResultKind.Succeeded));
+            Assert.Equal(LineStatus.Passed, world.Run("r-after", verify).Status);
+            Assert.Equal(TimeSpan.FromSeconds(5), world.Effects.Requests().Last().Cut.Bound);
+
+            //◆ A neutral wait keeps the ambient setting whatever it carries, so nothing existing changed meaning.
+            world.Effects.Script(ConcludedRead(ObjectiveResultKind.Succeeded));
+            Assert.Equal(LineStatus.Passed, world.Run("r-neutral",
+                Overriding(Line(CommandIntent.WaitCondition, authoredId: "23", command: "WaitCondition",
+                    wait: WaitIntent.Neutral, target: "#toolbar", protectedValue: "visible/v1",
+                    expectedValues: ImmutableArray<string>.Empty,
+                    readSelection: new BrowserReadSelection(BrowserReadKind.Visibility, null, null,
+                        ImmutableArray<string>.Empty)), TimeSpan.FromSeconds(60))).Status);
+            Assert.Equal(TimeSpan.FromSeconds(5), world.Effects.Requests().Last().Cut.Bound);
+
+            //◆ Both ends of the accepted range cross, and a value just outside either end is refused with NO
+            //◆ provider call made for it and the ambient setting left standing.
+            foreach (TimeSpan accepted in new[] { TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(90) })
+            {
+                world.Effects.Script(ConcludedRead(ObjectiveResultKind.Succeeded));
+                Assert.Equal(LineStatus.Passed, world.Run("r-edge-" + accepted.Ticks,
+                    Overriding(waiting, accepted)).Status);
+                Assert.Equal(accepted, world.Effects.Requests().Last().Cut.Bound);
+            }
+            foreach (TimeSpan rejected in new[] { TimeSpan.FromMilliseconds(99), TimeSpan.FromSeconds(91),
+                TimeSpan.Zero })
+            {
+                int before = world.Effects.Requests().Length;
+                //◇ As with a refused setting, this arrangement's fact owner elects Continue for every accepted
+                //◇ fact, so the refusal presents as FailedContinue here; the policy that elects Stop is not this
+                //◇ unit's.
+                Assert.Equal(LineStatus.FailedContinue, world.Run("r-bad-" + rejected.Ticks,
+                    Overriding(waiting, rejected)).Status);
+                Assert.Equal(before, world.Effects.Requests().Length);
+            }
+            world.Effects.Script(ConcludedRead(ObjectiveResultKind.Succeeded));
+            Assert.Equal(LineStatus.Passed, world.Run("r-still", verify).Status);
+            Assert.Equal(TimeSpan.FromSeconds(5), world.Effects.Requests().Last().Cut.Bound);
+        }
+
+        //◆ The original execution deadline still bounds a stated override: an execution with less left than the
+        //◆ wait asks for gives the wait what remains, never the bigger authored number.
+        [Fact]
+        public void Run_BoundsAStatedWaitBudgetByTheOriginalExecutionDeadline_NeverByTheAuthoredNumber()
+        {
+            World world = NewWorld(TimeSpan.FromSeconds(8));
+            GiveSession(world, "session-1", 1);
+            world.Effects.Script(ConcludedRead(ObjectiveResultKind.Succeeded));
+            Assert.Equal(LineStatus.Passed, world.Run("r-capped",
+                Overriding(Line(CommandIntent.WaitCondition, authoredId: "24", command: "WaitCondition",
+                    wait: WaitIntent.Verification, target: "#toolbar", protectedValue: "visible/v1",
+                    expectedValues: ImmutableArray<string>.Empty,
+                    readSelection: new BrowserReadSelection(BrowserReadKind.Visibility, null, null,
+                        ImmutableArray<string>.Empty)), TimeSpan.FromSeconds(60))).Status);
+            Assert.Equal(TimeSpan.FromSeconds(8), world.Effects.Requests().Last().Cut.Bound);
+        }
+
+        //◆ The same authored line with one stated operation timeout; nothing else about it moves.
+        private static AuthoredLine Overriding(AuthoredLine line, TimeSpan stated)
+        {
+            return new AuthoredLine(line.AuthoredId, line.Row, line.Command, line.Intent, line.WaitIntent,
+                stated, line.Target, line.ProtectedValue, line.ExpectedValues, line.Group, line.Page,
+                line.OriginalFields, line.CollectionRowKey, line.ReadSelection,
+                line.SingleObservationRequested, line.Match, line.Negated);
+        }
+
         //◆ Established or uncertain issuance cannot authorize replay; healthy exact retry settles original
         //◆ facts.
         [Fact]

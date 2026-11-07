@@ -25,6 +25,33 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         private static readonly TimeSpan MinimumOperationTimeout = TimeSpan.FromMilliseconds(100);
         private static readonly TimeSpan MaximumOperationTimeout = TimeSpan.FromSeconds(90);
 
+        //◆ REQ-021's one accepted range, inclusive at both ends. Every authored timeout this owner admits -- the
+        //◆ ambient setting and a verification wait's own command-local one -- is judged by exactly this, so the
+        //◆ two cannot drift apart.
+        private static bool InRange(TimeSpan setting)
+        {
+            return setting >= MinimumOperationTimeout && setting <= MaximumOperationTimeout;
+        }
+
+        //◆ Which lines may state their own command-local operation timeout: a verification wait, and only where
+        //◆ it actually states one. Every other intent, and a neutral wait, keep the ambient setting whatever
+        //◆ their line happens to carry, so no existing authored input changes meaning and nothing here is
+        //◆ refused that was previously accepted.
+        internal static bool Overriding(AuthoredLine line)
+        {
+            return line.Intent == CommandIntent.WaitCondition
+                && line.WaitIntent == WaitIntent.Verification
+                && line.OperationTimeout.HasValue;
+        }
+
+        //◆ Whether a refusal on this line is about its own stated timeout rather than a misplaced verification
+        //◆ input, so the recorded failure names the actual cause. Used only to name it; the refusal itself is
+        //◆ Prepare's.
+        internal static bool TimeoutOverrideRefused(AuthoredLine line)
+        {
+            return Overriding(line) && !InRange(line.OperationTimeout.Value);
+        }
+
         //◆ currentPoint is the execution's ambient verification point, exactly like currentTimeout: this owner
         //◆  reads it and never sets it. It freezes a verification's own single-observation rule into its meaning
         //◆  and leaves the budget alone, so a later ambient change cannot alter an already frozen row.
@@ -41,13 +68,26 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 //◆ value itself, per REQ-021's stated 100ms-90s inclusive bound.
                 effectiveTimeout = line.OperationTimeout.Value;
                 effectiveTimeoutSource = line.AuthoredId;
-                if (effectiveTimeout < MinimumOperationTimeout || effectiveTimeout > MaximumOperationTimeout)
-                    refusal = RefusalExplanation.Invalid;
+                if (!InRange(effectiveTimeout)) refusal = RefusalExplanation.Invalid;
             }
             else if (line.Intent == CommandIntent.ResetOperationTimeout)
             {
                 effectiveTimeout = DefaultOperationTimeout;
                 effectiveTimeoutSource = line.AuthoredId;
+            }
+            else if (Overriding(line))
+            {
+                //◆ A verification wait may state its own operation timeout, and it is admitted under exactly the
+                //◆ law and the provenance an authored setting gets: the stated value becomes THIS command's
+                //◆ frozen effective timeout with this line as its winning source, and a value outside the
+                //◆ accepted bounds is refused here, before any browser work, with the requested number still
+                //◆ frozen into the meaning for the record exactly as a refused setting's is.
+                //◆ It is command-local and nothing more. No ambient state is touched -- only an authored set or
+                //◆ reset does that -- so the next ordinary line still runs on the ambient setting, and the
+                //◆ execution cut keeps bounding this line's own budget.
+                effectiveTimeout = line.OperationTimeout.Value;
+                effectiveTimeoutSource = line.AuthoredId;
+                if (!InRange(effectiveTimeout)) refusal = RefusalExplanation.Invalid;
             }
             else
             {
