@@ -103,6 +103,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private const string DropDownClickNoPauseCommand = "HDropDownClickOnValueNoBuiltInPause";
         private const string DropDownPresenceCommand = "HDropDownElementIsDisplayingByValue";
         private const string DropDownPartialPresenceCommand = "HDropDownElementIsDisplayingByPartialValue";
+        private const string HGetAttributeCommand = "HGetElementAttributeAndAttributeName";
+        private const string HSetPollingCommand = "HSetPollingTimeout";
+        private const string HResetPollingCommand = "HResetPollingTimeout";
         private const string GridClickByCoordCommand = "HWidgetGridClickCellByRowNumberColumnNumber";
         private const string GridRowCountCommand = "HWidgetGridRowCountIs";
         private const string LoginCompanyIdTarget = "#txtCompanyId";
@@ -131,7 +134,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             //◆ Company Close is the one supported command with no Target cell at all (A06): its own single
             //◆  raw cell, mapped to the existing generic EndSession, which the Target-bearing check below
             //◆  still requires and keeps unchanged.
-            if (Is(command, "Close")) return Exactly(cells, 1, command);
+            if (Is(command, "Close") || Is(command, HResetPollingCommand)) return Exactly(cells, 1, command);
             if (cells.Length < 2) return "missing Target field for " + command;
             string target = cells[1];
             if (Is(command, LoginCommand))
@@ -161,6 +164,15 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 return CompanyTargetMapping.StatePredicate(cells[4]) == null
                     ? "unsupported states field for " + command + ": " + cells[4] : null;
             }
+            if (IsHVerifyAttribute(command))
+            {
+                string shape = Required(target, command) ?? Exactly(cells, 4, command);
+                if (shape != null) return shape;
+                return string.IsNullOrEmpty(cells[2]) ? "missing Property field for " + command : null;
+            }
+            if (Is(command, HSetPollingCommand))
+                return Exactly(cells, 2, command)
+                    ?? (WholeSeconds(cells[1]) < 0 ? "malformed seconds field for " + command : null);
             if (Is(command, DropDownClickCommand) || Is(command, DropDownClickPartialCommand)
                 || Is(command, DropDownClickNoPauseCommand) || Is(command, DropDownPresenceCommand)
                 || Is(command, DropDownPartialPresenceCommand))
@@ -224,7 +236,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 if (shape != null) return shape;
                 return Is(cells[2], "text") || Is(cells[2], "value") ? null : "unsupported Property field";
             }
-            if (Is(command, "ObserveValue"))
+            if (Is(command, "ObserveValue") || Is(command, HGetAttributeCommand))
             {
                 string shape = Required(target, command) ?? Exactly(cells, 3, command);
                 if (shape != null) return shape;
@@ -278,11 +290,21 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             //◆ Close has no Target cell to read (Refusal), so it is translated before any cells[1] access.
             if (Is(command, "Close"))
                 return Line(row, authoredId, CommandIntent.EndSession, WaitIntent.NotAWait, null, "", "", none, null, Selection(BrowserReadKind.None));
+            if (Is(command, HResetPollingCommand))
+                return Line(row, authoredId, CommandIntent.ResetOperationTimeout, WaitIntent.NotAWait, null, "", "", none, null, Selection(BrowserReadKind.None));
             string target = cells[1];
             if (Is(command, "SetOperationTimeout"))
             {
                 TimeSpan setting = new TimeSpan(Milliseconds(cells[2]) * TimeSpan.TicksPerMillisecond);
                 return Line(row, authoredId, CommandIntent.SetOperationTimeout, WaitIntent.NotAWait, setting, target, "", none, null, Selection(BrowserReadKind.None));
+            }
+            if (Is(command, HSetPollingCommand))
+            {
+                long seconds = WholeSeconds(cells[1]);
+                if (seconds == 0)
+                    return Line(row, authoredId, CommandIntent.SetVerificationPoint, WaitIntent.NotAWait, null, "", "", none, null, Selection(BrowserReadKind.None));
+                TimeSpan setting = new TimeSpan(seconds * TimeSpan.TicksPerSecond);
+                return Line(row, authoredId, CommandIntent.SetOperationTimeout, WaitIntent.NotAWait, setting, "", "", none, null, Selection(BrowserReadKind.None));
             }
             if (Is(command, "WaitCondition"))
             {
@@ -305,10 +327,15 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                     null, ObservedProperty(cells[2]), singleObservationRequested: true,
                     match: RuleOf(cells[3]).Value, negated: NegatedBy(cells[3]),
                     expectedPatternFlags: PatternRule(cells[3]) ? ImmutableArray.Create(true) : default(ImmutableArray<bool>));
+            if (IsHVerifyAttribute(command))
+                return new AuthoredLine(authoredId, row.Row, command, CommandIntent.VerifyProperty,
+                    WaitIntent.NotAWait, null, target, cells[2], ImmutableArray.Create(cells[3]), row.Group, row.Page, row.Cells,
+                    null, ObservedProperty(cells[2]), singleObservationRequested: true,
+                    match: HVerifyAttributeRule(command), negated: HVerifyAttributeNegated(command));
             if (Is(command, "VerifyProperty"))
                 return Line(row, authoredId, CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, target, cells[2], Tail(cells, 3), null,
                     Selection(Is(cells[2], "text") ? BrowserReadKind.TextContent : BrowserReadKind.ControlValue));
-            if (Is(command, "ObserveValue"))
+            if (Is(command, "ObserveValue") || Is(command, HGetAttributeCommand))
                 return Line(row, authoredId, CommandIntent.ObserveValue, WaitIntent.NotAWait, null, target, cells[2], none, null,
                     ObservedProperty(cells[2]));
             if (Is(command, "SetVerificationPoint"))
@@ -573,6 +600,26 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private static bool NegatedBy(string field)
         {
             return Is(field, "NotEquals") || Is(field, "NotContains") || Is(field, "NotMatches");
+        }
+
+        private static bool IsHVerifyAttribute(string command)
+        {
+            return Is(command, "HVerifyElementAttributeEquals") || Is(command, "HVerifyElementAttributeContains")
+                || Is(command, "HVerifyElementAttributeStartsWith") || Is(command, "HVerifyElementAttributeEqualsIgnoreCase")
+                || Is(command, "HVerifyElementAttributeNotEquals") || Is(command, "HVerifyElementAttributeNotContains");
+        }
+
+        private static MatchRule HVerifyAttributeRule(string command)
+        {
+            if (Is(command, "HVerifyElementAttributeContains") || Is(command, "HVerifyElementAttributeNotContains")) return MatchRule.Contains;
+            if (Is(command, "HVerifyElementAttributeStartsWith")) return MatchRule.StartsWith;
+            if (Is(command, "HVerifyElementAttributeEqualsIgnoreCase")) return MatchRule.EqualsAsciiIgnoreCase;
+            return MatchRule.OrdinalEquals;
+        }
+
+        private static bool HVerifyAttributeNegated(string command)
+        {
+            return Is(command, "HVerifyElementAttributeNotEquals") || Is(command, "HVerifyElementAttributeNotContains");
         }
 
         //◆ Matches/NotMatches keep the OrdinalEquals rule above but ask for a pattern decision instead of a

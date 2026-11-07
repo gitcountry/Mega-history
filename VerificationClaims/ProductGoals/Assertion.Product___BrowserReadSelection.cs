@@ -119,7 +119,7 @@ namespace Mega.Tests.ProductGoals
                 JsonElement meaning = command.GetProperty("admission").GetProperty("meaning");
                 JsonElement result = command.GetProperty("result");
                 string commandName = meaning.GetProperty("originalCommand").GetString();
-                if (commandName == "ResetOperationTimeout")
+                if (commandName == "HResetPollingTimeout")
                 {
                     Assert.Null(resetSource);
                     Assert.Equal("Succeeded", result.GetProperty("kind").GetString());
@@ -572,7 +572,7 @@ namespace Mega.Tests.ProductGoals
 
             JsonElement appearRow = SettledRowNamed(timeline, appear);
             JsonElement goneRow = SettledRowNamed(timeline, gone);
-            JsonElement readRow = SettledRowNamed(timeline, "ObserveValue");
+            JsonElement readRow = SettledRowNamed(timeline, "HGetElementAttributeAndAttributeName");
 
             JsonElement appearMeaning = appearRow.GetProperty("admission").GetProperty("meaning");
             AssertOriginalFields(appearMeaning, appear, "Roster", "Row", "present", "1");

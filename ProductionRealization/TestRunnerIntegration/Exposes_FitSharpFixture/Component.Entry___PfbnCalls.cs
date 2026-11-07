@@ -16,15 +16,7 @@ namespace Mega.Automation.RunnerIntegration
     //◆  other company member, overload or argument form is offered, and none is inferred from one of these.
     public sealed partial class Mega
     {
-        private const string ObserveValueCommand = "ObserveValue";
-        private const string VerifyPropertyCommand = "VerifyProperty";
-        private const string SetVerificationPointCommand = "SetVerificationPoint";
-        private const string SetOperationTimeoutCommand = "SetOperationTimeout";
-        private const string ResetOperationTimeoutCommand = "ResetOperationTimeout";
         private const string PfbnRefused = "Mega PFBN row refused: ";
-        //◆ Multiplying whole seconds by 1000 as decimal text, so the authored number reaches the vocabulary
-        //◆  exactly and no culture-dependent formatting or arithmetic of this entry's own stands between them.
-        private const string ThousandSuffix = "000";
         //◆ The index of the one row a single PFBN call translates to, which is call-local and always 0: a direct
         //◆  method call receives no page line number, so this is NOT the caller's FitNesse page coordinate and no
         //◆  consumer may read it as one. The page and the group stay absent for the same reason, rather than being
@@ -245,23 +237,23 @@ namespace Mega.Automation.RunnerIntegration
             if (_rowsRefused) throw new ArgumentException(RowsStopped);
             if (string.IsNullOrEmpty(cssSelector)) throw StopRowsAndRefuse("cssSelector is empty");
             if (string.IsNullOrEmpty(attributeName)) throw StopRowsAndRefuse("attributeName is empty");
-            ScriptRowAnswer answer = Submit(ObserveValueCommand, cssSelector, attributeName);
+            ScriptRowAnswer answer = SubmitRawRow(ImmutableArray.Create(
+                "HGetElementAttributeAndAttributeName", cssSelector, attributeName));
             if (answer.Status != ScriptRowStatus.Passed) throw new ArgumentException(answer.Message);
             return answer.ObservedValue;
         }
 
         //◆ Zero sets the execution's verification point, which leaves the operation budget and its winning source
-        //◆  exactly as they stand; any other whole number of seconds is that operation timeout, which clears the
-        //◆  point. The number crosses as whole milliseconds and the runtime alone judges its range, so a value
-        //◆  outside the supported bounds is its visible failure and never a silently clamped setting here.
+        //◆  exactly as they stand; any other whole number of seconds is that operation timeout. The raw seconds
+        //◆  cell crosses unconverted (REQ-022); the vocabulary alone picks the typed intent and converts the
+        //◆  timeout, and the runtime alone judges its range, so a value outside the supported bounds is its
+        //◆  visible failure and never a silently clamped setting here.
         public string HSetPollingTimeout(string seconds)
         {
             if (_rowsRefused) throw new ArgumentException(RowsStopped);
             long value = Digits(seconds, int.MaxValue);
             if (value < 0) throw StopRowsAndRefuse("seconds is not a decimal number of whole seconds");
-            ScriptRowAnswer answer = value == 0
-                ? Submit(SetVerificationPointCommand, "")
-                : Submit(SetOperationTimeoutCommand, "", seconds + ThousandSuffix);
+            ScriptRowAnswer answer = SubmitRawRow(ImmutableArray.Create("HSetPollingTimeout", seconds));
             if (answer.Status != ScriptRowStatus.Passed) throw new ArgumentException(answer.Message);
             return answer.Message;
         }
@@ -270,7 +262,7 @@ namespace Mega.Automation.RunnerIntegration
         public string HResetPollingTimeout()
         {
             if (_rowsRefused) throw new ArgumentException(RowsStopped);
-            ScriptRowAnswer answer = Submit(ResetOperationTimeoutCommand, "");
+            ScriptRowAnswer answer = SubmitRawRow(ImmutableArray.Create("HResetPollingTimeout"));
             if (answer.Status != ScriptRowStatus.Passed) throw new ArgumentException(answer.Message);
             return answer.Message;
         }
@@ -291,46 +283,47 @@ namespace Mega.Automation.RunnerIntegration
         //◆  missing value. Comparing against the empty string is the one deliberate empty-value assertion.
         public bool HVerifyElementAttributeEquals(string cssSelector, string attributeName, string expected)
         {
-            return Verified(cssSelector, attributeName, "Equals", expected);
+            return Verified("HVerifyElementAttributeEquals", cssSelector, attributeName, expected);
         }
 
         public bool HVerifyElementAttributeContains(string cssSelector, string attributeName, string expected)
         {
-            return Verified(cssSelector, attributeName, "Contains", expected);
+            return Verified("HVerifyElementAttributeContains", cssSelector, attributeName, expected);
         }
 
         public bool HVerifyElementAttributeStartsWith(string cssSelector, string attributeName, string expected)
         {
-            return Verified(cssSelector, attributeName, "StartsWith", expected);
+            return Verified("HVerifyElementAttributeStartsWith", cssSelector, attributeName, expected);
         }
 
         public bool HVerifyElementAttributeEqualsIgnoreCase(string cssSelector, string attributeName,
             string expected)
         {
-            return Verified(cssSelector, attributeName, "EqualsIgnoreCase", expected);
+            return Verified("HVerifyElementAttributeEqualsIgnoreCase", cssSelector, attributeName, expected);
         }
 
         public bool HVerifyElementAttributeNotEquals(string cssSelector, string attributeName, string expected)
         {
-            return Verified(cssSelector, attributeName, "NotEquals", expected);
+            return Verified("HVerifyElementAttributeNotEquals", cssSelector, attributeName, expected);
         }
 
         public bool HVerifyElementAttributeNotContains(string cssSelector, string attributeName, string expected)
         {
-            return Verified(cssSelector, attributeName, "NotContains", expected);
+            return Verified("HVerifyElementAttributeNotContains", cssSelector, attributeName, expected);
         }
 
-        //◆ The one submission every verifying spelling above runs: the six differ only in the Rule cell they name,
-        //◆  so there is one argument check, one row form and one answer rule for all of them rather than six.
+        //◆ The one submission every verifying spelling above runs: the six differ only in which exact command
+        //◆  name crosses, so there is one argument check, one row form and one answer rule for all of them
+        //◆  rather than six; the vocabulary alone picks the comparator and polarity that name implies.
         //◆ An absent expected value is refused here: a comparison needs its own value, and the empty string is
         //◆  supplied as the empty string rather than as nothing.
-        private bool Verified(string cssSelector, string attributeName, string rule, string expected)
+        private bool Verified(string command, string cssSelector, string attributeName, string expected)
         {
             if (_rowsRefused) throw new ArgumentException(RowsStopped);
             if (string.IsNullOrEmpty(cssSelector)) throw StopRowsAndRefuse("cssSelector is empty");
             if (string.IsNullOrEmpty(attributeName)) throw StopRowsAndRefuse("attributeName is empty");
             if (expected == null) throw StopRowsAndRefuse("expected is absent");
-            return VerificationPassed(Submit(VerifyPropertyCommand, cssSelector, attributeName, rule, expected));
+            return VerificationPassed(SubmitRawRow(ImmutableArray.Create(command, cssSelector, attributeName, expected)));
         }
 
         private static bool VerificationPassed(ScriptRowAnswer answer)
@@ -339,19 +332,6 @@ namespace Mega.Automation.RunnerIntegration
             if (answer.Status == ScriptRowStatus.FailedContinue && answer.ContinueScript)
                 return false;
             throw new ArgumentException(answer.Message);
-        }
-
-        //◆ One row for one PFBN call, with the cells in the vocabulary's own positional order and this fixture's
-        //◆  existing row budget. The vocabulary alone owns command spelling, field arity and meaning, so a cell
-        //◆  this entry composed wrongly is refused there with nothing performed.
-        private ScriptRowAnswer Submit(string command, string target, string field = null, string rule = null,
-            string expected = null)
-        {
-            ImmutableArray<string> cells = rule == null
-                ? field == null ? ImmutableArray.Create(command, target)
-                    : ImmutableArray.Create(command, target, field)
-                : ImmutableArray.Create(command, target, field, rule, expected);
-            return SubmitRawRow(cells);
         }
 
         //◆ Acts: this call's own arguments are wrong, so nothing is sent and every later row of this fixture is

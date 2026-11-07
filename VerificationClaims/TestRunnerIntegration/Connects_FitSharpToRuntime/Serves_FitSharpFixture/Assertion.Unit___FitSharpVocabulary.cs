@@ -744,6 +744,66 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Refused(command, "Roster", "Row", "save", "Enabled", "extra");
         }
 
+        //◆ The nine PFBN spellings PfbnCalls used to replace with an internal command name (ObserveValue,
+        //◆  VerifyProperty, SetVerificationPoint, SetOperationTimeout, ResetOperationTimeout) before the
+        //◆  vocabulary ever saw the authored row (REQ-022). Each now crosses as its own exact raw spelling and
+        //◆  cells, and resolves here to the same typed meaning that internal name already carried.
+        [Fact]
+        public void NinePfbnRawSpellings_CrossAsTheirOwnExactCommand_AndResolveToTheirPriorTypedMeaning()
+        {
+            AuthoredLine read = Crosses("HGetElementAttributeAndAttributeName", "#status", "textContent");
+            Assert.Equal(CommandIntent.ObserveValue, read.Intent);
+            Assert.Equal(new[] { "HGetElementAttributeAndAttributeName", "#status", "textContent" },
+                read.OriginalFields.ToArray());
+            Refused("HGetElementAttributeAndAttributeName", "", "textContent");
+            Refused("HGetElementAttributeAndAttributeName", "#status", "");
+            Refused("HGetElementAttributeAndAttributeName", "#status", "textContent", "extra");
+
+            AssertVerifyAttribute("HVerifyElementAttributeEquals", MatchRule.OrdinalEquals, negated: false);
+            AssertVerifyAttribute("HVerifyElementAttributeContains", MatchRule.Contains, negated: false);
+            AssertVerifyAttribute("HVerifyElementAttributeStartsWith", MatchRule.StartsWith, negated: false);
+            AssertVerifyAttribute("HVerifyElementAttributeEqualsIgnoreCase", MatchRule.EqualsAsciiIgnoreCase, negated: false);
+            AssertVerifyAttribute("HVerifyElementAttributeNotEquals", MatchRule.OrdinalEquals, negated: true);
+            AssertVerifyAttribute("HVerifyElementAttributeNotContains", MatchRule.Contains, negated: true);
+
+            //◆ Leading zero identity: "007" and "7" convert to the exact same effective duration.
+            AuthoredLine point = CrossesMapped("HSetPollingTimeout", "0");
+            Assert.Equal(CommandIntent.SetVerificationPoint, point.Intent);
+            Assert.Equal("", point.Target);
+            Assert.Equal(new[] { "HSetPollingTimeout", "0" }, point.OriginalFields.ToArray());
+            AuthoredLine sevenSeconds = CrossesMapped("HSetPollingTimeout", "7");
+            Assert.Equal(CommandIntent.SetOperationTimeout, sevenSeconds.Intent);
+            Assert.Equal(TimeSpan.FromSeconds(7), sevenSeconds.OperationTimeout);
+            AuthoredLine leadingZero = CrossesMapped("HSetPollingTimeout", "007");
+            Assert.Equal(sevenSeconds.OperationTimeout, leadingZero.OperationTimeout);
+            Assert.Equal(new[] { "HSetPollingTimeout", "007" }, leadingZero.OriginalFields.ToArray());
+            Refused("HSetPollingTimeout", "");
+            Refused("HSetPollingTimeout", "-1");
+            Refused("HSetPollingTimeout", "1.5");
+            Refused("HSetPollingTimeout");
+            Refused("HSetPollingTimeout", "7", "extra");
+
+            AuthoredLine reset = CrossesMapped("HResetPollingTimeout");
+            Assert.Equal(CommandIntent.ResetOperationTimeout, reset.Intent);
+            Assert.Equal("", reset.Target);
+            Assert.Equal(new[] { "HResetPollingTimeout" }, reset.OriginalFields.ToArray());
+            Refused("HResetPollingTimeout", "extra");
+        }
+
+        private static void AssertVerifyAttribute(string command, MatchRule rule, bool negated)
+        {
+            AuthoredLine verify = Crosses(command, "#status", "textContent", "Ready");
+            Assert.Equal(CommandIntent.VerifyProperty, verify.Intent);
+            Assert.Equal(rule, verify.Match);
+            Assert.Equal(negated, verify.Negated);
+            Assert.True(verify.SingleObservationRequested);
+            Assert.Equal(new[] { "Ready" }, verify.ExpectedValues.ToArray());
+            Assert.Equal(new[] { command, "#status", "textContent", "Ready" }, verify.OriginalFields.ToArray());
+            Refused(command, "", "textContent", "Ready");
+            Refused(command, "#status", "", "Ready");
+            Refused(command, "#status", "textContent", "Ready", "extra");
+        }
+
         [Fact]
         public void CompanyIdAliases_CrossToTheMappedTarget_PreserveTheirRawCellsVerbatim_AndRefuseInvalidIdUsage()
         {

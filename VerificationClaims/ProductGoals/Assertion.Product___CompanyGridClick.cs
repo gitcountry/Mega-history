@@ -82,9 +82,10 @@ namespace Mega.Tests.ProductGoals
             JsonElement result = tie.GetProperty("result");
             Assert.NotEqual("Succeeded", result.GetProperty("kind").GetString());
             Assert.False(result.GetProperty("observations").GetProperty("effectObserved").GetBoolean());
-            //◆ The facade sends the two #chosen getters as ObserveValue. The stopped third call sends no row.
+            //◆ The facade sends the two #chosen getters as their own exact raw spelling (REQ-022). The stopped
+            //◆  third call sends no row.
             Assert.Equal(2, commands.Count(command =>
-                Meaning(command).GetProperty("originalCommand").GetString() == "ObserveValue"
+                Meaning(command).GetProperty("originalCommand").GetString() == "HGetElementAttributeAndAttributeName"
                 && Meaning(command).GetProperty("originalFields")[1].GetString() == "#chosen"));
 
             //◆ A fresh, separately owned execution still proceeds healthily after the earlier one stopped.
