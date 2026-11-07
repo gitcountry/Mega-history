@@ -27,15 +27,15 @@ namespace Mega.Automation.RunnerIntegration
     //◆  (IRuntimeLaunch); at runner exit the OS closes the handles.
     internal sealed class RunnerComposition
     {
-        private RunnerComposition(FixtureOptions fixture, IOwnedProcessControl processes, IOwnedProcessRead read, RunnerScope runner, ILaunchSecrets secrets) { Fixture = fixture; Processes = processes; Read = read; Runner = runner; Secrets = secrets; }
+        private RunnerComposition(FixtureOptions fixture, IOwnedProcessControl processes, IOwnedProcessRead read, RunnerScope runner, IFixtureRandomness randomness) { Fixture = fixture; Processes = processes; Read = read; Runner = runner; Randomness = randomness; }
         private FixtureOptions Fixture { get; }
         private IOwnedProcessControl Processes { get; }
         private IOwnedProcessRead Read { get; }
         private RunnerScope Runner { get; }
 
-        //◆ the entry's one per-launch secret source, shared by every fixture of this runner; each Draw is
-        //◆  independent.
-        internal ILaunchSecrets Secrets { get; }
+        //◆ the entry's one platform-randomness source, shared by every fixture of this runner; each
+        //◆  NewInvocationId/DrawLaunchSecret call is independent.
+        internal IFixtureRandomness Randomness { get; }
 
         //◆ Precondition: every TimeProvider the options carry is one instance (RequireOneClock), checked
         //◆  before any participant is constructed; a differing reference throws ArgumentException naming the options.
@@ -44,7 +44,7 @@ namespace Mega.Automation.RunnerIntegration
         {
             RequireOneClock(options.Processes.Time, options.Fixture.Time);
             var owned = OwnedProcessesBox.Create(options.Processes);
-            return new RunnerComposition(options.Fixture, owned.Control, owned.Read, FitSharpToRuntimeBox.CreateRunnerScope(), new CryptographicLaunchSecrets());
+            return new RunnerComposition(options.Fixture, owned.Control, owned.Read, FitSharpToRuntimeBox.CreateRunnerScope(), new FixtureRandomness());
         }
 
         //◆ The entry's one deployment adapter, returned as an offer this composition's factory supplies, so

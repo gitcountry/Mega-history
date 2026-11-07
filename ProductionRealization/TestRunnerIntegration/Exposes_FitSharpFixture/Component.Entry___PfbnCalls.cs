@@ -34,6 +34,44 @@ namespace Mega.Automation.RunnerIntegration
         //◆  results and an exact re-ask of one request id stays the idempotent re-ask it already is. No row
         //◆  counter, call ordinal or other locator is kept here.
         private const int UnnumberedRow = 0;
+        private const string SupportedConstructionBrowser = "chromenogui";
+        private const string UnsupportedConstructionBrowser = "Mega construction refused: only " + SupportedConstructionBrowser + " is supported, not ";
+        private const string EmptyConstructionTestName = "Mega construction refused: testName is empty.";
+
+        //◆ A second, eager-activation constructor on the same partial class. browser must be exactly
+        //◆  "chromenogui"; testName must be nonempty and crosses unchanged as scriptIdentity, which Terms
+        //◆  carries into ExternalReferences.Test (Run/Attempt stay absent) -- the caller's own exact label, never
+        //◆  coerced or normalized. Both are checked by Validated, before the shared bootstrap constructor touches
+        //◆  Root.Value, so a bad call never acquires or freezes the runner deployment. Begin then runs eagerly,
+        //◆  before any script row, reusing the existing Began/Terms with a fresh IFixtureRandomness.NewInvocationId
+        //◆  as scriptInvocationIdentity. A refusal before any native start (Validated's checks, or a Terms
+        //◆  refusal) throws that refusal alone. Once a native start was sent (_started true) and the begin still
+        //◆  failed, the existing Retire runs once, DoTable's own pattern: the primary failure is preserved and an
+        //◆  owed or failed retirement is appended, never replacing it, because no caller receives this object to
+        //◆  retire it itself.
+        public Mega(string browser, string testName) : this(Validated(browser, testName))
+        {
+            string invocationId = _randomness.NewInvocationId();
+            string refusal = Began(Terms("", "", invocationId, "", testName, "", "", ""), null);
+            if (refusal == null) return;
+            string owed = null;
+            if (_started)
+            {
+                ScriptRetireAnswer retired = Execution.Retire(new ScriptRetireRequest(_budgets.Retire), CancellationToken.None);
+                if (retired != ScriptRetireAnswer.Retired) owed = RetirementOwed + retired;
+            }
+            throw new ArgumentException(owed == null ? refusal : refusal + "; " + owed);
+        }
+
+        //◆ browser/testName checked here, strictly before Root.Value is read: a bad call throws with nothing
+        //◆  acquired, so it never triggers or freezes the runner's first deployment acquisition. Returns the
+        //◆  same Root.Value the no-arg constructor reads, for the one shared bootstrap constructor to use.
+        private static RootOrRefusal Validated(string browser, string testName)
+        {
+            if (browser != SupportedConstructionBrowser) throw new ArgumentException(UnsupportedConstructionBrowser + browser);
+            if (string.IsNullOrEmpty(testName)) throw new ArgumentException(EmptyConstructionTestName);
+            return Root.Value;
+        }
 
         //◆ Reads one named property of the one element the CSS selector resolves, and returns that read's own
         //◆  value from its accepted fact: the exact observed text, the empty string when that is what was there,

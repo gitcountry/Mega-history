@@ -201,11 +201,20 @@ namespace Mega.Tests.ProductGoals
                                         continue;
                                     }
                                     var instruction = new List<string> { "i" + Number(++id) };
-                                    if (parts[0] == "make") instruction.AddRange(new[] { "make", Instance, FixtureType });
+                                    //◆ Trailing fields, when present, decode and forward unchanged as the stock
+                                    //◆  Slim make's own constructor arguments; an exact zero-field "make"/
+                                    //◆  "make-as instance" still sends no argument, so every existing noarg
+                                    //◆  caller is unchanged.
+                                    if (parts[0] == "make")
+                                    {
+                                        instruction.AddRange(new[] { "make", Instance, FixtureType });
+                                        for (int i = 1; i < parts.Length; i++) instruction.Add(ChildText.Decode(parts[i]));
+                                    }
                                     else if (parts[0] == "make-as")
                                     {
-                                        if (parts.Length != 2) throw new InvalidDataException("make-as needs one ordinary Slim instance name");
+                                        if (parts.Length < 2) throw new InvalidDataException("make-as needs one ordinary Slim instance name");
                                         instruction.AddRange(new[] { "make", ChildText.Decode(parts[1]), FixtureType });
+                                        for (int i = 2; i < parts.Length; i++) instruction.Add(ChildText.Decode(parts[i]));
                                         report.Add("next-make " + parts[1]);
                                     }
                                     //◆ One call whose single argument is the accumulated table, sent as a real

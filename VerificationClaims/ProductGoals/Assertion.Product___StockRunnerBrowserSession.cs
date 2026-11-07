@@ -7,6 +7,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.Json;
+using Mega.Tests.TestFacilities.Controls_TestProcesses;
 using Xunit;
 
 namespace Mega.Tests.ProductGoals
@@ -20,6 +21,8 @@ namespace Mega.Tests.ProductGoals
         //◆  on an established, non-degraded, non-Unobservable outcome), so its status-plus-message wire answer is
         //◆  exactly "Passed: ".
         private const string PassedRow = "Passed: ";
+        private const string SlimException = "__EXCEPTION__:";
+        private const string NotStarted = "Mega runtime did not start: ";
 
         //◆ Normal release must end the same observed host and publish the located execution's own review.
         [Fact]
@@ -448,6 +451,162 @@ namespace Mega.Tests.ProductGoals
                 Assert.Empty(Directory.Exists(frames)
                     ? Directory.GetFiles(frames, "frame-*.jpg") : new string[0]);
             }
+        }
+
+        //◆ Two real stock Slim constructions on the same owned data/deployment route, sharing one testName, run
+        //◆  one after the other: the runtime's own Activate refuses a second execution while an earlier one on
+        //◆  the same runner scope is not yet settled (PredecessorUnsettled, confirmed by a real run), so this
+        //◆  proof fully ends and retires the first before the second is made, which is also what "normal
+        //◆  End/cleanup both" actually asks for; it is not a claim that two Mega executions may be open at once.
+        //◆  BindInvocation derives ExecutionIdentity from the invocation token alone, never from testName, so the
+        //◆  fresh per-construction token this entry's two-arg constructor draws keeps the two bindings distinct
+        //◆  although their label is identical. The existing Test-only public lookup (locate by --test alone, no
+        //◆  --run/--attempt) returns both occurrences under that one exact label, with no invented run or
+        //◆  attempt id anywhere in either binding. The second "make" reuses the one instance name, the same
+        //◆  stock Slim rebind every other case here already relies on.
+        [Fact]
+        public void StockRunnerScript_TwoConstructionsSharingOneTestName_BindDistinctExecutionsBothLocatedByThatLabel()
+        {
+            const string TestName = "sb-repeated-label-1";
+            var runnerCase = new StockRunnerCase();
+            SlimRun run = runnerCase.Run(
+                StockRunnerCase.Step("make", "chromenogui", TestName),
+                StockRunnerCase.Step("call", "ExecutionIdentity"),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"),
+                StockRunnerCase.Step("make", "chromenogui", TestName),
+                StockRunnerCase.Step("call", "ExecutionIdentity"),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"));
+
+            Assert.True(run.Launch.NormalCompletion, run.Describe());
+            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
+            Assert.Equal(8, run.Answers.Length);
+            Assert.Equal("0", run.RunnerExit);
+            Assert.True(run.Drained, run.Describe());
+
+            string firstExecutionId = run.Answers[1];
+            string secondExecutionId = run.Answers[5];
+            Assert.False(string.IsNullOrEmpty(firstExecutionId));
+            Assert.False(string.IsNullOrEmpty(secondExecutionId));
+            Assert.NotEqual(firstExecutionId, secondExecutionId, StringComparer.OrdinalIgnoreCase);
+            Assert.True(run.Answers[2].StartsWith("Released: ", StringComparison.Ordinal), run.Answers[2]);
+            Assert.True(run.Answers[6].StartsWith("Released: ", StringComparison.Ordinal), run.Answers[6]);
+
+            Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
+            CommandRun locate = runnerCase.Command(environment, "--mega-review", "locate", "--test", TestName,
+                "--max-items", "10", "--max-bytes", "1048576", "--format", "json");
+            Assert.True(locate.Launch.NormalCompletion && locate.Launch.SingleProcess, locate.Describe());
+            Assert.Equal(0, locate.Launch.ExitCode);
+            var locatedExecutionIds = new List<string>();
+            using (JsonDocument document = JsonDocument.Parse(locate.Output))
+            {
+                JsonElement items = document.RootElement.GetProperty("answer").GetProperty("items");
+                Assert.Equal(2, items.GetArrayLength());
+                foreach (JsonElement item in items.EnumerateArray())
+                {
+                    JsonElement binding = item.GetProperty("binding");
+                    locatedExecutionIds.Add(binding.GetProperty("executionId").GetString());
+                    JsonElement references = item.GetProperty("activation").GetProperty("externalReferences");
+                    Assert.Equal(TestName, references.GetProperty("test").GetString());
+                    Assert.Equal(JsonValueKind.Null, references.GetProperty("run").ValueKind);
+                    Assert.Equal(JsonValueKind.Null, references.GetProperty("attempt").ValueKind);
+                }
+            }
+            Assert.Contains(firstExecutionId, locatedExecutionIds, StringComparer.OrdinalIgnoreCase);
+            Assert.Contains(secondExecutionId, locatedExecutionIds, StringComparer.OrdinalIgnoreCase);
+        }
+
+        //◆ browser and testName are checked before Execution ever sees a call, so an unsupported browser or an
+        //◆  empty testName both refuse with nothing sent: the runner's own Job never gains a second member, since
+        //◆  no native start is attempted for either construction.
+        [Fact]
+        public void StockRunnerScript_RefusesConstructionBeforeAnyNativeStart_ForAnUnsupportedBrowserAndAnEmptyTestName()
+        {
+            var runnerCase = new StockRunnerCase();
+            SlimRun run = runnerCase.Run(
+                StockRunnerCase.Step("make", "chrome", "sb-negative-browser-1"),
+                StockRunnerCase.Step("make-as", "mega2", "chromenogui", ""),
+                StockRunnerCase.Step("observe"));
+
+            Assert.True(run.Launch.NormalCompletion, run.Describe());
+            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
+            Assert.Equal(2, run.Answers.Length);
+            Assert.Equal("Mega construction refused: only chromenogui is supported, not chrome", Thrown(run.Answers[0]));
+            Assert.Equal("Mega construction refused: testName is empty.", Thrown(run.Answers[1]));
+            SlimObservation observed = Assert.Single(run.Observations);
+            Assert.DoesNotContain(observed.Members,
+                m => string.Equals(m.Image, runnerCase.RuntimeImage, StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(observed.Members,
+                m => string.Equals(m.Image, PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase));
+        }
+
+        //◆ A real controlled failure after a native start was actually sent (the deployment's own derived host
+        //◆  image is genuinely absent, WithoutHostPackage), reusing the same controlled route the no-arg
+        //◆  constructor's own begin-failure case already establishes. What this proves: the primary
+        //◆  StartOwnedRuntime refusal reaches the caller unchanged, no host or browser process is ever observed,
+        //◆  and the failed attempt leaves nothing located.
+        //◆ What this does NOT prove, traced not assumed: StartOwnedRuntime's own failure branch
+        //◆  (Component.Protocol___FixtureEndpoint.cs) already calls _channel.Close/_launch.Retire itself and
+        //◆  discards their result before returning Failed, so the constructor's later Execution.Retire call
+        //◆  closes/retires an already-closed channel and an already-retired launch, which answer Retired again
+        //◆  by idempotence either way. The thrown message carries no owed suffix identically whether the
+        //◆  constructor's own Retire-once branch ran at all or were deleted outright; this case cannot
+        //◆  discriminate that branch or a genuine Owed outcome, and does not claim to.
+        [Fact]
+        public void StockRunnerScript_FailedConstructionAfterANativeStart_PreservesThePrimaryStartRefusalWithNoHostLaunchedAndNothingLocated()
+        {
+            const string TestName = "sb-negative-start-1";
+            StockRunnerCase runnerCase = StockRunnerCase.WithoutHostPackage();
+            Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
+            SlimRun run = runnerCase.Run(environment,
+                StockRunnerCase.Step("make", "chromenogui", TestName),
+                StockRunnerCase.Step("observe"));
+
+            Assert.True(run.Launch.NormalCompletion, run.Describe());
+            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
+            Assert.Equal(1, run.Answers.Length);
+            Assert.Equal(NotStarted + "Failed", Thrown(run.Answers[0]));
+            SlimObservation observed = Assert.Single(run.Observations);
+            Assert.DoesNotContain(observed.Members,
+                m => string.Equals(m.Image, runnerCase.RuntimeImage, StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(observed.Members,
+                m => string.Equals(m.Image, PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase));
+
+            //◆ WithoutHostPackage deploys no review/runtime EXE of its own, so this reads the one this test
+            //◆  assembly's own build output always carries (ShippingRuntimeCommand.ExecutablePath), pointed at
+            //◆  the failed case's own MEGA_DATA_ROOT through its unchanged environment.
+            CommandRun locate = RunReviewTool(environment, "--mega-review", "locate", "--test", TestName,
+                "--max-items", "10", "--max-bytes", "1048576", "--format", "json");
+            Assert.True(locate.Launch.NormalCompletion && locate.Launch.SingleProcess, locate.Describe());
+            Assert.Equal(0, locate.Launch.ExitCode);
+            using (JsonDocument document = JsonDocument.Parse(locate.Output))
+                Assert.Equal(0, document.RootElement.GetProperty("answer").GetProperty("items").GetArrayLength());
+        }
+
+        //◆ Runs the one always-present review EXE this test assembly's own build output carries, against the
+        //◆  given environment, independent of any StockRunnerCase deployment (WithoutHostPackage has none).
+        private static CommandRun RunReviewTool(IDictionary<string, string> environment, params string[] arguments)
+        {
+            string root = Path.GetTempPath().TrimEnd('\\');
+            string stdout = Path.Combine(root, "review-tool-" + System.Guid.NewGuid().ToString("N") + ".out");
+            string stderr = Path.Combine(root, "review-tool-" + System.Guid.NewGuid().ToString("N") + ".err");
+            var line = new StringBuilder("\"" + ShippingRuntimeCommand.ExecutablePath + "\"");
+            foreach (string argument in arguments) line.Append(" \"").Append(argument).Append('"');
+            JobLaunchResult result = JobLaunch.RunWithEnvironment(line.ToString(), root, environment, stdout, stderr, 60000);
+            return new CommandRun(result, File.ReadAllText(stdout), File.ReadAllText(stderr));
+        }
+
+        //◆ The whole message of the ArgumentException a Slim exception answer carries (FitSharp prints
+        //◆  "<type>: <message>" then the stack on the next line); null for any other answer.
+        private static string Thrown(string answer)
+        {
+            const string Marker = "System.ArgumentException: ";
+            int at = answer.StartsWith(SlimException, StringComparison.Ordinal) ? answer.IndexOf(Marker, StringComparison.Ordinal) : -1;
+            if (at < 0) return null;
+            string text = answer.Substring(at + Marker.Length);
+            int end = text.IndexOf("\r\n", StringComparison.Ordinal);
+            return end < 0 ? text : text.Substring(0, end);
         }
 
         //◆ This own-stage profile plus a Required FailureVideo for the class a failing verification elects:

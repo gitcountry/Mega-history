@@ -57,22 +57,27 @@ namespace Mega.Automation.RunnerIntegration
         private const string UnchangedCode = "";
 
         private readonly FixtureBudgets _budgets;
-        private readonly ILaunchSecrets _secrets;
+        private readonly IFixtureRandomness _randomness;
         private bool _started;
         private bool _acknowledged;
         private bool _rowsRefused;
         private string _executionId;
 
-        //◆ binds this fixture object to RunnerComposition.CreateFixture(Root), the runner scope's one
-        //◆  fixture execution, or throws the cached HostConfigurationRefusal (ArgumentException, ParamName = the
-        //◆  refused subject, which is now only ever the deployed host image).
-        public Mega()
+        //◆ The one bootstrap every public constructor shares: binds this fixture object to
+        //◆  RunnerComposition.CreateFixture(Root), the runner scope's one fixture execution, or throws the
+        //◆  cached HostConfigurationRefusal (ArgumentException, ParamName = the refused subject, which is now
+        //◆  only ever the deployed host image). Private so every caller reaches it through a public constructor's
+        //◆  own chain, never a second acquisition path.
+        private Mega(RootOrRefusal root)
         {
-            RootOrRefusal root = Root.Value;
             if (root.Refusal != null) throw Refused(root.Refusal);
             _budgets = root.Budgets;
-            _secrets = root.Composition.Secrets;
+            _randomness = root.Composition.Randomness;
             Execution = RunnerComposition.CreateFixture(root.Composition);
+        }
+
+        public Mega() : this(Root.Value)
+        {
         }
 
         internal IScriptExecution Execution { get; }
@@ -383,8 +388,8 @@ namespace Mega.Automation.RunnerIntegration
         {
             if (_started) return AlreadyStarted;
             if (terms.Refusal != null) return "Mega begin refused: " + terms.Refusal;
-            string credential = _secrets.Draw();
-            var bootstrap = new LaunchBootstrap(EndpointPrefix + _secrets.Draw(), credential, ValueDigest.Of(ImmutableArray.Create(credential)));
+            string credential = _randomness.DrawLaunchSecret();
+            var bootstrap = new LaunchBootstrap(EndpointPrefix + _randomness.DrawLaunchSecret(), credential, ValueDigest.Of(ImmutableArray.Create(credential)));
             _started = true;
             StartRuntimeAnswer start = Execution.StartOwnedRuntime(new StartRuntimeRequest(terms.ScriptIdentity, _budgets.Start, bootstrap), CancellationToken.None);
             if (start.Status != StartRuntimeStatus.Started) return "Mega runtime did not start: " + start.Status;
