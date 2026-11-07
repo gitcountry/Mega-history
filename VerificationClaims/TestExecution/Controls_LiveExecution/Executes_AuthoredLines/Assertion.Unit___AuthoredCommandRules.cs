@@ -419,6 +419,68 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                     TimeSpan.FromSeconds(5), "ambient-src", currentPoint: false).Meaning));
         }
 
+        //◆ A neutral selector-count wait can set its own cut and invert the count without becoming a verification.
+        [Fact]
+        public void Prepare_AdmitsACountWaitsPolarityAndKeepsItsNeutralTimeoutLocal()
+        {
+            var count = new BrowserReadSelection(BrowserReadKind.SelectorMatchCount, null, null,
+                ImmutableArray<string>.Empty);
+            TimeSpan ambient = TimeSpan.FromSeconds(7);
+            TimeSpan stated = TimeSpan.FromSeconds(1);
+            foreach (bool negated in new[] { false, true })
+            {
+                AuthoredLine wait = Line(CommandIntent.WaitCondition, WaitIntent.Neutral, stated,
+                    authoredId: "41", expectedValues: ImmutableArray.Create("0"), readSelection: count,
+                    negated: negated);
+                CommandPreparation prepared = AuthoredCommandRules.Prepare(wait, "s", ambient, "ambient",
+                    currentPoint: true);
+                Assert.Equal(RefusalExplanation.None, prepared.Refusal);
+                Assert.Equal(EffectiveClassification.Neutral, prepared.Classification);
+                Assert.Equal(stated, prepared.Meaning.EffectiveTimeout);
+                Assert.Equal("41", prepared.Meaning.TimeoutSource);
+                Assert.Equal(negated, prepared.Meaning.Negated);
+                Assert.False(prepared.Meaning.SingleObservation);
+
+                CommandPreparation withoutOverride = AuthoredCommandRules.Prepare(With(wait, null), "s", ambient,
+                    "ambient", currentPoint: false);
+                Assert.Equal(RefusalExplanation.None, withoutOverride.Refusal);
+                Assert.Equal(ambient, withoutOverride.Meaning.EffectiveTimeout);
+                Assert.Equal("ambient", withoutOverride.Meaning.TimeoutSource);
+
+                foreach (TimeSpan outside in new[] { TimeSpan.Zero, TimeSpan.FromSeconds(91) })
+                {
+                    AuthoredLine bad = With(wait, outside);
+                    CommandPreparation refused = AuthoredCommandRules.Prepare(bad, "s", ambient, "ambient",
+                        currentPoint: false);
+                    Assert.True(AuthoredCommandRules.TimeoutOverrideRefused(bad));
+                    Assert.Equal(RefusalExplanation.Invalid, refused.Refusal);
+                    Assert.Equal(outside, refused.Meaning.EffectiveTimeout);
+                    Assert.Equal("41", refused.Meaning.TimeoutSource);
+                }
+            }
+
+            CommandPreparation verification = AuthoredCommandRules.Prepare(
+                Line(CommandIntent.WaitCondition, WaitIntent.Verification, stated,
+                    expectedValues: ImmutableArray.Create("0"), readSelection: count, negated: true),
+                "s", ambient, "ambient", currentPoint: false);
+            Assert.Equal(RefusalExplanation.None, verification.Refusal);
+            Assert.Equal(EffectiveClassification.ContinuationPermitted, verification.Classification);
+
+            foreach (AuthoredLine unrelated in new[]
+            {
+                Line(CommandIntent.ObserveValue, readSelection: count, negated: true),
+                Line(CommandIntent.WaitCondition, WaitIntent.Neutral, stated,
+                    readSelection: new BrowserReadSelection(BrowserReadKind.Visibility, null, null,
+                        ImmutableArray<string>.Empty), negated: true),
+                Line(CommandIntent.WaitCondition, WaitIntent.Neutral, stated, readSelection: count,
+                    singleObservationRequested: true),
+                Line(CommandIntent.WaitCondition, WaitIntent.Neutral, stated, readSelection: count,
+                    match: MatchRule.Contains)
+            })
+                Assert.Equal(RefusalExplanation.Invalid, AuthoredCommandRules.Prepare(unrelated, "s", ambient,
+                    "ambient", currentPoint: false).Refusal);
+        }
+
         //◆ The same authored line with one stated operation timeout, or none; nothing else about it moves.
         private static AuthoredLine With(AuthoredLine line, TimeSpan? stated)
         {
