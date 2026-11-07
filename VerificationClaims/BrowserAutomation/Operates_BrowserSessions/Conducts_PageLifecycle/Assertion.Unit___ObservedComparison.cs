@@ -128,6 +128,16 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Null(Cell(malformed).ProtectedObserved);
             }
 
+            //◆ A null expected slot supplies no value to compare, under either polarity.
+            foreach (bool negated in new[] { false, true })
+            {
+                ImmutableArray<string> absentExpected = ImmutableArray.Create((string)null);
+                ImmutableArray<CommandDetail> unpaired = ObservedComparison.Compare(
+                    One(Disposition.Observed, "Something else"), absentExpected, MatchRule.Contains, negated);
+                Assert.False(Cell(unpaired).Matched);
+                Assert.False(ObservedComparison.Satisfied(unpaired, absentExpected));
+            }
+
             //◆ A missing target carries no cell at all, so neither polarity has anything to satisfy.
             ImmutableArray<CommandDetail> noCell = ObservedComparison.Compare(
                 ImmutableArray.Create(new CommandDetail("#t", null, "target-missing", Disposition.Absent, null,
