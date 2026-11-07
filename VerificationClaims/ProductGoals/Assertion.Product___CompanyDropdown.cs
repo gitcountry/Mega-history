@@ -104,10 +104,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("Released: Succeeded", fresh.Answers[5]);
         }
 
-        //◆ Exact match folds the same way the click mapping does; partial-only proves a substring that is
-        //◆  not itself an option; the real-zero partial check runs inside this same established menu, never
-        //◆  a closed/unobserved page mistaken for proof of absence. The read after every check stays empty:
-        //◆  a presence read never clicks.
+        //◆ Exact and partial check the same input against an open menu. The final read detects an unintended click.
         [Fact]
         public void CompanyDropdownPresence_DistinguishesExactFromPartialAndRealZero_WithNoClickEffectAndNormalDrain()
         {
@@ -154,9 +151,9 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(new[] { command, value }, Meaning(row).GetProperty("originalFields")
                 .EnumerateArray().Select(cell => cell.GetString()).ToArray());
             Assert.Equal(matched ? "Succeeded" : "Failed", row.GetProperty("result").GetProperty("kind").GetString());
-            JsonElement cell = row.GetProperty("result").GetProperty("observations")
+            JsonElement observedCell = row.GetProperty("result").GetProperty("observations")
                 .GetProperty("details")[0].GetProperty("cells")[0];
-            Assert.Equal(matched ? "1" : "0", cell.GetProperty("protectedObserved").GetString());
+            Assert.Equal(matched ? "1" : "0", observedCell.GetProperty("protectedObserved").GetString());
         }
 
         private static void Completed(SlimRun run)
