@@ -3,6 +3,7 @@
 //◇ Minimal sufficiency: existing rows on the existing port; no second fixture, bootstrap or vocabulary owner.
 using System;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Threading;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
 
@@ -115,6 +116,16 @@ namespace Mega.Automation.RunnerIntegration
         public void HDropDownClickOnValueNoBuiltInPause(string value)
         {
             SubmitCompany(ImmutableArray.Create("HDropDownClickOnValueNoBuiltInPause", value));
+        }
+
+        //◆ Crosses as its exact spelling and raw arguments, row/column as the invariant decimal text FitSharp's
+        //◆  own int coercion already gave this entry -- no arithmetic, rounding or culture step of this
+        //◆  entry's own stands between PFBN's authored number and the vocabulary's own canonical parse.
+        public void HWidgetGridClickCellByRowNumberColumnNumber(string pageName, string gridName, int rowNumber,
+            int columnNumber)
+        {
+            SubmitCompany(ImmutableArray.Create("HWidgetGridClickCellByRowNumberColumnNumber", pageName, gridName,
+                rowNumber.ToString(CultureInfo.InvariantCulture), columnNumber.ToString(CultureInfo.InvariantCulture)));
         }
 
         private void SubmitCompany(ImmutableArray<string> cells)
