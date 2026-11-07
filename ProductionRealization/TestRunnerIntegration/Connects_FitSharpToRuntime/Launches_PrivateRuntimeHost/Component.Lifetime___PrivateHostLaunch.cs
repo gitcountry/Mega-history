@@ -61,7 +61,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
         private ProcessRef _published;
         //◆ Original wake-completion failure retains unjoined standing, never a successful join.
         //◆  Arbitrary-provider resource settlement after that fault cannot be established by these inputs.
-        private ITimer _unjoinedWake;
+        //◇ Retire must be able to observe a failed timer bind using only a framework interface.
+        private IDisposable _unjoinedWake;
         private long _wakes;
 
         internal PrivateHostLaunch(IOwnedProcessControl processes, IOwnedProcessRead read, string hostImage, TimeProvider time)
