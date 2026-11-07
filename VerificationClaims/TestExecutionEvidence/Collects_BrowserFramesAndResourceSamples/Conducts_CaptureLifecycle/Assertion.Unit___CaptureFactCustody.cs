@@ -1178,14 +1178,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ The still path's own mirror of the window pair above: PromiseStill's owed-bound-full branch
-        //◆ (CaptureLifecycle.cs:694-696) had no direct regression proving its own claim/release balance,
-        //◆ unlike the window branch (:616-619) proven by CheckWindowAdmissionCustody. OweStill shares the
-        //◆ identical HasOwedSlot() admission law with OweWindow (CapturePending.cs:374,:604), already proven
-        //◆ by that window case; what this case proves is only the still call site's own wiring: an Optional
-        //◆ claim actually succeeds before OweStill is asked, and a bound-full refusal there releases that
-        //◆ exact acquired claim through PromiseStill's own ReleaseOptional(StillFact) overload, never the
-        //◆ window overload, while a Required ask claims nothing to release.
+        //◆ A refused still preserves the owed original and releases only its own acquired optional claim.
+        //◇ Window cases cover the shared admission guard; still custody has a separate typed release path.
         [Fact]
         public void StillPromise_SubmitsNothingItCannotOwnAndKeepsTheOwnedOriginal()
         {
