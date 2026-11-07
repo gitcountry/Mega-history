@@ -54,9 +54,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //◆  subscription ended. CloseAsync returning, or Dispose returning, is never taken as that join.
     //◇ This pinned SDK's StdIOTransport.Close shuts the driver's stdin and then waits for its exit with no
     //◇  bound, and its IsClosed can be set before another close's wait finishes, so neither return is a join.
-    //◆ Owed (not proved): that no SDK event reaches a handler after the connection ended. A late callback
-    //◆  only records into retired state: the cast handler is detached and its closed flag stops any enqueue. Proving
-    //◆  that join is left to the Pair.
     //◆ Owed by phase for the driver's own exit: a start that staged no channel, one whose channel never
     //◆  carried an announce, and one whose issued challenge was never answered all leave this provider without an
     //◆  identity it may speak for. Each stays Owed and is named by its phase; none is ever reported as closed.
@@ -68,10 +65,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //◆  pinned only by B1, through ObserveContainedMembers on a held task started after each Open and each completed
     //◆  Navigate, as the scope's exact members for its samplers and retirement; they are never this provider's
     //◆  session members, so a child's routine exit (a renderer swap, a page close) is not a boundary loss here.
-    //◆  Proof limit: the real-child unit tests launch through a test-owned Job launcher, not B1; the B1 launch route
-    //◆  is owed to the Pair.
-    //◆ Every wait reads the received clock: elapsed first, then cancellation; a lapse answers Expired and
-    //◆  a withdrawal leaves the call unsettled (Unknown/CompletionUnknown), its task still held.
     //◆ Admission: every SDK or launch submission, the first of a call and each one after an internal
     //◆  wait, is preceded by Admitted on the call's own cut and token (elapsed first). Once either has ended nothing
     //◆  further is submitted: the call answers Expired or Unknown/CompletionUnknown. Owned cleanup (closing a context
