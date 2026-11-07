@@ -901,15 +901,15 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(PassedRow, run.Answers[5]);
         }
 
-        //◆ This case's own default profile plus a Required FailureVideo for the class a failing
-        //◆  VerifyProperty actually produces: AuthoredCommandRules classifies it ContinuationPermitted, whose
-        //◆  own trigger class is ContinuedFailure. The obligation line precedes end; every other term,
-        //◆  including the zero worker-idle bound, stays this profile's own.
+        //◆ This own-stage profile plus a Required FailureVideo for the class a failing VerifyProperty actually
+        //◆  produces: AuthoredCommandRules classifies it ContinuationPermitted, whose own trigger class is
+        //◆  ContinuedFailure. The obligation line precedes end; every other term, including the zero
+        //◆  worker-idle bound, stays this profile's own.
         private static string RequiredFailureVideoSettings(StockRunnerCase runnerCase, string trigger = "ContinuedFailure")
         {
             var lines = new List<string>(StockRunnerCase.EvidenceSettings);
             lines.Insert(lines.Count - 1, "obligation=FailureVideo,Required," + trigger);
-            string path = runnerCase.NewFile("evidence-settings-failure-video.txt");
+            string path = runnerCase.SettingsFile;
             File.WriteAllText(path, string.Join("\n", lines) + "\n", new UTF8Encoding(false));
             return path;
         }

@@ -236,8 +236,9 @@ namespace Mega.Tests.ProductGoals
         public void StockRunnerScript_VerifiesExpectedValuesThroughThePfbnMembers_AndSettlesOneRealMismatch()
         {
             var runnerCase = StockRunnerCase.OwnStage();
-            Assert.True(File.Exists(RequiredFailureVideoSettings(runnerCase)),
-                "the owned stage policy was not written");
+            string policy = RequiredFailureVideoSettings(runnerCase);
+            Assert.Equal(runnerCase.SettingsFile, policy);
+            Assert.Contains("obligation=FailureVideo,Required,ContinuedFailure", File.ReadAllText(policy));
             SlimRun run = runnerCase.Run(
                 StockRunnerCase.Step("make"),
                 StockRunnerCase.Step("call", "BeginExecution", "pv-attempt-1", "", "pv-invocation-1",
@@ -443,14 +444,14 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ This case's own deployed settings with one active Required FailureVideo for the class a failing
-        //◆  verification elects. Local to this case and written into its OWN stage, so no other case's policy
-        //◆  moves and no default or shared settings file is touched.
+        //◆ This own-stage profile plus a Required FailureVideo for the class a failing verification elects:
+        //◆  ContinuationPermitted, whose trigger class is ContinuedFailure, so a BlockingFailure obligation
+        //◆  would match nothing and request no footage.
         private static string RequiredFailureVideoSettings(StockRunnerCase runnerCase)
         {
             var lines = new List<string>(StockRunnerCase.EvidenceSettings);
             lines.Insert(lines.Count - 1, "obligation=FailureVideo,Required,ContinuedFailure");
-            string path = runnerCase.NewFile("evidence-settings-failure-video.txt");
+            string path = runnerCase.SettingsFile;
             File.WriteAllText(path, string.Join("\n", lines) + "\n", new UTF8Encoding(false));
             return path;
         }

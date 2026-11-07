@@ -35,7 +35,7 @@ if(-not $OwnedRoot){
  $OwnedRoot=Join-Path $tempDrive ('t\gj'+[Guid]::NewGuid().ToString('N').Substring(0,6))
 }
 if(-not $EvidenceDirectory){$EvidenceDirectory=Join-Path $OwnedRoot ('evidence-'+(Get-Date).ToUniversalTime().ToString('yyyyMMddHHmmss'))}
-$allowedHosts=@('builds.dotnet.microsoft.com','get.jenkins.io','github.com')
+$allowedHosts=@('builds.dotnet.microsoft.com','get.jenkins.io','github.com','cdn.playwright.dev')
 function Stage([string]$s){Write-Output ('== '+$s+' ==')}
 function Sha([string]$p,[string]$algo='SHA256'){(Get-FileHash -LiteralPath $p -Algorithm $algo).Hash.ToLowerInvariant()}
 # Fresh-cache-only: an existing file must already match; a hash mismatch always refuses, never a silent overwrite.
@@ -44,8 +44,13 @@ function Fetch([string]$url,[string]$dest,[string]$expectedHex,[string]$algo){
  if(Test-Path -LiteralPath $dest){ if((Sha $dest $algo) -ne $expectedHex.ToLowerInvariant()){throw ('cached file hash mismatch, refusing overwrite: '+$dest)}; return }
  if(-not $PrepareDependencies){throw ('missing tool and -PrepareDependencies not set: '+$dest)}
  [IO.Directory]::CreateDirectory((Split-Path $dest -Parent))|Out-Null
- Invoke-WebRequest -Uri $url -OutFile $dest -UseBasicParsing
- if((Sha $dest $algo) -ne $expectedHex.ToLowerInvariant()){Remove-Item -LiteralPath $dest -Force; throw ('downloaded file hash mismatch: '+$url)}
+ try {
+  Invoke-WebRequest -Uri $url -OutFile $dest -UseBasicParsing
+  if((Sha $dest $algo) -ne $expectedHex.ToLowerInvariant()){throw ('downloaded file hash mismatch: '+$url)}
+ } catch {
+  if(Test-Path -LiteralPath $dest -PathType Leaf){Remove-Item -LiteralPath $dest -Force}
+  throw
+ }
 }
 function Install-PinnedSdk([string]$cand){
  $metaPath=Join-Path $ToolsRoot ('dotnet-releases-'+$SdkChannel+'.json')
@@ -116,9 +121,16 @@ function Resolve-GigaRoot(){
  if((git -C $GigaRoot rev-parse HEAD).Trim() -cne $pinnedCommit -or -not(Test-Path -LiteralPath $launcher -PathType Leaf)){throw 'cloned GIGA HEAD/launcher does not match the pinned checkout'}
  return (Resolve-Path -LiteralPath $GigaRoot).Path
 }
+# Derives the one real declared Microsoft.Playwright version from the actual owners (Resolve-DeclaredPackages),
+# rather than a second hardcoded version string: zero or more than one distinct declared version is an
+# unresolved pin and is refused, never guessed or defaulted to a prior release.
 function Resolve-PlaywrightPackageRoot(){
- $pw=Join-Path $env:USERPROFILE '.nuget\packages\microsoft.playwright\1.61.0\.playwright'
- if(-not(Test-Path -LiteralPath $pw -PathType Container)){throw 'Microsoft.Playwright 1.61.0 package absent from the NuGet cache; restore with -PrepareDependencies first'}
+ $versions=@(Resolve-DeclaredPackages $root | Where-Object{$_.Id -eq 'Microsoft.Playwright'} | Select-Object -ExpandProperty Version -Unique)
+ if($versions.Count -eq 0){throw 'Microsoft.Playwright is not declared by any real project; refusing to guess a version'}
+ if($versions.Count -gt 1){throw ('Microsoft.Playwright is declared at more than one distinct version: '+($versions -join ', '))}
+ $playwrightVersion=$versions[0]
+ $pw=Join-Path $env:USERPROFILE ('.nuget\packages\microsoft.playwright\'+$playwrightVersion+'\.playwright')
+ if(-not(Test-Path -LiteralPath $pw -PathType Container)){throw ('Microsoft.Playwright '+$playwrightVersion+' package absent from the NuGet cache; restore with -PrepareDependencies first')}
  return $pw
 }
 function Resolve-Browsers([string]$browsersPath){
@@ -127,17 +139,43 @@ function Resolve-Browsers([string]$browsersPath){
  $chrome=Join-Path $browsersPath 'chromium-1228\chrome-win64\chrome.exe'
  if(Test-Path -LiteralPath $chrome -PathType Leaf){ if((Sha $chrome) -ne $pin){throw 'cached chromium does not match the pinned image hash; no waiver'}; return }
  if(-not $PrepareDependencies){throw 'pinned chromium-1228 not cached; -PrepareDependencies not set'}
- $pw=Resolve-PlaywrightPackageRoot
- $node=Join-Path $pw 'node\win32_x64\node.exe'; $cli=Join-Path $pw 'package\cli.js'
- if(-not(Test-Path -LiteralPath $node) -or -not(Test-Path -LiteralPath $cli)){throw 'Microsoft.Playwright 1.61.0 bundled node/cli absent from the NuGet cache'}
- # --use-system-ca is a real flag of this pinned bundled node (confirmed read-only via its own --help and
- # process.allowedNodeEnvironmentFlags before this was adopted), so it is passed as a literal argument to this
- # one downloader child process only: no NODE_OPTIONS, no process-env mutation to restore, no global flag, cert/
- # TLS bypass, truststore or account change. It makes the OS trust store available to this one install alongside
- # node's bundled CA set; whether that is what lets it succeed on an actual corporate network remains unproven
- # here and is not claimed.
- & $node --use-system-ca $cli install chromium --no-shell; if($LASTEXITCODE -ne 0){throw 'playwright chromium install failed'}
- if(-not(Test-Path -LiteralPath $chrome -PathType Leaf) -or (Sha $chrome) -ne $pin){throw 'installed chromium does not match the pinned image hash; no waiver'}
+ $targetDir=Join-Path $browsersPath 'chromium-1228'
+ # An existing but invalid/partial chromium-1228 (anything short of the exact valid chrome.exe matched above)
+ # is refused here, before any Fetch/extract, so a prior interrupted publish is never quietly reused or raced.
+ if(Test-Path -LiteralPath $targetDir){throw 'chromium-1228 target already exists; refusing to overwrite'}
+ # The browser artifact is pinned independently of the runtime SDK: a generic SDK-bundled installer would fetch
+ # whatever Chromium revision that SDK's own Playwright package declares, not this fixed Chrome for Testing
+ # build. Fetch verifies this exact archive's hash before anything below is extracted.
+ $zip=Join-Path $ToolsRoot 'chrome-win64-149.0.7827.55.zip'
+ Fetch 'https://cdn.playwright.dev/builds/cft/149.0.7827.55/win64/chrome-win64.zip' $zip 'ebc0c2b75e2ea98151a7f18ff47037bfcbab44a8660e79b9ffa6520f9b7607ab' 'SHA256'
+ [IO.Directory]::CreateDirectory($browsersPath)|Out-Null
+ $ownedRoot=(Resolve-Path -LiteralPath $browsersPath).Path.TrimEnd('\')
+ # A fresh, exclusively-owned private stage under the owned browsers root: a full GUID name, and an existing
+ # path at that name is refused rather than reused, so ownership of what gets deleted/moved below stays
+ # truthful without any lock/registry/retry mechanism.
+ $stage=Join-Path $browsersPath ('.stage-1228-'+[Guid]::NewGuid().ToString('N'))
+ if(Test-Path -LiteralPath $stage){throw 'owned stage path already exists; refusing to reuse'}
+ [IO.Directory]::CreateDirectory($stage)|Out-Null
+ try{
+  Expand-Archive -LiteralPath $zip -DestinationPath $stage -Force
+  $stagedChrome=Join-Path $stage 'chrome-win64\chrome.exe'
+  if(-not(Test-Path -LiteralPath $stagedChrome -PathType Leaf) -or (Sha $stagedChrome) -ne $pin){throw 'extracted chromium does not match the pinned image hash; no waiver'}
+  # Publish is one same-volume rename of the WHOLE validated stage directly onto the absent target -- never a
+  # pre-created target directory with only the child moved into it, which would leave a partial/empty
+  # published chromium-1228 behind on any mid-move failure.
+  $targetFull=[IO.Path]::GetFullPath($targetDir)
+  if(-not $targetFull.StartsWith($ownedRoot+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'resolved chromium publish target escapes the owned browsers root; refusing'}
+  [IO.Directory]::Move([IO.Path]::GetFullPath($stage),$targetFull)
+ } finally {
+  # Cleanup is scoped to this one owned stage only, and only when its resolved absolute path is confirmed to
+  # be a strict CHILD of the owned browsers root (never equal to that root itself) -- never a composed
+  # deletion string, never the publish target, never an existing/other browser location.
+  if(Test-Path -LiteralPath $stage){
+   $stageFull=[IO.Path]::GetFullPath($stage)
+   if($stageFull.StartsWith($ownedRoot+'\',[StringComparison]::OrdinalIgnoreCase)){Remove-Item -LiteralPath $stageFull -Recurse -Force}
+  }
+ }
+ if(-not(Test-Path -LiteralPath $chrome -PathType Leaf) -or (Sha $chrome) -ne $pin){throw 'published chromium does not match the pinned image hash; no waiver'}
 }
 # Every PackageReference a real production or test project under ProductionRealization/VerificationClaims
 # actually declares, plus the shared test-only set every test project receives through Mega.Skeleton.targets'
@@ -213,10 +251,10 @@ $dotnetHome=Resolve-DotnetRoot; $env:DOTNET_ROOT=$dotnetHome; $dotnetExe=Join-Pa
 $javaExe=Resolve-Java; $war=Resolve-JenkinsWar; $gigaRoot=Resolve-GigaRoot
 Prepare-Restore $dotnetExe
 $browsersPath=Join-Path $ToolsRoot 'browsers'; Resolve-Browsers $browsersPath
-# The bundled node.exe is used above to run chromium's installer but is never put on PATH by that call;
-# the existing Controller's own Get-Command node.exe needs it there too, so prepend it here (this process only).
+# The existing Controller's own Get-Command node.exe needs the declared Microsoft.Playwright package's
+# bundled node on PATH; prepend it here (this process only).
 $nodeExe=Join-Path (Resolve-PlaywrightPackageRoot) 'node\win32_x64\node.exe'
-if(-not(Test-Path -LiteralPath $nodeExe -PathType Leaf)){throw 'Microsoft.Playwright 1.61.0 bundled node.exe absent from the NuGet cache'}
+if(-not(Test-Path -LiteralPath $nodeExe -PathType Leaf)){throw 'the declared Microsoft.Playwright package''s bundled node.exe is absent from the NuGet cache'}
 $env:PATH=(Split-Path $nodeExe)+';'+$env:PATH
 if(-not(Get-Command git.exe -CommandType Application -ErrorAction SilentlyContinue)){throw 'git.exe must already resolve on PATH for the controller'}
 Write-Output ('TOOLS dotnet='+$dotnetExe+' java='+$javaExe+' war='+$war+' giga='+$gigaRoot+' browsers='+$browsersPath+' node='+$nodeExe)
