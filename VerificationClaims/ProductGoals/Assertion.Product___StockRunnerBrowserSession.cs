@@ -359,23 +359,25 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(JsonValueKind.Null, answer.GetProperty("after").ValueKind);
                 JsonElement triggers = answer.GetProperty("triggers");
                 Assert.NotEqual(JsonValueKind.Null, triggers.ValueKind);
-                string triggerJobId = null;
+                string failingAdmissionId = null, failingSequence = null;
                 int continued = 0;
                 foreach (JsonElement trigger in triggers.EnumerateArray())
                 {
                     if (trigger.GetProperty("class").GetString() != "ContinuedFailure") continue;
                     continued++;
-                    //◆ The trigger names the command whose own failure elected it, so the fact is attributable
-                    //◆ rather than a loose marker.
-                    Assert.NotEqual(JsonValueKind.Null, trigger.GetProperty("command").ValueKind);
-                    //◆ And it names the one job that failure actually caused, so the artifact below is bound to
-                    //◆ this mismatch rather than merely present in the same execution.
-                    JsonElement jobIds = trigger.GetProperty("jobIds");
-                    Assert.Equal(1, jobIds.GetArrayLength());
-                    triggerJobId = jobIds[0].GetString();
+                    //◆ The trigger names the command whose own failure elected it, by the same public identity
+                    //◆ the indexed rows below are attributed with. That attribution is this course's link to the
+                    //◆ footage: a command row records no job of its own, so its job relation stays unestablished
+                    //◆ here rather than naming a job formed afterwards.
+                    JsonElement command = trigger.GetProperty("command");
+                    Assert.NotEqual(JsonValueKind.Null, command.ValueKind);
+                    Assert.Equal(executionId, command.GetProperty("executionId").GetString());
+                    failingAdmissionId = command.GetProperty("admissionId").GetString();
+                    failingSequence = command.GetProperty("sequence").GetString();
                 }
                 Assert.Equal(1, continued);
-                Assert.False(string.IsNullOrEmpty(triggerJobId));
+                Assert.False(string.IsNullOrEmpty(failingAdmissionId));
+                Assert.False(string.IsNullOrEmpty(failingSequence));
 
                 //◆ Exactly one job, really completed, with its own output: an owed or acting progress is this
                 //◆ course's failure, never an acceptable end state.
@@ -384,13 +386,34 @@ namespace Mega.Tests.ProductGoals
                 JsonElement entry = jobs[0];
                 JsonElement job = entry.GetProperty("job");
                 string jobId = job.GetProperty("jobId").GetString();
-                Assert.Equal(triggerJobId, jobId);
                 JsonElement progress = entry.GetProperty("progress");
                 Assert.NotEqual(JsonValueKind.Null, progress.ValueKind);
                 Assert.Equal("Completed", progress.GetProperty("standing").GetString());
                 JsonElement output = progress.GetProperty("output");
                 Assert.NotEqual(JsonValueKind.Null, output.ValueKind);
                 Assert.Equal(jobId, output.GetProperty("jobId").GetString());
+
+                //◆ The job names the frame windows it was actually formed from, and every indexed source frame
+                //◆ carries that failing command's own identity and sits in one of those windows. This is what
+                //◆ binds the footage to the mismatch: an input set that is empty, unattributed or windowed
+                //◆ elsewhere fails here instead of passing as some other job's material.
+                JsonElement jobWindows = job.GetProperty("windowIds");
+                Assert.NotEqual(JsonValueKind.Null, jobWindows.ValueKind);
+                var ownedWindows = new List<string>();
+                foreach (JsonElement windowId in jobWindows.EnumerateArray())
+                    ownedWindows.Add(windowId.GetString());
+                Assert.NotEmpty(ownedWindows);
+                List<JsonElement> inputs = Roles(answer, "VideoInput");
+                Assert.True(inputs.Count > 0, "the accepted job named no source frame among the indexed inputs");
+                foreach (JsonElement input in inputs)
+                {
+                    Assert.True(Attributed(input.GetProperty("commands"), executionId, failingAdmissionId,
+                        failingSequence), "an indexed source frame names no failing command: " + input);
+                    JsonElement windowIds = input.GetProperty("windowIds");
+                    Assert.NotEqual(JsonValueKind.Null, windowIds.ValueKind);
+                    Assert.Equal(1, windowIds.GetArrayLength());
+                    Assert.Contains(windowIds[0].GetString(), ownedWindows);
+                }
 
                 //◆ One indexed video artifact, qualified by the one MP4 layout rule and bound to that output.
                 List<JsonElement> outputs = Roles(answer, "VideoOutput");
@@ -417,23 +440,6 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(bytes.Length > 12, "the encoded output is too small to carry a container");
                 Assert.Equal("ftyp", Encoding.ASCII.GetString(bytes, 4, 4));
 
-                //◆ The job names the frame windows it was actually formed from, and every indexed source frame
-                //◆ belongs to one of them: an empty input set is a failure, not an empty success.
-                JsonElement jobWindows = job.GetProperty("windowIds");
-                Assert.NotEqual(JsonValueKind.Null, jobWindows.ValueKind);
-                var ownedWindows = new List<string>();
-                foreach (JsonElement windowId in jobWindows.EnumerateArray())
-                    ownedWindows.Add(windowId.GetString());
-                Assert.NotEmpty(ownedWindows);
-                List<JsonElement> inputs = Roles(answer, "VideoInput");
-                Assert.True(inputs.Count > 0, "the accepted job named no source frame among the indexed inputs");
-                foreach (JsonElement input in inputs)
-                {
-                    JsonElement windowIds = input.GetProperty("windowIds");
-                    Assert.NotEqual(JsonValueKind.Null, windowIds.ValueKind);
-                    Assert.Equal(1, windowIds.GetArrayLength());
-                    Assert.Contains(windowIds[0].GetString(), ownedWindows);
-                }
                 //◆ No stills were obliged here, so none may be presented.
                 Assert.Empty(Roles(answer, "AdmittedStill"));
 
@@ -463,6 +469,23 @@ namespace Mega.Tests.ProductGoals
                 if (item.GetProperty("source").GetString() == source) return item;
             Assert.True(false, "no completeness item named " + source + ": " + completeness);
             return default(JsonElement);
+        }
+
+        //◆ Whether an indexed row's own command attribution contains that exact public identity. Unread
+        //◆  attribution is null and carries nothing, so it never satisfies a link the caller requires, and a
+        //◆  partially written reference is compared on all three fields rather than on the admission alone.
+        private static bool Attributed(JsonElement commands, string executionId, string admissionId,
+            string sequence)
+        {
+            if (commands.ValueKind != JsonValueKind.Array) return false;
+            foreach (JsonElement command in commands.EnumerateArray())
+            {
+                if (command.ValueKind != JsonValueKind.Object) continue;
+                if (command.GetProperty("executionId").GetString() == executionId
+                    && command.GetProperty("admissionId").GetString() == admissionId
+                    && command.GetProperty("sequence").GetString() == sequence) return true;
+            }
+            return false;
         }
 
         //◆ Every indexed row of a rows answer carrying that role, in the answer's own order. An answer with no
