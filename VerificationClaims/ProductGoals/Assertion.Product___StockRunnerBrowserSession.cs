@@ -3,7 +3,9 @@
 //◇ Minimal sufficiency: One stock runner and local page avoid a custom runner implementation.
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
+using System.Text;
 using System.Text.Json;
 using Xunit;
 
@@ -139,6 +141,362 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal("Found", document.RootElement.GetProperty("answer").GetProperty("status").GetString());
         }
 
+
+        //◆ The PFBN read member is reached the way a company script reaches it: the stock runner's own binder
+        //◆ calls it by name on this same fixture object, inside one real session over this case's own local page,
+        //◆ and its return value is what the runner receives. An authored verification row after the reads still
+        //◆ passes, the session ends, release is confirmed and the same host is observed exited, so the reads leave
+        //◆ the script healthy and own no cleanup of their own.
+        //◆ The four reads are the four meanings the Property field selects: a DOM attribute, the raw text, the
+        //◆ native control value -- which is the empty string here, not an absence -- and the immediate
+        //◆ element-children count of an element that has none.
+        //◆ The four are sequential calls on the same fixture object, and each answers its own value, so none is a
+        //◆ replay of an earlier one: a route that reused one command for repeated calls would answer the first
+        //◆ read's value four times.
+        //◇ Each expected value comes from this case's own fixed page, not from a second read of the browser:
+        //◇ #greeting is an h1 whose id is "greeting" and whose only child is text, and #field is an empty input.
+        //◇ This course deliberately asks for no unset attribute: the stock runner's own rendering of a null
+        //◇ string return is not established here, and that case is held by the unit and join scopes instead.
+        [Fact]
+        public void StockRunnerScript_ReadsNamedValuesThroughThePfbnMember_ThenKeepsTheScriptHealthyToRelease()
+        {
+            var runnerCase = new StockRunnerCase();
+            SlimRun run = runnerCase.Run(
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecution", "pf-attempt-1", "", "pf-invocation-1",
+                    "pf-runner-1", "pf-script-1", "", "", ""),
+                //◆ The host handle is pinned here, while that process is alive: a later call alone finds an
+                //◆  already exited host and can only answer unavailable, which proves no exact exit. This step
+                //◆  is a SlimSteps report line, not a Slim answer, so it moves no answer index below.
+                StockRunnerCase.Step("await-host-exit", runnerCase.RuntimeImage, "200"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
+                    "EstablishSession", runnerCase.Page),
+                StockRunnerCase.Step("call", "HGetElementAttributeAndAttributeName", "#greeting", "id"),
+                StockRunnerCase.Step("call", "HGetElementAttributeAndAttributeName", "#greeting", "textContent"),
+                StockRunnerCase.Step("call", "HGetElementAttributeAndAttributeName", "#field", "value"),
+                StockRunnerCase.Step("call", "HGetElementAttributeAndAttributeName", "#greeting",
+                    "childElementCount"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "2", CourseGroup,
+                    "VerifyProperty", "#greeting\ttext\tHello Mega"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "3", CourseGroup, "EndSession", ""),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"),
+                StockRunnerCase.Step("await-host-exit", runnerCase.RuntimeImage, "20000"));
+
+            Assert.True(run.Launch.NormalCompletion, run.Describe());
+            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
+            Assert.Equal(11, run.Answers.Length);
+            Assert.Equal("0", run.RunnerExit);
+            Assert.True(run.Drained, run.Describe());
+
+            Assert.Equal(PassedRow, run.Answers[2]);
+            Assert.Equal("greeting", run.Answers[3]);
+            Assert.Equal("Hello Mega", run.Answers[4]);
+            Assert.Equal("", run.Answers[5]);
+            Assert.Equal("0", run.Answers[6]);
+            //◆ The row after the reads is this course's healthy-progress witness: a latched fixture would refuse
+            //◆ it with nothing sent, and a read that stopped the script would never reach release below.
+            Assert.Equal(PassedRow, run.Answers[7]);
+            Assert.Equal(PassedRow, run.Answers[8]);
+            Assert.Contains(run.Answers[9], new[] { "Released: Succeeded", "Released: outcome unknown" });
+            Assert.Equal(Void, run.Answers[10]);
+
+            //◆ The same observed host, running when it was pinned and exited with code 0 after Dispose: an
+            //◆ unavailable late reading is never accepted as an exit, and no image-wide kill or watcher is used.
+            List<HostExit> hostExits = ReadHostExits(run);
+            Assert.Equal(2, hostExits.Count);
+            Assert.Equal("running", hostExits[0].Standing);
+            Assert.NotNull(hostExits[0].Pid);
+            Assert.NotNull(hostExits[0].Created);
+            Assert.Equal("exited", hostExits[1].Standing);
+            Assert.Equal("0", hostExits[1].ExitCode);
+            Assert.Equal(hostExits[0].Pid, hostExits[1].Pid);
+            Assert.Equal(hostExits[0].Created, hostExits[1].Created);
+        }
+
+        //◆ The PFBN verifying members are Mega's own assertions, reached the way a company script reaches them:
+        //◆ the stock runner's own binder calls them by name on this fixture object, inside one real session over
+        //◆ this case's own local page. All six comparisons answer from a real browser read; the one that does not
+        //◆ hold is a settled mismatch, which is Mega's OWN failure fact rather than a framework comparison after
+        //◆ the fact, and the record carries the failure-footage trigger that fact elects.
+        //◆ The mismatch is continuation-permitted, so the authored row after it still passes, the session ends and
+        //◆ release is confirmed: one failing assertion neither stops the script nor holds back its release.
+        //◇ Every expected value comes from this case's own fixed page: #greeting is an h1 whose text is exactly
+        //◇ "Hello Mega" and whose id is "greeting". The negated pair is checked against text that IS there, so a
+        //◇ negation applied to the verdict instead of to the read value would pass them for the wrong reason.
+        //◆ This case alone declares an ACTIVE Required FailureVideo for that ContinuedFailure, on its OWN stage,
+        //◆ so the mismatch must really produce one formed job and one finished MP4 this case then verifies from
+        //◆ the artifact's own bytes. That is the first PFBN failure-artifact join: no job, an owed-only progress,
+        //◆ an empty frame set or an unreadable output FAILS this case rather than reading as "not required".
+        //◇ Every other case here keeps the cheap default with no video obligation; this one needs its own stage
+        //◇ because a case that edits policy may not share the immutable one.
+        //◇ A declared local first-slice length, measured off this one short course: it is not the product's
+        //◇ 20-minute profile and makes no showcase or cost claim.
+        [Fact]
+        public void StockRunnerScript_VerifiesExpectedValuesThroughThePfbnMembers_AndSettlesOneRealMismatch()
+        {
+            var runnerCase = StockRunnerCase.OwnStage();
+            string policy = RequiredFailureVideoSettings(runnerCase);
+            Assert.Equal(runnerCase.SettingsFile, policy);
+            Assert.Contains("obligation=FailureVideo,Required,ContinuedFailure", File.ReadAllText(policy));
+            SlimRun run = runnerCase.Run(
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecution", "pv-attempt-1", "", "pv-invocation-1",
+                    "pv-runner-1", "pv-script-1", "", "", ""),
+                //◆ The host handle is pinned while that process is alive; a late-only reading finds an already
+                //◆  exited host and can only answer unavailable, which proves no exact exit.
+                StockRunnerCase.Step("await-host-exit", runnerCase.RuntimeImage, "200"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
+                    "EstablishSession", runnerCase.Page),
+                StockRunnerCase.Step("call", "HVerifyElementAttributeEquals", "#greeting", "textContent",
+                    "Hello Mega"),
+                StockRunnerCase.Step("call", "HVerifyElementAttributeEqualsIgnoreCase", "#greeting",
+                    "textContent", "hello mega"),
+                StockRunnerCase.Step("call", "HVerifyElementAttributeContains", "#greeting", "textContent",
+                    "Mega"),
+                StockRunnerCase.Step("call", "HVerifyElementAttributeStartsWith", "#greeting", "id", "greet"),
+                StockRunnerCase.Step("call", "HVerifyElementAttributeNotEquals", "#greeting", "textContent",
+                    "Goodbye Mega"),
+                StockRunnerCase.Step("call", "HVerifyElementAttributeNotContains", "#greeting", "textContent",
+                    "Goodbye"),
+                StockRunnerCase.Step("call", "HVerifyElementAttributeEquals", "#greeting", "textContent",
+                    "Not the text on this page"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "2", CourseGroup,
+                    "VerifyProperty", "#greeting\ttext\tHello Mega"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "3", CourseGroup, "EndSession", ""),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"),
+                StockRunnerCase.Step("await-host-exit", runnerCase.RuntimeImage, "20000"));
+
+            Assert.True(run.Launch.NormalCompletion, run.Describe());
+            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
+            Assert.Equal(14, run.Answers.Length);
+            Assert.Equal("0", run.RunnerExit);
+            Assert.True(run.Drained, run.Describe());
+
+            Assert.Equal(PassedRow, run.Answers[2]);
+            //◇ The stock runner's own casing for a returned boolean is not pinned by this case; which answer is
+            //◇ true and which is false is.
+            for (int at = 3; at <= 8; at++) Assert.Equal("true", run.Answers[at], ignoreCase: true);
+            Assert.Equal("false", run.Answers[9], ignoreCase: true);
+            //◆ The row after the settled mismatch is this course's healthy-progress witness.
+            Assert.Equal(PassedRow, run.Answers[10]);
+            Assert.Equal(PassedRow, run.Answers[11]);
+            //◆ Release is confirmed even though one assertion failed; a failing row never holds it back. The
+            //◆ execution's own terminal outcome is a separate claim this case does not make.
+            Assert.StartsWith("Released: ", run.Answers[12]);
+            Assert.Equal(Void, run.Answers[13]);
+
+            //◆ The same observed host, running when it was pinned and exited with code 0 after Dispose.
+            List<HostExit> hostExits = ReadHostExits(run);
+            Assert.Equal(2, hostExits.Count);
+            Assert.Equal("running", hostExits[0].Standing);
+            Assert.NotNull(hostExits[0].Pid);
+            Assert.NotNull(hostExits[0].Created);
+            Assert.Equal("exited", hostExits[1].Standing);
+            Assert.Equal("0", hostExits[1].ExitCode);
+            Assert.Equal(hostExits[0].Pid, hostExits[1].Pid);
+            Assert.Equal(hostExits[0].Created, hostExits[1].Created);
+
+            //◆ Mega's own record of that mismatch: the failing command's own failure-footage trigger, in this
+            //◆ execution's own reviewed rows. A framework-side comparison would leave no such fact at all.
+            Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
+            CommandRun locate = runnerCase.Command(environment, "--mega-review", "locate", "--run", "pv-runner-1",
+                "--test", "pv-script-1", "--attempt", "pv-attempt-1", "--format", "json");
+            Assert.True(locate.Launch.NormalCompletion && locate.Launch.SingleProcess, locate.Describe());
+            Assert.Equal(0, locate.Launch.ExitCode);
+            string executionId = null, activationId = null;
+            using (JsonDocument document = JsonDocument.Parse(locate.Output))
+            {
+                JsonElement items = document.RootElement.GetProperty("answer").GetProperty("items");
+                Assert.Equal(1, items.GetArrayLength());
+                foreach (JsonElement item in items.EnumerateArray())
+                {
+                    JsonElement binding = item.GetProperty("binding");
+                    executionId = binding.GetProperty("executionId").GetString();
+                    activationId = binding.GetProperty("activationId").GetString();
+                }
+            }
+            //◆ The existing bounded public shipping wait is what establishes readiness here: no busy retry and
+            //◆ no fixed pause stands in for it, so an unfinished job fails this course rather than passing late.
+            string report = runnerCase.NewFile("verification-final-wait-report.txt");
+            CommandRun finalWait = runnerCase.Command(environment, "--mega-final-wait", "--report-file", report,
+                "--execution", executionId, activationId, "--timeout-seconds", "120", "--poll-ms", "500");
+            Assert.True(finalWait.Launch.NormalCompletion && finalWait.Launch.SingleProcess,
+                finalWait.Describe());
+            Assert.Equal(0, finalWait.Launch.ExitCode);
+            Assert.True(File.Exists(report), "the final-wait report was never written");
+
+            //◆ The promised footage was actually produced, read from this execution's own public overview: the
+            //◆ obligation this case declared is Complete for the class the failing row elected, never a weakened
+            //◆ accept-zero-video expectation.
+            CommandRun overview = runnerCase.Command(environment, "--mega-review", "overview", "--execution",
+                executionId, "--activation", activationId, "--format", "json");
+            Assert.True(overview.Launch.NormalCompletion && overview.Launch.SingleProcess, overview.Describe());
+            Assert.Equal(0, overview.Launch.ExitCode);
+            using (JsonDocument document = JsonDocument.Parse(overview.Output))
+            {
+                JsonElement answer = document.RootElement.GetProperty("answer");
+                Assert.Equal("Found", answer.GetProperty("status").GetString());
+                Assert.Equal("Published", answer.GetProperty("readiness").GetProperty("kind").GetString());
+                JsonElement video = CompletenessItem(answer.GetProperty("readiness")
+                    .GetProperty("completeness"), "FailureVideo");
+                Assert.Equal("ContinuedFailure", video.GetProperty("triggerClass").GetString());
+                Assert.Equal("Complete", video.GetProperty("standing").GetString());
+            }
+
+            CommandRun rows = runnerCase.Command(environment, "--mega-review", "rows", "--execution", executionId,
+                "--activation", activationId, "--format", "json", "--max-items", "200", "--max-bytes", "4194304");
+            Assert.True(rows.Launch.NormalCompletion && rows.Launch.SingleProcess, rows.Describe());
+            Assert.Equal(0, rows.Launch.ExitCode);
+            using (JsonDocument document = JsonDocument.Parse(rows.Output))
+            {
+                JsonElement answer = document.RootElement.GetProperty("answer");
+                Assert.Equal("Found", answer.GetProperty("status").GetString());
+                Assert.Equal("None", answer.GetProperty("fault").GetString());
+                //◆ This short course's whole record fits one page, so every group below is complete: a
+                //◆ continuation cursor would mean the sets read here are partial and is this course's failure.
+                Assert.Equal(JsonValueKind.Null, answer.GetProperty("after").ValueKind);
+                JsonElement triggers = answer.GetProperty("triggers");
+                Assert.NotEqual(JsonValueKind.Null, triggers.ValueKind);
+                string failingAdmissionId = null, failingSequence = null;
+                int continued = 0;
+                foreach (JsonElement trigger in triggers.EnumerateArray())
+                {
+                    if (trigger.GetProperty("class").GetString() != "ContinuedFailure") continue;
+                    continued++;
+                    //◆ The trigger names the command whose own failure elected it, by the same public identity
+                    //◆ the indexed rows below are attributed with. That attribution is this course's link to the
+                    //◆ footage: a command row records no job of its own, so its job relation stays unestablished
+                    //◆ here rather than naming a job formed afterwards.
+                    JsonElement command = trigger.GetProperty("command");
+                    Assert.NotEqual(JsonValueKind.Null, command.ValueKind);
+                    Assert.Equal(executionId, command.GetProperty("executionId").GetString());
+                    failingAdmissionId = command.GetProperty("admissionId").GetString();
+                    failingSequence = command.GetProperty("sequence").GetString();
+                }
+                Assert.Equal(1, continued);
+                Assert.False(string.IsNullOrEmpty(failingAdmissionId));
+                Assert.False(string.IsNullOrEmpty(failingSequence));
+
+                //◆ Exactly one job, really completed, with its own output: an owed or acting progress is this
+                //◆ course's failure, never an acceptable end state.
+                JsonElement jobs = answer.GetProperty("jobs");
+                Assert.Equal(1, jobs.GetArrayLength());
+                JsonElement entry = jobs[0];
+                JsonElement job = entry.GetProperty("job");
+                string jobId = job.GetProperty("jobId").GetString();
+                JsonElement progress = entry.GetProperty("progress");
+                Assert.NotEqual(JsonValueKind.Null, progress.ValueKind);
+                Assert.Equal("Completed", progress.GetProperty("standing").GetString());
+                JsonElement output = progress.GetProperty("output");
+                Assert.NotEqual(JsonValueKind.Null, output.ValueKind);
+                Assert.Equal(jobId, output.GetProperty("jobId").GetString());
+
+                //◆ The job names the frame windows it was actually formed from, and every indexed source frame
+                //◆ carries that failing command's own identity and sits in one of those windows. This is what
+                //◆ binds the footage to the mismatch: an input set that is empty, unattributed or windowed
+                //◆ elsewhere fails here instead of passing as some other job's material.
+                JsonElement jobWindows = job.GetProperty("windowIds");
+                Assert.NotEqual(JsonValueKind.Null, jobWindows.ValueKind);
+                var ownedWindows = new List<string>();
+                foreach (JsonElement windowId in jobWindows.EnumerateArray())
+                    ownedWindows.Add(windowId.GetString());
+                Assert.NotEmpty(ownedWindows);
+                List<JsonElement> inputs = Roles(answer, "VideoInput");
+                Assert.True(inputs.Count > 0, "the accepted job named no source frame among the indexed inputs");
+                foreach (JsonElement input in inputs)
+                {
+                    Assert.True(Attributed(input.GetProperty("commands"), executionId, failingAdmissionId,
+                        failingSequence), "an indexed source frame names no failing command: " + input);
+                    JsonElement windowIds = input.GetProperty("windowIds");
+                    Assert.NotEqual(JsonValueKind.Null, windowIds.ValueKind);
+                    Assert.Equal(1, windowIds.GetArrayLength());
+                    Assert.Contains(windowIds[0].GetString(), ownedWindows);
+                }
+
+                //◆ One indexed video artifact, qualified by the one MP4 layout rule and bound to that output.
+                List<JsonElement> outputs = Roles(answer, "VideoOutput");
+                Assert.Single(outputs);
+                JsonElement artifact = outputs[0].GetProperty("artifact");
+                Assert.NotEqual(JsonValueKind.Null, artifact.ValueKind);
+                Assert.Equal(jobId, artifact.GetProperty("jobId").GetString());
+                Assert.Equal("mp4-mega-encoder-layout-v1", artifact.GetProperty("qualificationRule").GetString());
+                Assert.Equal(output.GetProperty("artifactId").GetString(),
+                    artifact.GetProperty("artifactId").GetString());
+
+                //◆ The finished file itself: its recorded length is the file's own length and its first box is a
+                //◆ real container header, read from this execution's own relative path. Nothing is fabricated and
+                //◆ no length is inferred from the record alone.
+                string relativePath = artifact.GetProperty("relativePath").GetString();
+                Assert.False(string.IsNullOrEmpty(relativePath));
+                Assert.False(Path.IsPathRooted(relativePath), "an artifact path is relative: " + relativePath);
+                string produced = Path.Combine(runnerCase.DataRoot, executionId.ToLowerInvariant(),
+                    relativePath.Replace('/', '\\'));
+                Assert.True(File.Exists(produced), "the recorded artifact names no file: " + produced);
+                byte[] bytes = File.ReadAllBytes(produced);
+                Assert.Equal(bytes.Length.ToString(CultureInfo.InvariantCulture),
+                    artifact.GetProperty("content").GetProperty("length").GetString());
+                Assert.True(bytes.Length > 12, "the encoded output is too small to carry a container");
+                Assert.Equal("ftyp", Encoding.ASCII.GetString(bytes, 4, 4));
+
+                //◆ No stills were obliged here, so none may be presented.
+                Assert.Empty(Roles(answer, "AdmittedStill"));
+
+                //◆ Owned cleanup after that verified completion: the temporary frames this job consumed are gone.
+                string frames = Path.Combine(runnerCase.DataRoot, executionId.ToLowerInvariant(), "frames");
+                Assert.Empty(Directory.Exists(frames)
+                    ? Directory.GetFiles(frames, "frame-*.jpg") : new string[0]);
+            }
+        }
+
+        //◆ This own-stage profile plus a Required FailureVideo for the class a failing verification elects:
+        //◆  ContinuationPermitted, whose trigger class is ContinuedFailure, so a BlockingFailure obligation
+        //◆  would match nothing and request no footage.
+        private static string RequiredFailureVideoSettings(StockRunnerCase runnerCase)
+        {
+            var lines = new List<string>(StockRunnerCase.EvidenceSettings);
+            lines.Insert(lines.Count - 1, "obligation=FailureVideo,Required,ContinuedFailure");
+            string path = runnerCase.SettingsFile;
+            File.WriteAllText(path, string.Join("\n", lines) + "\n", new UTF8Encoding(false));
+            return path;
+        }
+
+        //◆ One named completeness item of a readiness answer, or a failure naming the source it was absent from.
+        private static JsonElement CompletenessItem(JsonElement completeness, string source)
+        {
+            foreach (JsonElement item in completeness.GetProperty("items").EnumerateArray())
+                if (item.GetProperty("source").GetString() == source) return item;
+            Assert.True(false, "no completeness item named " + source + ": " + completeness);
+            return default(JsonElement);
+        }
+
+        //◆ Whether an indexed row's own command attribution contains that exact public identity. Unread
+        //◆  attribution is null and carries nothing, so it never satisfies a link the caller requires, and a
+        //◆  partially written reference is compared on all three fields rather than on the admission alone.
+        private static bool Attributed(JsonElement commands, string executionId, string admissionId,
+            string sequence)
+        {
+            if (commands.ValueKind != JsonValueKind.Array) return false;
+            foreach (JsonElement command in commands.EnumerateArray())
+            {
+                if (command.ValueKind != JsonValueKind.Object) continue;
+                if (command.GetProperty("executionId").GetString() == executionId
+                    && command.GetProperty("admissionId").GetString() == admissionId
+                    && command.GetProperty("sequence").GetString() == sequence) return true;
+            }
+            return false;
+        }
+
+        //◆ Every indexed row of a rows answer carrying that role, in the answer's own order. An answer with no
+        //◆  index at all throws here rather than reading as an empty set, so a missing index cannot pass.
+        private static List<JsonElement> Roles(JsonElement answer, string role)
+        {
+            var found = new List<JsonElement>();
+            foreach (JsonElement entry in answer.GetProperty("index").EnumerateArray())
+                if (entry.GetProperty("role").GetString() == role) found.Add(entry);
+            return found;
+        }
 
         //◆ One parsed "host-exit <pid> <created> <waited> <standing> <exitCode> <reason>" SlimSteps report
         //◆  line; SlimRun's own constructor does not parse this kind. A "~" field decodes to null like any other.

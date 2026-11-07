@@ -19,7 +19,7 @@ namespace Mega.Automation.RunnerIntegration
     //◆  refused before anything is sent. Every other public member, including the packed row member kept until
     //◆  its callers migrate, throws as above.
     //◇ FitSharp offers no cancellation, so calls forward CancellationToken.None.
-    public sealed class Mega : IDisposable
+    public sealed partial class Mega : IDisposable
     {
         //◆ Not a setting: the host image comes from this deployment, so a refusal about it names the deployed
         //◆  image rather than a value an operator could set, and no environment name can replace it.

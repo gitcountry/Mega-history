@@ -80,7 +80,6 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(FrameControlStatus.Started, participants.Browser.Frames.StartFrames(new StartFramesRequest(participants.Binding, Bounds, participants.Cut(Budget)), sink, CancellationToken.None).Status);
                 ProcessRef root;
                 SessionAnswer established = Established(participants, out root);
-                Assert.Equal(CaptureAttachment.Attached, established.Capture);
                 EffectFacts typed = participants.Browser.Effects.Perform(new PerformRequest(established.Session, CommandIntent.EnterText, "#name", "alice", ImmutableArray<string>.Empty, participants.Attempt("type-1"), TimeSpan.FromMilliseconds(100), participants.Cut(Budget), BrowserReadSelection.None), CancellationToken.None);
                 Assert.Equal(EffectStatus.Concluded, typed.Status);
                 Assert.Equal(ObjectiveResultKind.Succeeded, typed.Conclusion);

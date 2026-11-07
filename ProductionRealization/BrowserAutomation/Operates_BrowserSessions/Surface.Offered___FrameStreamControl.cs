@@ -9,6 +9,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
     {
         //◆ StartFrames [REQ-027, REQ-007]: Bind the sink for this execution and deliver bounded frames to
         //◆  it until retired; enforce bytes and dimensions before delivery.
+        //◆ This call binds before it opens ingress, and only an opened ingress is an active configuration:
+        //◆  between the two, Read answers NotConfigured and Enqueue answers NotStarted, so no reader can take
+        //◆  bounds from a binding that cannot admit. A start whose delivery fails operationally leaves that binding
+        //◆  bound and never opened; it is kept rather than undone, and RetireFrames closes exactly that state with
+        //◆  no invented loss and no mark. The failure itself is the starting owner's to record; this unit publishes
+        //◆  only what stands.
         FrameControlAnswer StartFrames(StartFramesRequest request, IFrameSink sink, CancellationToken cancellation);
 
         //◆ the exact once-bound execution's nonblocking admitted JPEG sequence, retained after RetireFrames

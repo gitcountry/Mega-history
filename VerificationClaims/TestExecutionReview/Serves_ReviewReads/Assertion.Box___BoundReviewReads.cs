@@ -780,8 +780,10 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         private static RecordedEvidence GapRow()
         {
             EvidenceObligation obligation = new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Optional, null);
-            GapFact gap = new GapFact("gap-0", "resource", GapKind.Unknown, "no original source loss established",
-                null, null, new MissingExtent(Observed(0), Observed(1), "no samples"), obligation, Observed(0));
+            //◇ This synthetic row's own origin is genuinely unestablished, as its reason states.
+            GapFact gap = new GapFact("gap-0", "resource", null, GapKind.Unknown,
+                "no original source loss established", null, null,
+                new MissingExtent(Observed(0), Observed(1), "no samples"), obligation, Observed(0));
             return new RecordedEvidence(0, EvidenceFactKind.Gap, null, null, null, null, gap, null, null, null, null, null);
         }
 

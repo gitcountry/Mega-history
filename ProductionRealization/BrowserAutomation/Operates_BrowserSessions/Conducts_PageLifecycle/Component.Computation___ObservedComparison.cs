@@ -1,18 +1,86 @@
-//◆ Compares provider observations with authored expectations in cell order.
+//◆ Compares provider observations with authored expectations in cell order, under one closed rule set.
 //◆ Best-known arts: pure functions; explicit comparison policy.
-//◇ Minimal sufficiency: one ordinal comparison rule; no provider-side policy.
+//◇ Minimal sufficiency: four measured literal rules over code units; no pattern engine or provider-side policy.
+using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    //◆ the provider observes and never compares; this is the one comparison rule. Cells are taken in the
-    //◆  provider's detail-then-cell order and paired with ExpectedValues by position.
+    //◆ the provider observes and never compares; this is the one place a comparison happens. Cells are taken
+    //◆  in the provider's detail-then-cell order and paired with ExpectedValues by position.
+    //◆ This owner also holds the one negation. A caller never negates a verdict: an operation that asserts a
+    //◆  comparison does NOT hold states that polarity here, and it is applied to each genuinely observed value.
+    //◆  Negating the whole verdict instead would turn "nothing was observed" into a pass, so a missing target, an
+    //◆  attribute that is not set and an unreadable page would each satisfy a negative check.
     internal static class ObservedComparison
     {
+        //◆ The matcher name a cell records for each rule and polarity, so a recorded comparison says which rule
+        //◆  actually decided it. Matcher stays the ordinal-equality name, which is what every operation that
+        //◆  states no rule still records.
         internal const string Matcher = "ordinal-equals";
+        internal const string ContainsMatcher = "contains";
+        internal const string StartsWithMatcher = "starts-with";
+        internal const string AsciiEqualsMatcher = "equals-ascii-ignore-case";
+        internal const string NotMatcher = "not-ordinal-equals";
+        internal const string NotContainsMatcher = "not-contains";
+        internal const string NotStartsWithMatcher = "not-starts-with";
+        internal const string NotAsciiEqualsMatcher = "not-equals-ascii-ignore-case";
         private static readonly ImmutableArray<string> Visible = ImmutableArray.Create("true");
+
+        //◆ The one applied comparison. Neither argument is a pattern and neither is normalized, trimmed or
+        //◆  case-folded except exactly as EqualsAsciiIgnoreCase states; the two searching rules are the
+        //◆  framework's own, asked for ordinally by name.
+        //◆ A null expected or observed value matches nothing under any rule: it is no text to compare, not an
+        //◆  empty one. An empty expected value is legitimate and every rule answers it exactly: equality only
+        //◆  against another empty value, Contains and StartsWith against any value at all.
+        //◆ Every declared rule has its own branch and ANY other code matches nothing. There is no fallback rule,
+        //◆  so an undeclared code is never quietly read as one of these and no later member could inherit
+        //◆  another's comparison; a caller refuses such a code before it reaches an operation at all.
+        internal static bool Matches(MatchRule rule, string observed, string expected)
+        {
+            if (observed == null || expected == null) return false;
+            if (rule == MatchRule.OrdinalEquals) return string.Equals(observed, expected);
+            if (rule == MatchRule.StartsWith) return observed.StartsWith(expected, StringComparison.Ordinal);
+            if (rule == MatchRule.Contains) return observed.IndexOf(expected, StringComparison.Ordinal) >= 0;
+            if (rule == MatchRule.EqualsAsciiIgnoreCase) return AsciiEquals(observed, expected);
+            return false;
+        }
+
+        //◆ Whether a rule code is one this comparison declares, so a request carrying any other is refused
+        //◆  before it reaches an operation. A value outside the closed set is no comparison, not a default one.
+        internal static bool Declared(MatchRule rule)
+        {
+            return rule == MatchRule.OrdinalEquals || rule == MatchRule.Contains
+                || rule == MatchRule.StartsWith || rule == MatchRule.EqualsAsciiIgnoreCase;
+        }
+
+        //◆ Equal length and every code unit equal after folding A-Z to a-z and nothing else, so no other
+        //◆  alphabet's case, no dotless i and no single-character expansion takes part.
+        private static bool AsciiEquals(string observed, string expected)
+        {
+            if (observed.Length != expected.Length) return false;
+            for (int at = 0; at < observed.Length; at++)
+                if (Folded(observed[at]) != Folded(expected[at])) return false;
+            return true;
+        }
+
+        private static char Folded(char unit)
+        {
+            return unit >= 'A' && unit <= 'Z' ? (char)(unit - 'A' + 'a') : unit;
+        }
+
+        //◆ One literal name per rule and polarity, so a recorded cell says which comparison decided it without
+        //◆  a reader composing the name from two fields.
+        private static string MatcherOf(MatchRule rule, bool negated)
+        {
+            if (rule == MatchRule.Contains) return negated ? NotContainsMatcher : ContainsMatcher;
+            if (rule == MatchRule.StartsWith) return negated ? NotStartsWithMatcher : StartsWithMatcher;
+            if (rule == MatchRule.EqualsAsciiIgnoreCase)
+                return negated ? NotAsciiEqualsMatcher : AsciiEqualsMatcher;
+            return negated ? NotMatcher : Matcher;
+        }
 
         internal static ImmutableArray<string> Expected(BrowserReadSelection selection, ImmutableArray<string> authored)
         {
@@ -20,11 +88,19 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         }
 
         //◆ each cell keeps the provider's row, column, observation and observed text and gains its paired
-        //◆  expected value (null when unpaired), this matcher and Matched: an Observed cell whose text equals its
-        //◆  paired value ordinally. A missing (default) detail list compares as empty.
-        internal static ImmutableArray<CommandDetail> Compare(ImmutableArray<CommandDetail> observed, ImmutableArray<string> expected)
+        //◆  expected value (null when unpaired), the matcher this comparison actually applied and Matched: a
+        //◆  genuinely Observed cell whose own text satisfies the supplied rule, or, under the negated polarity,
+        //◆  one whose text does not. A missing (default) detail list compares as empty.
+        //◆ An Absent or Unavailable cell is matched under NEITHER polarity, and neither is an unpaired cell or an
+        //◆  Observed cell holding no text: a negative check is an assertion about a value that was read, not about
+        //◆  the absence of one.
+        //◆ A read the author gave no expectation for is not compared at all: its cells keep the provider's own
+        //◆  observation with no matcher and no match claim, so a pure getter never carries a comparison it never made.
+        internal static ImmutableArray<CommandDetail> Compare(ImmutableArray<CommandDetail> observed,
+            ImmutableArray<string> expected, MatchRule rule = MatchRule.OrdinalEquals, bool negated = false)
         {
             if (observed.IsDefault) return ImmutableArray<CommandDetail>.Empty;
+            if (expected.IsDefault || expected.Length == 0) return observed;
             var details = new CommandDetail[observed.Length];
             int paired = 0;
             for (int d = 0; d < observed.Length; d++)
@@ -40,13 +116,32 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 {
                     ComparisonCell cell = detail.Cells[c];
                     string wanted = paired < expected.Length ? expected[paired] : null;
-                    bool matched = paired < expected.Length && cell != null && cell.Observation == Disposition.Observed && string.Equals(cell.ProtectedObserved, wanted);
-                    cells[c] = cell == null ? null : new ComparisonCell(cell.Row, cell.Column, wanted, cell.Observation, cell.ProtectedObserved, Matcher, matched);
+                    bool read = paired < expected.Length && cell != null
+                        && cell.Observation == Disposition.Observed && cell.ProtectedObserved != null;
+                    bool matched = read && Matches(rule, cell.ProtectedObserved, wanted) != negated;
+                    cells[c] = cell == null ? null : new ComparisonCell(cell.Row, cell.Column, wanted, cell.Observation, cell.ProtectedObserved, MatcherOf(rule, negated), matched);
                     paired++;
                 }
                 details[d] = new CommandDetail(detail.Identity, detail.ParentIdentity, detail.Stage, detail.Observation, detail.Observed, ImmutableArray.Create(cells));
             }
             return ImmutableArray.Create(details);
+        }
+
+        //◆ Whether a pure read actually observed the one value it asked for. It has no authored expectation, so
+        //◆  its own shape decides: exactly one detail holding exactly one cell, and that cell either Observed --
+        //◆  any string, the empty one included -- or, for an Attribute read alone, Absent, which the provider
+        //◆  reports only for a real element whose named attribute is not set.
+        //◆ A missing element carries no cell, so it never qualifies here, and no absence is inferred from a
+        //◆  detail list that is missing, empty, longer than one, or carries a cell this read did not ask for.
+        internal static bool Qualified(ImmutableArray<CommandDetail> observed, BrowserReadSelection selection)
+        {
+            if (observed.IsDefault || observed.Length != 1 || selection == null) return false;
+            CommandDetail detail = observed[0];
+            if (detail == null || detail.Cells.IsDefault || detail.Cells.Length != 1) return false;
+            ComparisonCell cell = detail.Cells[0];
+            if (cell == null) return false;
+            if (cell.Observation == Disposition.Observed) return cell.ProtectedObserved != null;
+            return cell.Observation == Disposition.Absent && selection.Kind == BrowserReadKind.Attribute;
         }
 
         //◆ Every expected value is paired with a matched cell and no cell is unpaired. Visibility's

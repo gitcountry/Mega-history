@@ -49,6 +49,23 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             get { lock (_gate) return _faulted; }
         }
 
+        //◆ diagnostic only, and ONE reading of all three facts under this gate, because a reader correlates
+        //◆  them: taken separately, an attempt ending between two reads (from its own thread, holding no gate of
+        //◆  its caller's) would let a receipt compose a phantom attempt out of two instants.
+        //◆ admitted is the bit TryBegin sets on admission, before its caller schedules any work, so it says
+        //◆  nothing about whether that work has started, is running or is still queued, and nothing about any
+        //◆  task's status, which stays a separate fact. faults and lastFault are CUMULATIVE over every attempt
+        //◆  this ledger has ever recorded and are never the admitted attempt's own failure.
+        internal void ReadAttempts(out bool admitted, out int faults, out string lastFault)
+        {
+            lock (_gate)
+            {
+                admitted = _acting;
+                faults = _faults;
+                lastFault = _lastFault;
+            }
+        }
+
         internal int Faults
         {
             get { lock (_gate) return _faults; }

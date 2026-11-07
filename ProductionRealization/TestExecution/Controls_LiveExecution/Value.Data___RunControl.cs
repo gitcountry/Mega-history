@@ -118,7 +118,10 @@ namespace Mega.TestExecution.Controls_LiveExecution
             string page,
             ImmutableArray<string> originalFields,
             string collectionRowKey,
-            BrowserReadSelection readSelection)
+            BrowserReadSelection readSelection,
+            bool singleObservationRequested = false,
+            MatchRule match = MatchRule.OrdinalEquals,
+            bool negated = false)
         { AuthoredId = authoredId;
             Row = row;
             Command = command;
@@ -133,6 +136,9 @@ namespace Mega.TestExecution.Controls_LiveExecution
             OriginalFields = originalFields;
             CollectionRowKey = collectionRowKey;
             ReadSelection = readSelection;
+            SingleObservationRequested = singleObservationRequested;
+            Match = match;
+            Negated = negated;
             }
         public string AuthoredId { get; }
         public int Row { get; }
@@ -148,6 +154,14 @@ namespace Mega.TestExecution.Controls_LiveExecution
         public ImmutableArray<string> OriginalFields { get; }
         public string CollectionRowKey { get; }
         public BrowserReadSelection ReadSelection { get; }
+        //◆ This line asks to be decided on one observation, and which comparison and polarity decide it. The
+        //◆  three are admitted on VerifyProperty alone: every other operation accepts only their defaults, and a
+        //◆  line that carries a nondefault one elsewhere is refused with nothing dispatched.
+        //◆ Asking is not the frozen rule: the execution's own ambient verification point also makes a property or
+        //◆  collection verification single, so the request is one of two inputs to the one frozen decision.
+        public bool SingleObservationRequested { get; }
+        public MatchRule Match { get; }
+        public bool Negated { get; }
     }
 
     public sealed class ExecuteRequest
@@ -178,17 +192,24 @@ namespace Mega.TestExecution.Controls_LiveExecution
             string message,
             ContinuationKind continuation,
             TerminalSnapshot terminal,
-            TerminalPersistence persistence) { Status = status;
+            TerminalPersistence persistence,
+            string observedValue = null) { Status = status;
             Message = message;
             Continuation = continuation;
             Terminal = terminal;
             Persistence = persistence;
+            ObservedValue = observedValue;
             }
         public LineStatus Status { get; }
         public string Message { get; }
         public ContinuationKind Continuation { get; }
         public TerminalSnapshot Terminal { get; }
         public TerminalPersistence Persistence { get; }
+        //◆ The value a pure read line observed, taken from its own accepted fact: the attribute's or property's
+        //◆  exact text, the empty string when that is what was there, or null for an attribute the element does
+        //◆  not set. Null for every other line and for any status but Passed, where Status alone carries the
+        //◆  outcome: a null here is never a read result on its own.
+        public string ObservedValue { get; }
     }
 
     public sealed class BoundaryObservationRequest

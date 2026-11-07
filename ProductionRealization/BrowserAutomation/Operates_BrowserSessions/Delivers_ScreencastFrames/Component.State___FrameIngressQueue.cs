@@ -81,8 +81,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
             }
         }
 
-        //◆ IFrameSubscription.Read's answer: Retired once closing latched, NotConfigured before Bind,
-        //◆  OtherExecution for another execution id, otherwise Active with the bound FrameBounds.
+        //◆ IFrameSubscription.Read's answer, in this order: Retired once closing latched, NotConfigured
+        //◆  before Bind, OtherExecution for another execution id, NotConfigured again while this binding's ingress
+        //◆  was never opened, otherwise Active with the bound FrameBounds.
+        //◆ Only an opened ingress is an active configuration: a bound queue Activate never reached can admit
+        //◆  nothing, and a reader of this answer decides from it whether to hand these bounds on. NotConfigured
+        //◆  says no such configuration stands and nothing about why; an owner whose start failed records that
+        //◆  failure itself, and none is invented here.
         internal FrameSubscriptionReading Reading(string executionId)
         {
             lock (_gate)
@@ -90,6 +95,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
                 if (_closing) return new FrameSubscriptionReading(FrameSubscriptionStatus.Retired, null);
                 if (_binding == null) return new FrameSubscriptionReading(FrameSubscriptionStatus.NotConfigured, null);
                 if (!SameExecution(_binding.ExecutionId, executionId)) return new FrameSubscriptionReading(FrameSubscriptionStatus.OtherExecution, null);
+                if (!_active) return new FrameSubscriptionReading(FrameSubscriptionStatus.NotConfigured, null);
                 return new FrameSubscriptionReading(FrameSubscriptionStatus.Active, _bounds);
             }
         }

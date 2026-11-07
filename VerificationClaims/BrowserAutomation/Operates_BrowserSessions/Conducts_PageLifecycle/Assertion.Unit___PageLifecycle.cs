@@ -163,7 +163,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal("session-1", answer.Session.SessionId);
             Assert.Equal(1, answer.Session.Occurrence);
             Assert.Equal("exec-1", answer.Session.ExecutionId);
-            Assert.Equal(CaptureAttachment.Attached, answer.Capture);
             Assert.Same(member, Assert.Single(answer.Members));
             Assert.NotNull(answer.Started);
             Assert.NotNull(answer.Observed);
@@ -192,7 +191,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             var world = World();
             SessionAnswer answer = world.Pages.EstablishSession(world.Establish(Budget), CancellationToken.None);
             Assert.Equal(SessionStatus.Established, answer.Status);
-            Assert.Equal(CaptureAttachment.NotConfigured, answer.Capture);
             Assert.Equal(new[] { "Open", "page1.Execute:Navigate" }, world.Log.Calls());
         }
 
@@ -547,6 +545,326 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.False(Assert.Single(facts.Polls).Satisfied);
         }
 
+        //◆ A pure read has no expected value, so its outcome comes from the observation's own shape: exactly one
+        //◆ detail with exactly one cell, that cell Observed with any text -- the empty string included -- or, for
+        //◆ an attribute read only, positively Absent. Every other settled shape is this read's own Failed, and an
+        //◆ unsettled provider answer stays CompletionUnknown.
+        //◇ Each case differs from its neighbour in one scripted fact, so a qualification that collapsed empty into
+        //◇ absent, read a missing target as an absence, or accepted a cell count it never asked for would show
+        //◇ here. The target-missing case is the one the provider itself reports as Completed, which is why
+        //◇ "status Completed" alone cannot be the rule.
+        [Fact]
+        public void PageLifecycle_QualifiesAPureReadOnItsOwnShape_KeepingEmptyAbsentAndMissingDistinct()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            var attribute = new BrowserReadSelection(BrowserReadKind.Attribute, null, null,
+                ImmutableArray<string>.Empty, "data-testid");
+            var text = new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                ImmutableArray<string>.Empty);
+
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "");
+            EffectFacts empty = world.Pages.Perform(world.Getter(session, "#cell", attribute, Budget),
+                CancellationToken.None);
+            Assert.Equal(EffectStatus.Concluded, empty.Status);
+            Assert.Equal(ObjectiveResultKind.Succeeded, empty.Conclusion);
+            ComparisonCell observed = Assert.Single(Assert.Single(empty.Details).Cells);
+            Assert.Equal("", observed.ProtectedObserved);
+            Assert.Equal(Disposition.Observed, observed.Observation);
+            //◆ No expectation was authored, so no matcher and no match claim is attached to a getter's cell.
+            Assert.Null(observed.ProtectedExpected);
+            Assert.Null(observed.Matcher);
+            Assert.False(observed.Matched);
+
+            page.OnObserve = call => ScriptedPage.AbsentCell("data-testid");
+            EffectFacts absent = world.Pages.Perform(world.Getter(session, "#cell", attribute, Budget),
+                CancellationToken.None);
+            Assert.Equal(ObjectiveResultKind.Succeeded, absent.Conclusion);
+            Assert.Null(Assert.Single(Assert.Single(absent.Details).Cells).ProtectedObserved);
+
+            //◆ The same Absent cell under a kind that has no such answer qualifies nothing: only an attribute can
+            //◆ be positively not set.
+            EffectFacts absentText = world.Pages.Perform(world.Getter(session, "#cell", text, Budget),
+                CancellationToken.None);
+            Assert.Equal(ObjectiveResultKind.Failed, absentText.Conclusion);
+
+            //◆ A target that is not there is settled, and settled Failed: no cell was observed, so no value and no
+            //◆ absence of one was established, and the uncertainty of an unreadable page is not borrowed for it.
+            page.OnObserve = call => ScriptedPage.NoCell("target-missing");
+            EffectFacts missing = world.Pages.Perform(world.Getter(session, "#cell", attribute, Budget),
+                CancellationToken.None);
+            Assert.Equal(EffectStatus.Concluded, missing.Status);
+            Assert.Equal(ObjectiveResultKind.Failed, missing.Conclusion);
+            Assert.False(missing.BudgetExpired);
+            Assert.Empty(Assert.Single(missing.Details).Cells);
+
+            //◆ Two cells is a shape this read never asked for, so it is refused rather than read as the first.
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "a", "b");
+            Assert.Equal(ObjectiveResultKind.Failed,
+                world.Pages.Perform(world.Getter(session, "#cell", attribute, Budget),
+                    CancellationToken.None).Conclusion);
+
+            //◆ A provider refusal -- an ambiguous target or an unsupported control -- stays its own Failed.
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Failed, "x");
+            Assert.Equal(ObjectiveResultKind.Failed,
+                world.Pages.Perform(world.Getter(session, "#cell", attribute, Budget),
+                    CancellationToken.None).Conclusion);
+
+            //◆ An unreadable page established nothing at all, so the read is unknown, never a false absence.
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.CompletionUnknown, "x");
+            EffectFacts unknown = world.Pages.Perform(world.Getter(session, "#cell", attribute, Budget),
+                CancellationToken.None);
+            Assert.Equal(EffectStatus.CompletionUnknown, unknown.Status);
+            Assert.Null(unknown.Conclusion);
+        }
+
+        //◆ A pure read observes once and decides on that observation: one provider call, one poll entry, and no
+        //◆ second read whatever it found. Its budget stays the whole supplied cut, so a first read slower than any
+        //◆ poll interval is still answered from itself rather than cut short.
+        //◇ The repoll mutant and a hardcoded short fallback both show here: an unknown answer is the one a
+        //◇ polling read would retry, and the scripted call advances the clock past 100 ms before answering.
+        [Fact]
+        public void PageLifecycle_ReadsAPureReadExactlyOnce_WhateverItFindsAndHoweverSlowly()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            var attribute = new BrowserReadSelection(BrowserReadKind.Attribute, null, null,
+                ImmutableArray<string>.Empty, "data-testid");
+
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.CompletionUnknown, "x");
+            EffectFacts unknown = world.Pages.Perform(world.Getter(session, "#cell", attribute,
+                TimeSpan.FromSeconds(5)), CancellationToken.None);
+            Assert.Equal(EffectStatus.CompletionUnknown, unknown.Status);
+            Assert.Single(unknown.Polls);
+            Assert.Equal(1, world.Log.Count("page1.Observe:Attribute"));
+
+            page.OnObserve = call =>
+            {
+                world.Clock.Advance(TimeSpan.FromMilliseconds(250));
+                return ScriptedPage.Observation(ProviderOperationStatus.Completed, "slow");
+            };
+            EffectFacts slow = world.Pages.Perform(world.Getter(session, "#cell", attribute,
+                TimeSpan.FromSeconds(5)), CancellationToken.None);
+            Assert.Equal(ObjectiveResultKind.Succeeded, slow.Conclusion);
+            Assert.False(slow.BudgetExpired);
+            Assert.Single(slow.Polls);
+            Assert.Equal("slow", Assert.Single(Assert.Single(slow.Details).Cells).ProtectedObserved);
+            Assert.Equal(2, world.Log.Count("page1.Observe:Attribute"));
+        }
+
+        //◆ A comparing verification frozen single by the ambient verification point fails on its first false
+        //◆ observation, under the same finite cut and with no second read, so a value that would have become true
+        //◆ later is never observed. Without the mode that same script passes on its second read.
+        //◇ This is the one difference the mode makes, and it is exactly the scripted later-true value: a mode that
+        //◇ did not reach the read, or that shortened the cut instead of ending the loop, would show here.
+        [Fact]
+        public void PageLifecycle_FailsASingleVerificationOnItsFirstFalseObservation_WithoutASecondRead()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed,
+                call.Index == 1 ? "loading" : "ready");
+            EffectFacts facts = world.Pages.Perform(world.SingleVerification(session, "#status",
+                ImmutableArray.Create("ready"), TimeSpan.FromSeconds(5)), CancellationToken.None);
+            Assert.Equal(EffectStatus.Concluded, facts.Status);
+            Assert.Equal(ObjectiveResultKind.Failed, facts.Conclusion);
+            Assert.False(facts.BudgetExpired);
+            Assert.False(Assert.Single(facts.Polls).Satisfied);
+            Assert.Equal(1, world.Log.Count("page1.Observe:TextContent"));
+            Assert.False(Assert.Single(Assert.Single(facts.Details).Cells).Matched);
+
+            //◆ A first observation that already matches is that same single read's success.
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "ready");
+            EffectFacts passed = world.Pages.Perform(world.SingleVerification(session, "#status",
+                ImmutableArray.Create("ready"), TimeSpan.FromSeconds(5)), CancellationToken.None);
+            Assert.Equal(ObjectiveResultKind.Succeeded, passed.Conclusion);
+            Assert.Single(passed.Polls);
+        }
+
+        //◆ A negated verification asserts that a value was read and does not satisfy the comparison, so nothing
+        //◆ that was never read passes it: a missing target, an attribute the element does not set and an
+        //◆ unreadable page each stay the answer they are. A missing target under the negative is this operation's
+        //◆ own settled Failed, not a pass and not an uncertainty.
+        //◇ The caller-side negation mutant lives here: it would turn the first two of these into passes, because
+        //◇ neither carries a matched cell. The same scripted answers under the positive polarity show the
+        //◇ difference is the polarity's placement and not the provider's answer.
+        [Fact]
+        public void PageLifecycle_NeverPassesANegatedVerification_OnAValueItNeverRead()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            ImmutableArray<string> expected = ImmutableArray.Create("Payroll.QuickEntry");
+            var attribute = new BrowserReadSelection(BrowserReadKind.Attribute, null, null,
+                ImmutableArray<string>.Empty, "value");
+
+            //◆ A read value that does not contain the expected text is the one case the negative passes.
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "Something else");
+            EffectFacts held = world.Pages.Perform(world.SingleVerification(session, "#combo", expected, Budget,
+                MatchRule.Contains, true, attribute), CancellationToken.None);
+            Assert.Equal(ObjectiveResultKind.Succeeded, held.Conclusion);
+            Assert.True(Assert.Single(Assert.Single(held.Details).Cells).Matched);
+
+            page.OnObserve = call => ScriptedPage.NoCell("target-missing");
+            EffectFacts missing = world.Pages.Perform(world.SingleVerification(session, "#combo", expected, Budget,
+                MatchRule.Contains, true, attribute), CancellationToken.None);
+            Assert.Equal(EffectStatus.Concluded, missing.Status);
+            Assert.Equal(ObjectiveResultKind.Failed, missing.Conclusion);
+
+            page.OnObserve = call => ScriptedPage.AbsentCell("value");
+            Assert.Equal(ObjectiveResultKind.Failed, world.Pages.Perform(world.SingleVerification(session,
+                "#combo", expected, Budget, MatchRule.Contains, true, attribute),
+                CancellationToken.None).Conclusion);
+
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.CompletionUnknown, "x");
+            EffectFacts unknown = world.Pages.Perform(world.SingleVerification(session, "#combo", expected, Budget,
+                MatchRule.Contains, true, attribute), CancellationToken.None);
+            Assert.Equal(EffectStatus.CompletionUnknown, unknown.Status);
+            Assert.Null(unknown.Conclusion);
+
+            //◆ Under the positive polarity the same three answers are the same negatives, so the polarity decides
+            //◆ only what a READ value must be, never whether an unread one counts.
+            foreach (ProviderObservation answer in new[] { ScriptedPage.NoCell("target-missing"),
+                ScriptedPage.AbsentCell("value") })
+            {
+                page.OnObserve = call => answer;
+                Assert.Equal(ObjectiveResultKind.Failed, world.Pages.Perform(world.SingleVerification(session,
+                    "#combo", expected, Budget, MatchRule.Contains, false, attribute),
+                    CancellationToken.None).Conclusion);
+            }
+        }
+
+        //◆ A verification frozen single decides on its first observation under every rule: a first mismatch is a
+        //◆ settled Failed inside the whole remaining budget, with one provider call and one poll entry, so a value
+        //◆ that would have matched later is never read.
+        //◇ Each rule gets its own world and page because ScriptedPage's call index counts that PAGE's whole life,
+        //◇ not one operation: sharing a page would leave only the very first operation looking like a first
+        //◇ observation, and every later rule would arm its matching answer immediately. With a fresh page per
+        //◇ rule, each rule's own first observation really is the mismatch and its second really would have
+        //◇ matched, so a repoll or a lapse-then-retry is what this case kills.
+        [Fact]
+        public void PageLifecycle_SettlesASingleVerificationOnItsFirstObservation_UnderEveryRule()
+        {
+            var rules = new[] { MatchRule.OrdinalEquals, MatchRule.Contains, MatchRule.StartsWith,
+                MatchRule.EqualsAsciiIgnoreCase };
+            var expectations = new[] { "01 - Weekly", "Delete import?", "01 -", "dd" };
+            var matching = new[] { "01 - Weekly", "a Delete import? b", "01 - Weekly", "DD" };
+            for (int at = 0; at < rules.Length; at++)
+            {
+                string later = matching[at];
+                var world = World();
+                var page = new ScriptedPage(world.Log, "page1");
+                world.Chrome.Prepare(page);
+                SessionRef session = world.Established();
+                page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed,
+                    call.Index == 1 ? "Ä never" : later);
+                EffectFacts failed = world.Pages.Perform(world.SingleVerification(session, "#status",
+                    ImmutableArray.Create(expectations[at]), TimeSpan.FromSeconds(5), rules[at]),
+                    CancellationToken.None);
+                Assert.Equal(EffectStatus.Concluded, failed.Status);
+                Assert.Equal(ObjectiveResultKind.Failed, failed.Conclusion);
+                Assert.False(failed.BudgetExpired);
+                Assert.False(Assert.Single(failed.Polls).Satisfied);
+                //◆ Exactly one provider read for that settled failure: the matching answer was already armed for
+                //◆ a second one, so a repoll would have found it.
+                Assert.Equal(1, world.Log.Count("page1.Observe:TextContent"));
+
+                //◆ The healthy follow-up on the same page: the value this rule would have matched does pass, on
+                //◆ its own single observation.
+                EffectFacts passed = world.Pages.Perform(world.SingleVerification(session, "#status",
+                    ImmutableArray.Create(expectations[at]), TimeSpan.FromSeconds(5), rules[at]),
+                    CancellationToken.None);
+                Assert.Equal(ObjectiveResultKind.Succeeded, passed.Conclusion);
+                Assert.Single(passed.Polls);
+                Assert.Equal(2, world.Log.Count("page1.Observe:TextContent"));
+            }
+        }
+
+        //◆ A rule code this box's one comparison does not declare is refused at the request boundary on every
+        //◆ intent, before any provider use, so no operation ever runs under a comparison that does not exist and
+        //◆ no undeclared code is read as a declared one.
+        //◇ A typed request can carry such a code even though the authored row vocabulary and the wire each bound
+        //◇ it, so this is a reachable contract gap rather than a proven external one. Its own expected values are
+        //◇ written out here and the comparison is never used as its own oracle.
+        [Fact]
+        public void PageLifecycle_RefusesAnUndeclaredComparisonRule_BeforeAnyProviderUse()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "Hello Mega");
+            ImmutableArray<string> expected = ImmutableArray.Create("Hello Mega");
+
+            foreach (MatchRule undeclared in new[] { (MatchRule)(-1), (MatchRule)4 })
+            {
+                Assert.Equal(EffectStatus.Refused, world.Pages.Perform(world.SingleVerification(session,
+                    "#greeting", expected, Budget, undeclared), CancellationToken.None).Status);
+                //◆ Refused on an ordinary polling verification and on a pure read too, not only on this one.
+                Assert.Equal(EffectStatus.Refused, world.Pages.Perform(new PerformRequest(session,
+                    CommandIntent.VerifyProperty, "#greeting", null, expected, null,
+                    TimeSpan.FromMilliseconds(50), world.Cut(Budget),
+                    new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                        ImmutableArray<string>.Empty), false, undeclared), CancellationToken.None).Status);
+            }
+            Assert.Equal(0, world.Log.Count("page1.Observe:TextContent"));
+
+            //◆ A declared rule on the same page still performs and still passes, so the refusal is the code's
+            //◆ own and not this arrangement failing to work at all.
+            EffectFacts healthy = world.Pages.Perform(world.SingleVerification(session, "#greeting", expected,
+                Budget, MatchRule.OrdinalEquals), CancellationToken.None);
+            Assert.Equal(ObjectiveResultKind.Succeeded, healthy.Conclusion);
+            Assert.Equal(1, world.Log.Count("page1.Observe:TextContent"));
+        }
+
+        //◆ The read's own fields are checked before anything is dispatched: a pure read carries no expected value,
+        //◆ only an attribute read carries an attribute name, and every other kind refuses one. A refused request
+        //◆ reaches no provider at all.
+        [Fact]
+        public void PageLifecycle_RefusesAPureReadCarryingAnExpectedValueOrAMisplacedAttributeName()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            var attribute = new BrowserReadSelection(BrowserReadKind.Attribute, null, null,
+                ImmutableArray<string>.Empty, "data-testid");
+            var unnamed = new BrowserReadSelection(BrowserReadKind.Attribute, null, null,
+                ImmutableArray<string>.Empty);
+            var misplaced = new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                ImmutableArray<string>.Empty, "data-testid");
+
+            Assert.Equal(EffectStatus.Refused, world.Pages.Perform(new PerformRequest(session,
+                CommandIntent.ObserveValue, "#cell", null, ImmutableArray.Create("expected"), null,
+                TimeSpan.Zero, world.Cut(Budget), attribute, true), CancellationToken.None).Status);
+            Assert.Equal(EffectStatus.Refused, world.Pages.Perform(world.Getter(session, "#cell", unnamed, Budget),
+                CancellationToken.None).Status);
+            Assert.Equal(EffectStatus.Refused, world.Pages.Perform(world.Getter(session, "#cell", misplaced,
+                Budget), CancellationToken.None).Status);
+            Assert.Equal(EffectStatus.Refused, world.Pages.Perform(world.Getter(session, "", attribute, Budget),
+                CancellationToken.None).Status);
+            //◆ A read that observes once carries no poll interval, and a polling read requires one: neither is
+            //◆ admitted with the other's shape.
+            Assert.Equal(EffectStatus.Refused, world.Pages.Perform(new PerformRequest(session,
+                CommandIntent.ObserveValue, "#cell", null, ImmutableArray<string>.Empty, null,
+                TimeSpan.FromMilliseconds(50), world.Cut(Budget), attribute, true),
+                CancellationToken.None).Status);
+            Assert.Equal(EffectStatus.Refused, world.Pages.Perform(new PerformRequest(session,
+                CommandIntent.VerifyProperty, "#status", null, ImmutableArray.Create("ready"), null,
+                TimeSpan.Zero, world.Cut(Budget),
+                new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty)),
+                CancellationToken.None).Status);
+            Assert.Equal(0, world.Log.Count("page1.Observe:Attribute"));
+            Assert.Equal(0, world.Log.Count("page1.Observe:TextContent"));
+        }
+
         [Fact]
         public void PageLifecycle_PublishesAndNamesTheDisconnect_WhenItsOwnCallLosesTheConnection()
         {
@@ -770,7 +1088,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             SessionAnswer answer = establish.Result();
             BrowserRetireAnswer retired = retire.Result();
             Assert.Equal(SessionStatus.Unknown, answer.Status);
-            Assert.Equal(CaptureAttachment.Degraded, answer.Capture);
             Assert.Equal(0, world.Log.Count("page1.Execute:Navigate"));
             Assert.True(world.Log.IndexOf("page1.Subscribe") < world.Log.IndexOf("page1.Unsubscribe"));
             Assert.Equal(1, world.Log.Count("page1.Close"));

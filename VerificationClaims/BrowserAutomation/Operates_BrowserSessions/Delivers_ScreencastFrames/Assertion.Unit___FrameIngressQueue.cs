@@ -461,6 +461,35 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal("Provider|Ordinary|8|3|False|3|2|3|False|50/50|80/80|300/300|320/320|25", FrameSamples.Describe(loss));
         }
 
+        //◆ A provider report's own typed reason is merged into the summary this queue publishes, while its
+        //◆  stage text stays omitted and only counted: that is why the distinction has to travel as a reason.
+        //◆  Here the exact shape the provider emits for an attachment it could not establish - Provider with
+        //◆  StartUnconfirmed, unknown count, no extent, one unknown-count report - comes back with both bits
+        //◆  set, no known count, no source envelope, and the stage text's bytes counted and nothing more.
+        [Fact]
+        public void Degradation_MergesAProviderReportsOwnTypedReason_WhileItsStageTextStaysOmitted()
+        {
+            Bind();
+            var unconfirmed = new FrameLoss(FrameLossStage.Provider, FrameLossGroup.Ordinary,
+                FrameLossReason.Provider | FrameLossReason.StartUnconfirmed, 0, false, 1, 1, 0, false,
+                null, null, null, null, 0);
+            Assert.Equal(IngressAnswer.Accepted,
+                _queue.TryEnqueue(FrameSamples.Degradation(unconfirmed, 400, "subscribe-unconfirmed")));
+
+            FrameLoss summary = Assert.Single(_queue.Losses());
+            Assert.Equal("Provider, StartUnconfirmed", summary.Reasons.ToString());
+            Assert.Equal(FrameLossReason.Provider | FrameLossReason.StartUnconfirmed, summary.Reasons);
+            Assert.Equal(0, summary.KnownCount);
+            Assert.False(summary.CountComplete);
+            Assert.Equal(1, summary.Reports);
+            Assert.Equal(1, summary.UnknownCountReports);
+            Assert.Null(summary.FirstSource);
+            Assert.Null(summary.LastSource);
+            Assert.Equal(21, summary.OmittedStageBytes);
+            Assert.Equal(0, _queue.AdmittedFor(FrameSamples.Binding()));
+            Assert.Equal(0, _queue.Discarded);
+        }
+
         //◇ The same old image (50) is sampled at 2000 and at 600, so only the sample point can decide its fate.
         [Fact]
         public void TryEnqueue_ClassifiesBySamplePoint_AndKeepsCutoffUncertaintySeparate_WhenClosing()
@@ -653,21 +682,41 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(1, _queue.AdmittedFor(FrameSamples.Binding()));
         }
 
+        //◆ A bound queue whose ingress was never opened has no active configuration to publish: Reading
+        //◆  answers NotConfigured with no bounds, exactly as it does before any Bind, because what a reader of
+        //◆  that answer decides is whether to hand those bounds on. It is not a claim that no start was
+        //◆  attempted, and it hides nothing: the capture owner records its own failed start and the provider is
+        //◆  never asked while this stands, so no unconfirmed native event is invented anywhere.
+        //◆ The earlier answers keep their precedence over this one: a latched closing still answers Retired,
+        //◆  and another execution's id still answers OtherExecution whether or not ingress was ever opened.
+        //◇ Activate before Bind does nothing (it needs the binding), which is what the first call here
+        //◇  establishes; the second one opens ingress for the binding that exists by then.
         [Fact]
         public void TryEnqueue_RefusesWithoutLossOrMark_UntilActivated()
         {
             _queue.Activate();
-            Assert.Equal(BindAnswer.Bound, _queue.Bind(FrameSamples.Binding(), FrameSamples.Bounds()));
+            FrameBounds bounds = FrameSamples.Bounds();
+            Assert.Equal(BindAnswer.Bound, _queue.Bind(FrameSamples.Binding(), bounds));
             Assert.Equal(IngressAnswer.NotStarted, _queue.TryEnqueue(FrameSamples.Frame(100)));
             Assert.Equal(IngressAnswer.NotStarted, _queue.TryEnqueue(FrameSamples.Degradation(FrameSamples.Reported(1, 50, 60), 100, null)));
-            Assert.Equal(FrameSubscriptionStatus.Active, _queue.Reading(FrameSamples.Execution).Status);
+            FrameSubscriptionReading inactive = _queue.Reading(FrameSamples.Execution);
+            Assert.Equal(FrameSubscriptionStatus.NotConfigured, inactive.Status);
+            Assert.Null(inactive.Bounds);
+            FrameSubscriptionReading foreign = _queue.Reading("execution-2");
+            Assert.Equal(FrameSubscriptionStatus.OtherExecution, foreign.Status);
+            Assert.Null(foreign.Bounds);
             Assert.Equal(0, _queue.AdmittedFor(FrameSamples.Binding()));
             Assert.Empty(_queue.Losses());
             Assert.Equal(2, _queue.Discarded);
 
             _queue.Activate();
+            FrameSubscriptionReading active = _queue.Reading(FrameSamples.Execution);
+            Assert.Equal(FrameSubscriptionStatus.Active, active.Status);
+            Assert.Same(bounds, active.Bounds);
+            Assert.Equal(FrameSubscriptionStatus.OtherExecution, _queue.Reading("execution-2").Status);
             Assert.Equal(IngressAnswer.Accepted, Deliver(FrameSamples.Frame(110)));
             Assert.Equal(1, Taken().Sequence);
+            Assert.Equal(1, _queue.AdmittedFor(FrameSamples.Binding()));
         }
 
         [Fact]

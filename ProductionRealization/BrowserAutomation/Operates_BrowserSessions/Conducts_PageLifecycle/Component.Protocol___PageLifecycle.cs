@@ -214,12 +214,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (!usable) return ConcludedSession(course, cut, cancellation);
                 course.Page = page;
                 FrameSubscriptionReading frames = _subscription.Read(request.Binding.ExecutionId);
+                //◆ ask only on an active configuration, with that configuration's own exact bounds. The ask's
+                //◆  outcome is the provider's own to disclose, as a degradation of its reserved but unconfirmed
+                //◆  start; this session's answer neither carries nor re-states it, and a session is not failed by it.
                 if (frames != null && frames.Status == FrameSubscriptionStatus.Active && frames.Bounds != null)
                 {
-                    course.Capture = CaptureAttachment.Degraded;
                     if (!AdmitProviderUse(operation, course)) return ConcludedSession(course, cut, cancellation);
-                    ScreencastOutcome subscribed = page.Subscribe(frames.Bounds, session, cut, operation.Token);
-                    if (subscribed != null && subscribed.Status == ProviderStatus.Done) course.Capture = CaptureAttachment.Attached;
+                    page.Subscribe(frames.Bounds, session, cut, operation.Token);
                 }
                 if (!AdmitProviderUse(operation, course)) return ConcludedSession(course, cut, cancellation);
                 ProviderOperationOutcome navigated = page.Execute(CommandIntent.Navigate, request.StartLocation, null, cut, operation.Token);
@@ -298,13 +299,25 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (observed != null)
                 {
                     ImmutableArray<string> expected = ObservedComparison.Expected(request.ReadSelection, request.ExpectedValues);
-                    ImmutableArray<CommandDetail> details = ObservedComparison.Compare(observed.Details, expected);
-                    satisfied = status == ProviderOperationStatus.Completed && ObservedComparison.Satisfied(details, expected);
+                    //◆ The rule and polarity this request's own frozen meaning decided reach the one comparison
+                    //◆  owner, which applies the polarity per observed cell. This box never negates a verdict.
+                    ImmutableArray<CommandDetail> details = ObservedComparison.Compare(observed.Details, expected,
+                        request.Match, request.Negated);
+                    //◆ A pure read has no expectation to satisfy, so it qualifies on the observation's own shape
+                    //◆  instead; every comparing read keeps the one matcher rule.
+                    satisfied = status == ProviderOperationStatus.Completed
+                        && (request.Intent == CommandIntent.ObserveValue
+                            ? ObservedComparison.Qualified(details, request.ReadSelection)
+                            : ObservedComparison.Satisfied(details, expected));
                     course.ProviderCode = observed.ProviderCode;
                     course.Details = details;
                     course.Collect(observed.Diagnostics, observed.Collection);
                 }
-                course.Settled(status == ProviderOperationStatus.Completed || status == ProviderOperationStatus.Failed, satisfied, status == ProviderOperationStatus.Failed);
+                //◆ One observation decides, so a settled provider answer that did not qualify is this operation's
+                //◆  own negative rather than an unknown: a positively observed missing or unqualified target is a
+                //◆  fact, not uncertainty. An unsettled answer still leaves the conclusion unestablished.
+                bool settledNegative = request.SingleObservation && status == ProviderOperationStatus.Completed && !satisfied;
+                course.Settled(status == ProviderOperationStatus.Completed || status == ProviderOperationStatus.Failed, satisfied, status == ProviderOperationStatus.Failed || settledNegative);
                 bool lost = status == ProviderOperationStatus.ConnectionLost || status == ProviderOperationStatus.PageClosed;
                 if (lost)
                 {
@@ -318,7 +331,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
                 course.AddPoll(satisfied, reading.Observed);
                 if (lost) return DecideEffectAt(course, cut, cancellation, reading);
-                if (satisfied || status == ProviderOperationStatus.Failed || cut.Lapsed(_time.GetElapsedTime(cut.EntryTimestamp, reading.Timestamp))) return DecideEffectAt(course, cut, cancellation, reading);
+                //◆ A single-observation request returns on its first read whatever it found, so its Polls list
+                //◆  holds exactly one entry and an Unknown is never read again. The decision still uses this
+                //◆  read's own closing reading against the one supplied cut, elapsed first.
+                if (request.SingleObservation || satisfied || status == ProviderOperationStatus.Failed || cut.Lapsed(_time.GetElapsedTime(cut.EntryTimestamp, reading.Timestamp))) return DecideEffectAt(course, cut, cancellation, reading);
                 operation.AwaitNextPoll(request.PollInterval);
             }
         }
@@ -522,7 +538,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         private static SessionAnswer RefusedSession(Course course, BrowserRefusal refusal)
         {
-            return new SessionAnswer(SessionStatus.Refused, course.Session, course.Members, course.Capture, null, null, false, false, null, refusal, course.IssueAnswer, course.Issued, 0);
+            return new SessionAnswer(SessionStatus.Refused, course.Session, course.Members, null, null, false, false, null, refusal, course.IssueAnswer, course.Issued, 0);
         }
 
         private static EffectFacts RefusedEffect(Course course, BrowserRefusal refusal)
@@ -533,7 +549,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private SessionAnswer Session(Course course, SessionStatus status, ObservationTime observed, bool budgetExpired = false)
         {
             FinishDiagnostics(course);
-            return new SessionAnswer(status, course.Session, course.Members, course.Capture, course.ProviderCode, course.Started, course.DeliveryObserved, course.CompletionObserved, observed, BrowserRefusal.None, course.IssueAnswer, course.Issued, course.EndedByLoss, course.Diagnostics(), course.Collection(), budgetExpired);
+            return new SessionAnswer(status, course.Session, course.Members, course.ProviderCode, course.Started, course.DeliveryObserved, course.CompletionObserved, observed, BrowserRefusal.None, course.IssueAnswer, course.Issued, course.EndedByLoss, course.Diagnostics(), course.Collection(), budgetExpired);
         }
         private static SessionEndAnswer EndAnswer(SessionAnswer answer)
         {
@@ -578,9 +594,22 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private static bool Valid(PerformRequest request)
         {
             if (request == null || request.Session == null || string.IsNullOrEmpty(request.Session.SessionId) || request.ExpectedValues.IsDefault || !ValidRead(request)) return false;
+            //◆ A rule this box's one comparison does not declare is refused on EVERY intent, before any
+            //◆  provider use: a typed request can carry an undeclared code even though the authored row
+            //◆  vocabulary and the wire each bound it, and no operation may run under a comparison that does
+            //◆  not exist.
+            if (!ObservedComparison.Declared(request.Match)) return false;
+            //◆ A comparison rule other than the ordinary one, and the negated polarity, belong to a property
+            //◆  verification alone. Every other operation supplies their defaults, and one carrying either is
+            //◆  refused here with nothing dispatched rather than performed with the input ignored.
+            if (request.Intent != CommandIntent.VerifyProperty
+                && (request.Match != MatchRule.OrdinalEquals || request.Negated)) return false;
             if (StateChanging(request.Intent)) return Valid(request.Attempt);
-            bool readOnly = request.Intent == CommandIntent.VerifyProperty || request.Intent == CommandIntent.VerifyCollection || request.Intent == CommandIntent.WaitCondition;
-            return readOnly && request.Attempt == null && request.PollInterval > TimeSpan.Zero;
+            bool readOnly = request.Intent == CommandIntent.VerifyProperty || request.Intent == CommandIntent.VerifyCollection || request.Intent == CommandIntent.WaitCondition || request.Intent == CommandIntent.ObserveValue;
+            //◆ A single observation never waits between reads, so it carries no interval and one is refused;
+            //◆  every polling read still requires a positive one. Neither admits an interval the other would use.
+            if (!readOnly || request.Attempt != null) return false;
+            return request.SingleObservation ? request.PollInterval == TimeSpan.Zero : request.PollInterval > TimeSpan.Zero;
         }
 
         private static bool ValidRead(PerformRequest request)
@@ -601,9 +630,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             else
             {
                 if (read.KeyColumn != null || read.RowKey != null || read.Columns.Length != 0) return false;
+                //◆ A property verification compares one observed value with one authored value, over the same
+                //◆  closed selection set a pure read observes: the raw text, the native control value, one named
+                //◆  DOM attribute or the immediate element-children count.
                 if (request.Intent == CommandIntent.VerifyProperty)
                 {
                     if (read.Kind != BrowserReadKind.TextContent && read.Kind != BrowserReadKind.ControlValue
+                        && read.Kind != BrowserReadKind.Attribute && read.Kind != BrowserReadKind.ChildElementCount
                         || request.ExpectedValues.Length != 1) return false;
                 }
                 else if (request.Intent == CommandIntent.WaitCondition)
@@ -611,8 +644,20 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     if (!(read.Kind == BrowserReadKind.Visibility && request.ExpectedValues.Length == 0
                         || read.Kind == BrowserReadKind.TextContent && request.ExpectedValues.Length == 1)) return false;
                 }
+                //◆ A pure read asks for one value and compares nothing, so it supplies no expected value at all
+                //◆  and a supplied one is refused rather than ignored.
+                else if (request.Intent == CommandIntent.ObserveValue)
+                {
+                    if (read.Kind != BrowserReadKind.TextContent && read.Kind != BrowserReadKind.ControlValue
+                        && read.Kind != BrowserReadKind.Attribute && read.Kind != BrowserReadKind.ChildElementCount
+                        || request.ExpectedValues.Length != 0) return false;
+                }
                 else if (read.Kind != BrowserReadKind.None || request.Intent == CommandIntent.VerifyCollection) return false;
             }
+            //◆ The attribute name belongs to the Attribute kind alone: that kind refuses an absent one and every
+            //◆  other kind refuses a supplied one, so a misplaced name is never carried as an unread field.
+            if (read.Kind == BrowserReadKind.Attribute
+                ? string.IsNullOrEmpty(read.AttributeName) : read.AttributeName != null) return false;
             if (request.Intent != CommandIntent.ConfigureViewport && string.IsNullOrEmpty(request.AuthoredTarget)) return false;
             if (read.Kind != BrowserReadKind.None)
                 for (int at = 0; at < request.ExpectedValues.Length; at++) if (request.ExpectedValues[at] == null) return false;
@@ -647,7 +692,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             {
                 Wait = wait;
                 Members = ImmutableArray<ProcessRef>.Empty;
-                Capture = CaptureAttachment.NotConfigured;
                 Details = ImmutableArray<CommandDetail>.Empty;
             }
 
@@ -671,7 +715,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             internal long EndedByLoss { get; set; }
             internal SessionRef Session { get; set; }
             internal ImmutableArray<ProcessRef> Members { get; set; }
-            internal CaptureAttachment Capture { get; set; }
             internal ImmutableArray<CommandDetail> Details { get; set; }
             internal void Settled(bool completed, bool succeeded, bool failed)
             {

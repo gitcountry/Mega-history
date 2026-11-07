@@ -25,8 +25,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         private static readonly TimeSpan MinimumOperationTimeout = TimeSpan.FromMilliseconds(100);
         private static readonly TimeSpan MaximumOperationTimeout = TimeSpan.FromSeconds(90);
 
+        //◆ currentPoint is the execution's ambient verification point, exactly like currentTimeout: this owner
+        //◆  reads it and never sets it. It freezes a verification's own single-observation rule into its meaning
+        //◆  and leaves the budget alone, so a later ambient change cannot alter an already frozen row.
         internal static CommandPreparation Prepare(AuthoredLine line, string currentSessionId,
-            TimeSpan currentTimeout, string timeoutSource)
+            TimeSpan currentTimeout, string timeoutSource, bool currentPoint)
         {
             TimeSpan effectiveTimeout;
             string effectiveTimeoutSource;
@@ -51,6 +54,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 effectiveTimeout = currentTimeout;
                 effectiveTimeoutSource = timeoutSource;
             }
+            //◆ The verification inputs belong to a property verification alone. Any other operation carrying a
+            //◆ requested single observation, a comparison rule other than the ordinary one, or the negated
+            //◆ polarity is refused here: its requested number stays in the frozen meaning for the record, exactly
+            //◆ as a refused timeout's does, and no browser work is dispatched for it.
+            if (line.Intent != CommandIntent.VerifyProperty
+                && (line.SingleObservationRequested || line.Match != MatchRule.OrdinalEquals || line.Negated))
+                refusal = RefusalExplanation.Invalid;
 
             ProtectedCommandMeaning meaning = new ProtectedCommandMeaning(
                 line.AuthoredId,
@@ -67,7 +77,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 line.CollectionRowKey,
                 effectiveTimeout,
                 effectiveTimeoutSource,
-                line.ReadSelection);
+                line.ReadSelection,
+                SingleObservation(line.Intent, currentPoint, line.SingleObservationRequested),
+                line.Match,
+                line.Negated);
 
             return new CommandPreparation(meaning, Classify(line.Intent, line.WaitIntent), refusal);
         }
@@ -88,6 +101,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 && accepted.CollectionRowKey == proposed.CollectionRowKey
                 && accepted.EffectiveTimeout == proposed.EffectiveTimeout
                 && accepted.TimeoutSource == proposed.TimeoutSource
+                && accepted.SingleObservation == proposed.SingleObservation
+                && accepted.Match == proposed.Match
+                && accepted.Negated == proposed.Negated
                 && SameSelection(accepted.ReadSelection, proposed.ReadSelection);
         }
 
@@ -103,15 +119,33 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         //◆ Every supported operation's own safe default (REQ-020); WaitCondition alone distinguishes
         //◆ neutral standalone waits from verification-only soft failure (REQ-023).
+        //◆ A pure read is continuation-permitted, so a read this page could not answer counts toward the existing
+        //◆ soft limit and the page goes on. That is a stated difference from the legacy getter, which throws and
+        //◆ continues without counting; it adds no second limit or policy.
         private static EffectiveClassification Classify(CommandIntent intent, WaitIntent wait)
         {
             if (intent == CommandIntent.WaitCondition)
                 return wait == WaitIntent.Neutral
                     ? EffectiveClassification.Neutral
                     : EffectiveClassification.ContinuationPermitted;
-            if (intent == CommandIntent.VerifyProperty || intent == CommandIntent.VerifyCollection)
+            if (intent == CommandIntent.VerifyProperty || intent == CommandIntent.VerifyCollection
+                || intent == CommandIntent.ObserveValue)
                 return EffectiveClassification.ContinuationPermitted;
             return EffectiveClassification.Blocking;
+        }
+
+        //◆ Which rows observe exactly once. A pure read is single by its own intent, whatever the ambient point.
+        //◆ A property verification is single when its own line asks to be, which is how a converted getter
+        //◆ observes once under either polarity with no ambient point set at all. The ambient verification point
+        //◆ independently reaches VerifyProperty and VerifyCollection, so waits, acts, Navigate, End and the
+        //◆ setting rows themselves keep their own behaviour under it.
+        //◆ Precondition: a request on any other intent was refused above, so it cannot reach this rule.
+        private static bool SingleObservation(CommandIntent intent, bool currentPoint, bool requested)
+        {
+            if (intent == CommandIntent.ObserveValue) return true;
+            if (requested && intent == CommandIntent.VerifyProperty) return true;
+            return currentPoint && (intent == CommandIntent.VerifyProperty
+                || intent == CommandIntent.VerifyCollection);
         }
 
         //◆ Digest only the consumed protected value and expected values, in their authored order, never an
@@ -153,6 +187,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return accepted.Kind == proposed.Kind
                 && accepted.KeyColumn == proposed.KeyColumn
                 && accepted.RowKey == proposed.RowKey
+                && accepted.AttributeName == proposed.AttributeName
                 && SameFields(accepted.Columns, proposed.Columns);
         }
     }

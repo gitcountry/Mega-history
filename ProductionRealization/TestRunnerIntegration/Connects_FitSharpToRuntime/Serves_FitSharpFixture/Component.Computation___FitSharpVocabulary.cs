@@ -27,9 +27,27 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //◆  SetOperationTimeout: Command, Target(empty), Milliseconds (whole, invariant decimal digits only).
     //◆  ConfigureViewport: Command, Target(empty), Value.
     //◆  EnterText, SelectOption: Command, Target, Value.
-    //◆  VerifyProperty: Command, Target, text|value, Expected.
+    //◆  VerifyProperty: Command, Target, text|value, Expected -- the existing four-cell shape, unchanged.
+    //◆  VerifyProperty: Command, Target, Property, Rule, Expected -- the five-cell shape, which selects the same
+    //◆   closed Property alias set the pure read uses and names its own comparison. Its cell count alone
+    //◆   distinguishes it, exactly as WaitCondition's condition distinguishes that command's two shapes.
+    //◆   This shape asks to be decided on ONE observation, so a converted check neither polls nor needs the
+    //◆   execution's ambient verification point, under either polarity.
+    //◆ The Rule aliases, closed and exact: "Equals", "Contains", "StartsWith" and "EqualsIgnoreCase" assert that
+    //◆  comparison holds; "NotEquals" and "NotContains" assert the same comparison does not hold. Each maps to one
+    //◆  MatchRule and one polarity and nothing else: no spelling is a pattern, and an expected cell is literal
+    //◆  text, so no "=~/.../" or other expression syntax is read anywhere in this boundary.
     //◆  VerifyCollection: Command, Target, KeyColumn, RowKey, (Column, Expected)+.
     //◆  WaitCondition: Command, Target, Neutral|Verification, visible/v1 (no Expected), or text_equals/v1, Expected.
+    //◆  SetVerificationPoint: Command, Target(empty).
+    //◆  ObserveValue: Command, Target, Property. Property is the closed alias set below and no Expected cell
+    //◆   is carried, because this row observes and compares nothing.
+    //◆ The Property aliases, closed and exact, shared by ObserveValue and the five-cell VerifyProperty:
+    //◆  "textContent" is the existing raw text read,
+    //◆  "value" the existing native control-value read (a non-control target is refused by the browser, visibly),
+    //◆  "childElementCount" the immediate element-children count, and every other spelling the named DOM
+    //◆  attribute itself (AttributeName). Only that last case carries an AttributeName; the three named aliases
+    //◆  leave it absent. No spelling reaches an arbitrary property getter or evaluated expression.
     //◆  Value, Property, RowKey and Condition are the ProtectedValue (RowKey is also CollectionRowKey); Expected cells
     //◆  are the ExpectedValues in order; a shape with no such field carries an empty ProtectedValue and no
     //◆  ExpectedValues, so no unused field is ever counted as a consumed value. "Target" (not marked empty) must be
@@ -54,7 +72,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             string command = cells[0];
             if (cells.Length < 2) return "missing Target field for " + command;
             string target = cells[1];
-            if (Is(command, "EndSession") || Is(command, "ResetOperationTimeout"))
+            if (Is(command, "EndSession") || Is(command, "ResetOperationTimeout")
+                || Is(command, "SetVerificationPoint"))
                 return Unused(target, command) ?? Exactly(cells, 2, command);
             if (Is(command, "EstablishSession") || Is(command, "Navigate") || Is(command, "ActivateTarget"))
                 return Required(target, command) ?? Exactly(cells, 2, command);
@@ -69,9 +88,24 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 return Required(target, command) ?? Exactly(cells, 3, command);
             if (Is(command, "VerifyProperty"))
             {
-                string shape = Required(target, command) ?? Exactly(cells, 4, command);
+                string required = Required(target, command);
+                if (required != null) return required;
+                //◆ Five cells is the comparing shape over the closed Property set; four is the existing
+                //◆  text|value shape. Any other count is refused, never trimmed or padded into one of them.
+                if (cells.Length == 5)
+                {
+                    if (string.IsNullOrEmpty(cells[2])) return "missing Property field for VerifyProperty";
+                    return RuleOf(cells[3]).HasValue ? null : "unsupported Rule field";
+                }
+                string shape = Exactly(cells, 4, command);
                 if (shape != null) return shape;
                 return Is(cells[2], "text") || Is(cells[2], "value") ? null : "unsupported Property field";
+            }
+            if (Is(command, "ObserveValue"))
+            {
+                string shape = Required(target, command) ?? Exactly(cells, 3, command);
+                if (shape != null) return shape;
+                return string.IsNullOrEmpty(cells[2]) ? "missing Property field for ObserveValue" : null;
             }
             if (Is(command, "VerifyCollection"))
             {
@@ -118,9 +152,19 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 BrowserReadKind kind = Is(cells[3], "visible/v1") ? BrowserReadKind.Visibility : BrowserReadKind.TextContent;
                 return Line(row, authoredId, CommandIntent.WaitCondition, wait, null, target, cells[3], Tail(cells, 4), null, Selection(kind));
             }
+            if (Is(command, "VerifyProperty") && cells.Length == 5)
+                return new AuthoredLine(authoredId, row.Row, command, CommandIntent.VerifyProperty,
+                    WaitIntent.NotAWait, null, target, cells[2], Tail(cells, 4), row.Group, row.Page, row.Cells,
+                    null, ObservedProperty(cells[2]), singleObservationRequested: true,
+                    match: RuleOf(cells[3]).Value, negated: NegatedBy(cells[3]));
             if (Is(command, "VerifyProperty"))
                 return Line(row, authoredId, CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, target, cells[2], Tail(cells, 3), null,
                     Selection(Is(cells[2], "text") ? BrowserReadKind.TextContent : BrowserReadKind.ControlValue));
+            if (Is(command, "ObserveValue"))
+                return Line(row, authoredId, CommandIntent.ObserveValue, WaitIntent.NotAWait, null, target, cells[2], none, null,
+                    ObservedProperty(cells[2]));
+            if (Is(command, "SetVerificationPoint"))
+                return Line(row, authoredId, CommandIntent.SetVerificationPoint, WaitIntent.NotAWait, null, target, "", none, null, Selection(BrowserReadKind.None));
             if (Is(command, "VerifyCollection"))
                 return Line(row, authoredId, CommandIntent.VerifyCollection, WaitIntent.NotAWait, null, target, cells[3],
                     Alternating(cells, 5), cells[3], new BrowserReadSelection(BrowserReadKind.TableRow, cells[2], cells[3], Alternating(cells, 4)));
@@ -145,7 +189,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         {
             if (answer == null) return new ScriptRowAnswer(ScriptRowStatus.Unestablished, false, "Unestablished: no line answer");
             ScriptRowStatus status = RowStatus(answer.Status);
-            return new ScriptRowAnswer(status, answer.Continuation == ContinuationKind.Continue, status + ": " + (answer.Message ?? ""));
+            return new ScriptRowAnswer(status, answer.Continuation == ContinuationKind.Continue, status + ": " + (answer.Message ?? ""), answer.ObservedValue);
         }
 
         private static ScriptRowStatus RowStatus(LineStatus status)
@@ -173,6 +217,37 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private static BrowserReadSelection Selection(BrowserReadKind kind)
         {
             return new BrowserReadSelection(kind, null, null, ImmutableArray<string>.Empty);
+        }
+
+        //◆ The closed alias set of the Rule field: the one comparison that spelling names, and absent for every
+        //◆ other text, which is what makes an unsupported spelling a refusal rather than a default. Nothing here
+        //◆ is a pattern and nothing is trimmed, folded or defaulted.
+        private static MatchRule? RuleOf(string field)
+        {
+            if (Is(field, "Equals") || Is(field, "NotEquals")) return MatchRule.OrdinalEquals;
+            if (Is(field, "Contains") || Is(field, "NotContains")) return MatchRule.Contains;
+            if (Is(field, "StartsWith")) return MatchRule.StartsWith;
+            if (Is(field, "EqualsIgnoreCase")) return MatchRule.EqualsAsciiIgnoreCase;
+            return null;
+        }
+
+        //◆ The two spellings of that set which assert their comparison does NOT hold; every other admitted
+        //◆ spelling asserts that it does.
+        private static bool NegatedBy(string field)
+        {
+            return Is(field, "NotEquals") || Is(field, "NotContains");
+        }
+
+        //◆ The closed alias set of the Property field: the three named reads select their own kind
+        //◆ and carry no attribute name, and every other spelling is the DOM attribute of that exact name.
+        //◆ Precondition: the field is non-empty (Refusal).
+        private static BrowserReadSelection ObservedProperty(string property)
+        {
+            if (Is(property, "textContent")) return Selection(BrowserReadKind.TextContent);
+            if (Is(property, "value")) return Selection(BrowserReadKind.ControlValue);
+            if (Is(property, "childElementCount")) return Selection(BrowserReadKind.ChildElementCount);
+            return new BrowserReadSelection(BrowserReadKind.Attribute, null, null,
+                ImmutableArray<string>.Empty, property);
         }
 
         private static ImmutableArray<string> Alternating(ImmutableArray<string> cells, int first)

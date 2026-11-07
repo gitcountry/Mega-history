@@ -1,0 +1,209 @@
+//◆ Checks the four closed comparison rules, their recorded matcher names and per-observed-cell negation.
+//◆ Best-known arts: equivalence partitions over a pure function; adversarial culture and zero-weight inputs.
+//◇ Minimal sufficiency: the verdict rule is pure, so it is checked directly rather than through the protocol.
+using System.Collections.Immutable;
+using Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.TestExecution.Keeps_ExecutionFacts;
+using Xunit;
+
+namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
+{
+    public sealed class ObservedComparisonUnitTest
+    {
+        //◆ Each rule compares literal text over code units: no normalization, no trimming, no pattern meaning and
+        //◆ no culture. An empty expected value is a legitimate value every rule answers exactly, and a null on
+        //◆ either side is no text to compare and matches under no rule.
+        //◇ The zero-weight soft hyphen is the discriminator against a culture-sensitive search, which treats it as
+        //◇ ignorable and would report a match that is not there in the actual code units.
+        [Fact]
+        public void Matches_ComparesLiteralCodeUnitsPerRule_WithEmptyAndAbsentValuesKeptApart()
+        {
+            Assert.True(ObservedComparison.Matches(MatchRule.OrdinalEquals, "01 - Weekly", "01 - Weekly"));
+            Assert.False(ObservedComparison.Matches(MatchRule.OrdinalEquals, "01 - Weekly ", "01 - Weekly"));
+            Assert.False(ObservedComparison.Matches(MatchRule.OrdinalEquals, "01 - Weekly", "01"));
+
+            Assert.True(ObservedComparison.Matches(MatchRule.StartsWith, "01 - Weekly", "01 -"));
+            Assert.False(ObservedComparison.Matches(MatchRule.StartsWith, " 01 - Weekly", "01 -"));
+            Assert.False(ObservedComparison.Matches(MatchRule.StartsWith, "01", "01 -"));
+
+            Assert.True(ObservedComparison.Matches(MatchRule.Contains, "Delete import? Really", "Delete import?"));
+            Assert.True(ObservedComparison.Matches(MatchRule.Contains, "Payroll.QuickEntry", "Payroll.QuickEntry"));
+            //◆ The expected value is literal: a regex metacharacter is that character and nothing else.
+            Assert.False(ObservedComparison.Matches(MatchRule.Contains, "PayrollXQuickEntry", "Payroll.QuickEntry"));
+            Assert.False(ObservedComparison.Matches(MatchRule.Contains, "Delete impor", "Delete import?"));
+            Assert.True(ObservedComparison.Matches(MatchRule.Contains, "aXb", "Xb"));
+            Assert.False(ObservedComparison.Matches(MatchRule.Contains, "a­b", "ab"));
+
+            foreach (MatchRule rule in new[] { MatchRule.Contains, MatchRule.StartsWith })
+            {
+                Assert.True(ObservedComparison.Matches(rule, "", ""));
+                Assert.True(ObservedComparison.Matches(rule, "anything", ""));
+            }
+            Assert.True(ObservedComparison.Matches(MatchRule.OrdinalEquals, "", ""));
+            Assert.False(ObservedComparison.Matches(MatchRule.OrdinalEquals, "x", ""));
+            foreach (MatchRule rule in new[] { MatchRule.OrdinalEquals, MatchRule.Contains, MatchRule.StartsWith,
+                MatchRule.EqualsAsciiIgnoreCase })
+            {
+                Assert.False(ObservedComparison.Matches(rule, null, ""));
+                Assert.False(ObservedComparison.Matches(rule, "", null));
+                Assert.False(ObservedComparison.Matches(rule, null, null));
+            }
+        }
+
+        //◆ EqualsAsciiIgnoreCase folds A-Z against a-z and nothing else, so it answers the same on every host and
+        //◆ in every culture: no other alphabet's case, no dotless i, no Kelvin sign and no expansion take part.
+        //◇ These are exactly the three mutants an "obvious" implementation would be: a current-culture fold (which
+        //◇ equates I with the dotless i), an invariant fold (which equates the Kelvin sign with k) and an
+        //◇ ordinal-ignore-case comparison (which equates the accented pair).
+        [Fact]
+        public void Matches_FoldsAsciiLettersOnly_NotTheCurrentCultureOrAnyWiderCaseTable()
+        {
+            Assert.True(ObservedComparison.Matches(MatchRule.EqualsAsciiIgnoreCase, "DD", "dd"));
+            Assert.True(ObservedComparison.Matches(MatchRule.EqualsAsciiIgnoreCase, "mM", "Mm"));
+            Assert.True(ObservedComparison.Matches(MatchRule.EqualsAsciiIgnoreCase, "YYYY", "yyyy"));
+            Assert.False(ObservedComparison.Matches(MatchRule.EqualsAsciiIgnoreCase, "dd ", "dd"));
+            Assert.False(ObservedComparison.Matches(MatchRule.EqualsAsciiIgnoreCase, "ddd", "dd"));
+            //◆ A current-culture Turkish fold would equate these; ASCII folding does not.
+            Assert.False(ObservedComparison.Matches(MatchRule.EqualsAsciiIgnoreCase, "I", "ı"));
+            Assert.False(ObservedComparison.Matches(MatchRule.EqualsAsciiIgnoreCase, "i", "İ"));
+            //◆ An invariant fold maps the Kelvin sign onto k; ASCII folding leaves it alone.
+            Assert.False(ObservedComparison.Matches(MatchRule.EqualsAsciiIgnoreCase, "K", "k"));
+            //◆ An ordinal-ignore-case comparison equates these; ASCII folding does not.
+            Assert.False(ObservedComparison.Matches(MatchRule.EqualsAsciiIgnoreCase, "Ä", "ä"));
+            Assert.False(ObservedComparison.Matches(MatchRule.EqualsAsciiIgnoreCase, "ß", "SS"));
+            //◆ The ASCII letters stay exact either way, and nothing outside A-Z/a-z is touched.
+            Assert.True(ObservedComparison.Matches(MatchRule.EqualsAsciiIgnoreCase, "AÄz", "aÄZ"));
+        }
+
+        //◆ Negation is applied to each genuinely observed value, so it asserts that a value WAS read and does not
+        //◆ satisfy the comparison. An Absent cell, an Unavailable cell and an Observed cell holding no text are
+        //◆ matched under neither polarity, and a cell no expected value is paired with is matched under neither.
+        //◇ This is the whole false green: negating the verdict instead would make a missing element, an unset
+        //◇ attribute and an unreadable page all pass a "does not equal" check.
+        [Fact]
+        public void Compare_AppliesNegationPerObservedCell_SoAnUnreadValuePassesNeitherPolarity()
+        {
+            ImmutableArray<string> expected = ImmutableArray.Create("Payroll.QuickEntry");
+
+            ImmutableArray<CommandDetail> positive = ObservedComparison.Compare(
+                One(Disposition.Observed, "Payroll.QuickEntry"), expected, MatchRule.Contains, false);
+            Assert.True(Cell(positive).Matched);
+            Assert.Equal(ObservedComparison.ContainsMatcher, Cell(positive).Matcher);
+            Assert.Equal("contains", ObservedComparison.ContainsMatcher);
+            Assert.True(ObservedComparison.Satisfied(positive, expected));
+
+            ImmutableArray<CommandDetail> negatedHit = ObservedComparison.Compare(
+                One(Disposition.Observed, "Payroll.QuickEntry"), expected, MatchRule.Contains, true);
+            Assert.False(Cell(negatedHit).Matched);
+            Assert.Equal(ObservedComparison.NotContainsMatcher, Cell(negatedHit).Matcher);
+            Assert.Equal("not-contains", ObservedComparison.NotContainsMatcher);
+            Assert.False(ObservedComparison.Satisfied(negatedHit, expected));
+
+            ImmutableArray<CommandDetail> negatedMiss = ObservedComparison.Compare(
+                One(Disposition.Observed, "Something else"), expected, MatchRule.Contains, true);
+            Assert.True(Cell(negatedMiss).Matched);
+            Assert.True(ObservedComparison.Satisfied(negatedMiss, expected));
+
+            //◆ An observed empty value is a value: it does not contain the expected text, so the negative holds.
+            Assert.True(Cell(ObservedComparison.Compare(One(Disposition.Observed, ""), expected,
+                MatchRule.Contains, true)).Matched);
+
+            foreach (Disposition unread in new[] { Disposition.Absent, Disposition.Unavailable })
+                foreach (bool negated in new[] { false, true })
+                {
+                    ImmutableArray<CommandDetail> none = ObservedComparison.Compare(One(unread, null), expected,
+                        MatchRule.Contains, negated);
+                    Assert.False(Cell(none).Matched);
+                    Assert.False(ObservedComparison.Satisfied(none, expected));
+                }
+            //◆ The Observed tag alone is not a read value: a cell tagged Observed that carries no text is
+            //◆ malformed, so it is matched under neither polarity and satisfies no row. Only text was read.
+            foreach (bool negated in new[] { false, true })
+            {
+                ImmutableArray<CommandDetail> malformed = ObservedComparison.Compare(
+                    One(Disposition.Observed, null), expected, MatchRule.Contains, negated);
+                Assert.False(Cell(malformed).Matched);
+                Assert.False(ObservedComparison.Satisfied(malformed, expected));
+                Assert.Null(Cell(malformed).ProtectedObserved);
+            }
+
+            //◆ A missing target carries no cell at all, so neither polarity has anything to satisfy.
+            ImmutableArray<CommandDetail> noCell = ObservedComparison.Compare(
+                ImmutableArray.Create(new CommandDetail("#t", null, "target-missing", Disposition.Absent, null,
+                    ImmutableArray<ComparisonCell>.Empty)), expected, MatchRule.Contains, true);
+            Assert.False(ObservedComparison.Satisfied(noCell, expected));
+
+            //◆ A second cell this row never asked about is unpaired, so it is matched under neither polarity and
+            //◆ the row is not satisfied by it.
+            foreach (bool negated in new[] { false, true })
+            {
+                var cells = ImmutableArray.Create(
+                    new ComparisonCell(0, "value", null, Disposition.Observed, "Something else", null, false),
+                    new ComparisonCell(0, "extra", null, Disposition.Observed, "Something else", null, false));
+                ImmutableArray<CommandDetail> two = ObservedComparison.Compare(
+                    ImmutableArray.Create(new CommandDetail("#t", null, "observe", Disposition.Observed, null,
+                        cells)), expected, MatchRule.Contains, negated);
+                Assert.False(two[0].Cells[1].Matched);
+                Assert.False(ObservedComparison.Satisfied(two, expected));
+            }
+        }
+
+        //◆ The four declared rules are the whole set: a code outside it is no comparison, so it matches nothing
+        //◆ whatever the values. There is no fallback rule, so an undeclared code never inherits another rule's
+        //◆ answer. Declared names that set, which is what lets a request boundary refuse the rest.
+        //◆ Matching nothing still satisfies a NEGATED row, which is precisely why refusing an undeclared code
+        //◆ before the operation runs is the protection, not this comparison's own answer (PageLifecycle.Valid).
+        //◇ The expected answers here are written out literally rather than taken from the comparison itself, and
+        //◇ the pairs chosen would each be TRUE under Contains, the rule an unguarded fall-through would have used.
+        [Fact]
+        public void Matches_DeclaresFourRulesOnly_AndAnyOtherCodeMatchesNothing()
+        {
+            foreach (MatchRule declared in new[] { MatchRule.OrdinalEquals, MatchRule.Contains,
+                MatchRule.StartsWith, MatchRule.EqualsAsciiIgnoreCase })
+                Assert.True(ObservedComparison.Declared(declared));
+            foreach (MatchRule undeclared in new[] { (MatchRule)(-1), (MatchRule)4, (MatchRule)99 })
+            {
+                Assert.False(ObservedComparison.Declared(undeclared));
+                Assert.False(ObservedComparison.Matches(undeclared, "Payroll.QuickEntry", "Payroll.QuickEntry"));
+                Assert.False(ObservedComparison.Matches(undeclared, "a Delete import? b", "Delete import?"));
+                Assert.False(ObservedComparison.Matches(undeclared, "anything", ""));
+                foreach (bool negated in new[] { false, true })
+                {
+                    ImmutableArray<string> expected = ImmutableArray.Create("Payroll.QuickEntry");
+                    ImmutableArray<CommandDetail> compared = ObservedComparison.Compare(
+                        One(Disposition.Observed, "Payroll.QuickEntry"), expected, undeclared, negated);
+                    Assert.Equal(negated, Cell(compared).Matched);
+                    Assert.Equal(negated, ObservedComparison.Satisfied(compared, expected));
+                }
+            }
+        }
+
+        //◆ A row that states no rule keeps the comparison and the recorded matcher name it already had, so no
+        //◆ existing operation's recorded cell changes with this amendment.
+        [Fact]
+        public void Compare_KeepsTheExistingOrdinalRuleAndMatcherName_WhenNoRuleIsStated()
+        {
+            ImmutableArray<string> expected = ImmutableArray.Create("ready");
+            ImmutableArray<CommandDetail> compared = ObservedComparison.Compare(
+                One(Disposition.Observed, "ready"), expected);
+            Assert.True(Cell(compared).Matched);
+            Assert.Equal(ObservedComparison.Matcher, Cell(compared).Matcher);
+            Assert.Equal("ordinal-equals", ObservedComparison.Matcher);
+            Assert.Equal("ready", Cell(compared).ProtectedExpected);
+            Assert.False(Cell(ObservedComparison.Compare(One(Disposition.Observed, "loading"), expected)).Matched);
+        }
+
+        private static ImmutableArray<CommandDetail> One(Disposition observation, string observed)
+        {
+            var cell = new ComparisonCell(0, "value", null, observation, observed, null, false);
+            return ImmutableArray.Create(new CommandDetail("#t", null, "observe", observation, null,
+                ImmutableArray.Create(cell)));
+        }
+
+        private static ComparisonCell Cell(ImmutableArray<CommandDetail> compared)
+        {
+            return Assert.Single(Assert.Single(compared).Cells);
+        }
+    }
+}

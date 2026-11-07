@@ -23,8 +23,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 
     public sealed class PerformRequest
     {
-        public PerformRequest(SessionRef session, CommandIntent intent, string authoredTarget, string value, ImmutableArray<string> expectedValues, EffectAttempt attempt, TimeSpan pollInterval, MonotonicCut cut, BrowserReadSelection readSelection)
-        { Session = session; Intent = intent; AuthoredTarget = authoredTarget; Value = value; ExpectedValues = expectedValues; Attempt = attempt; PollInterval = pollInterval; Cut = cut; ReadSelection = readSelection; }
+        public PerformRequest(SessionRef session, CommandIntent intent, string authoredTarget, string value, ImmutableArray<string> expectedValues, EffectAttempt attempt, TimeSpan pollInterval, MonotonicCut cut, BrowserReadSelection readSelection, bool singleObservation = false, MatchRule match = MatchRule.OrdinalEquals, bool negated = false)
+        { Session = session; Intent = intent; AuthoredTarget = authoredTarget; Value = value; ExpectedValues = expectedValues; Attempt = attempt; PollInterval = pollInterval; Cut = cut; ReadSelection = readSelection; SingleObservation = singleObservation; Match = match; Negated = negated; }
         public SessionRef Session { get; }
         public CommandIntent Intent { get; }
         public string AuthoredTarget { get; }
@@ -33,6 +33,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public BrowserReadSelection ReadSelection { get; }
         //◆ Required for a state-changing operation; null for a read-only verification or wait.
         public EffectAttempt Attempt { get; }
+        //◆ This read decides on its first observation and never polls again, so it carries no interval; a
+        //◆  polling read carries a positive one. The cut is unaffected either way: a single observation still
+        //◆  runs under the whole supplied budget and never gains a shorter or separate one.
+        public bool SingleObservation { get; }
+        //◆ The comparison and polarity this operation's own frozen meaning decided, carried once on this request
+        //◆  and applied to each observed value. They reach only a property verification; every other operation
+        //◆  supplies their defaults and is refused if it does not.
+        public MatchRule Match { get; }
+        public bool Negated { get; }
         public TimeSpan PollInterval { get; }
         //◆ the line's one original cut, stamped from its arrival: Bound is the operation's whole budget,
         //◆  never restarted, extended or recomputed by this box.

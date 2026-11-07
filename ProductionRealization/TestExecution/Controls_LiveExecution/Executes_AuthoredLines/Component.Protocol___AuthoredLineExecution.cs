@@ -152,7 +152,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                     return Answer(LineStatus.Cancelled, "withdrawn before this line was admitted");
 
                 CommandPreparation prepared = AuthoredCommandRules.Prepare(line, _state.CurrentSessionId,
-                    _state.CurrentTimeout, _state.CurrentTimeoutSource);
+                    _state.CurrentTimeout, _state.CurrentTimeoutSource, _state.CurrentPoint);
                 //◆ One cut for this line, stamped from its own arrival with the operational budget and never
                 //◆ restarted; the execution cut's remaining budget bounds it, so no provider dispatch or poll of
                 //◆ this line outlives the original deadline. A refused authored setting keeps its requested number
@@ -310,7 +310,28 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 ? ContinuationKind.Stop : fact.Continuation;
             TerminalPersistence persistence = terminal == null
                 ? TerminalPersistence.NotApplicable : TerminalPersistence.Durable;
-            return new LineAnswer(Status(fact, continuation), Message(fact), continuation, terminal, persistence);
+            LineStatus status = Status(fact, continuation);
+            return new LineAnswer(status, Message(fact), continuation, terminal, persistence,
+                ObservedValue(fact, status));
+        }
+
+        //◆ The value a pure read line returns, read from that line's own accepted fact and nowhere else: the one
+        //◆ Observed cell's exact text, or null for the Absent cell of an attribute the element does not set. No
+        //◆ provider is called again, no message text is parsed and no earlier reading is reused.
+        //◆ Null for every other intent and for any status but Passed, where this owner established no value at
+        //◆ all: the row's own status carries that, and this field never stands in for it.
+        private static string ObservedValue(CommandFact fact, LineStatus status)
+        {
+            if (status != LineStatus.Passed || fact == null || fact.Admission == null
+                || fact.Admission.Meaning == null
+                || fact.Admission.Meaning.Intent != CommandIntent.ObserveValue) return null;
+            CommandObservations observations = fact.Observations;
+            if (observations == null || observations.Details.IsDefault
+                || observations.Details.Length != 1) return null;
+            CommandDetail detail = observations.Details[0];
+            if (detail == null || detail.Cells.IsDefault || detail.Cells.Length != 1) return null;
+            ComparisonCell cell = detail.Cells[0];
+            return cell == null ? null : cell.ProtectedObserved;
         }
 
         //◆ The accepted fact alone decides the authored row's status; this owner never recomputes the continuation,
@@ -414,6 +435,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             if (line.Intent == CommandIntent.SetOperationTimeout
                 || line.Intent == CommandIntent.ResetOperationTimeout)
                 return Setting(prepared, arrival);
+            if (line.Intent == CommandIntent.SetVerificationPoint) return Point(arrival);
+            //◆ The pure rules refuse a verification input on an operation that does not accept one. Like a
+            //◆ refused setting it is an admitted, recorded local failure: no session is needed for it, no browser
+            //◆ is called and no issuance is fabricated, so a misplaced input can never reach an act or a
+            //◆ collection verification and be performed with the input quietly dropped.
+            if (prepared.Refusal != RefusalExplanation.None)
+                return Local(ObjectiveResultKind.Failed,
+                    "this authored operation does not accept the verification inputs this line carries", arrival);
             if (line.Intent == CommandIntent.EstablishSession)
                 return Established(binding, line, reference, lineCut, arrival, cancellation);
             ObservedSession current = _state.CurrentSession;
@@ -422,7 +451,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                     arrival);
             if (line.Intent == CommandIntent.EndSession)
                 return Ended(binding, line, reference, current, lineCut, arrival, cancellation);
-            return Performed(binding, line, reference, current, lineCut, arrival, cancellation);
+            return Performed(binding, line, reference, current, lineCut, arrival, prepared.Meaning, cancellation);
         }
 
         //◆ REQ-021 and the root authored-timeout ruling: a representable setting outside the accepted bounds is
@@ -436,6 +465,16 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 return Local(ObjectiveResultKind.Failed,
                     "the authored operation timeout is outside the accepted bounds", arrival);
             _state.AcceptTimeout(prepared.Meaning.EffectiveTimeout, prepared.Meaning.TimeoutSource);
+            return Local(ObjectiveResultKind.Succeeded, null, arrival);
+        }
+
+        //◆ The verification point is an authored setting like the operation timeout: a local success with no
+        //◆ browser dispatch and no fabricated issuance, which raises the ambient point and leaves the ambient
+        //◆ budget and its winning source untouched. It is in range by construction, so it has no refusal of its
+        //◆ own; a later valid timeout set or reset clears it.
+        private LineWork Point(ClockReading arrival)
+        {
+            _state.AcceptPoint();
             return Local(ObjectiveResultKind.Succeeded, null, arrival);
         }
 
@@ -501,17 +540,24 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //◆ A read-only verification or wait asks for no issuance, so its attempt stays null while it does perform
         //◆ the provider's reads and polls; a state-changing operation supplies the one attempt the browser offers to
         //◆ IEffectAuthorization, where only its own FreshIssued answer permits a dispatch.
+        //◆ The single-observation rule, the comparison and its polarity all come from this row's own frozen
+        //◆ meaning and reach the browser once, on the one request: a row that observes once carries no poll
+        //◆ interval, and every polling row keeps the interval below. None of them changes the line cut, which
+        //◆ stays this row's whole finite budget, and none is read from the authored line again here.
         private LineWork Performed(ExecutionBinding binding, AuthoredLine line, CommandReference reference,
-            ObservedSession current, MonotonicCut lineCut, ClockReading arrival, CancellationToken cancellation)
+            ObservedSession current, MonotonicCut lineCut, ClockReading arrival, ProtectedCommandMeaning meaning,
+            CancellationToken cancellation)
         {
+            bool singleObservation = meaning.SingleObservation;
             bool readOnly = ReadOnly(line.Intent);
             string attemptId = readOnly ? null : Attempt(reference);
             EffectAttempt attempt = readOnly
                 ? null : new EffectAttempt(reference, attemptId, EffectReason.First, FirstAttempt);
             EffectFacts answer = _effects.Perform(new PerformRequest(
                 new SessionRef(reference.ExecutionId, current.SessionId, current.Occurrence), line.Intent,
-                line.Target, line.ProtectedValue, ExpectedValuesOf(line), attempt, VerificationPollInterval,
-                lineCut, line.ReadSelection), cancellation);
+                line.Target, line.ProtectedValue, ExpectedValuesOf(line), attempt,
+                singleObservation ? TimeSpan.Zero : VerificationPollInterval,
+                lineCut, line.ReadSelection, singleObservation, meaning.Match, meaning.Negated), cancellation);
             if (answer == null) return Unanswered(!readOnly, arrival);
             CommandObservations observations = new CommandObservations(answer.ProviderCode,
                 Details(answer.Details), Diagnostics(answer.Diagnostics), answer.DiagnosticsCollection,
@@ -909,7 +955,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         private static bool ReadOnly(CommandIntent intent)
         {
             return intent == CommandIntent.VerifyProperty || intent == CommandIntent.VerifyCollection
-                || intent == CommandIntent.WaitCondition;
+                || intent == CommandIntent.WaitCondition || intent == CommandIntent.ObserveValue;
         }
 
         private static bool Verification(AuthoredLine line)

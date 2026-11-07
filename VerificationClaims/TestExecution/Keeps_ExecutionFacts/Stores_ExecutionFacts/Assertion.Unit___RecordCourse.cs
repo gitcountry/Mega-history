@@ -3002,10 +3002,10 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆ but that stream is intact, so the refusal touches none of its bytes, releases the exclusion the attempt
         //◆ took, and a recovery open of the SAME stream then succeeds and reads the activation those v3 rows hold.
         //◆ A version this cut establishes at all is what separates the two: a v2 head is refused for recovery too.
-        //◇ The stream is built as an older build wrote one: its head states v3 and its rows are the Commands
-        //◇ payloads themselves, which no format changes -- only the Evidence gap family differs between v3 and v4 --
-        //◇ so this is authentic retained content and not a v4 head relabelled over v4 rows. The chain is rebuilt
-        //◇ from genesis for the same reason, because every later frame's digest depends on the head's own payload.
+        //◇ The stream is built as an older build wrote one: its head states v3 and its row is an activation, whose
+        //◇ own payload no format changes, so this is authentic retained content and not a current head relabelled
+        //◇ over current rows. The chain is rebuilt from genesis for the same reason, because every later frame's
+        //◇ digest depends on the head's own payload.
         [Fact]
         public void Open_RefusesAValidRetainedCommandsFormatForLive_PreservesItsBytes_AndLetsRecoveryReadIt()
         {
@@ -3071,16 +3071,288 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
+        //◆ The pure read's own three new meanings are durable at the format that holds them, and no retained
+        //◆ format is read as holding them. The current format round-trips the observing intent, the Attribute
+        //◆ kind, the attribute name and the frozen single-observation rule through the public course. The same
+        //◆ authentic payloads under a head stating the retained format are reported as damage at that format's own
+        //◆ codes, so a retained stream is never read as carrying a field or an intent its bytes never had.
+        //◇ Relabelling the head is the only way to state an older format over command payloads in this cut, which
+        //◇ writes exactly one layout; it discriminates the reinterpretation mutant. Genuine older-layout command
+        //◇ rows are not authorable here, because that would need a second writer this cut deliberately has not.
+        [Fact]
+        public void Admit_RoundTripsThePureReadsOwnFields_AndARetainedFormatHeadRefusesTheirCodes()
+        {
+            using (var arrangement = new RecordCourseArrangement("format-observe-read"))
+            {
+                CommandAdmission observing = arrangement.ObservingAdmission("adm-obs", 1L, "#cell", "data-testid");
+                ActivationSnapshot activation = arrangement.Activation("meaning-OBS");
+                IRecordControl control;
+                IRecordCommands commands;
+                IRecordRead read;
+                arrangement.Course(out control, out commands, out read);
+                Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                commands.Activate(activation, arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed,
+                    commands.Admit(observing, arrangement.Cut(), CancellationToken.None).Write.Status);
+                control.Close(arrangement.Cut(), CancellationToken.None);
+
+                IRecordRead reopened;
+                arrangement.Course(out _, out _, out reopened);
+                SourceRead sources = reopened.ReadSources(arrangement.Root, arrangement.Binding,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, sources.Status);
+                ICommandFactReader reader;
+                Assert.Equal(RecordReadStatus.Read, reopened.OpenCommands(arrangement.Root, sources.Commands,
+                    out reader, arrangement.Cut(), CancellationToken.None));
+                arrangement.Retain(reader);
+                CommandPage page = reader.ReadNext(8, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, page.Status);
+                Assert.Equal(CommandFactKind.Admission, page.Facts[1].Kind);
+                ProtectedCommandMeaning meaning = page.Facts[1].Command.Admission.Meaning;
+                Assert.Equal(CommandIntent.ObserveValue, meaning.Intent);
+                Assert.True(meaning.SingleObservation);
+                Assert.Equal(BrowserReadKind.Attribute, meaning.ReadSelection.Kind);
+                Assert.Equal("data-testid", meaning.ReadSelection.AttributeName);
+                //◆ The budget and its winning source are the row's own finite values beside that rule, never
+                //◆ replaced by it.
+                Assert.Equal(TimeSpan.FromSeconds(30), meaning.EffectiveTimeout);
+                Assert.Equal("authored", meaning.TimeoutSource);
+                Assert.Equal(ReaderCloseStatus.Retired,
+                    reader.Close(arrangement.Cut(), CancellationToken.None).Status);
+
+                byte[] relabelled = RelabelledCommandsStream(arrangement, activation, observing, (byte)'4');
+                File.WriteAllBytes(arrangement.CommandsPath, relabelled);
+                IRecordRead retainedRead;
+                arrangement.Course(out _, out _, out retainedRead);
+                SourceRead retainedSources = retainedRead.ReadSources(arrangement.Root, arrangement.Binding,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, retainedSources.Status);
+                ICommandFactReader retainedReader;
+                Assert.Equal(RecordReadStatus.Read, retainedRead.OpenCommands(arrangement.Root,
+                    retainedSources.Commands, out retainedReader, arrangement.Cut(), CancellationToken.None));
+                arrangement.Retain(retainedReader);
+                CommandPage refused = retainedReader.ReadNext(8, arrangement.MaximumRowBytes * 8,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Unavailable, refused.Status);
+                Assert.Equal(RecordFault.Corrupt, refused.Fault);
+                //◆ The activation row before it still decodes, so the refusal is that one row's own codes and not
+                //◆ a blanket refusal of the stated format.
+                Assert.Equal(CommandFactKind.Activation, Assert.Single(refused.Facts).Kind);
+                Assert.Equal(ReaderCloseStatus.Retired,
+                    retainedReader.Close(arrangement.Cut(), CancellationToken.None).Status);
+                Assert.Equal(relabelled, BytesAfter("the retained read", arrangement.CommandsPath));
+            }
+        }
+
+        //◆ One admission row exactly as a build writing the retained V4 layout emitted it, byte by byte, written
+        //◆ out here rather than produced by this cut's own writer: that is what makes it evidence about the older
+        //◆ layout instead of a restatement of the current one. Its fields, in the format's own order:
+        //◆  code 2 (Admission+1); identity "a"; no terminal;
+        //◆  fact present; admission present; reference present, execution "e", admission "a", sequence 1;
+        //◆  meaning present: authored "1", row 2, intent 9 (VerifyProperty), command "c", target "#t", no group,
+        //◆   session "s", digest "d", wait 0, no page, fields absent (-1), no collection row key,
+        //◆   timeout 100000000 ticks (10 s), source "t",
+        //◆   selection present, kind 1 (TextContent), no key column, no row key, zero columns -- AND NOTHING
+        //◆   MORE: the retained layout has no attribute name, no single-observation rule, no comparison and no
+        //◆   polarity, so this payload ends the meaning there;
+        //◆  classification 1, no start reading, revision 4; stage 0; no issuance; no result; uncertainty 0; no
+        //◆  observations; continuation 0; soft failures 0; revision 4. 160 bytes.
+        private static readonly byte[] RetainedV4AdmissionPayload =
+        {
+            0x02, 0x00, 0x00, 0x00,
+            0x01, 0x01, 0x00, 0x00, 0x00, 0x61, 0x00,
+            0x00,
+            0x01,
+            0x01,
+            0x01,
+            0x01, 0x01, 0x00, 0x00, 0x00, 0x65, 0x00,
+            0x01, 0x01, 0x00, 0x00, 0x00, 0x61, 0x00,
+            0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x01,
+            0x01, 0x01, 0x00, 0x00, 0x00, 0x31, 0x00,
+            0x02, 0x00, 0x00, 0x00,
+            0x09, 0x00, 0x00, 0x00,
+            0x01, 0x01, 0x00, 0x00, 0x00, 0x63, 0x00,
+            0x01, 0x02, 0x00, 0x00, 0x00, 0x23, 0x00, 0x74, 0x00,
+            0x00,
+            0x01, 0x01, 0x00, 0x00, 0x00, 0x73, 0x00,
+            0x01, 0x01, 0x00, 0x00, 0x00, 0x64, 0x00,
+            0x00, 0x00, 0x00, 0x00,
+            0x00,
+            0xFF, 0xFF, 0xFF, 0xFF,
+            0x00,
+            0x00, 0xE1, 0xF5, 0x05, 0x00, 0x00, 0x00, 0x00,
+            0x01, 0x01, 0x00, 0x00, 0x00, 0x74, 0x00,
+            0x01,
+            0x01, 0x00, 0x00, 0x00,
+            0x00,
+            0x00,
+            0x00, 0x00, 0x00, 0x00,
+            0x01, 0x00, 0x00, 0x00,
+            0x00,
+            0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00,
+            0x00,
+            0x00,
+            0x00, 0x00, 0x00, 0x00,
+            0x00,
+            0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00,
+            0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        };
+
+        //◆ A retained V4 Commands stream reads back the meaning its own bytes carry, and derives exactly the
+        //◆ defaults the V4 layout was written under for the three fields it has no room for: ordinary ordinal
+        //◆ equality, not negated and not single. Nothing in it is reinterpreted and nothing is migrated.
+        //◆ The same course then writes and reads a current row carrying all three at nondefault values, so the
+        //◆ fields are durable where the format holds them and derived where it does not.
+        //◇ The admission row here is the independent hand-written retained payload above -- not this cut's own
+        //◇ bytes under an older head -- which is the only way a read of the older layout can be evidence at all.
+        //◇ Its activation row is this cut's own, because an activation payload is the same under every format and
+        //◇ is not what this case claims.
+        [Fact]
+        public void OpenCommands_DerivesTheOldDefaultsFromGenuineRetainedBytes_AndKeepsTheNewFieldsAtV5()
+        {
+            using (var arrangement = new RecordCourseArrangement("format-retained-verification"))
+            {
+                byte[] retained = RetainedStreamWithPayload(arrangement,
+                    arrangement.Activation("meaning-V4-retained"), RetainedV4AdmissionPayload, (byte)'4');
+                Directory.CreateDirectory(Path.GetDirectoryName(arrangement.CommandsPath));
+                File.WriteAllBytes(arrangement.CommandsPath, retained);
+
+                IRecordRead read;
+                arrangement.Course(out _, out _, out read);
+                SourceRead sources = read.ReadSources(arrangement.Root, arrangement.Binding, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, sources.Status);
+                ICommandFactReader reader;
+                Assert.Equal(RecordReadStatus.Read, read.OpenCommands(arrangement.Root, sources.Commands,
+                    out reader, arrangement.Cut(), CancellationToken.None));
+                arrangement.Retain(reader);
+                CommandPage page = reader.ReadNext(8, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, page.Status);
+                Assert.Equal(2, page.Facts.Length);
+                Assert.Equal(CommandFactKind.Admission, page.Facts[1].Kind);
+                ProtectedCommandMeaning old = page.Facts[1].Command.Admission.Meaning;
+                //◆ What those bytes actually carry.
+                Assert.Equal("1", old.AuthoredId);
+                Assert.Equal(2, old.Row);
+                Assert.Equal(CommandIntent.VerifyProperty, old.Intent);
+                Assert.Equal("#t", old.OriginalTarget);
+                Assert.Equal("s", old.SessionId);
+                Assert.Equal(TimeSpan.FromSeconds(10), old.EffectiveTimeout);
+                Assert.Equal("t", old.TimeoutSource);
+                Assert.Equal(BrowserReadKind.TextContent, old.ReadSelection.Kind);
+                Assert.Empty(old.ReadSelection.Columns);
+                //◆ And the exact old defaults for every field the retained layout has no room for.
+                Assert.Null(old.ReadSelection.AttributeName);
+                Assert.False(old.SingleObservation);
+                Assert.Equal(MatchRule.OrdinalEquals, old.Match);
+                Assert.False(old.Negated);
+                Assert.Equal(ReaderCloseStatus.Retired,
+                    reader.Close(arrangement.Cut(), CancellationToken.None).Status);
+                //◆ The retained bytes are left exactly as they were.
+                Assert.Equal(retained, BytesAfter("the retained read", arrangement.CommandsPath));
+            }
+
+            using (var arrangement = new RecordCourseArrangement("format-current-verification"))
+            {
+                CommandAdmission verifying = arrangement.VerifyingAdmission("adm-cmp", 1L, "#combo", "value",
+                    MatchRule.Contains, true);
+                IRecordControl control;
+                IRecordCommands commands;
+                IRecordRead read;
+                arrangement.Course(out control, out commands, out read);
+                Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                commands.Activate(arrangement.Activation("meaning-CMP"), arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed,
+                    commands.Admit(verifying, arrangement.Cut(), CancellationToken.None).Write.Status);
+                control.Close(arrangement.Cut(), CancellationToken.None);
+
+                IRecordRead reopened;
+                arrangement.Course(out _, out _, out reopened);
+                SourceRead sources = reopened.ReadSources(arrangement.Root, arrangement.Binding,
+                    arrangement.Cut(), CancellationToken.None);
+                ICommandFactReader reader;
+                Assert.Equal(RecordReadStatus.Read, reopened.OpenCommands(arrangement.Root, sources.Commands,
+                    out reader, arrangement.Cut(), CancellationToken.None));
+                arrangement.Retain(reader);
+                CommandPage page = reader.ReadNext(8, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
+                    CancellationToken.None);
+                ProtectedCommandMeaning now = page.Facts[1].Command.Admission.Meaning;
+                Assert.Equal(MatchRule.Contains, now.Match);
+                Assert.True(now.Negated);
+                Assert.True(now.SingleObservation);
+                Assert.Equal("value", now.ReadSelection.AttributeName);
+                Assert.Equal(ReaderCloseStatus.Retired,
+                    reader.Close(arrangement.Cut(), CancellationToken.None).Status);
+            }
+        }
+
+        //◆ One Commands stream whose head states that version over this cut's own activation payload and one
+        //◆ supplied row payload, each framed and chained from genesis so every digest is its own bytes'.
+        private static byte[] RetainedStreamWithPayload(RecordCourseArrangement arrangement,
+            ActivationSnapshot activation, byte[] payload, byte version)
+        {
+            ImmutableArray<byte> head = RecordFactPayloads.BuildStreamHead(arrangement.Binding,
+                RecordStream.Commands);
+            var stated = new byte[head.Length];
+            for (int i = 0; i < head.Length; i++) stated[i] = head[i];
+            stated[9 + (RecordFactPayloads.FormatId.Length - 1) * 2] = version;
+            BuiltFrame first = RecordFraming.Build(RecordFraming.GenesisChainDigest, 0L,
+                ImmutableArray.Create(stated));
+            BuiltFrame second = RecordFraming.Build(first.ChainDigest, 1L,
+                RecordFactPayloads.BuildActivation(activation));
+            BuiltFrame third = RecordFraming.Build(second.ChainDigest, 2L, ImmutableArray.Create(payload));
+            var bytes = new byte[first.Bytes.Length + second.Bytes.Length + third.Bytes.Length];
+            first.Bytes.CopyTo(bytes, 0);
+            second.Bytes.CopyTo(bytes, first.Bytes.Length);
+            third.Bytes.CopyTo(bytes, first.Bytes.Length + second.Bytes.Length);
+            return bytes;
+        }
+
+        //◆ One Commands stream whose head states that version over this cut's own authentic activation and
+        //◆ admission payloads, each framed and chained from genesis so every digest is its own bytes'.
+        private static byte[] RelabelledCommandsStream(RecordCourseArrangement arrangement,
+            ActivationSnapshot activation, CommandAdmission admission, byte version)
+        {
+            ImmutableArray<byte> head = RecordFactPayloads.BuildStreamHead(arrangement.Binding,
+                RecordStream.Commands);
+            var stated = new byte[head.Length];
+            for (int i = 0; i < head.Length; i++) stated[i] = head[i];
+            stated[9 + (RecordFactPayloads.FormatId.Length - 1) * 2] = version;
+            //◆ Exactly the fact an admission row holds, so these are the payload bytes the live course itself
+            //◆ wrote and only the head's stated version differs.
+            var fact = new CommandFact(admission, CommandStage.Admitted, null, null, UncertaintyKind.None, null,
+                ContinuationKind.Continue, 0, admission.Revision);
+            BuiltFrame first = RecordFraming.Build(RecordFraming.GenesisChainDigest, 0L,
+                ImmutableArray.Create(stated));
+            BuiltFrame second = RecordFraming.Build(first.ChainDigest, 1L,
+                RecordFactPayloads.BuildActivation(activation));
+            BuiltFrame third = RecordFraming.Build(second.ChainDigest, 2L,
+                RecordFactPayloads.BuildCommand(CommandFactKind.Admission, fact, null));
+            var bytes = new byte[first.Bytes.Length + second.Bytes.Length + third.Bytes.Length];
+            first.Bytes.CopyTo(bytes, 0);
+            second.Bytes.CopyTo(bytes, first.Bytes.Length);
+            third.Bytes.CopyTo(bytes, first.Bytes.Length + second.Bytes.Length);
+            return bytes;
+        }
+
         //◆ Appending to a RETAINED Evidence stream extends it in the shape it already has. A recovery course opens
         //◆ a v3 pair, appends one gap, closes, and the stream is then read back from its own genesis: the original
         //◆ bytes are still its exact prefix, the appended frame continues that same digest chain, and every row
         //◆ decodes to the meanings it was written with. The new row carries a producer's stated origin, and that
         //◆ origin does NOT appear in the v3 bytes: it reads back unestablished, which is the decided law for a
         //◆ stream whose format has no field for it.
-        //◆ The same append onto a fresh stream, which this cut writes as v4, keeps that origin. That contrast is
+        //◆ The same append onto a fresh stream, which this cut writes as v5, keeps that origin. That contrast is
         //◆ what shows the retained-shape append is the format's own doing and not a lost value everywhere.
-        //◇ The retained rows are this format's own v3 payloads, not v4 payloads relabelled, and the chain is built
-        //◇ from genesis because every frame's digest depends on the one before it.
+        //◇ The retained rows are this format's own v3 payloads, not current payloads relabelled, and the chain is
+        //◇ built from genesis because every frame's digest depends on the one before it.
         [Fact]
         public void RecordGap_AppendsToARetainedEvidenceStreamInItsOwnShape_AndReadsEveryRowBack()
         {
@@ -3252,7 +3524,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return bytes;
         }
 
-        //◆ The frame format states its own version in the authenticated stream head. This cut reads the two it
+        //◆ The frame format states its own version in the authenticated stream head. This cut reads the three it
         //◆ establishes and refuses every other outright, rather than reading one with a newer field defaulted from
         //◆ bytes that never carried it, and the refused source is left exactly as it is while a fresh execution
         //◆ records normally. The refusal is reported as the format it was, not as damaged bytes.
@@ -3274,9 +3546,12 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 int lastCharAt = 9 + (RecordFactPayloads.FormatId.Length - 1) * 2;
                 byte[] older = new byte[current.Length];
                 for (int i = 0; i < current.Length; i++) older[i] = current[i];
-                Assert.Equal((byte)'4', older[lastCharAt]);
-                //◆ The retained version is read, and is read AS that version: this is the one head an older build
-                //◆ wrote, so it establishes its stream rather than refusing it.
+                Assert.Equal((byte)'5', older[lastCharAt]);
+                //◆ Each retained version is read, and is read AS that version: these are the heads older builds
+                //◆ wrote, so each establishes its stream rather than refusing it.
+                older[lastCharAt] = (byte)'4';
+                Assert.True(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(older)).Valid);
+                Assert.False(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(older)).UnsupportedFormat);
                 older[lastCharAt] = (byte)'3';
                 Assert.True(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(older)).Valid);
                 Assert.False(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(older)).UnsupportedFormat);

@@ -50,10 +50,17 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
 
         internal void ReleaseWake() { _wakeRelease.Set(); }
 
+        //◆ when set, Start holds no sink and leaves by throwing, which is the shape the production loop's
+        //◆  own operational failure has: it rolls its state back to terminal Stopped and rethrows, so nothing is
+        //◆  started and the call does not answer. This is a scripted port throw and never an OS thread failure;
+        //◆  a case using it establishes this stream's control flow, not that Thread.Start can fail.
+        internal bool ThrowOnStart { get; set; }
+
         public FrameDeliveryStart Start(IFrameSink sink, FrameBounds bounds)
         {
             lock (_gate)
             {
+                if (ThrowOnStart) throw new InvalidOperationException("scripted delivery start failure");
                 _sinks.Add(sink);
                 return StartAnswer;
             }
