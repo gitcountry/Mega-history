@@ -1,14 +1,16 @@
-//◆ Recognizes, validates and translates the company TestId/grid row family: the one coherent group of
-//◆  outward PFBN spellings whose target meaning is CompanyTargetMapping's. FitSharpVocabulary calls
+//◆ Recognizes, validates and translates the company TestId/grid row family.
+//◆ Best-known arts: anti-corruption layer; one-way delegation from the generic vocabulary.
+//◇ Minimal sufficiency: the one fan-out-prone company group (Click/Presence/Absence/ClearText/SetText/
+//◇  State/Grid), not every PFBN-spelled row.
+//◆ Outward PFBN spellings whose target meaning is CompanyTargetMapping's. FitSharpVocabulary calls
 //◆  here one-way for these spellings and for the shared target/wait count-check construction every
 //◆  company row -- moved here or not -- still uses; nothing here calls back into it.
-//◇ Minimal sufficiency: the one fan-out-prone company group (Click/Presence/Absence/ClearText/SetText/
-//◇  State/Grid), not every PFBN-spelled row. HWaitForWidgetElementIdentifiedByAppear/GoneWithTimeout,
-//◇  the dropdown family and the widget-text family stay with FitSharpVocabulary: their own refusal
-//◇  already depends on its generic whole-seconds/blank-text primitives, and moving them would force
-//◇  either a call back into FitSharpVocabulary (the one-way dependency this seam exists to keep) or a
-//◇  second copy of those primitives -- trading one kind of change pressure for another, which the
-//◇  accepted disposition asks this slice to avoid.
+//◇ HWaitForWidgetElementIdentifiedByAppear/GoneWithTimeout, the dropdown family and the widget-text
+//◇  family stay with FitSharpVocabulary: their own refusal already depends on its generic
+//◇  whole-seconds/blank-text primitives, and moving them would force either a call back into
+//◇  FitSharpVocabulary (the one-way dependency this seam exists to keep) or a second copy of those
+//◇  primitives -- trading one kind of change pressure for another, which the accepted disposition
+//◇  asks this slice to avoid.
 using System;
 using System.Collections.Immutable;
 using Mega.TestExecution.Controls_LiveExecution;
@@ -172,7 +174,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return value;
         }
 
-        private static readonly long MaximumRowOrColumn = long.MaxValue / TimeSpan.TicksPerMillisecond;
+        private const long MaximumRowOrColumn = long.MaxValue / TimeSpan.TicksPerMillisecond;
 
         //◆ Same trivial shape checks FitSharpVocabulary also uses, kept as this unit's own so it needs no
         //◆  reference back to it (one-way dependency): a string-equality test and an arity count, neither
