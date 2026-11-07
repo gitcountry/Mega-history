@@ -24,6 +24,55 @@ namespace Mega.Tests.ProductGoals
         private const string SlimException = "__EXCEPTION__:";
         private const string NotStarted = "Mega runtime did not start: ";
 
+        [Fact]
+        public void StockRunnerScript_ChangesTheActivePageViewport_ToTheAuditedSizes()
+        {
+            string[] sizes = { "1920x3000", "2000x4000", "1920x1080", "2500x2500", "1366x768" };
+            var fixture = new StockRunnerCase();
+            string path = fixture.NewFile("viewport.html");
+            File.WriteAllText(path, "<!doctype html><meta charset='utf-8'><output id='viewport'></output>"
+                + "<script>function reportSize(){document.getElementById('viewport').textContent="
+                + "window.innerWidth+'x'+window.innerHeight;} addEventListener('resize',reportSize);reportSize();</script>",
+                new UTF8Encoding(false));
+            string read = StockRunnerCase.Step("call", "HGetElementAttributeAndAttributeName", "#viewport", "textContent");
+            var steps = new List<string>
+            {
+                StockRunnerCase.Step("make", "chromenogui", "audited-page-viewport"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
+                    "EstablishSession", new Uri(path).AbsoluteUri),
+                read,
+            };
+            for (int at = 0; at < sizes.Length; at++)
+            {
+                steps.Add(StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage,
+                    (2 + at * 2).ToString(CultureInfo.InvariantCulture), CourseGroup, "ConfigureViewport", "\t" + sizes[at]));
+                steps.Add(StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage,
+                    (3 + at * 2).ToString(CultureInfo.InvariantCulture), CourseGroup, "WaitCondition",
+                    "#viewport\tVerification\ttext_equals/v1\t" + sizes[at]));
+                steps.Add(read);
+            }
+            steps.Add(StockRunnerCase.Step("call", "EndExecution"));
+            steps.Add(StockRunnerCase.Step("call", "Dispose"));
+
+            SlimRun run = fixture.Run(steps.ToArray());
+            Assert.True(run.Launch.NormalCompletion && run.Drained, run.Describe());
+            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
+            Assert.Equal("0", run.RunnerExit);
+            Assert.Equal(steps.Count, run.Answers.Length);
+            Assert.Equal(PassedRow, run.Answers[1]);
+            Assert.Matches("^[1-9][0-9]*x[1-9][0-9]*$", run.Answers[2]);
+            Assert.NotEqual(sizes[0], run.Answers[2]);
+            for (int at = 0; at < sizes.Length; at++)
+            {
+                int answer = 3 + at * 3;
+                Assert.StartsWith(PassedRow, run.Answers[answer]);
+                Assert.StartsWith(PassedRow, run.Answers[answer + 1]);
+                Assert.Equal(sizes[at], run.Answers[answer + 2]);
+            }
+            Assert.Equal("Released: Succeeded", run.Answers[run.Answers.Length - 2]);
+            Assert.Equal(Void, run.Answers[run.Answers.Length - 1]);
+        }
+
         //◆ A verification before any session has no observed predicate to return to Slim.
         [Fact]
         public void StockRunnerScript_ThrowsForAnAttributeCheckBeforeSession_AndReleasesTheFailedExecution()
