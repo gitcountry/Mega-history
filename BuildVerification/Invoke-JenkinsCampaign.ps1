@@ -219,13 +219,17 @@ if($Course -eq 'LocalHttp'){
  $html=New-Object Text.StringBuilder
  [void]$html.Append('<!doctype html><meta charset="utf-8"><title>Giga run '+(HtmlText $RunId)+'</title><h1>Giga run '+(HtmlText $RunId)+'</h1>')
  [void]$html.Append('<p>Test '+(HtmlText $case)+'<br>Build '+(HtmlText $env:JOB_NAME)+' #'+(HtmlText $env:BUILD_NUMBER)+' / run '+(HtmlText $RunId)+'<br>')
- [void]$html.Append('Declared stimulus: '+(HtmlText $Stimulus)+'<br>Observed outcome: exit code '+$actualExit+', VSTest verdict '+(HtmlText $receipt.verdict)+'</p>')
- if($failureMessage){[void]$html.Append('<h2>Actual failure message</h2><pre>'+(HtmlText $failureMessage)+'</pre>')}
+ [void]$html.Append('Declared stimulus: '+(HtmlText $Stimulus)+'<br>Observed outcome: exit code '+$actualExit+', VSTest verdict '+(HtmlText $receipt.verdict)+'<br><a href="'+(HtmlText $buildUri.AbsoluteUri)+'">Jenkins build status</a></p>')
+ if($failureMessage){
+  $summary=($failureMessage -split '\r?\n',2)[0].Trim()
+  if($summary.Length -gt 512){$summary=$summary.Substring(0,512)+'...'}
+  [void]$html.Append('<h2>Test failure</h2><p>'+(HtmlText $summary)+'</p>')
+ }
  [void]$html.Append('<h2>Evidence</h2><ul>')
  $videoAbsolute=$null;if($links.video){$videoAbsolute=Join-Path $caseRoot.FullName 'soft-failure-video.mp4'}
  [void]$html.Append((VideoEvidenceLine 'Failure video' $links.video $videoAbsolute))
  [void]$html.Append((EvidenceLine 'Still image' $links.still))
- [void]$html.Append((EvidenceLine 'Public execution rows/timeline' $links.rows))
+ [void]$html.Append((EvidenceLine 'Public timeline and browser diagnostics (session and observation times)' $links.rows))
  [void]$html.Append((EvidenceLine 'Overview' $links.overview))
  # Resource samples have their own public series view, separate from rows and overview.
  [void]$html.Append((EvidenceLine 'Resource observations (public series, including clocks and gaps)' $links.resources))
@@ -237,7 +241,6 @@ if($Course -eq 'LocalHttp'){
  [void]$html.Append((EvidenceLine 'Giga launcher stdout' $links.launcherStdout))
  [void]$html.Append((EvidenceLine 'Giga launcher stderr' $links.launcherStderr))
  [void]$html.Append('<li><a href="'+(HtmlText $links.rawDiagnostics)+'/">Raw diagnostic directory (whole case root)</a></li></ul>')
- [void]$html.Append('<h2>Browser console</h2><p>No friendly time-based projection is available for this course; see the raw diagnostic directory above for the actual captured output.</p>')
  Set-Content -LiteralPath (Join-Path $runArchive 'giga-index.html') -Value $html.ToString() -Encoding utf8 -NoNewline
  Write-Output ('MEGA_GIGA_HUMAN '+$buildUri.AbsoluteUri+'artifact/run/'+$RunId+'/giga-index.html')
  Write-Output ('MEGA_GIGA_FRONT_DOOR '+$buildUri.AbsoluteUri+'artifact/run/'+$RunId+'/mega-giga-run.json')
