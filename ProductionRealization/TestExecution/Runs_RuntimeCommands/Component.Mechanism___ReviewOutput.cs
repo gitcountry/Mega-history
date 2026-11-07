@@ -54,9 +54,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private bool _completed;
         private bool _publishAttempted;
         private bool _publishFileAttempted;
-        //◆ The one established fact a repeated Complete returns unchanged: elapsed time or cancellation since
-        //◆ the first success never un-verifies already-confirmed bytes (CONVENTIONS Admission: a completed
-        //◆ durable fact stays distinct from the public answer).
         private long _completedLength;
         private string _completedDigest;
         //◆ Fed from exactly the bytes Emit actually wrote, so Complete compares what was rendered against a
@@ -288,7 +285,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             catch (IOException) { return OutputPublishStatus.FailedOrPartial; }
         }
 
-        //◆ Lend the same verified stage once. The destination owner writes and retires its own scratch.
+        //◆ The destination owner writes and retires its own scratch.
         public OutputWriteStatus PublishFile(string directory, string fileName)
         {
             if (!_completed || _stage == null || _publishFileAttempted) return OutputWriteStatus.Unavailable;
@@ -893,6 +890,11 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Emit(",\"occurrence\":"); JI32(value.Occurrence);
             Emit("}");
         }
+        //◆ Every field this selection actually carries, in its own declared order. The attribute name and the two
+        //◆  probe texts are additive passive fields written always, null included, by this document's
+        //◆  retained-null rule: a read that names one DOM attribute, or asks one text predicate, is only
+        //◆  attributable in a public answer if the answer says WHICH, so omitting them would leave a recorded
+        //◆  failure naming no query. Null here is this row's own absence of that field, not a suppressed one.
         private void JBrowserReadSelection(BrowserReadSelection value)
         {
             if (value == null) { Emit("null"); return; }
@@ -900,6 +902,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Emit(",\"keyColumn\":"); JStr(value.KeyColumn);
             Emit(",\"rowKey\":"); JStr(value.RowKey);
             Emit(",\"columns\":"); JStringArray(value.Columns);
+            Emit(",\"attributeName\":"); JStr(value.AttributeName);
+            Emit(",\"probeValue\":"); JStr(value.ProbeValue);
+            Emit(",\"probeText\":"); JStr(value.ProbeText);
             Emit("}");
         }
         private void JStringArray(ImmutableArray<string> items)
@@ -927,6 +932,30 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Emit(",\"effectiveTimeoutTicks\":"); JI64(value.EffectiveTimeout.Ticks);
             Emit(",\"timeoutSource\":"); JStr(value.TimeoutSource);
             Emit(",\"readSelection\":"); JBrowserReadSelection(value.ReadSelection);
+            //◆ The three comparison inputs this meaning already froze, in declared order: whether the row asked
+            //◆  to be decided on one observation, which rule decided it and under which polarity. Written always,
+            //◆  by the same retained-null rule, so a reviewed verdict states the comparison it was reached under
+            //◆  rather than leaving a reader to assume the default.
+            Emit(",\"singleObservation\":"); JBool(value.SingleObservation);
+            Emit(",\"match\":"); JStr(value.Match.ToString());
+            Emit(",\"negated\":"); JBool(value.Negated);
+            //◆ Which expected values this row asked for as patterns, aligned to them by position. This member
+            //◆  is the ONE exception to this document's retained-null rule: it is written only when the row
+            //◆  actually states a vector, and omitted entirely otherwise, so a literal row's output is byte for
+            //◆  byte what it was before patterns existed.
+            //◆ It is the only public place the interpretation is readable: the authored spelling alone cannot
+            //◆  say whether a value was read as a literal or as a pattern, so a reviewed row states it here --
+            //◆  and states it whether or not any cell was ever observed.
+            if (!value.ExpectedPatternFlags.IsDefault)
+            {
+                Emit(",\"expectedPatternFlags\":[");
+                for (int i = 0; i < value.ExpectedPatternFlags.Length; i++)
+                {
+                    if (i > 0) Emit(",");
+                    JBool(value.ExpectedPatternFlags[i]);
+                }
+                Emit("]");
+            }
             Emit("}");
         }
         private void JCommandAdmission(CommandAdmission value)
@@ -1235,6 +1264,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             if (value == null) { Emit("null"); return; }
             Emit("{\"identity\":"); JStr(value.Identity);
             Emit(",\"source\":"); JStr(value.Source);
+            //◆ Additive, declared like every other passive field of this row, and null for an origin this row never
+            //◆  established. Null is this output's own representation of the unestablished value; it is not derived
+            //◆  from source text and no output version is stated for it.
+            Emit(",\"origin\":"); JStr(value.Origin == null ? null : value.Origin.Value.ToString());
             Emit(",\"kind\":"); JStr(value.Kind.ToString());
             Emit(",\"reason\":"); JStr(value.Reason);
             Emit(",\"command\":"); JCommandReference(value.Command);
@@ -1693,8 +1726,11 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private void WriteGapLines(ImmutableArray<GapFact> gaps)
         {
             if (gaps.IsDefault) return;
+            //◆ 'unknown' is the plain word for an origin this row never established. It does not assert that the
+            //◆  origin went unrecorded, which is a different claim this reader cannot make.
             foreach (GapFact gap in gaps)
-                Emit("  gap: " + TextOrDash(gap.Identity) + " kind: " + gap.Kind.ToString() + "\n");
+                Emit("  gap: " + TextOrDash(gap.Identity) + " kind: " + gap.Kind.ToString()
+                    + " origin: " + (gap.Origin == null ? "unknown" : gap.Origin.Value.ToString()) + "\n");
         }
 
         private void JReadReviewFailureItemsRequest(ReadReviewFailureItemsRequest value)

@@ -37,34 +37,61 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆ PRODUCT665's machine-wide default uses CommonApplicationData, separate from worker locks.
         //◆ Equal configured scopes meet the same lock path across DataRoots, never a per-user TEMP namespace.
         internal const string EncoderExclusionFolderName = "Mega\\encoder-exclusion";
-        internal const string RuntimeExecutableSetting = "MEGA_RUNTIME_EXECUTABLE";
+        //◆ Not a deployment input: a worker runs this same program, so the image is this program's own file
+        //◆ in its own deployment directory. An operator value could only name a different build.
+        internal const string RuntimeImageName = "Mega.TestExecution.Runs_RuntimeCommands.Entry.exe";
         internal const string BrowserExecutableSetting = "MEGA_BROWSER_EXECUTABLE";
-        internal const string EvidenceSettingsSetting = "MEGA_EVIDENCE_SETTINGS";
-        internal const string ViewportWidthSetting = "MEGA_BROWSER_VIEWPORT_WIDTH";
-        internal const string ViewportHeightSetting = "MEGA_BROWSER_VIEWPORT_HEIGHT";
-        internal const string MaximumFrameBytesSetting = "MEGA_CHANNEL_MAX_FRAME_BYTES";
-        internal const string ExchangeBudgetSetting = "MEGA_EXCHANGE_TIMEOUT_MS";
-        internal const string WorkerLaunchBudgetSetting = "MEGA_WORKER_LAUNCH_TIMEOUT_MS";
-        internal const string ReconciliationBudgetSetting = "MEGA_RECONCILIATION_TIMEOUT_MS";
-        //◆ Queued workers retain their place until Run acquisition, with no queue expiry. The retired
-        //◆ MEGA_WORKER_WAITER_TIMEOUT_MS is ignored, never aliased or repurposed (COMMAND-LINE.md).
-        internal const string RetirementBudgetSetting = "MEGA_RETIRE_ATTEMPT_TIMEOUT_MS";
-        internal const string ReadBudgetSetting = "MEGA_OPERATOR_READ_TIMEOUT_MS";
-        internal const string OutputBudgetSetting = "MEGA_REPORT_WRITE_TIMEOUT_MS";
-        internal const string MaximumRowBytesSetting = "MEGA_RECORD_MAX_ROW_BYTES";
-        internal const string ReviewMaximumConcurrentReadsSetting = "MEGA_REVIEW_MAX_CONCURRENT_READS";
-        internal const string ReviewMaximumFoldEntriesSetting = "MEGA_REVIEW_MAX_FOLD_ENTRIES";
-        internal const string ReviewPageItemsSetting = "MEGA_REVIEW_PAGE_ITEMS";
-        internal const string ReviewPageBytesSetting = "MEGA_REVIEW_PAGE_BYTES";
-        internal const string ReviewSourcePageFactsSetting = "MEGA_REVIEW_SOURCE_PAGE_FACTS";
-        internal const string ReviewSourcePageBytesSetting = "MEGA_REVIEW_SOURCE_PAGE_BYTES";
-        internal const string DispatchWindowItemsSetting = "MEGA_DISPATCH_WINDOW_ITEMS";
-        internal const string OutputBufferBytesSetting = "MEGA_REVIEW_OUTPUT_BUFFER_BYTES";
-        internal const string MaximumOutputBytesSetting = "MEGA_REVIEW_MAX_OUTPUT_BYTES";
-        internal const int InitialReviewMaximumFoldEntries = 65536;
+        //◆ Not a setting: the one active editable policy file is derived from the admitted stage this package
+        //◆ was deployed into, as "<stage>.evidence.settings" beside that immutable stage. The stage comes from
+        //◆ the deployment layout the startup port admits, never from an image leaf or a per-run root, and this
+        //◆ Entry neither creates the file nor falls back when it is absent.
+        internal const string EvidenceSettingsSuffix = ".evidence.settings";
         //◆ PRODUCT idle shutdown: omitted IDLE_MS selects 60s inactivity, never a pending-job expiry.
         internal const int InitialWorkerIdleSeconds = 60;
 
+        //◆ The supported desktop profile: the finite internal values this program selects together with its
+        //◆ deployment, replacing the 24 retired operator settings. Each is the value the current supported
+        //◆ setup already ran with, so none is a new capacity claim; the bounds and refusal semantics they feed
+        //◆ are unchanged, only the operator environment read is gone. They are current source-derived finite
+        //◆ values, NOT measured guarantees about any particular host.
+        //◇ Queued workers retain their place until Run acquisition, so no queue expiry appears here; the
+        //◇ retired MEGA_WORKER_WAITER_TIMEOUT_MS is ignored, never aliased or repurposed (COMMAND-LINE.md).
+        internal const int ProfileViewportWidth = 960;
+        internal const int ProfileViewportHeight = 600;
+        internal static readonly TimeSpan ProfileExchangeBudget = TimeSpan.FromMilliseconds(30000);
+        internal static readonly TimeSpan ProfileWorkerLaunchBudget = TimeSpan.FromMilliseconds(30000);
+        internal static readonly TimeSpan ProfileReconciliationBudget = TimeSpan.FromMilliseconds(30000);
+        internal static readonly TimeSpan ProfileRetirementBudget = TimeSpan.FromMilliseconds(10000);
+        internal static readonly TimeSpan ProfileReadBudget = TimeSpan.FromMilliseconds(30000);
+        internal static readonly TimeSpan ProfileOutputBudget = TimeSpan.FromMilliseconds(30000);
+        //◆ The largest row the Record admits, derived from the largest legal diagnostic and frame facts.
+        internal const long ProfileMaximumRowBytes = 1048576;
+        internal const int ProfileDispatchWindowItems = 64;
+        internal const int ProfileReviewMaximumConcurrentReads = 4;
+        internal const int ProfileReviewMaximumFoldEntries = 65536;
+        //◆ The read page bounds are CEILINGS on what --max-items/--max-bytes may ask for: ReviewRetrieval takes
+        //◆ the smaller of the request and these. So they are set to the largest page the supported courses
+        //◆ actually read, not the smallest arrangement that happened to work, because a lower ceiling would cap
+        //◆ every operator read and no public flag could raise it again. An operator still asks for less through
+        //◆ those flags; nothing here forces a large page to be read.
+        internal const int ProfileReviewPageItems = 8192;
+        internal const long ProfileReviewPageBytes = 33554432;
+        internal const int ProfileReviewSourcePageFacts = 2048;
+        //◆ At least ProfileMaximumRowBytes, and for one reason: a review source page that cannot hold one
+        //◆ stored row stops with Capacity and is never retried wider (ReviewRetrieval's configured-page no-fit),
+        //◆ so any row the Record legally admits must fit one source page. The previously supplied 65,536 was
+        //◆ below the 1 MiB row bound and below a legal diagnostics fact's own retained-byte allowance, which
+        //◆ made a legitimately written large row unreadable; this keeps the max-row obligation provable.
+        internal const long ProfileReviewSourcePageBytes = ProfileMaximumRowBytes;
+        //◆ Output working buffer and total output ceiling, likewise the largest the supported courses use: the
+        //◆ ceiling bounds how much an operator read may emit, so a lower one would refuse a report that is
+        //◆ currently produced.
+        internal const int ProfileOutputBufferBytes = 65536;
+        internal const long ProfileMaximumOutputBytes = 33554432;
+
+        //◆ Only the deployment's own located values are constructed: the three admitted external inputs and
+        //◆ the locations derived from the supported layout. Every finite capacity and budget below is this
+        //◆ program's own selected profile, so it is answered here rather than received.
         public RuntimeDeployment(
             StorageRoot dataRoot,
             //◆ The same admitted canonical text DataRoot carries, as plain text. It is carried rather than read
@@ -77,17 +104,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             string encoderExclusionDirectory,
             string runtimeExecutable,
             string browserExecutable,
-            string evidenceSettings,
-            int viewportWidth,
-            int viewportHeight,
-            int maximumFrameBytes,
-            TimeSpan exchangeBudget,
-            TimeSpan workerLaunchBudget,
-            TimeSpan reconciliationBudget,
-            TimeSpan retirementBudget,
-            TimeSpan readBudget,
-            TimeSpan outputBudget,
-            RuntimeResourceProfile resources)
+            string evidenceSettings)
         {
             DataRoot = dataRoot;
             DataRootPath = dataRootPath;
@@ -98,16 +115,23 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             RuntimeExecutable = runtimeExecutable;
             BrowserExecutable = browserExecutable;
             EvidenceSettings = evidenceSettings;
-            ViewportWidth = viewportWidth;
-            ViewportHeight = viewportHeight;
-            MaximumFrameBytes = maximumFrameBytes;
-            ExchangeBudget = exchangeBudget;
-            WorkerLaunchBudget = workerLaunchBudget;
-            ReconciliationBudget = reconciliationBudget;
-            RetirementBudget = retirementBudget;
-            ReadBudget = readBudget;
-            OutputBudget = outputBudget;
-            Resources = resources;
+            //◆ The internal profile is CARRIED like every other value this type holds, not answered by a
+            //◆ computed getter: a Wiring.Composition may read the data a deployment carries but may not invoke
+            //◆ behaviour on it (MEGA012), and these are read straight from composition.
+            ViewportWidth = ProfileViewportWidth;
+            ViewportHeight = ProfileViewportHeight;
+            MaximumFrameBytes = ChannelFraming.MaximumFrameBytes;
+            ExchangeBudget = ProfileExchangeBudget;
+            WorkerLaunchBudget = ProfileWorkerLaunchBudget;
+            ReconciliationBudget = ProfileReconciliationBudget;
+            RetirementBudget = ProfileRetirementBudget;
+            ReadBudget = ProfileReadBudget;
+            OutputBudget = ProfileOutputBudget;
+            Resources = new RuntimeResourceProfile(ProfileMaximumRowBytes,
+                new ReviewReadLimits(ProfileReviewMaximumConcurrentReads, ProfileReviewMaximumFoldEntries,
+                    ProfileReviewPageItems, ProfileReviewPageBytes, ProfileReviewSourcePageFacts,
+                    ProfileReviewSourcePageBytes),
+                ProfileDispatchWindowItems, ProfileOutputBufferBytes, ProfileMaximumOutputBytes);
         }
         public StorageRoot DataRoot { get; }
         public string DataRootPath { get; }
@@ -120,6 +144,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         public string EvidenceSettings { get; }
         public int ViewportWidth { get; }
         public int ViewportHeight { get; }
+        //◆ The channel's own supported wire bound, published by the box both entries construct from, so the
+        //◆ runner side and the host side cannot be configured apart.
         public int MaximumFrameBytes { get; }
         public TimeSpan ExchangeBudget { get; }
         public TimeSpan WorkerLaunchBudget { get; }

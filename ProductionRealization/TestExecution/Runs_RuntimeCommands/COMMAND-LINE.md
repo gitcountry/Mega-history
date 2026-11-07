@@ -47,6 +47,20 @@ One selected mode per invocation. Unknown reserved modes, missing/extra values,
 duplicate singleton flags, empty required values, NUL and malformed/overflowing
 numbers refuse visibly with exit2 before native admission. No CLI override of
 deployment paths, credentials, policy or producing clock is accepted.
+
+A refusal decided before root construction also writes one bounded line to
+STANDARD ERROR: a fixed category, either `invalid invocation` (the command line
+this program does not accept) or `deployment refused` (a location it will not
+admit), then that boundary's own reason. Standard output is not written at all,
+so every machine-readable answer and every exit code stay exactly as specified
+here. The line carries no argument vector, live bootstrap value, credential,
+configured or canonical path, and no exception stack: each reason is either
+composed from this program's own constants, or echoes a token an upstream
+validator already constrained to one of this program's own literals, and is
+bounded in length. A standard error that is closed, redirected or broken
+cannot change the refusal already decided. This is a presentation of that
+decision, not a log, status channel or options surface, and there is no flag
+that turns it on, off or into another format.
 Main selects TimeProvider.System once and supplies it to all owned roots.
 A producing mode acquires its clock namespace once through the existing native
 clock-context source before root construction, then passes that Guid unchanged.
@@ -121,40 +135,90 @@ No normal process exit occurs while owned native/read/output/pause work is Owed.
 ## Deployment and resources
 
 Read selected-mode environment once. Missing required input refuses before root
-construction. Positive integer fields are invariant unsigned Int32/Int64 as
-typed; millisecond budgets are finite overflow-checked positive durations.
-Fields unused by a mode are not mandatory and never become invented defaults.
+construction. Fields unused by a mode are not mandatory and never become
+invented defaults.
 
-| Fields | Required modes |
+**Exactly three deployment inputs are read, and nothing else.** They are the two
+storage destinations and this host's pinned browser. Run, test and scenario
+identity stay in normal runner input, not here.
+
+| Field | Required modes |
 |---|---|
 | MEGA_DATA_ROOT | all; validated canonical physical existing root |
 | MEGA_PUBLICATION_ROOT | producing modes; configured distinct destination, optional for read-only review |
-| MEGA_RUNTIME_EXECUTABLE | Live and exact Recovery that can launch worker |
-| MEGA_BROWSER_EXECUTABLE, MEGA_BROWSER_VIEWPORT_WIDTH/HEIGHT, MEGA_EVIDENCE_SETTINGS | Live |
-| MEGA_CHANNEL_MAX_FRAME_BYTES, MEGA_EXCHANGE_TIMEOUT_MS | Live; frame bytes1..65,536 matching FitSharp |
-| MEGA_WORKER_LAUNCH_TIMEOUT_MS | Live/Recovery |
-| MEGA_RECONCILIATION_TIMEOUT_MS | SharedWorker; bounds one dispatch pass, never a job |
-| MEGA_RETIRE_ATTEMPT_TIMEOUT_MS | each root owning native/activity work |
-| MEGA_OPERATOR_READ_TIMEOUT_MS | Review |
-| MEGA_REPORT_WRITE_TIMEOUT_MS | Review/FinalWait when output is requested |
-| MEGA_RECORD_MAX_ROW_BYTES | roots constructing Record; bound derived from largest legal diagnostic and frame facts |
-| MEGA_REVIEW_MAX_CONCURRENT_READS, MEGA_REVIEW_MAX_FOLD_ENTRIES | read roots; fold initial visible default65,536 |
-| MEGA_REVIEW_PAGE_ITEMS, MEGA_REVIEW_PAGE_BYTES | read roots |
-| MEGA_REVIEW_SOURCE_PAGE_FACTS, MEGA_REVIEW_SOURCE_PAGE_BYTES | read roots |
-| MEGA_DISPATCH_WINDOW_ITEMS | SharedWorker; bounds one traversal window, never total job membership |
-| MEGA_REVIEW_OUTPUT_BUFFER_BYTES, MEGA_REVIEW_MAX_OUTPUT_BYTES | Review/FinalWait output |
+| MEGA_BROWSER_EXECUTABLE | Live; the pinned browser provided on this host |
 
-MEGA_WORKER_WAITER_TIMEOUT_MS is retired and read by no mode. The queued worker
-keeps its one successor place until it actually takes Run, so that role has no
-duration: a bound on it would strand work accepted after the holder's last sweep.
-An external environment may still set the name; it is ignored, not aliased,
-translated or repurposed as another budget, and no mode requires it.
+`TEMP` is also required in every mode: the standard process value the launcher
+supplies, used for operator report stages and Live browser profiles. It is a
+normal Windows value, not a Mega setting.
 
-The new record/page/count capacities replace ER/EI/SRB scan/census, retained-graph
-charging, unsettled binding, publication-run and encoder-memory-ledger settings.
-No compatibility aliases, PATH lookup, install or runtime account selection.
-Policy resolution still owns missing/invalid evidence settings and defaults;
-Entry never fabricates a valid policy.
+Two locations are DERIVED from the supported deployment layout, so no value can
+name another stage's build:
+
+- The image a worker runs: a worker runs this same program, so Live and Recovery
+  name this program's own file in its own deployment directory.
+- The one active evidence policy: `<stage>.evidence.settings`, where the stage is
+  this program's package's own parent in the admitted layout — never an image leaf
+  and never a per-run root. The startup port owns both derivations and the actual
+  path admission. The Entry never creates the file, never repairs it and never
+  falls back: in Live an absent file refuses exactly as a missing configured file
+  did. Policy resolution still owns invalid content and defaults; Entry never
+  fabricates a valid policy.
+
+Every other finite value this program needs is **internal**: selected together
+with the supported setup at `RuntimeDeployment` (the named desktop profile) and
+at the FitSharp fixture entry, and no longer read from an operator environment
+variable. Removing that exposure removed no bound: each retained its range check,
+its refusal semantics and its owner. The 24 retired names are
+MEGA_BROWSER_VIEWPORT_WIDTH/HEIGHT, MEGA_CHANNEL_MAX_FRAME_BYTES,
+MEGA_EXCHANGE_TIMEOUT_MS, MEGA_WORKER_LAUNCH_TIMEOUT_MS,
+MEGA_RECONCILIATION_TIMEOUT_MS, MEGA_RETIRE_ATTEMPT_TIMEOUT_MS,
+MEGA_OPERATOR_READ_TIMEOUT_MS, MEGA_REPORT_WRITE_TIMEOUT_MS,
+MEGA_RECORD_MAX_ROW_BYTES, MEGA_DISPATCH_WINDOW_ITEMS,
+MEGA_REVIEW_MAX_CONCURRENT_READS, MEGA_REVIEW_MAX_FOLD_ENTRIES,
+MEGA_REVIEW_PAGE_ITEMS, MEGA_REVIEW_PAGE_BYTES, MEGA_REVIEW_SOURCE_PAGE_FACTS,
+MEGA_REVIEW_SOURCE_PAGE_BYTES, MEGA_REVIEW_OUTPUT_BUFFER_BYTES,
+MEGA_REVIEW_MAX_OUTPUT_BYTES, MEGA_EVIDENCE_SETTINGS, MEGA_RUNTIME_EXECUTABLE and
+the five MEGA_FIXTURE_*_TIMEOUT_MS. Together with the already retired
+MEGA_WORKER_WAITER_TIMEOUT_MS they are read by no mode. An external environment
+may still set any of these names; every one is ignored, never aliased, translated
+or repurposed as another budget, and no mode requires it. There is no legacy
+override, hidden profile menu, expert settings route or compatibility alias by
+which a retired name can reach a reader again, and no PATH lookup, install or
+runtime account selection.
+
+The supported 65,536-byte whole-frame wire bound is published once, on the
+`Connects_FitSharpToRuntime` box-level value surface both entries already
+construct from (`ChannelFraming.MaximumFrameBytes`). Because one value serves the
+runner-side client and the host-side server, the two sides can no longer be
+configured apart; no entry references the private codec unit for it.
+
+The queued worker keeps its one successor place until it actually takes Run, so
+that role has no duration: a bound on it would strand work accepted after the
+holder's last sweep. The record/page/count capacities replace ER/EI/SRB
+scan/census, retained-graph charging, unsettled binding, publication-run and
+encoder-memory-ledger settings.
+
+The review source page bound is at least the Record's own maximum row, and for
+one reason: a source page that cannot hold one stored row stops with `Corrupt`'s
+sibling `Capacity` and is never retried wider, so a row the Record legally admits
+would otherwise be unreadable. The internal profile expresses that as a
+dependency, not as two independently chosen numbers.
+
+### Changing Mega versions
+
+Change builds between executions, after the old run has stopped and its
+writers have drained. The [Record format contract](../Keeps_ExecutionFacts/Stores_ExecutionFacts/Value.Data___RecordFraming.cs)
+names the new-stream format and which older streams this build can read.
+
+For an incomplete execution in a supported older format, use the newer build's
+recovery route with the original execution and activation IDs. Use final wait
+on that same binding for readiness. Live refuses to reopen an older stream for
+writing. Recovery appends in the stream's existing format.
+
+To roll back, give the older build a fresh compatible data root and retain the
+newer root for the build that can read it. Keep both roots separate for review
+and recovery.
 
 ## Root and exit ownership
 

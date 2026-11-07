@@ -221,6 +221,76 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 EffectiveClassification.Blocking, Observed(22345678L), 4L);
         }
 
+        //◆ One admitted pure read: the observing intent, the attribute kind with its own named attribute, and the
+        //◆ frozen single-observation rule. Every field this admission carries beyond the one above is a field the
+        //◆ current record format holds and no retained format does.
+        internal CommandAdmission ObservingAdmission(string admissionId, long sequence, string target,
+            string attributeName)
+        {
+            var meaning = new ProtectedCommandMeaning("authored-" + admissionId, 15,
+                CommandIntent.ObserveValue, "ObserveValue", target, "group-A", "session-1", "input-digest-9",
+                WaitIntent.NotAWait, "LoginPage", ImmutableArray.Create("ObserveValue", target, attributeName),
+                null, TimeSpan.FromSeconds(30), "authored",
+                new BrowserReadSelection(BrowserReadKind.Attribute, null, null, ImmutableArray<string>.Empty,
+                    attributeName), true);
+            return new CommandAdmission(new CommandReference(ExecutionId, admissionId, sequence), meaning,
+                EffectiveClassification.ContinuationPermitted, Observed(22345679L), 4L);
+        }
+
+        //◆ One admitted property verification carrying all three verification inputs at nondefault values: the
+        //◆ frozen single-observation rule, the named attribute it reads and the comparison and polarity that
+        //◆ decide it. These are the fields only the current record format holds.
+        internal CommandAdmission VerifyingAdmission(string admissionId, long sequence, string target,
+            string attributeName, MatchRule match, bool negated)
+        {
+            var meaning = new ProtectedCommandMeaning("authored-" + admissionId, 16,
+                CommandIntent.VerifyProperty, "VerifyProperty", target, "group-A", "session-1", "input-digest-9",
+                WaitIntent.NotAWait, "LoginPage",
+                ImmutableArray.Create("VerifyProperty", target, attributeName), null, TimeSpan.FromSeconds(30),
+                "authored",
+                new BrowserReadSelection(BrowserReadKind.Attribute, null, null, ImmutableArray<string>.Empty,
+                    attributeName), true, match, negated);
+            return new CommandAdmission(new CommandReference(ExecutionId, admissionId, sequence), meaning,
+                EffectiveClassification.ContinuationPermitted, Observed(22345680L), 4L);
+        }
+
+        //◆ One admitted property verification whose single expected value is a pattern. Its raw authored cells
+        //◆ are the FIVE a real scalar row carries -- command, target, property, rule and the expected value --
+        //◆ while the pattern vector has exactly ONE entry, because there is exactly one expected value. The two
+        //◆ counts differ on purpose: a row whose raw cells happened to number the same as its expected values
+        //◆ could not tell a vector sized from the wrong one apart.
+        internal CommandAdmission PatterningAdmission(string admissionId, long sequence, string target,
+            string attributeName, string pattern)
+        {
+            var meaning = new ProtectedCommandMeaning("authored-" + admissionId, 18,
+                CommandIntent.VerifyProperty, "VerifyProperty", target, "group-A", "session-1", "input-digest-9",
+                WaitIntent.NotAWait, "LoginPage",
+                ImmutableArray.Create("VerifyProperty", target, attributeName, "Matches", pattern), null,
+                TimeSpan.FromSeconds(30), "authored",
+                new BrowserReadSelection(BrowserReadKind.Attribute, null, null, ImmutableArray<string>.Empty,
+                    attributeName), true, MatchRule.OrdinalEquals, false, ImmutableArray.Create(true));
+            return new CommandAdmission(new CommandReference(ExecutionId, admissionId, sequence), meaning,
+                EffectiveClassification.ContinuationPermitted, Observed(22345682L), 4L);
+        }
+
+        //◆ One admitted text probe: the probe kind and both of its sides, which only the current record format
+        //◆ holds. The two sides differ from each other, and one carries an apostrophe and the other a
+        //◆ non-breaking space, so a row that swapped, dropped, trimmed or folded either side could not read back
+        //◆ as this one. It states no comparison of its own: a probe's expected result is not an authored value.
+        internal CommandAdmission ProbingAdmission(string admissionId, long sequence, string target,
+            BrowserReadKind kind, string probeValue, string probeText)
+        {
+            var meaning = new ProtectedCommandMeaning("authored-" + admissionId, 17,
+                CommandIntent.VerifyProperty, "VerifyProperty", target, "group-A", "session-1", "input-digest-9",
+                WaitIntent.NotAWait, "LoginPage",
+                ImmutableArray.Create("VerifyProperty", target, kind.ToString(), probeValue, probeText), null,
+                TimeSpan.FromSeconds(30), "authored",
+                new BrowserReadSelection(kind, null, null, ImmutableArray<string>.Empty, null, probeValue,
+                    probeText));
+            return new CommandAdmission(new CommandReference(ExecutionId, admissionId, sequence), meaning,
+                EffectiveClassification.ContinuationPermitted, Observed(22345681L), 4L);
+        }
+
         internal OperationBinding Operation(string target)
         {
             return new OperationBinding(Binding, CommandIntent.EnterText, "session-1", target, "input-digest-9");
@@ -368,9 +438,13 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆ An observed degradation of the required resource series, with its own missing extent and the obligation it
         //◆  bears against. The command it names is supplied by the caller exactly as a producer would supply it,
         //◆  including a null one for activity nobody could attribute.
-        internal GapFact Gap(string identity, GapKind kind, string reason, CommandReference command)
+        //◆ origin defaults to the source this producer observes; a caller states another value, or an explicitly
+        //◆  unestablished one, exactly as a producer that did not establish its source would.
+        internal GapFact Gap(string identity, GapKind kind, string reason, CommandReference command,
+            EvidenceSourceKind? origin = EvidenceSourceKind.ResourceSeries)
         {
-            return new GapFact(identity, "ResourceSeries", kind, reason, command, "window-3",
+            return new GapFact(identity, "ResourceSeries", origin, kind, reason,
+                command, "window-3",
                 new MissingExtent(Observed(112345670L), Observed(112345680L), "the sampler did not run"),
                 new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null),
                 Observed(112345690L));

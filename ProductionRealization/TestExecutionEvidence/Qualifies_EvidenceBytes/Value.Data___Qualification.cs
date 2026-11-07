@@ -1,4 +1,4 @@
-//◆ Exact candidate, producer binding, admitted layout bounds and the qualified answer.
+//◆ Exact rooted JPEG candidate, producer binding, admitted layout bounds and the qualified answer.
 using System;
 using Mega.SharedPrimitives.Binds_ContentBytes;
 using System.Collections.Generic;
@@ -7,27 +7,13 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
 {
-    public enum RepresentationKind { Jpeg, Mp4 }
-
-    //◆ The only admitted (Version, RuleId) per RepresentationKind; any other pair, missing included, is
-    //◆  refused UnsupportedRule before the candidate is read or decoded. Each id names one immutable rule: a changed
-    //◆  rule gets a new id, never new semantics under a recorded one. Declaring an id does not certify its rule.
+    //◆ The one immutable rule this unit qualifies against, named here at its owner rather than chosen by a
+    //◆  caller. The id names one immutable rule: a changed rule gets a new id, never new semantics under a
+    //◆  recorded one. These are the exact bytes already recorded in every qualified still artifact.
     public sealed class RepresentationRules
     {
         private RepresentationRules() { }
-        public const string JpegV1Version = "1";
         public const string JpegV1RuleId = "jpeg-decoded-facts-v1";
-        public const string Mp4V1Version = "1";
-        public const string Mp4V1RuleId = "mp4-mega-encoder-layout-v1";
-    }
-    public enum CandidateSourceKind { InlineBytes, Locator }
-
-    public sealed class CandidateSource
-    {
-        public CandidateSource(CandidateSourceKind kind, ImmutableArray<byte> inlineBytes, string locator) { Kind = kind; InlineBytes = inlineBytes; Locator = locator; }
-        public CandidateSourceKind Kind { get; }
-        public ImmutableArray<byte> InlineBytes { get; }
-        public string Locator { get; }
     }
 
     public sealed class RepresentationBounds
@@ -38,14 +24,13 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
         public int MaxHeight { get; }
     }
 
+    //◆ One candidate JPEG named by a locator the reader admits only strictly beneath its own allowed root.
+    //◆ The representation and its rule are this unit's own, so no caller selects or varies them.
     public sealed class QualificationRequest
     {
-        public QualificationRequest(CandidateSource source, RepresentationKind kind, string version, string ruleId, ContentBinding binding, RepresentationBounds bounds, MonotonicCut cut)
-        { Source = source; Kind = kind; Version = version; RuleId = ruleId; Binding = binding; Bounds = bounds; Cut = cut; }
-        public CandidateSource Source { get; }
-        public RepresentationKind Kind { get; }
-        public string Version { get; }
-        public string RuleId { get; }
+        public QualificationRequest(string locator, ContentBinding binding, RepresentationBounds bounds, MonotonicCut cut)
+        { Locator = locator; Binding = binding; Bounds = bounds; Cut = cut; }
+        public string Locator { get; }
         //◆ Expected producer bytes only; qualification still checks actual content and the admitted representation.
         public ContentBinding Binding { get; }
         public RepresentationBounds Bounds { get; }
@@ -53,25 +38,14 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
     }
 
     public enum QualificationStatus { Qualified, Refused, Unavailable, Expired, Cancelled }
-    public enum QualificationRefusal { None, BindingMismatch, OverBound, Malformed, Truncated, UnsupportedLayout, UnsupportedRule, Changed }
+    public enum QualificationRefusal { None, BindingMismatch, OverBound, Malformed, Truncated, UnsupportedLayout, Changed }
 
-    public sealed class QualifiedRepresentation
-    {
-        public QualifiedRepresentation(RepresentationKind kind, long length, string sha256, int width, int height, string ruleId)
-        { Kind = kind; Length = length; Sha256 = sha256; Width = width; Height = height; RuleId = ruleId; }
-        public RepresentationKind Kind { get; }
-        public long Length { get; }
-        public string Sha256 { get; }
-        public int Width { get; }
-        public int Height { get; }
-        public string RuleId { get; }
-    }
-
+    //◆ The established answer alone: Qualified means the exact bytes read equal the producer binding and meet
+    //◆  the admitted layout, so a caller needs no echoed copy of what it already holds to act on it.
     public sealed class QualificationResult
     {
-        public QualificationResult(QualificationStatus status, QualifiedRepresentation qualified, QualificationRefusal refusal) { Status = status; Qualified = qualified; Refusal = refusal; }
+        public QualificationResult(QualificationStatus status, QualificationRefusal refusal) { Status = status; Refusal = refusal; }
         public QualificationStatus Status { get; }
-        public QualifiedRepresentation Qualified { get; }
         public QualificationRefusal Refusal { get; }
     }
 }

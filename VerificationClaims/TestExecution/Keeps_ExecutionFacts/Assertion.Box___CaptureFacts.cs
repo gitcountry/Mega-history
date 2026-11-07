@@ -151,6 +151,41 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
+        //◆ A gap whose origin is outside the declared set would encode a code no reader can decode back into a
+        //◆ source, so this boundary refuses it rather than writing it or quietly dropping it to unestablished. An
+        //◆ absent origin is a different thing entirely: it is the row's own honest statement that its source was
+        //◆ never established, and it stays writable and durable, which is what keeps a disclosure of a refusal
+        //◆ recordable instead of refusable in turn.
+        //◇ The two cases differ in that one argument alone, so a guard that outlawed uncertainty along with the
+        //◇ invalid value, or admitted both, would show here.
+        [Fact]
+        public void RecordGap_RefusesAnOriginOutsideTheDeclaredSet_AndKeepsAnUnestablishedOneWritable()
+        {
+            using (var arrangement = new BoxArrangement("record-gap-origin"))
+            {
+                ExecutionFactsOffer offer = arrangement.Offer();
+                Assert.Equal(RecordOpenStatus.Opened, offer.Control.Open(arrangement.Binding,
+                    RecordOpenPurpose.Live, arrangement.Cut(), CancellationToken.None).Status);
+
+                GapFact outside = Gap(arrangement, "gap-outside", origin: (EvidenceSourceKind)99);
+                FactWriteAnswer refused = offer.Capture.RecordGap(outside, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Refused, refused.Status);
+                Assert.Equal(RecordFault.Invalid, refused.Fault);
+
+                GapFact unestablished = Gap(arrangement, "gap-unestablished", origin: null);
+                Assert.Equal(FactWriteStatus.Committed,
+                    offer.Capture.RecordGap(unestablished, arrangement.Cut(), CancellationToken.None).Status);
+
+                //◇ Read back at its own locator: the unestablished origin is durable and is not a stated source.
+                RecordedEvidence[] rows = ReadEvidence(arrangement, offer, arrangement.Binding)
+                    .Where(f => f.Kind == EvidenceFactKind.Gap).ToArray();
+                Assert.Single(rows);
+                Assert.Equal("gap-unestablished", rows[0].Gap.Identity);
+                Assert.Null(rows[0].Gap.Origin);
+            }
+        }
+
         //◆ No job formation before capture closes; inconsistent second closure is a conflict.
         [Fact]
         public void CloseCapture_LatchesItsFinalBoundaryAndConvergesExactRetry()
@@ -573,14 +608,17 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             Assert.Equal(expected.Own[1].IoReadBytes.Disposition, actual.Own[1].IoReadBytes.Disposition);
         }
 
+        //◆ origin defaults to the source this gap's own producer observes; a case states another value, or an
+        //◆  explicitly unestablished one, exactly as its producer would.
         private static GapFact Gap(BoxArrangement arrangement, string identity, GapKind kind = GapKind.Missing,
-            string commandExecutionId = null)
+            string commandExecutionId = null, EvidenceSourceKind? origin = EvidenceSourceKind.ResourceSeries)
         {
             CommandReference command = commandExecutionId == null
                 ? null : new CommandReference(commandExecutionId, "adm-3", 1L);
             MissingExtent extent = new MissingExtent(arrangement.Observed(700000L), arrangement.Observed(700010L),
                 "extent-reason");
-            return new GapFact(identity, "source-1", kind, "source lost", command, "win-1", extent,
+            return new GapFact(identity, "source-1", origin, kind, "source lost", command,
+                "win-1", extent,
                 new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null),
                 arrangement.Observed(700020L));
         }
@@ -590,6 +628,9 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             Assert.NotNull(actual);
             Assert.Equal(expected.Identity, actual.Identity);
             Assert.Equal(expected.Source, actual.Source);
+            //◆ The typed origin survives the append and the read back at its locator, distinctly from the raw
+            //◆ Source text beside it, so a consumer reads the producer's own value and not that text.
+            Assert.Equal(expected.Origin, actual.Origin);
             Assert.Equal(expected.Kind, actual.Kind);
             Assert.Equal(expected.Reason, actual.Reason);
             Assert.Equal(expected.WindowId, actual.WindowId);

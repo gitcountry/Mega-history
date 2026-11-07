@@ -89,19 +89,26 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             RecordFault fault,
             ActivationSnapshot activation,
             RecordPrefix commands,
-            RecordPrefix evidence)
+            RecordPrefix evidence,
+            bool unsupportedFormat = false)
         {
             Status = status;
             Fault = fault;
             Activation = activation;
             Commands = commands;
             Evidence = evidence;
+            UnsupportedFormat = unsupportedFormat;
         }
         public RecordOpenStatus Status { get; }
         public RecordFault Fault { get; }
         public ActivationSnapshot Activation { get; }
         public RecordPrefix Commands { get; }
         public RecordPrefix Evidence { get; }
+        //◆ This refusal was the Commands stream's stated frame format, not its bytes: either a version this build
+        //◆  does not establish at all, or a retained older one that only recovery may read and extend. The acquired
+        //◆  exclusion was released and nothing was appended. False says nothing about the format; it says this
+        //◆  answer was not refused for it.
+        public bool UnsupportedFormat { get; }
     }
 
     public sealed class RecordCloseAnswer

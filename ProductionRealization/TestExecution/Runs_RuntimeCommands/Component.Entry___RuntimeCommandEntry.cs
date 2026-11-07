@@ -3,6 +3,7 @@
 //◇ Minimal sufficiency: one executable selects the required modes without another host service.
 using System;
 using System.Globalization;
+using System.IO;
 using System.Threading;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -26,6 +27,15 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     {
         //◆ Exit codes mirror COMMAND-LINE.md: 2 is every refusal before root/native admission.
         private const int RefusedExit = 2;
+        //◆ The two refusal boundaries a reader can act on differently: a command line this program does not
+        //◆ accept, and a deployment location it will not admit. Fixed text, chosen here and never derived from
+        //◆ the input, so the category itself can never carry anything the input supplied.
+        private const string InvalidInvocation = "invalid invocation";
+        private const string DeploymentRefused = "deployment refused";
+        //◆ The hard ceiling on the reason text one refusal line may carry. Every message these two boundaries
+        //◆ actually produce is far shorter (the longest is a setting name plus one admission sentence), so this
+        //◆ bounds an unexpected producer rather than trimming an expected one; it never grows with the input.
+        private const int ReasonBound = 200;
 
         //◆ Main selects TimeProvider.System once; malformed startup refuses before native admission or root
         //◆ construction.
@@ -39,12 +49,12 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         {
             RuntimeInvocation invocation;
             try { invocation = RuntimeArguments.Parse(arguments); }
-            catch (ArgumentException) { return RefusedExit; }
+            catch (ArgumentException failure) { return Refuse(InvalidInvocation, failure.Message); }
 
             IStartupPaths paths = RuntimeHostComposition.CreateStartupPaths(time);
             RuntimeDeployment deployment;
             try { deployment = ReadDeployment(invocation.Mode, paths); }
-            catch (ArgumentException) { return RefusedExit; }
+            catch (ArgumentException failure) { return Refuse(DeploymentRefused, failure.Message); }
 
             switch (invocation.Mode)
             {
@@ -64,17 +74,40 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             }
         }
 
-        //◆ Reads the selected mode's own required settings (COMMAND-LINE.md Deployment table) once; a field
-        //◆ unused by this mode is read if present but never required and never defaulted into invented policy.
+        //◆ One bounded human line on standard error for a refusal this boundary decided, then the same exit 2 as
+        //◆ before. Standard output is not written at all, so every machine-readable answer stays exactly what it
+        //◆ was; the category names which boundary refused and the reason is that boundary's own already-composed
+        //◆ message, bounded above. What it never carries: the argument vector, the live bootstrap vector, a
+        //◆ credential, a configured or canonical path, or an exception stack - each reason is either composed
+        //◆ from this program's own constants, or echoes a token an upstream validator already constrained to one
+        //◆ of this program's own literals; seven producers that echoed an unconstrained argument were fixed to
+        //◆ the first form (RuntimeArguments' unknown-mode, --format, review-option, final-wait-option, VIEW,
+        //◆ --role and --availability refusals).
+        //◇ A write that fails cannot replace the refusal already decided: a closed, redirected or broken standard
+        //◇ error is swallowed here so the exit code this method returns is still the one the caller sees. This
+        //◇ presents a decision; it is not a log, a status channel or an options surface.
+        private static int Refuse(string category, string reason)
+        {
+            string bounded = reason == null ? "" : reason;
+            if (bounded.Length > ReasonBound) bounded = bounded.Substring(0, ReasonBound);
+            try { Console.Error.WriteLine(category + ": " + bounded); }
+            catch (IOException) { }
+            catch (ObjectDisposedException) { }
+            return RefusedExit;
+        }
+
+        //◆ Reads the selected mode's own required deployment inputs (COMMAND-LINE.md Deployment table) once.
+        //◆ Exactly three MEGA settings are read, each a storage destination or the host's pinned browser, plus
+        //◆ the standard process TEMP; every other value this program needs is its own selected profile at
+        //◆ RuntimeDeployment, and the two locations that used to be configured are derived from the supported
+        //◆ deployment layout through the startup port. There is no alias, legacy override or expert route by
+        //◆ which a retired name can still reach this method.
         private static RuntimeDeployment ReadDeployment(RuntimeMode mode, IStartupPaths paths)
         {
             bool live = mode == RuntimeMode.Live;
             bool recovery = mode == RuntimeMode.Recovery;
             bool sharedWorker = mode == RuntimeMode.SharedWorker;
             bool producing = live || recovery || sharedWorker;
-            bool review = mode == RuntimeMode.Review;
-            bool finalWait = mode == RuntimeMode.FinalWait;
-            bool reviewOrWait = review || finalWait;
 
             string dataRootPath = RequirePath(paths, RuntimeDeployment.DataRootSetting, true, true);
             StorageRoot dataRoot = new StorageRoot(dataRootPath);
@@ -98,45 +131,13 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 ? RequireCommonApplicationData(paths) + "\\" + RuntimeDeployment.EncoderExclusionFolderName
                 : null;
 
-            string runtimeExecutable = RequirePath(paths, RuntimeDeployment.RuntimeExecutableSetting, false, live || recovery);
+            string runtimeExecutable = RequireOwnImage(paths, live || recovery);
             string browserExecutable = RequirePath(paths, RuntimeDeployment.BrowserExecutableSetting, false, live);
-            string evidenceSettings = RequirePath(paths, RuntimeDeployment.EvidenceSettingsSetting, false, live);
-
-            int viewportWidth = RequirePositiveInt32(RuntimeDeployment.ViewportWidthSetting, live);
-            int viewportHeight = RequirePositiveInt32(RuntimeDeployment.ViewportHeightSetting, live);
-            int frameBytes = RequirePositiveInt32(RuntimeDeployment.MaximumFrameBytesSetting, live);
-            if (live && (frameBytes < 1 || frameBytes > 65536))
-                throw new ArgumentException(RuntimeDeployment.MaximumFrameBytesSetting + " must be 1..65536");
-
-            TimeSpan exchangeBudget = RequireMilliseconds(RuntimeDeployment.ExchangeBudgetSetting, live);
-            TimeSpan workerLaunchBudget = RequireMilliseconds(RuntimeDeployment.WorkerLaunchBudgetSetting, live || recovery);
-            TimeSpan reconciliationBudget = RequireMilliseconds(RuntimeDeployment.ReconciliationBudgetSetting, sharedWorker);
-            TimeSpan retirementBudget = RequireMilliseconds(RuntimeDeployment.RetirementBudgetSetting, true);
-            TimeSpan readBudget = RequireMilliseconds(RuntimeDeployment.ReadBudgetSetting, review);
-            TimeSpan outputBudget = RequireMilliseconds(RuntimeDeployment.OutputBudgetSetting, reviewOrWait);
-
-            long maximumRowBytes = RequirePositive(RuntimeDeployment.MaximumRowBytesSetting, true);
-            int maxConcurrentReads = RequirePositiveInt32(RuntimeDeployment.ReviewMaximumConcurrentReadsSetting, reviewOrWait);
-            long foldRaw = ReadOptionalPositive(RuntimeDeployment.ReviewMaximumFoldEntriesSetting);
-            int maxFoldEntries = foldRaw > 0 && foldRaw <= int.MaxValue ? (int)foldRaw : RuntimeDeployment.InitialReviewMaximumFoldEntries;
-            int reviewPageItems = RequirePositiveInt32(RuntimeDeployment.ReviewPageItemsSetting, reviewOrWait);
-            long reviewPageBytes = RequirePositive(RuntimeDeployment.ReviewPageBytesSetting, reviewOrWait);
-            int sourcePageFacts = RequirePositiveInt32(RuntimeDeployment.ReviewSourcePageFactsSetting, reviewOrWait);
-            long sourcePageBytes = RequirePositive(RuntimeDeployment.ReviewSourcePageBytesSetting, reviewOrWait);
-            int dispatchWindowItems = RequirePositiveInt32(RuntimeDeployment.DispatchWindowItemsSetting, sharedWorker);
-            int outputBufferBytes = RequirePositiveInt32(RuntimeDeployment.OutputBufferBytesSetting, reviewOrWait);
-            long maximumOutputBytes = RequirePositive(RuntimeDeployment.MaximumOutputBytesSetting, reviewOrWait);
-
-            ReviewReadLimits reviewLimits = new ReviewReadLimits(maxConcurrentReads, maxFoldEntries, reviewPageItems,
-                reviewPageBytes, sourcePageFacts, sourcePageBytes);
-            RuntimeResourceProfile resources = new RuntimeResourceProfile(maximumRowBytes, reviewLimits,
-                dispatchWindowItems, outputBufferBytes, maximumOutputBytes);
+            string evidenceSettings = RequireOwnStageSettings(paths, live);
 
             return new RuntimeDeployment(dataRoot, dataRootPath, publicationRoot, operatorStageRoot,
                 workerExclusionDirectory, encoderExclusionDirectory, runtimeExecutable,
-                browserExecutable, evidenceSettings, viewportWidth, viewportHeight, frameBytes, exchangeBudget,
-                workerLaunchBudget, reconciliationBudget, retirementBudget, readBudget,
-                outputBudget, resources);
+                browserExecutable, evidenceSettings);
         }
 
         //◆ Admits an existing local physical path, canonicalized once through the owned Mechanism; never creates,
@@ -162,6 +163,42 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return answer.CanonicalPath;
         }
 
+        //◆ The image a worker of this program runs: this program's own file in its own admitted deployment
+        //◆ directory, which no environment names. The port owns asking the platform where this program is; this
+        //◆ derives only the fixed child. A mode that launches no worker keeps the same standing an absent
+        //◆ configured image had, so an unadmitted deployment refuses only the modes that would run it.
+        private static string RequireOwnImage(IStartupPaths paths, bool required)
+        {
+            StartupPathAnswer answer = paths.AdmitOwnDeployment(new MonotonicCut(0, TimeSpan.MaxValue),
+                CancellationToken.None);
+            if (!answer.Admitted)
+            {
+                if (required)
+                    throw new ArgumentException("this program's own deployment directory is not an existing local "
+                        + "physical path: " + answer.Reason);
+                return null;
+            }
+            return answer.CanonicalPath.TrimEnd('\\') + "\\" + RuntimeDeployment.RuntimeImageName;
+        }
+
+        //◆ The one active editable evidence policy of this program's own stage, located by the port that owns
+        //◆ the deployment layout. No value names it, so no run can point at another stage's file. A mode that
+        //◆ resolves no policy keeps the same standing an absent configured file had, and an absent file in a
+        //◆ mode that needs it refuses visibly: this Entry never creates the file and never falls back.
+        private static string RequireOwnStageSettings(IStartupPaths paths, bool required)
+        {
+            StartupPathAnswer answer = paths.AdmitOwnStageSettings(new MonotonicCut(0, TimeSpan.MaxValue),
+                CancellationToken.None);
+            if (!answer.Admitted)
+            {
+                if (required)
+                    throw new ArgumentException("this stage's own " + RuntimeDeployment.EvidenceSettingsSuffix
+                        + " file is not an existing local physical file: " + answer.Reason);
+                return null;
+            }
+            return answer.CanonicalPath;
+        }
+
         //◆ The machine CommonApplicationData parent, admitted through the port that owns asking the platform
         //◆ where it is; an unavailable or unusable answer refuses startup rather than falling back per user.
         private static string RequireCommonApplicationData(IStartupPaths paths)
@@ -172,44 +209,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 throw new ArgumentException("the machine CommonApplicationData folder is not an existing local "
                     + "physical path: " + answer.Reason);
             return answer.CanonicalPath;
-        }
-
-        private static long RequirePositive(string settingName, bool required)
-        {
-            long value = ReadOptionalPositive(settingName);
-            if (value <= 0)
-            {
-                if (required) throw new ArgumentException(settingName + " is missing or not a positive finite invariant decimal");
-                return 0;
-            }
-            return value;
-        }
-
-        private static int RequirePositiveInt32(string settingName, bool required)
-        {
-            long value = RequirePositive(settingName, required);
-            if (value <= int.MaxValue) return (int)value;
-            if (required) throw new ArgumentException(settingName + " exceeds the supported Int32 range");
-            return 0;
-        }
-
-        private static long ReadOptionalPositive(string settingName)
-        {
-            string raw = Environment.GetEnvironmentVariable(settingName);
-            long value;
-            if (string.IsNullOrEmpty(raw) || !long.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out value)
-                || value <= 0)
-                return 0;
-            return value;
-        }
-
-        private static TimeSpan RequireMilliseconds(string settingName, bool required)
-        {
-            long milliseconds = RequirePositive(settingName, required);
-            if (milliseconds <= long.MaxValue / TimeSpan.TicksPerMillisecond)
-                return new TimeSpan(milliseconds * TimeSpan.TicksPerMillisecond);
-            if (required) throw new ArgumentException(settingName + " overflows the supported duration range");
-            return TimeSpan.Zero;
         }
 
         //◆ Serve exactly the runner that launched this host: its expected peer is that runner's own PID and

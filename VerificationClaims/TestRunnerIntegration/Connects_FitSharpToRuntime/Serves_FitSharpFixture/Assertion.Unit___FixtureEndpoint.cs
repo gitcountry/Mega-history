@@ -825,6 +825,183 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.True(second.ContinueScript);
         }
 
+        //◆ End reports a supported completion failure from a row this endpoint dispatched after activation whose
+        //◆ decoded runtime answer was a failed completion. A row refused here by its own vocabulary was never sent
+        //◆ and is an authoring fault, not a runtime failure, so it reports nothing; a later passing row never
+        //◆ clears a failure already answered.
+        //◆ Distinguishing: the three cases differ only in what the rows did, and the reported bit is read off the
+        //◆ exact End the endpoint constructed, so a witness derived from the row count, from stopping, or from a
+        //◆ vocabulary refusal would show here. The separate case below covers the operations whose completion was
+        //◆ never established at all, which is the reason this witness exists on the wire.
+        [Fact]
+        public void EndExecution_ReportsASupportedCompletionFailure_FromADispatchedRowsFailedAnswer()
+        {
+            var healthy = new Case();
+            healthy.Activated();
+            healthy.Answer(new LineAnswer(LineStatus.Passed, "ok", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+            Assert.True(healthy.Subject.Execute(Row("EnterText", "#name", "Ada"), CancellationToken.None).Passed);
+            healthy.ReleasedEnd();
+            Assert.Equal(ScriptEndStatus.Released,
+                healthy.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None).Status);
+            Assert.False(ReportedCompletionFailure(healthy));
+
+            var malformed = new Case();
+            malformed.Activated();
+            Assert.Equal(ScriptRowStatus.Refused,
+                malformed.Subject.Execute(Row("NotACommand", "#x"), CancellationToken.None).Status);
+            Assert.DoesNotContain(malformed.Kinds(), kind => kind == ChannelFrameKind.Execute);
+            malformed.ReleasedEnd();
+            malformed.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
+            Assert.False(ReportedCompletionFailure(malformed));
+
+            var failed = new Case();
+            failed.Activated();
+            failed.Answer(new LineAnswer(LineStatus.FailedContinue, "mismatch", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+            Assert.False(failed.Subject.Execute(Row("VerifyProperty", "#total", "text", "42"),
+                CancellationToken.None).Passed);
+            failed.Answer(new LineAnswer(LineStatus.Passed, "ok", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+            Assert.True(failed.Subject.Execute(Row("EnterText", "#name", "Ada"), CancellationToken.None).Passed);
+            failed.ReleasedEnd();
+            Assert.Equal(ScriptEndStatus.Released,
+                failed.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None).Status);
+            Assert.True(ReportedCompletionFailure(failed));
+        }
+
+        //◆ This is the reason the End witness exists on the wire: an ACTIVATED row of valid supported vocabulary
+        //◆ whose completion this caller could not establish at all. The runtime answered nothing it could record,
+        //◆ so no runtime fact can carry the failure and only this caller can report it. Every such row is covered:
+        //◆ the line that cannot be encoded within the frame bound, the undelivered send, the transport's own
+        //◆ over-bound refusal, a disconnected exchange, and a reply that does not decode.
+        //◆ The runtime's own typed deadline answer is excluded: that is the runtime's deadline duty, which already
+        //◆ carries its own cause and terminal, and marking it here would claim a second failure for one deadline.
+        //◆ Distinguishing: all six cases activate and offer the SAME valid supported row, so the witness cannot
+        //◆ follow the authoring, the vocabulary or the stop. Five establish no completion and must report; the
+        //◆ sixth establishes the deadline and must not. A body that marked only a decoded failed answer reports
+        //◆ none of the five; a body that marked every stop reports the sixth too.
+        //◇ Named for the answer rather than for a dispatch, because two of its cases are refused BEFORE the row
+        //◇ is sent at all. It carried "ADispatchedRowsCompletionWasNotEstablished" through the q05-pfix02-fixture01
+        //◇ receipt; that identity is this one, renamed for accuracy and not removed.
+        [Fact]
+        public void EndExecution_ReportsASupportedCompletionFailure_WhenAnAnswerDidNotArriveOrDidNotDecode()
+        {
+            //◆ The line cannot be encoded within the frame bound, so nothing was sent and nothing answered.
+            var unencodable = new Case();
+            unencodable.Activated();
+            unencodable.Codec.ExecuteExceedsTheFrameBound = true;
+            ScriptRowAnswer overFrame = unencodable.Subject.Execute(Supported(), CancellationToken.None);
+            Assert.Equal(ScriptRowStatus.Refused, overFrame.Status);
+            Assert.Equal("Refused: the line cannot be encoded within the frame bound", overFrame.Message);
+            Assert.DoesNotContain(unencodable.Kinds(), kind => kind == ChannelFrameKind.Execute);
+            Assert.True(EndReports(unencodable), "an unencodable supported line reported no completion failure");
+
+            //◆ Sent, and its outcome unknown: it is never asked again, and no runtime fact can carry it.
+            var undelivered = new Case();
+            undelivered.Activated();
+            undelivered.Status(ChannelReplyStatus.Undelivered);
+            Assert.Equal(ScriptRowStatus.Unestablished,
+                undelivered.Subject.Execute(Supported(), CancellationToken.None).Status);
+            Assert.True(EndReports(undelivered), "an undelivered supported line reported no completion failure");
+
+            //◆ Refused by the transport before dispatch.
+            var overBound = new Case();
+            overBound.Activated();
+            overBound.Status(ChannelReplyStatus.OverBound);
+            Assert.Equal(ScriptRowStatus.Refused,
+                overBound.Subject.Execute(Supported(), CancellationToken.None).Status);
+            Assert.True(EndReports(overBound), "an over-bound supported line reported no completion failure");
+
+            //◆ The exchange ended without an answer of any kind.
+            var disconnected = new Case();
+            disconnected.Activated();
+            disconnected.Status(ChannelReplyStatus.Disconnected);
+            Assert.Equal(ScriptRowStatus.Unestablished,
+                disconnected.Subject.Execute(Supported(), CancellationToken.None).Status);
+            Assert.True(EndReports(disconnected), "a disconnected supported line reported no completion failure");
+
+            //◆ Answered with bytes that establish no line answer.
+            var undecodable = new Case();
+            undecodable.Activated();
+            undecodable.Channel.Queue(frame => Reply(frame, undecodable.Codec.Malformed));
+            Assert.Equal(ScriptRowStatus.Unestablished,
+                undecodable.Subject.Execute(Supported(), CancellationToken.None).Status);
+            Assert.True(EndReports(undecodable), "an undecodable answer reported no completion failure");
+
+            //◆ The runtime's own deadline answered this line: its cause and terminal are the runtime's, so this
+            //◆ caller reports no second failure for it.
+            var expired = new Case();
+            expired.Activated();
+            expired.Channel.Queue(frame => Reply(frame, expired.Codec.EncodeTimeout(
+                new TimeoutNotice(null, StopStanding.Requested, TerminalPersistence.Unconfirmed, null))));
+            Assert.Equal(ScriptRowStatus.Expired,
+                expired.Subject.Execute(Supported(), CancellationToken.None).Status);
+            Assert.False(EndReports(expired), "the runtime's own deadline answer was reported as a second failure");
+        }
+
+        //◆ A well-formed answer can leave a supported row's completion unestablished too, and the row is then in
+        //◆ no runtime fact and in no caller report. The runtime answers LineStatus.Unestablished for its own
+        //◆ reasons, including before the row is ever admitted -- its own clock reading failing before the line is
+        //◆ run is one such answer -- so nothing downstream can carry that failure instead of this witness.
+        //◆ A decoded Expired or Cancelled answer is NOT this: those belong to the runtime's own deadline and
+        //◆ withdrawal duties, which carry their own cause, and reporting them here would claim a second failure
+        //◆ for one deadline.
+        //◆ Distinguishing: all three cases activate and send the SAME valid supported row and every answer
+        //◆ decodes, so the witness can follow neither the authoring nor an undecodable reply. A body that still
+        //◆ reads only a failed completion reports none of them; a body that reports any non-passing decoded
+        //◆ status reports all three.
+        [Fact]
+        public void EndExecution_ReportsASupportedCompletionFailure_WhenADecodedAnswerLeavesTheCompletionUnestablished()
+        {
+            var unestablished = new Case();
+            unestablished.Activated();
+            unestablished.Answer(new LineAnswer(LineStatus.Unestablished, "the fact owner gave no answer",
+                ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+            ScriptRowAnswer row = unestablished.Subject.Execute(Supported(), CancellationToken.None);
+            Assert.Equal(ScriptRowStatus.Unestablished, row.Status);
+            //◇ It stops the script whatever continuation the answer claimed, and is never sent a second time.
+            Assert.False(row.ContinueScript);
+            Assert.Equal(1, unestablished.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
+            Assert.True(EndReports(unestablished),
+                "a decoded unestablished completion reported no completion failure");
+
+            var expired = new Case();
+            expired.Activated();
+            expired.Answer(new LineAnswer(LineStatus.Expired, "the execution deadline ended this line",
+                ContinuationKind.Stop, null, TerminalPersistence.NotApplicable));
+            Assert.Equal(ScriptRowStatus.Expired,
+                expired.Subject.Execute(Supported(), CancellationToken.None).Status);
+            Assert.False(EndReports(expired), "a decoded deadline answer was reported as a second failure");
+
+            var cancelled = new Case();
+            cancelled.Activated();
+            cancelled.Answer(new LineAnswer(LineStatus.Cancelled, "the caller withdrew this line",
+                ContinuationKind.Stop, null, TerminalPersistence.NotApplicable));
+            Assert.Equal(ScriptRowStatus.Cancelled,
+                cancelled.Subject.Execute(Supported(), CancellationToken.None).Status);
+            Assert.False(EndReports(cancelled), "a decoded withdrawal answer was reported as a second failure");
+        }
+
+        //◆ One row of valid supported vocabulary, identical in every case above, so no case can differ by its
+        //◆ authoring.
+        private static ScriptRowRequest Supported()
+        {
+            return Row("EnterText", "#name", "Ada");
+        }
+
+        //◇ Ends the case and reads the witness off the exact End frame this endpoint sent.
+        private static bool EndReports(Case c)
+        {
+            c.ReleasedEnd();
+            c.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
+            return ReportedCompletionFailure(c);
+        }
+
+        //◇ Read off the exact End frame this endpoint sent, so the witness is the value it actually reported.
+        private static bool ReportedCompletionFailure(Case c)
+        {
+            ChannelFrame end = c.Channel.Sent.Single(frame => frame.Kind == ChannelFrameKind.End);
+            return c.Codec.DecodeEnd(end.Payload, end.RequestId, default(MonotonicCut)).SupportedCompletionFailed;
+        }
+
         [Fact]
         public void Execute_StopsAnExplicitUnestablishedAnswer_EvenWhenItsContinuationClaimsContinue()
         {
@@ -846,6 +1023,57 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             c.ReleasedEnd();
             Assert.Equal(ScriptEndStatus.Released, c.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None).Status);
             Assert.Equal(PredecessorStanding.None, c.Gate.Read().Standing);
+        }
+
+        //◆ RequireVisibleWithin's own WaitCondition/Verification shape is ordinarily continuation-permitted
+        //◆ (REQ-023): a decoded FailedContinue with ContinuationKind.Continue would otherwise let the script
+        //◆ carry on. This row latch forces ContinueScript false for this one spelling's own non-Passed reply,
+        //◆ keeping its actual Status and Message, and a later row is then refused with nothing sent -- the same
+        //◆ latch an explicit stop already uses.
+        [Fact]
+        public void Execute_RequireVisibleWithin_ForcesStopOnItsOwnNonPassedReply_ButLeavesAnOrdinaryVerificationContinuing()
+        {
+            var c = new Case();
+            c.Activated();
+            c.Answer(new LineAnswer(LineStatus.FailedContinue, "the wait condition did not settle", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+            ScriptRowAnswer answer = c.Subject.Execute(Row("RequireVisibleWithin", "#toolbar", "1500"), CancellationToken.None);
+            Assert.Equal(ScriptRowStatus.FailedContinue, answer.Status);
+            Assert.False(answer.Passed);
+            Assert.False(answer.ContinueScript);
+            Assert.Equal("FailedContinue: the wait condition did not settle", answer.Message);
+            ScriptRowAnswer later = c.Subject.Execute(Row("ActivateTarget", "#next"), CancellationToken.None);
+            Assert.Equal(ScriptRowStatus.Refused, later.Status);
+            Assert.False(later.ContinueScript);
+            Assert.Equal("Refused: an earlier row stopped the script; nothing was sent", later.Message);
+            Assert.Equal(1, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
+
+            //◆ An ordinary (non-prerequisite) Verification mismatch is unaffected: the same decoded answer still
+            //◆ continues for any other command.
+            var ordinary = new Case();
+            ordinary.Activated();
+            ordinary.Answer(new LineAnswer(LineStatus.FailedContinue, "mismatch", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+            ScriptRowAnswer ordinaryAnswer = ordinary.Subject.Execute(Row("VerifyProperty", "#total", "text", "42"), CancellationToken.None);
+            Assert.False(ordinaryAnswer.Passed);
+            Assert.True(ordinaryAnswer.ContinueScript);
+            ordinary.Answer(new LineAnswer(LineStatus.Passed, "ok", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+            Assert.True(ordinary.Subject.Execute(Row("EnterText", "#name", "Ada"), CancellationToken.None).Passed);
+        }
+
+        //◆ A Passed reply for RequireVisibleWithin never latches: the next row under the prior/ambient timeout
+        //◆ is sent normally.
+        [Fact]
+        public void Execute_RequireVisibleWithin_PassedReply_DoesNotLatch_AndTheNextRowIsSentNormally()
+        {
+            var c = new Case();
+            c.Activated();
+            c.Answer(new LineAnswer(LineStatus.Passed, "visible", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+            ScriptRowAnswer answer = c.Subject.Execute(Row("RequireVisibleWithin", "#toolbar", "1500"), CancellationToken.None);
+            Assert.True(answer.Passed);
+            Assert.True(answer.ContinueScript);
+            c.Answer(new LineAnswer(LineStatus.Passed, "ok", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+            ScriptRowAnswer next = c.Subject.Execute(Row("ActivateTarget", "#next"), CancellationToken.None);
+            Assert.True(next.Passed);
+            Assert.Equal(2, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
         }
 
         [Fact]
@@ -1229,6 +1457,148 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(PredecessorStanding.Unreleased, c.Gate.Read().Standing);
             c.Launch.RetireAnswer = RuntimeLaunchRetireAnswer.Owed;
             Assert.Equal(ScriptRetireAnswer.Owed, c.Subject.Retire(new ScriptRetireRequest(Budget), CancellationToken.None));
+        }
+
+        private static ScriptRowRequest LoginRow(string password = "s3cr3t")
+        {
+            return Row("LoginWithWebAddressClientNameUserNamePassword", "https://login.example/", "acme", "ada", password);
+        }
+
+        private static void PassLines(Case c, int count)
+        {
+            for (int at = 0; at < count; at++)
+                c.Answer(new LineAnswer(LineStatus.Passed, "ok", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+        }
+
+        [Fact]
+        public void ExecuteLoginCourse_SendsTheEightFixedSubsteps_WithThe60sBudgetOnlyOnTheWaitFrame()
+        {
+            var c = new Case();
+            c.Activated();
+            PassLines(c, 8);
+            ScriptRowAnswer answer = c.Subject.Execute(LoginRow(), CancellationToken.None);
+            Assert.True(answer.Passed);
+            Assert.True(answer.ContinueScript);
+            Assert.Equal("Passed: ok", answer.Message);
+            ChannelFrame[] sent = c.Channel.Sent.Where(frame => frame.Kind == ChannelFrameKind.Execute).ToArray();
+            Assert.Equal(8, sent.Length);
+            AuthoredLine[] lines = sent.Select(frame => c.Codec.DecodeExecute(frame.Payload, frame.RequestId).Line).ToArray();
+            Assert.Equal(new[]
+            {
+                CommandIntent.EstablishSession, CommandIntent.ReplaceText, CommandIntent.ActivateTarget,
+                CommandIntent.ReplaceText, CommandIntent.ActivateTarget, CommandIntent.ReplaceText,
+                CommandIntent.ActivateTarget, CommandIntent.WaitCondition
+            }, lines.Select(line => line.Intent).ToArray());
+            //◆ No global SetOperationTimeout/ResetOperationTimeout frame anywhere in this course, and the
+            //◆  60 s budget travels only on the wait's own line.
+            Assert.DoesNotContain(lines, line => line.Intent == CommandIntent.SetOperationTimeout);
+            Assert.DoesNotContain(lines, line => line.Intent == CommandIntent.ResetOperationTimeout);
+            for (int at = 0; at < lines.Length - 1; at++) Assert.Null(lines[at].OperationTimeout);
+            Assert.Equal(TimeSpan.FromSeconds(60), lines[7].OperationTimeout);
+            //◆ Every distinct frame has its own request id: no replay, and the per-admission ids distinguish
+            //◆  otherwise-identical derived lines.
+            Assert.Equal(8, sent.Select(frame => frame.RequestId).Distinct().Count());
+            foreach (ChannelFrame frame in sent)
+                Assert.DoesNotContain("s3cr3t", c.Codec.DecodeExecute(frame.Payload, frame.RequestId).Line.Command ?? "");
+        }
+
+        [Fact]
+        public void ExecuteLoginCourse_StopsAtTheFirstFailingSubstepBeforeTheWait_NamesThatStep_AndNeverSendsTheWait()
+        {
+            var c = new Case();
+            c.Activated();
+            PassLines(c, 3);
+            c.Answer(new LineAnswer(LineStatus.FailedStop, "value mismatch", ContinuationKind.Stop, null, TerminalPersistence.NotApplicable));
+            ScriptRowAnswer answer = c.Subject.Execute(LoginRow(), CancellationToken.None);
+            Assert.Equal(ScriptRowStatus.FailedStop, answer.Status);
+            Assert.False(answer.Passed);
+            Assert.False(answer.ContinueScript);
+            Assert.Equal("ReplaceText(txtNewUserName): FailedStop: value mismatch", answer.Message);
+            Assert.DoesNotContain("s3cr3t", answer.Message);
+            Assert.Equal(4, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
+        }
+
+        //◆ Zero extra frames after a stop: the channel's own Cancelled-labeled reply for an EARLY substep
+        //◆  (before the wait) is itself the first non-Passed answer, so the course stops there -- no later
+        //◆  ReplaceText/ActivateTarget, and no wait, is ever sent. This proves the status-dispatch rule (any
+        //◆  non-Passed reply stops and is named), with CancellationToken.None throughout: it is not a proof
+        //◆  that a real caller token transition prevents the next dispatch -- see the Fact below for that.
+        [Fact]
+        public void ExecuteLoginCourse_WhenAnEarlySubstepsReplyIsCancelled_StopsImmediately_WithZeroExtraFrames()
+        {
+            var c = new Case();
+            c.Activated();
+            PassLines(c, 1);
+            c.Answer(new LineAnswer(LineStatus.Cancelled, "the caller withdrew this line", ContinuationKind.Stop, null, TerminalPersistence.NotApplicable));
+            ScriptRowAnswer answer = c.Subject.Execute(LoginRow(), CancellationToken.None);
+            Assert.Equal(ScriptRowStatus.Cancelled, answer.Status);
+            Assert.Equal("ReplaceText(txtCompanyId): Cancelled: the caller withdrew this line", answer.Message);
+            Assert.Equal(2, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
+        }
+
+        //◆ The wait itself is the last step, so a non-Passed answer there stops the course the same way as
+        //◆ any earlier step, with no reset and no ninth frame -- the only frame left after it is this End.
+        [Fact]
+        public void ExecuteLoginCourse_WhenTheToolbarWaitFails_StopsWithExactlyEightFrames_AndNoGlobalSettingFrame()
+        {
+            var c = new Case();
+            c.Activated();
+            PassLines(c, 7);
+            c.Answer(new LineAnswer(LineStatus.Expired, "wrong credentials: no toolbar", ContinuationKind.Stop, null, TerminalPersistence.NotApplicable));
+            ScriptRowAnswer answer = c.Subject.Execute(LoginRow(), CancellationToken.None);
+            Assert.Equal(ScriptRowStatus.Expired, answer.Status);
+            Assert.False(answer.Passed);
+            Assert.False(answer.ContinueScript);
+            Assert.Equal("WaitCondition(feature toolbar visible): Expired: wrong credentials: no toolbar", answer.Message);
+            ChannelFrame[] sent = c.Channel.Sent.Where(frame => frame.Kind == ChannelFrameKind.Execute).ToArray();
+            Assert.Equal(8, sent.Length);
+            Assert.DoesNotContain(sent, frame => c.Codec.DecodeExecute(frame.Payload, frame.RequestId).Line.Intent == CommandIntent.ResetOperationTimeout);
+        }
+
+        //◆ The real proof the review asked for: a genuine caller CancellationTokenSource, flipped by the
+        //◆ scripted channel itself immediately after the first frame's reply is handed back (inside the
+        //◆ reply callback, before SendLine's next call). The second substep's own pre-dispatch cut/
+        //◆ cancellation check (SendLine, shared with the ordinary fast path) must see that real token already
+        //◆ cancelled and send nothing for it -- exactly one frame total, named Cancelled, not a fabricated
+        //◆ supported-completion failure.
+        [Fact]
+        public void ExecuteLoginCourse_WhenTheRealCallerTokenIsCancelledAfterTheFirstPassedFrame_SendsNoLaterFrame()
+        {
+            var c = new Case();
+            c.Activated();
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                c.Channel.Queue(frame =>
+                {
+                    withdrawal.Cancel();
+                    return Reply(frame, c.Codec.EncodeLineAnswer(
+                        new LineAnswer(LineStatus.Passed, "ok", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable)));
+                });
+                ScriptRowAnswer answer = c.Subject.Execute(LoginRow(), withdrawal.Token);
+                Assert.Equal(ScriptRowStatus.Cancelled, answer.Status);
+                Assert.False(answer.ContinueScript);
+                Assert.Equal("ReplaceText(txtCompanyId): Cancelled: withdrawn before this line was sent", answer.Message);
+                Assert.Equal(1, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
+                Assert.Equal(0, c.Channel.PendingReplies);
+            }
+        }
+
+        //◆ The same real-token proof for the ordinary single-line fast path, via the identical shared
+        //◆ SendLine check: a caller already cancelled before this row is ever dispatched sends no frame.
+        [Fact]
+        public void Execute_WithTheOrdinaryRow_WhenTheCallerIsAlreadyCancelled_SendsNoFrame_AndAnswersCancelled()
+        {
+            var c = new Case();
+            c.Activated();
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                withdrawal.Cancel();
+                ScriptRowAnswer answer = c.Subject.Execute(Row("ActivateTarget", "#save"), withdrawal.Token);
+                Assert.Equal(ScriptRowStatus.Cancelled, answer.Status);
+                Assert.False(answer.ContinueScript);
+                Assert.Equal("Cancelled: withdrawn before this line was sent", answer.Message);
+                Assert.Empty(c.Channel.Sent.Where(frame => frame.Kind == ChannelFrameKind.Execute));
+            }
         }
     }
 }

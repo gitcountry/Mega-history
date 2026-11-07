@@ -30,6 +30,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  even if none returned a page. Done only when all setup, SDK objects, callbacks and disposal actually
         //◆  joined; otherwise unfinished work stays owned and visible. Each retry uses its own cut and never publishes
         //◆  late setup.
+        //◆ Answering Done also closes admission of this provider's EVIDENCE callbacks — the screencast frame,
+        //◆  the response, the console/page-error retention, the context closure and the page closure/crash — so a
+        //◆  delegate captured earlier and arriving late is refused before it counts or publishes anything. A
+        //◆  callback already admitted is still joined by that same answer, and the terminal boundary is exactly
+        //◆  this: no further evidence is admitted, NOT that no callback ever runs afterwards. The first-control-loss
+        //◆  observation stays admissible after it, because this provider's own close detaches that handler before
+        //◆  calling it, so a late arrival may be a genuine loss; it is monotone and loss-only, launching no
+        //◆  evidence, effect, resource or task, and its own-close exclusion remains positively attributed only.
         //◆ retiredScope and retired relay the caller's own just-returned owned-process retirement answer for
         //◆  the scope this provider was opened in. Both are null when the caller has no such answer to relay: the
         //◆  first stop fan-out, which runs before any scope retirement, and every direct use that retires nothing.
@@ -114,9 +122,42 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //◆  and IChromeProvider.Retire request their stop first, whatever the cut or token; those bound only the wait.
     internal interface IProviderPage
     {
+        //◆ One pinned locator grammar resolves every acting target and every read target, over the authored
+        //◆  text unchanged. An acting target is counted before anything is dispatched: zero is waited for inside
+        //◆  this call's own cut and answers Expired there (never absence); two or more is Failed with nothing
+        //◆  dispatched; exactly one allows one strict act, dispatched once and never replayed. A count pins no
+        //◆  DOM, so a fault after dispatch stays unknown and is never read as "no effect".
+        //◆ ReplaceText is the one intent whose act is a course rather than a single dispatch: after that same
+        //◆  one resolution it clicks, selects all, deletes and types, in that order and each once, rechecking
+        //◆  loss, the original cut and the token and recomputing the remaining budget before every later step and
+        //◆  stopping at the first that does not complete. EnterText is unchanged and still types into the target
+        //◆  as it is. DeliveryObserved then reports whether ANY step of that course positively completed, the
+        //◆  same meaning it already has for a completed ActivateTarget on the identical click: each step is a
+        //◆  real interaction the page may react to. A course whose first step lapsed or was withdrawn observed
+        //◆  nothing and says so beside its unsettled status, which is never an affirmative no-effect.
         ProviderOperationOutcome Execute(CommandIntent intent, string authoredTarget, string value, MonotonicCut cut, CancellationToken cancellation);
         //◆ Observe only the received typed selection. Expected values and comparison remain with B.
         //◆  Visibility is one Observed cell "visibility" with actual "true"/"false"; absent and unknown are distinct.
+        //◆  An Attribute selection names its own attribute and refuses an absent name. Its answer is one cell
+        //◆  under that attribute's name: Observed with the attribute's exact text, or Absent with no text when the
+        //◆  element is there and does not set it. A missing element carries no cell at all, so a not-set attribute
+        //◆  and an element that is not there are never one answer.
+        //◆  A ChildElementCount selection answers one Observed cell "childElementCount" holding the target's own
+        //◆  immediate element children as invariant decimal text: no text node and no deeper descendant is counted,
+        //◆  and an element with none observes "0" rather than an absence.
+        //◆  A SelectorMatchCount selection answers one Observed cell "selectorMatchCount" holding how many
+        //◆  elements the authored target itself matched, as invariant nonnegative decimal text. It is answered
+        //◆  from the same one evaluation before any single-element rule, so zero matches observes "0" rather
+        //◆  than a missing target and several matches observes that number rather than a refused ambiguity;
+        //◆  hidden matches are counted and no visibility or control state enters it. An evaluation that could
+        //◆  not be run stays unknown and never answers zero.
+        //◆  A TextProbeFull or TextProbePartial selection names both probe sides and refuses an absent one. It
+        //◆  answers one Observed cell, "selfOrChildValueOrTextFull" or "selfOrChildValueOrTextPartial", holding
+        //◆  "true" or "false": whether any node of the target's descendant-or-self carries ProbeValue as its
+        //◆  normalized @value or ProbeText as its normalized text, by equality or by containment. "false" is
+        //◆  established only by an evaluation that completed; a missing target carries no cell, a duplicate is
+        //◆  refused and an engine that could not evaluate the predicate is unknown. No matched node, no candidate
+        //◆  text and no count is reported, so the one cell is the whole answer.
         ProviderObservation Observe(BrowserReadSelection selection, string authoredTarget, MonotonicCut cut, CancellationToken cancellation);
         //◆ BeginSubscription must succeed before callback registration begins. Keep that reservation
         //◆  through partial registration, every callback and disposal; EndSubscription only after all actually joined,
@@ -124,6 +165,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  Unsubscribe/Close/Retire drive all of this even when Subscribe failed or never returned a usable page.
         //◆  Frames enter the ingress the composition gave the provider; each carries `session` (and its execution id),
         //◆  assigned before Open.
+        //◆ An ask that names a session and is not confirmed Done ATTEMPTS exactly one provider Degradation,
+        //◆  of unknown count with no established loss extent or receipt: the session's capture is unestablished,
+        //◆  which no frame or count can state, and no caller payload carries it. Reservation taken or not: a cut
+        //◆  that lapsed first, a refused ingress reservation and a cast that never started all leave capture
+        //◆  unestablished. Only two asks attempt nothing, because nothing of this session's capture failed in
+        //◆  them: one refused because another ask already holds or is taking the reservation, and one refused by
+        //◆  a retired provider, whose own retirement answer is then the terminal evidence.
+        //◆ The attempt is best effort under the ingress's own admission order, and its answer is not read: an
+        //◆  accepted report conveys only that unknown count and extent, never that it was durably recorded. A
+        //◆  sealed queue refuses it and keeps its already final summaries; a never-bound or not-yet-activated
+        //◆  queue answers NotStarted, having no configured capture to disclose. Each is left as that uncertainty
+        //◆  rather than retried, re-reported or written anywhere else.
         ScreencastOutcome Subscribe(FrameBounds bounds, SessionRef session, MonotonicCut cut, CancellationToken cancellation);
         //◆ seals and returns only the preceding provider-window facts (never idle console text), then
         //◆  starts one operation span and its cumulative independent quotas. Non-blocking, no provider mutation.

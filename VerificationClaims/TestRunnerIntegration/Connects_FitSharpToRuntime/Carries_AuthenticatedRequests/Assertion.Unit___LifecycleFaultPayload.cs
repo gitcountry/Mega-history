@@ -1,4 +1,4 @@
-//◆ Checks version 3 lifecycle-fault custody, enum bounds and bounded strict decoding.
+//◆ Checks version 5 lifecycle-fault custody, enum bounds and bounded strict decoding.
 //◆ Best-known arts: golden-vector regression tests; boundary-value decoding.
 //◇ Minimal sufficiency: one payload grammar; no lifecycle execution claim.
 using System;
@@ -60,9 +60,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         [Fact]
         public void FaultWire_UsesTheDeclaredVector_AndRefusesMalformedUnknownOversizeAndPriorVersion()
         {
-            //◆ v3 ReleaseAnswer: Owed, [LifecycleFault (9)], present Unexpected (3)/Ending (2)/Kick (14),
-            //◆  no observation.
-            byte[] vector = { 3, 132, 1, 0, 0, 0, 1, 0, 0, 0, 9, 0, 0, 0,
+            //◆ v6 ReleaseAnswer: Owed, [LifecycleFault (9)], present Unexpected (3)/Ending (2)/Kick (14),
+            //◆  no observation. Only the version byte moved with the channel: this answer's own body is the
+            //◆  same as version 3's, because what versions 4, 5 and 6 appended belongs to the line answer and to
+            //◆  the Execute line's read selection, neither of which this direction carries.
+            byte[] vector = { 6, 132, 1, 0, 0, 0, 1, 0, 0, 0, 9, 0, 0, 0,
                 1, 3, 0, 0, 0, 1, 2, 0, 0, 0, 1, 14, 0, 0, 0, 0 };
             var fault = new LifecycleFaultObservation(LifecycleFaultCategory.Unexpected, LifecycleFaultPhase.Ending, LifecycleFaultStep.Kick, null);
             var answer = new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.LifecycleFault), fault);
@@ -70,7 +72,12 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Same(fault, Codec.DecodeReleaseAnswer(ImmutableArray.Create(vector)).LastFault);
             foreach (int at in new[] { 14, 19, 24, 29 }) Assert.Null(Codec.DecodeReleaseAnswer(Change(vector, at, 2)));
             foreach (int at in new[] { 10, 15, 20, 25 }) Assert.Null(Codec.DecodeReleaseAnswer(Change(vector, at, 99)));
-            Assert.Null(Codec.DecodeReleaseAnswer(Change(vector, 0, 2)));
+            //◆ The retired header is refused as its own control, not merely absent: this channel speaks exactly
+            //◆  one version, so the prior 5 and the older 4 and 3 are each no release answer at all, and a peer
+            //◆  still sending any of them is refused at the head rather than read with a defaulted field.
+            Assert.Null(Codec.DecodeReleaseAnswer(Change(vector, 0, 5)));
+            Assert.Null(Codec.DecodeReleaseAnswer(Change(vector, 0, 4)));
+            Assert.Null(Codec.DecodeReleaseAnswer(Change(vector, 0, 3)));
             for (int length = 0; length < vector.Length; length++)
             {
                 byte[] cut = new byte[length]; Array.Copy(vector, cut, length);

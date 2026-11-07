@@ -136,11 +136,21 @@ namespace Mega.Tests.ProductGoals
             return Configured("MEGA_DATA_ROOT");
         }
 
-        //◆ The image both the runtime host and its shared worker run, so it never identifies one alone.
-        private static string Image()
+        //◆ The image both the runtime host and its shared worker run, so it never identifies one alone. No
+        //◆  name carries it any more: this child derives it exactly as the fixture does, from the package the
+        //◆  runner was deployed into, so a wrong derivation shows up here as an unmatched image rather than as a
+        //◆  silently different subject.
+        private string Image()
         {
-            return Configured("MEGA_RUNTIME_EXECUTABLE");
+            string package = Path.GetDirectoryName(Path.GetFullPath(_runnerImage));
+            string stage = package == null ? null : Path.GetDirectoryName(package);
+            if (string.IsNullOrEmpty(stage))
+                throw new InvalidOperationException("this child's runner image names no deployment package: " + _runnerImage);
+            return Path.Combine(stage, HostPackage, HostImageName);
         }
+
+        private const string HostPackage = "Runs_RuntimeCommands.Entry";
+        private const string HostImageName = "Mega.TestExecution.Runs_RuntimeCommands.Entry.exe";
 
         private static string Configured(string setting)
         {

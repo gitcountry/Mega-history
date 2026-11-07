@@ -9,48 +9,26 @@ using Mega.SharedPrimitives.Derives_ObservationTiming;
 
 namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◆ Owns: launch/adoption handles until admission, refusal cleanup or retention; one registry entry then
-    //◆  owns each handle. Acquisition is reserved before a native call, so retirement cannot settle while an
-    //◆  unpublished result may still arrive. Retirement claims each entry exclusively, finishes native use and Release,
-    //◆  then settles its ledger entry. Native calls never run under the State lock. Self is observed through the port,
-    //◆  never admitted and never a termination target.
-    //◆ every native-effect admission checks elapsed time before cancellation. A late created process takes
-    //◆  a separate bounded cleanup route, never a late success. A never-owned pin is released without termination.
-    //◆  Failed observations never establish exit, and Owed includes in-flight acquisitions even when their ProcessRef
-    //◆  is not known yet. Each answer to a delivered attempt is classified after its last native call has returned
-    //◆  (an unpublished process's cleanup, a never-owned pin's Release): elapsed first, then cancellation, else the
-    //◆  reason established in time. Memory-only ledger steps after it do not resample.
-    //◆ Owns: the independent launch too, over the same native host and noninheritance launch: it pins only
-    //◆  to read identity, releases that pin before answering and never enters the registry, so no scope operation can
-    //◆  reach the process. A Created capability with no start identity answers CreatedIdentityUnknown with no Process,
-    //◆  disposition Expired, else Cancelled, else Unknown; it still releases only its temporary pin, exactly once,
-    //◆  before answering, and never retains, terminates or waits for the worker. Its disposition, like an owned
-    //◆  launch's answer, is decided when it answers, after that release: elapsed first, then cancellation. An answer
-    //◆  given while Create still acts is the exception: a bounded snapshot with creation Unknown, after which the
-    //◆  slot releases any temporary pin.
-    //◆ Create, Pin, CreateContained and each membership round run on this box's one acquisition slot,
-    //◆  never on the caller's thread; the caller waits for delivery at most until its cut. A Lapsed, Withdrawn or
-    //◆  Closed handoff answers Expired, Cancelled or Unknown (Unavailable for a registration) as a bounded snapshot
-    //◆  with no process or creation fact; the slot then owns the reservation and settles any late result itself,
-    //◆  never admitting. Only a delivered result is admitted or published, here, after its own passing check. A busy
-    //◆  or closed slot answers Refused AcquisitionBusy or AcquisitionClosed with nothing submitted, the reservation
-    //◆  ended at once.
-    //◆ an owned created process whose start identity is unavailable is never admitted or published: elapsed
-    //◆  first, then Cancelled, else Unknown, with no ProcessRef. It takes the same bounded exact-handle cleanup and
-    //◆  otherwise stays retained in its reserved entry, owed by its scope until an observed exit and Release, and
-    //◆  claimable by retirement by handle, never by pid.
+    //◆ Implements IOwnedProcessControl, IOwnedProcessRead and IIndependentLaunch; outcomes, refusals and
+    //◆  snapshot meanings live there and on their result and request types. Internal invariants this
+    //◆  contract cannot state:
+    //◆  - an acquisition is reserved before its native call, so retirement never settles while an
+    //◆    unpublished result may still arrive; Owed counts an in-flight acquisition even before its
+    //◆    ProcessRef is known;
+    //◆  - Create, Pin, CreateContained and each membership round run on this box's one acquisition slot,
+    //◆    never the caller's thread; only a delivered result is admitted or published, here, after its own
+    //◆    cut check;
+    //◆  - an answer using a delivered native result is classified after its last native call returns
+    //◆    (an unpublished process's cleanup, a never-owned pin's Release): elapsed first, then cancellation;
+    //◆    later memory-only ledger steps never resample that classification;
+    //◆  - a created process with no start identity is never admitted or published: it takes the same
+    //◆    bounded exact-handle cleanup, else stays retained in its reserved entry, owed by its scope,
+    //◆    claimable by handle, never by pid;
+    //◆  - retirement claims each entry exclusively, finishes native use and Release, then settles that
+    //◆    entry;
+    //◆  - self is observed through the port for reads only, and Register refuses self's own pid; a failed
+    //◆    observation never establishes exit.
     //◆ Excludes: deciding when a run ends or what process loss means.
-    //◆ Refused before any native call: Invalid for a malformed request (a missing scope, argument list,
-    //◆  environment or entry; an empty or '='-bearing name or a null value; names equal ignoring case; a pid not above
-    //◆  zero; an expected start time before the FILETIME epoch, which no Windows creation time can be, so no identity
-    //◆  was established; an unknown kind or containment), InvalidImage for an image that is not a full local or UNC
-    //◆  path, Unsupported for the owed InterventionKind.Stop and StdioInheritance.OwnedPipes, RetiredScope for a launch
-    //◆  or registration into a scope whose retirement closed it.
-    //◆ Kill is the only intervention. Intervene acts through the claimed entry's retained capability under
-    //◆  the caller's cut and never releases; Retire's stops and releases are the cleanup activity's (IScopeCleanup),
-    //◆  and it and ReleaseExited release a pin only after the port answered Exited for it. ExitObserved carries the
-    //◆  port's observation instant as a UTC point with no clock domain (this box names no producing clock), so it
-    //◆  orders nothing by itself.
     internal sealed class OwnedProcesses : IOwnedProcessControl, IOwnedProcessRead, IIndependentLaunch
     {
         //◆ 1601-01-01T00:00:00Z, the FILETIME epoch, in UtcTicks.

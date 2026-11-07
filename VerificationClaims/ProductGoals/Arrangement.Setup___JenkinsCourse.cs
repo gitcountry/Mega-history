@@ -247,19 +247,6 @@ namespace Mega.Tests.ProductGoals
     internal static class JenkinsCourseReview
     {
 
-        //◆ These read-only budgets belong to review commands, never the live Slim child.
-        private static Dictionary<string, string> ReviewEnvironment(StockRunnerCase runnerCase)
-        {
-            Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
-            environment["MEGA_REVIEW_MAX_CONCURRENT_READS"] = "4";
-            environment["MEGA_REVIEW_PAGE_ITEMS"] = "100";
-            environment["MEGA_REVIEW_PAGE_BYTES"] = "1048576";
-            environment["MEGA_REVIEW_SOURCE_PAGE_FACTS"] = "2048";
-            environment["MEGA_REVIEW_SOURCE_PAGE_BYTES"] = "65536";
-            environment["MEGA_REVIEW_OUTPUT_BUFFER_BYTES"] = "8192";
-            environment["MEGA_REVIEW_MAX_OUTPUT_BYTES"] = "16777216";
-            return environment;
-        }
 
         //◆ A real exit 2 (RuntimeCommandEntry.Run's own silent refusal catch) writes no text at all; checked
         //◆  explicitly before JsonDocument.Parse so a refusal is reported as exactly that, never disguised as
@@ -286,7 +273,7 @@ namespace Mega.Tests.ProductGoals
                 if (page > 10) throw new InvalidOperationException("locate pagination did not reach a complete page within 10 requests");
                 var arguments = new List<string> { "--mega-review", "locate", "--execution", executionId, "--format", "json" };
                 if (after != null) { arguments.Add("--after"); arguments.Add(after); }
-                CommandRun located = runnerCase.Command(ReviewEnvironment(runnerCase), arguments.ToArray());
+                CommandRun located = runnerCase.Command(runnerCase.CompleteEnvironment(), arguments.ToArray());
                 RequireReviewSuccess(located, "locate");
                 using (JsonDocument document = JsonDocument.Parse(located.Output))
                 {
@@ -323,7 +310,7 @@ namespace Mega.Tests.ProductGoals
                 if (page > 10) throw new InvalidOperationException("rows pagination did not reach a complete page within 10 requests");
                 var arguments = new List<string> { "--mega-review", "rows", "--execution", executionId, "--activation", activationId, "--format", "json", "--max-items", "10", "--max-bytes", "1048576" };
                 if (after != null) { arguments.Add("--after"); arguments.Add(after); }
-                Dictionary<string, string> environment = ReviewEnvironment(runnerCase);
+                Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
                 if (copiedRoot != null) environment["MEGA_DATA_ROOT"] = copiedRoot;
                 CommandRun run = runnerCase.Command(environment, arguments.ToArray());
                 string fileName = "rows-" + page.ToString("000", CultureInfo.InvariantCulture) + ".json";
@@ -363,7 +350,7 @@ namespace Mega.Tests.ProductGoals
         internal static JsonElement Overview(StockRunnerCase runnerCase, string executionId, string activationId, string readsFolder, List<JenkinsCourseRead> reads)
         {
             Directory.CreateDirectory(readsFolder);
-            CommandRun run = runnerCase.Command(ReviewEnvironment(runnerCase),
+            CommandRun run = runnerCase.Command(runnerCase.CompleteEnvironment(),
                 new[] { "--mega-review", "overview", "--execution", executionId, "--activation", activationId, "--format", "json" });
             string filePath = Path.Combine(readsFolder, "overview.json");
             File.WriteAllText(filePath, run.Output, new UTF8Encoding(false));
@@ -375,15 +362,13 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ Follow After exactly as RowsWithReads (same real continuation law): the token decides traversal
-        //◆  completeness, never the status string, and a healthy page's own fault must stay None. The bound
-        //◆  source pin is re-checked every page, so a changed identity mid-traversal is caught rather than
-        //◆  silently mixed into one series. Real samples/gaps only: no sleep, no synthesized sample ever joins
-        //◆  this list, and genuinely zero samples is returned exactly as read, not withheld or replaced.
+        //◆ Partial/Capacity is traversable only with a new continuation on the same source.
+        //◆ A complete traversal ends at Found/None without a continuation.
         internal static List<JsonElement> Series(StockRunnerCase runnerCase, string executionId, string activationId, string readsFolder, List<JenkinsCourseRead> reads)
         {
             Directory.CreateDirectory(readsFolder);
             var samples = new List<JsonElement>();
+            var seenContinuations = new HashSet<string>(StringComparer.Ordinal);
             string after = null;
             string bound = null;
             int page = 0;
@@ -393,7 +378,7 @@ namespace Mega.Tests.ProductGoals
                 if (page > 10) throw new InvalidOperationException("series pagination did not reach a complete page within 10 requests");
                 var arguments = new List<string> { "--mega-review", "series", "--execution", executionId, "--activation", activationId, "--format", "json", "--max-items", "100", "--max-bytes", "1048576" };
                 if (after != null) { arguments.Add("--after"); arguments.Add(after); }
-                CommandRun run = runnerCase.Command(ReviewEnvironment(runnerCase), arguments.ToArray());
+                CommandRun run = runnerCase.Command(runnerCase.CompleteEnvironment(), arguments.ToArray());
                 string fileName = "series-" + page.ToString("000", CultureInfo.InvariantCulture) + ".json";
                 string filePath = Path.Combine(readsFolder, fileName);
                 File.WriteAllText(filePath, run.Output, new UTF8Encoding(false));
@@ -404,13 +389,17 @@ namespace Mega.Tests.ProductGoals
                     JsonElement answer = document.RootElement.GetProperty("answer");
                     string status = answer.GetProperty("status").GetString();
                     string fault = answer.GetProperty("fault").GetString();
-                    if ((status != "Found" && status != "Partial") || fault != "None") throw new InvalidOperationException("series page " + page + " is not a healthy Found/Partial, fault-None page: " + run.Describe());
+                    JsonElement afterElement = answer.GetProperty("after");
+                    string next = afterElement.ValueKind == JsonValueKind.Null ? null : afterElement.GetString();
+                    bool found = status == "Found" && fault == "None";
+                    bool bounded = status == "Partial" && fault == "Capacity" && next != null;
+                    if ((!found && !bounded) || (next != null && (next.Length == 0 || !seenContinuations.Add(next))))
+                        throw new InvalidOperationException("series page " + page + " cannot complete or advance the traversal: " + run.Describe());
                     string pin = SourcePin(answer.GetProperty("source"));
                     if (bound == null) bound = pin;
                     else if (pin != bound) throw new InvalidOperationException("series page " + page + " source identity changed mid-traversal: " + run.Describe());
                     foreach (JsonElement sample in answer.GetProperty("samples").EnumerateArray()) samples.Add(sample.Clone());
-                    JsonElement afterElement = answer.GetProperty("after");
-                    after = afterElement.ValueKind == JsonValueKind.Null ? null : afterElement.GetString();
+                    after = next;
                 }
                 if (after == null) break;
             }

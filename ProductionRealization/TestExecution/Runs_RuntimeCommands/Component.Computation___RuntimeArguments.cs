@@ -48,7 +48,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             if (first == RecoverFlag) return ParseRecovery(arguments);
             if (first == ReviewFlag) return ParseReview(arguments);
             if (first == FinalWaitFlag) return ParseFinalWait(arguments);
-            if (StartsWithDoubleDash(first)) throw new ArgumentException("unknown reserved mode " + first);
+            if (StartsWithDoubleDash(first)) throw new ArgumentException("unknown reserved mode");
             return ParseLive(arguments);
         }
 
@@ -164,7 +164,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     string value = RequireNext(arguments, idx, flag); idx++;
                     if (value == "text") format = OutputFormat.Text;
                     else if (value == "json") format = OutputFormat.Json;
-                    else throw new ArgumentException("unknown --format " + value);
+                    else throw new ArgumentException("unknown --format");
                     sawFormat = true;
                 }
                 else if (flag == "--execution")
@@ -334,7 +334,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     outFile = value;
                     sawOutFile = true;
                 }
-                else throw new ArgumentException("unknown review option " + flag);
+                else throw new ArgumentException("unknown review option");
             }
 
             if (view != ReviewView.Locate && (!sawExecution || !sawActivation))
@@ -411,7 +411,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     pollMs = value;
                     sawPoll = true;
                 }
-                else throw new ArgumentException("unknown " + FinalWaitFlag + " option " + flag);
+                else throw new ArgumentException("unknown " + FinalWaitFlag + " option");
             }
             if (!sawReport) throw new ArgumentException(FinalWaitFlag + " requires --report-file");
             if (empty && selection.Length != 0) throw new ArgumentException("--empty cannot be combined with --execution");
@@ -466,7 +466,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             if (text == "series") return ReviewView.Series;
             if (text == "failures") return ReviewView.Failures;
             if (text == "evidence") return ReviewView.Evidence;
-            throw new ArgumentException("unknown review VIEW " + text);
+            throw new ArgumentException("unknown review VIEW");
         }
 
         private static ArtifactRole ParseArtifactRole(string text)
@@ -474,7 +474,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             if (text == "VideoInput") return ArtifactRole.VideoInput;
             if (text == "AdmittedStill") return ArtifactRole.AdmittedStill;
             if (text == "VideoOutput") return ArtifactRole.VideoOutput;
-            throw new ArgumentException("unknown --role " + text);
+            throw new ArgumentException("unknown --role");
         }
 
         private static ArtifactAvailability ParseAvailability(string text)
@@ -485,7 +485,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             if (text == "Unavailable") return ArtifactAvailability.Unavailable;
             if (text == "Unqualified") return ArtifactAvailability.Unqualified;
             if (text == "Unknown") return ArtifactAvailability.Unknown;
-            throw new ArgumentException("unknown --availability " + text);
+            throw new ArgumentException("unknown --availability");
         }
 
         //◆ DOMAIN:TICK split on the last colon (COMMAND-LINE.md); the stored coordinate carries no UTC reading.

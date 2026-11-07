@@ -25,12 +25,12 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         internal long LastCeiling { get; private set; }
         internal MonotonicCut LastCut { get; private set; }
 
-        public CandidateRead Read(CandidateSource source, long byteCeiling, MonotonicCut cut, CancellationToken cancellation)
+        public CandidateRead Read(string locator, long byteCeiling, MonotonicCut cut, CancellationToken cancellation)
         {
             Calls++;
             LastCeiling = byteCeiling;
             LastCut = cut;
-            CandidateRead read = _real != null ? _real.Read(source, byteCeiling, cut, cancellation) : _scripted;
+            CandidateRead read = _real != null ? _real.Read(locator, byteCeiling, cut, cancellation) : _scripted;
             if (AfterRead != null) AfterRead();
             return read;
         }

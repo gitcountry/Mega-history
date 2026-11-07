@@ -509,9 +509,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         [Fact]
         public void AReplyWhoseWholeFrameExceedsMaxFrameBytes_IsNeverQueuedAnswered_ThoughItsPayloadFitsTheCeiling()
         {
-            //◇ a LineAnswer payload is 19 + 2 x message units; its reply envelope for id "r2" adds 13.
-            var fits = new LineAnswer(LineStatus.Unestablished, new string('m', 34), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
-            var over = new LineAnswer(LineStatus.Unestablished, new string('m', 35), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
+            //◇ a LineAnswer payload is 23 + 2 x message units; its reply envelope for id "r2" adds 13.
+            var fits = new LineAnswer(LineStatus.Unestablished, new string('m', 32), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
+            var over = new LineAnswer(LineStatus.Unestablished, new string('m', 33), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
             Assert.Equal(87, new PayloadCodec(100).EncodeLineAnswer(fits).Length);
             Assert.Equal(89, new PayloadCodec(100).EncodeLineAnswer(over).Length);
             var edge = new Harness(100);
@@ -528,6 +528,37 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(ChannelReplyStatus.Undelivered, undelivered.Reply.Status);
             Assert.True(undelivered.Reply.Payload.IsDefault);
             Assert.True(ChannelEnvelope.EncodeReply(undelivered.Reply).Length <= 100);
+            Assert.Equal(1, beyond.Connection.Notified);
+        }
+
+        //◆ The same envelope-versus-ceiling asymmetry at the published bound, in the reply direction: a
+        //◆  LineAnswer payload is 23 + 2 x message units and a reply envelope for the 2-unit id "r2" adds 13, so
+        //◆  32,750 units fill the bound exactly and are queued answered; one more UNIT costs two more bytes, and
+        //◆  though that payload still fits the codec's byte ceiling, the whole frame cannot be queued answered.
+        [Fact]
+        public void AReplyFillingThePublishedBound_IsQueuedAnswered_AndOneBeyondItIsUndeliveredThoughItsPayloadFitsTheCeiling()
+        {
+            const int bound = 65536;
+            const int envelopeOfATwoUnitId = 9 + 2 * 2;
+            Assert.Equal(bound, ChannelFraming.MaximumFrameBytes);
+            var fits = new LineAnswer(LineStatus.Unestablished, new string('m', 32750), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
+            var over = new LineAnswer(LineStatus.Unestablished, new string('m', 32751), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
+            Assert.Equal(bound - envelopeOfATwoUnitId, new PayloadCodec(bound).EncodeLineAnswer(fits).Length);
+            Assert.Equal(bound - envelopeOfATwoUnitId + 2, new PayloadCodec(bound).EncodeLineAnswer(over).Length);
+            var edge = new Harness(bound);
+            edge.Serve();
+            edge.Run.LineAnswer = fits;
+            QueuedReply answered = edge.Receive(Frame(ChannelFrameKind.Execute, "r2", PayloadVectors.ExecuteTimeout), 5);
+            Assert.Equal(ChannelReplyStatus.Answered, answered.Reply.Status);
+            Assert.Equal(bound, ChannelEnvelope.EncodeReply(answered.Reply).Length);
+            var beyond = new Harness(bound);
+            beyond.Serve();
+            beyond.Run.LineAnswer = over;
+            QueuedReply undelivered = beyond.Receive(Frame(ChannelFrameKind.Execute, "r2", PayloadVectors.ExecuteTimeout), 5);
+            Assert.Single(beyond.Run.Lines);
+            Assert.Equal(ChannelReplyStatus.Undelivered, undelivered.Reply.Status);
+            Assert.True(undelivered.Reply.Payload.IsDefault);
+            Assert.True(ChannelEnvelope.EncodeReply(undelivered.Reply).Length <= bound);
             Assert.Equal(1, beyond.Connection.Notified);
         }
 
@@ -626,11 +657,20 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             var run = new ScriptedRunControl();
             var server = new RuntimeChannelServer(run, new ScriptedObservation(), host, requests, new RunnerConnection(host, requests, 100, clock), new PayloadCodec(100), 100, "endpoint-1", ExchangeBudget, clock);
             Assert.Equal(ServeAnswer.Serving, server.StartServing(new ServeRequest(Peer, "digest-1"), CancellationToken.None));
-            run.LineAnswer = new LineAnswer(LineStatus.Unestablished, new string('m', 34), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
-            host.QueueRead(TransportStatus.Done, ChannelEnvelope.EncodeRequest(Frame(ChannelFrameKind.Execute, "r1", PayloadVectors.ExecuteTimeout)).ToArray());
+            //◆ Prerequisite of the REPLY claim below: the request this case dispatches must itself fit the
+            //◆  100-byte bound, or the client refuses it OverBound before any transport and the reply direction
+            //◆  is never reached. 85 payload bytes plus the 13-byte envelope of a 2-unit id is 98.
+            //◇ Stated as literals, independent of the encoder: this test's own run control needs no authored
+            //◇ timeout, and the 93-byte timeout-bearing vector would exceed the bound at 106.
+            Assert.Equal(85, PayloadVectors.ExecuteNoTimeout.Length);
+            Assert.True(85 + (9 + 2 * 2) <= 100);
+            //◇ a LineAnswer payload is 23 + 2 x message units, so 32 units fill the 100-byte frame exactly
+            //◇ beside the 13-byte envelope for id "r1"/"r2", and 33 units are two bytes beyond it.
+            run.LineAnswer = new LineAnswer(LineStatus.Unestablished, new string('m', 32), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
+            host.QueueRead(TransportStatus.Done, ChannelEnvelope.EncodeRequest(Frame(ChannelFrameKind.Execute, "r1", PayloadVectors.ExecuteNoTimeout)).ToArray());
             Assert.True(host.AwaitWrites(1));
-            run.LineAnswer = new LineAnswer(LineStatus.Unestablished, new string('m', 35), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
-            host.QueueRead(TransportStatus.Done, ChannelEnvelope.EncodeRequest(Frame(ChannelFrameKind.Execute, "r2", PayloadVectors.ExecuteTimeout)).ToArray());
+            run.LineAnswer = new LineAnswer(LineStatus.Unestablished, new string('m', 33), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
+            host.QueueRead(TransportStatus.Done, ChannelEnvelope.EncodeRequest(Frame(ChannelFrameKind.Execute, "r2", PayloadVectors.ExecuteNoTimeout)).ToArray());
             Assert.True(host.AwaitWrites(2));
             Assert.Equal(2, run.Lines.Count);
             Assert.Equal(100, host.Written[0].Length);
@@ -640,10 +680,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(ChannelConnectAnswer.Connected, client.Connect(new ChannelBinding(new LaunchBootstrap("endpoint-1", "credential-1", "digest-1"), Peer), new MonotonicCut(clock.GetTimestamp(), ExchangeBudget), CancellationToken.None));
             fixture.QueueRead(TransportStatus.Done, host.Written[0]);
             fixture.QueueRead(TransportStatus.Done, host.Written[1]);
-            ChannelReply answered = client.Send(Frame(ChannelFrameKind.Execute, "r1", PayloadVectors.ExecuteTimeout), new MonotonicCut(clock.GetTimestamp(), ExchangeBudget), CancellationToken.None);
+            ChannelReply answered = client.Send(Frame(ChannelFrameKind.Execute, "r1", PayloadVectors.ExecuteNoTimeout), new MonotonicCut(clock.GetTimestamp(), ExchangeBudget), CancellationToken.None);
             Assert.Equal(ChannelReplyStatus.Answered, answered.Status);
             Assert.Equal(LineStatus.Unestablished, new PayloadCodec(100).DecodeLineAnswer(answered.Payload).Status);
-            ChannelReply undelivered = client.Send(Frame(ChannelFrameKind.Execute, "r2", PayloadVectors.ExecuteTimeout), new MonotonicCut(clock.GetTimestamp(), ExchangeBudget), CancellationToken.None);
+            ChannelReply undelivered = client.Send(Frame(ChannelFrameKind.Execute, "r2", PayloadVectors.ExecuteNoTimeout), new MonotonicCut(clock.GetTimestamp(), ExchangeBudget), CancellationToken.None);
             Assert.Equal(ChannelReplyStatus.Undelivered, undelivered.Status);
             Assert.Equal("r2", undelivered.RequestId);
             Assert.True(undelivered.Payload.IsDefault);

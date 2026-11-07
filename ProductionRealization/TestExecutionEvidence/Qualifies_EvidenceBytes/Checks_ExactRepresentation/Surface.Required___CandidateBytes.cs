@@ -8,7 +8,7 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
 {
     internal interface ICandidateBytes
     {
-        CandidateRead Read(CandidateSource source, long byteCeiling, MonotonicCut cut, CancellationToken cancellation);
+        CandidateRead Read(string locator, long byteCeiling, MonotonicCut cut, CancellationToken cancellation);
     }
 
     internal enum CandidateReadStatus { Read, OverBound, Changed, Unavailable, Expired }

@@ -16,6 +16,7 @@ using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Observes_HostMachine;
+using Xunit;
 
 namespace Mega.Tests.CooperationGuarantees
 {
@@ -282,5 +283,12 @@ namespace Mega.Tests.CooperationGuarantees
         [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr OpenProcess(uint access, bool inheritHandle, int processId);
         [DllImport("kernel32.dll", SetLastError = true)] private static extern bool GetProcessTimes(IntPtr process, out long creation, out long exit, out long kernel, out long user);
         [DllImport("kernel32.dll", SetLastError = true)] private static extern bool CloseHandle(IntPtr handle);
+    }
+
+    //◆ Names an in-host xUnit test collection; real Chrome providers mutate process-global SDK startup ENV.
+    //◇ No fixture: nothing shared, only sequential ordering within this one testhost.
+    [CollectionDefinition("Mega real Chrome provider")]
+    public sealed class RealChromeProviderCollection
+    {
     }
 }

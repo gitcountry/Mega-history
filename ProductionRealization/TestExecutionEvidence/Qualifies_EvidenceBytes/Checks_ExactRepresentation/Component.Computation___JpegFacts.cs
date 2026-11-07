@@ -15,7 +15,7 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
         //◆  request's QualificationResult. BeforeDecode owns only this admission order and translation.
         internal static QualificationResult BeforeDecode(CandidateRead read, QualificationRequest request, JpegFrameCheck framing)
         {
-            QualificationResult refused = RequestShape.Check(request, RepresentationKind.Jpeg);
+            QualificationResult refused = RequestShape.Check(request);
             if (refused != null) return refused;
             QualificationResult unbound = ExactBinding.Check(read, request);
             if (unbound != null) return unbound;
@@ -41,7 +41,7 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             if (decoded.Width < 1 || decoded.Height < 1) return QualificationAnswer.Refused(QualificationRefusal.Malformed);
             RepresentationBounds bounds = request.Bounds;
             if (decoded.Width > bounds.MaxWidth || decoded.Height > bounds.MaxHeight) return QualificationAnswer.Refused(QualificationRefusal.OverBound);
-            return QualificationAnswer.Qualified(request, read.Length, decoded.Width, decoded.Height);
+            return QualificationAnswer.Qualified();
         }
     }
 }

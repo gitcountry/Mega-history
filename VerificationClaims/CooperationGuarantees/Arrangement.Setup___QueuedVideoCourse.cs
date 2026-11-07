@@ -202,8 +202,10 @@ namespace Mega.Tests.CooperationGuarantees
         internal ProcessVideoRequest Request(ExecutionBinding binding, VideoJob job,
             ImmutableArray<WindowFact> windows, string attemptId, MonotonicCut cut)
         {
-            return new ProcessVideoRequest(binding, job, windows, Specification, Capture, Admission, attemptId,
-                ScratchLocator(attemptId), cut);
+            //◆ This course observes no source loss, which is an established answer and the reason the array is
+            //◆ empty rather than left unestablished.
+            return new ProcessVideoRequest(binding, job, windows, ImmutableArray<MissingExtent>.Empty,
+                Specification, Capture, Admission, attemptId, ScratchLocator(attemptId), cut);
         }
 
         internal string ScratchLocator(string attemptId)

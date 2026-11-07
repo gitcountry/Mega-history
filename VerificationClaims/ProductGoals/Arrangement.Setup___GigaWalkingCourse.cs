@@ -100,14 +100,15 @@ namespace Mega.Tests.ProductGoals
                 try
                 {
                     string runnerImage = Path.Combine(VerifiedRunnerFolder(), "Runner.exe");
-                    string fixtureAssembly = VerifiedFixtureAssembly();
+                    string fixtureAssembly;
+                    string stage = StageOwnedFixture(out fixtureAssembly);
                     //◆ Green keeps the default no-capture profile; only soft adds required ContinuedFailure evidence.
-                    string settingsFile = EvidenceSettingsFor(profile, caseRoot);
+                    WriteOwnedPolicy(profile, stage);
                     //◆ ReadRoot is the destination's parent, never a doubled execution ID; the outer Fact owns cleanup.
                     //◇ A short TEMP parent leaves room for the producer's full execution/activation namespace.
                     string publicationParent = AllocatePublicationParent();
                     File.WriteAllText(Path.Combine(caseRoot, PublicationParentFile), publicationParent, new UTF8Encoding(false));
-                    Dictionary<string, string> environment = CompleteEnvironment(caseRoot, settingsFile, publicationParent, profile);
+                    Dictionary<string, string> environment = CompleteEnvironment(caseRoot, publicationParent);
 
                     CourseScript script = profile == GigaWalkingTruth.SoftRuntimeProfile
                         ? SoftScript(applicationUri, runIdentity)
@@ -179,14 +180,6 @@ namespace Mega.Tests.ProductGoals
         }
 
 
-        private static string VerifiedFixtureAssembly()
-        {
-            string entry = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "Exposes_FitSharpFixture.Entry"));
-            string fixtureAssembly = Path.Combine(entry, StockRunnerCase.FixtureAssembly);
-            if (!File.Exists(fixtureAssembly)) throw new InvalidOperationException("the Entry build output has no " + StockRunnerCase.FixtureAssembly + ": " + entry);
-            return fixtureAssembly;
-        }
-
         private static string Sha256Of(string path)
         {
             using (SHA256 hash = SHA256.Create())
@@ -215,53 +208,29 @@ namespace Mega.Tests.ProductGoals
 
         //◆ Soft's fixture-row and exchange budgets must exceed its 60s operation cut with headroom; otherwise
         //◆ transport may expire before the row reply. Green retains its existing profile.
-        private const string SoftFixtureRowTimeoutMs = "90000";
-        private const string SoftExchangeTimeoutMs = "90000";
-
-        //◆ The complete Live-mode environment this course's own private host and browser receive: no name
-        //◆  of the test host's environment reaches it, matching GIGA's own fixed, caller-selected child profile.
-        internal static Dictionary<string, string> CompleteEnvironment(string caseRoot, string settingsFile,
-            string publicationParent, string profile)
+        //◆ The Live-mode environment this course's own private host and browser receive: this launcher's
+        //◆  own actual Windows/user context (so the real external GIGA target sees real profile/machine identity,
+        //◆  for example ALLUSERSPROFILE, instead of only a hand-picked subset) plus this course's own run-owned
+        //◆  overrides below, GIGA's fixed caller-selected child profile.
+        //◇ Indexer assignment, not a collection initializer, so an inherited name that collides with a later
+        //◇  override (there are none today, but a future addition must stay safe) replaces rather than throws.
+        internal static Dictionary<string, string> CompleteEnvironment(string caseRoot, string publicationParent)
         {
-            bool soft = profile == GigaWalkingTruth.SoftRuntimeProfile;
             string temp = Path.Combine(caseRoot, "temp");
-            return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-            {
-                { "SystemRoot", Environment.GetEnvironmentVariable("SystemRoot") },
-                { "windir", Environment.GetEnvironmentVariable("windir") },
-                { "SystemDrive", Environment.GetEnvironmentVariable("SystemDrive") },
-                { "TEMP", temp },
-                { "TMP", temp },
-                { "MEGA_RUNTIME_EXECUTABLE", ShippingRuntimeCommand.ExecutablePath },
-                { "MEGA_CHANNEL_MAX_FRAME_BYTES", "65536" },
-                { "MEGA_FIXTURE_START_TIMEOUT_MS", "60000" },
-                { "MEGA_FIXTURE_ACTIVATE_TIMEOUT_MS", "60000" },
-                { "MEGA_FIXTURE_RELEASE_TIMEOUT_MS", "60000" },
-                { "MEGA_FIXTURE_ROW_TIMEOUT_MS", soft ? SoftFixtureRowTimeoutMs : "60000" },
-                { "MEGA_FIXTURE_RETIRE_TIMEOUT_MS", "60000" },
-                { "MEGA_DATA_ROOT", Path.Combine(caseRoot, "data") },
-                { "MEGA_PUBLICATION_ROOT", publicationParent },
-                { "MEGA_BROWSER_EXECUTABLE", PinnedBrowserImage.Image },
-                { "MEGA_BROWSER_VIEWPORT_WIDTH", "1280" },
-                { "MEGA_BROWSER_VIEWPORT_HEIGHT", "800" },
-                { "MEGA_EVIDENCE_SETTINGS", settingsFile },
-                { "MEGA_EXCHANGE_TIMEOUT_MS", soft ? SoftExchangeTimeoutMs : "30000" },
-                { "MEGA_WORKER_LAUNCH_TIMEOUT_MS", "30000" },
-                { "MEGA_RECONCILIATION_TIMEOUT_MS", "30000" },
-                { "MEGA_RETIRE_ATTEMPT_TIMEOUT_MS", "10000" },
-                { "MEGA_OPERATOR_READ_TIMEOUT_MS", "15000" },
-                { "MEGA_REPORT_WRITE_TIMEOUT_MS", "15000" },
-                { "MEGA_RECORD_MAX_ROW_BYTES", "1048576" },
-                { "MEGA_DISPATCH_WINDOW_ITEMS", "64" },
-                { "MEGA_REVIEW_MAX_CONCURRENT_READS", "4" },
-                { "MEGA_REVIEW_PAGE_ITEMS", "100" },
-                //◇ Soft's larger source needs more materialization space; green's default remains unchanged.
-                { "MEGA_REVIEW_PAGE_BYTES", soft ? "4194304" : "1048576" },
-                { "MEGA_REVIEW_SOURCE_PAGE_FACTS", "2048" },
-                { "MEGA_REVIEW_SOURCE_PAGE_BYTES", soft ? "1048576" : "65536" },
-                { "MEGA_REVIEW_OUTPUT_BUFFER_BYTES", "8192" },
-                { "MEGA_REVIEW_MAX_OUTPUT_BYTES", "16777216" },
-            };
+            var environment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (System.Collections.DictionaryEntry inherited in Environment.GetEnvironmentVariables())
+                environment[(string)inherited.Key] = (string)inherited.Value;
+            environment["TEMP"] = temp;
+            environment["TMP"] = temp;
+            //◆ The three supported deployment inputs; every budget, capacity and the initial viewport is now
+            //◆  the runtime's and the fixture's own internal profile, and both derived locations come from this
+            //◆  stage's layout. This course no longer configures any of them, including the soft profile: a
+            //◆  soft run differs by its own slower application and script, not by budgets handed to the runtime.
+            //◆  The soft profile's larger review page is asked for publicly with --max-bytes instead.
+            environment["MEGA_DATA_ROOT"] = Path.Combine(caseRoot, "data");
+            environment["MEGA_PUBLICATION_ROOT"] = publicationParent;
+            environment["MEGA_BROWSER_EXECUTABLE"] = PinnedBrowserImage.Image;
+            return environment;
         }
 
         //◆ Locates the one execution BeginExecution created by its own run/test/attempt references,
@@ -471,14 +440,34 @@ namespace Mega.Tests.ProductGoals
         //◆ The green healthy control's unmodified StockRunnerCase default (no FailureVideo obligation, so no
         //◆  frame buffer ever begins), or the soft course's own copy with exactly one inserted obligation line —
         //◆  EvidenceCostComparison's own RequiredFailureVideoSettings pattern, reused rather than duplicated.
-        private static string EvidenceSettingsFor(string profile, string caseRoot)
+        //◆ This course mutates policy (soft adds one required-evidence obligation), and the active policy is now
+        //◆  a property of the stage the fixture was deployed into. So it writes the policy of a stage it OWNS,
+        //◆  never a shared one: the build output's own parent is shared by every in-place case, and editing the
+        //◆  file beside it would change the policy of unrelated runs. The stage is staged here with the same
+        //◆  plain copy StockRunnerCase uses, and the default file published with it is overwritten in place.
+        private static void WriteOwnedPolicy(string profile, string stage)
         {
             var lines = new List<string>(StockRunnerCase.EvidenceSettings);
             if (profile == GigaWalkingTruth.SoftRuntimeProfile)
                 lines.Insert(lines.Count - 1, "obligation=FailureVideo,Required,ContinuedFailure");
-            string path = Path.Combine(caseRoot, "settings", "evidence-settings.txt");
-            File.WriteAllText(path, string.Join("\n", lines) + "\n", new UTF8Encoding(false));
-            return path;
+            File.WriteAllText(StockRunnerCase.SettingsFileFor(stage), string.Join("\n", lines) + "\n",
+                new UTF8Encoding(false));
+        }
+
+        //◆ This course's own private stage: the shipping host package plus this build's fixture package beside
+        //◆  it, so the fixture derives exactly that host and the policy file is this course's own to edit. The
+        //◆  pinned stock runner itself still runs in place from its verified package, unchanged.
+        private static string StageOwnedFixture(out string fixtureAssembly)
+        {
+            string stage = StockRunnerCase.StageOwnHostPackage();
+            string entry = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..",
+                "Exposes_FitSharpFixture.Entry"));
+            string deployment = Path.Combine(stage, "fixture");
+            StockRunnerCase.CopyPackage(entry, deployment);
+            fixtureAssembly = Path.Combine(deployment, StockRunnerCase.FixtureAssembly);
+            if (!File.Exists(fixtureAssembly))
+                throw new InvalidOperationException("staging " + entry + " did not produce " + fixtureAssembly);
+            return stage;
         }
 
         //◆ Transcribe pinned wiki order/expected values:28business rows plus11arrangement rows, total39.

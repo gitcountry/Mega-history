@@ -37,8 +37,6 @@ namespace Mega.Tests.ProductGoals
         //◆ a control-connection loss stays a connection fact naming no process, and the accepted terminal
         //◆ is elected from this execution's own ending fact, so the death stays evidence instead of a
         //◆ proclaimed cause (the two lawful producer paths are distinguished at their own site below).
-        //◇ Integration dependency, not weakened here: the Reader33 copy/publication fix is absent from this root,
-        //◇ so the final-wait and publication gate below can fail for that reason until it lands.
         [Fact]
         public void ControlledLiveMemberExit_KeepsItsExactIdentity_InThePublishedShippingRows()
         {
@@ -91,12 +89,9 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(PassedRow, run.Answers[2]);
             Assert.Equal(PassedRow, run.Answers[3]);
             Assert.StartsWith(SlimException, run.Answers[4]);
-            //◆ The separate runtime still establishes a truthful terminal, and that terminal is interrupted:
-            //◆  the lost owned browser is this session's required execution boundary, the operation after the
-            //◆  death establishes neither an observed supported failure nor a success, and the surviving facts
-            //◆  therefore support neither ordinary outcome (REQ-042). Its optional trailing message is not
-            //◆  part of this claim.
-            Assert.StartsWith("Released: Interrupted", run.Answers[5]);
+            //◆ REQ-042: normal End with an unestablished authored command releases Failed.
+            //◆ The command itself stays unknown, as the public rows below must establish.
+            Assert.StartsWith("Released: Failed", run.Answers[5]);
             Assert.Equal(Void, run.Answers[6]);
 
             //◆ The host kept its own identity across the member death and then ended by itself with 0:
@@ -110,7 +105,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(hostExits[0].Pid, hostExits[1].Pid);
             Assert.Equal(hostExits[0].Created, hostExits[1].Created);
 
-            Dictionary<string, string> environment = ReviewEnvironment(runnerCase);
+            Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
             CommandRun locate = runnerCase.Command(environment, "--mega-review", "locate", "--run", "bp-runner-1",
                 "--test", "bp-script-1", "--attempt", "bp-attempt-1", "--format", "json");
             Assert.True(locate.Launch.NormalCompletion && locate.Launch.SingleProcess, locate.Describe());
@@ -141,35 +136,13 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(0, finalWait.Launch.ExitCode);
             Assert.True(File.Exists(report), "the final-wait report was never written");
 
-            CommandRun rows = runnerCase.Command(environment, "--mega-review", "rows", "--execution", executionId,
-                "--activation", activationId, "--format", "json", "--max-items", "200", "--max-bytes", "1048576");
-            Assert.True(rows.Launch.NormalCompletion && rows.Launch.SingleProcess, rows.Describe());
-            Assert.Equal(0, rows.Launch.ExitCode);
-            string normalEndIdentity;
-            DateTimeOffset exitBefore;
-            DateTimeOffset exitAfter;
-            using (JsonDocument document = JsonDocument.Parse(rows.Output))
-            {
-                JsonElement answer = document.RootElement.GetProperty("answer");
-                //◆ One complete page: a still-Partial read would leave the claimed rows unread rather than
-                //◆  absent, so it is refused instead of accepted. Found alone does not prove completeness;
-                //◆  a null after is the actual claim that no further page remains.
-                Assert.Equal("Found", answer.GetProperty("status").GetString());
-                Assert.Equal(JsonValueKind.Null, answer.GetProperty("after").ValueKind);
-                JsonElement commandsPrefix = answer.GetProperty("source").GetProperty("commands")
-                    .GetProperty("binding");
-                Assert.Equal(executionId, commandsPrefix.GetProperty("executionId").GetString());
-                Assert.Equal(activationId, commandsPrefix.GetProperty("activationId").GetString());
-                normalEndIdentity = AssertLossEvidenceAndElectedEnding(answer.GetProperty("timeline"), run.Killed,
-                    out exitBefore, out exitAfter);
-            }
-
             CommandRun overview = runnerCase.Command(environment, "--mega-review", "overview", "--execution",
                 executionId, "--activation", activationId, "--format", "json");
             Assert.True(overview.Launch.NormalCompletion && overview.Launch.SingleProcess, overview.Describe());
             Assert.Equal(0, overview.Launch.ExitCode);
             string overviewCommands;
             string overviewEvidence;
+            string terminalBasis;
             using (JsonDocument document = JsonDocument.Parse(overview.Output))
             {
                 JsonElement answer = document.RootElement.GetProperty("answer");
@@ -177,97 +150,126 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal("Published", answer.GetProperty("readiness").GetProperty("kind").GetString());
                 JsonElement body = answer.GetProperty("overview");
                 JsonElement terminal = body.GetProperty("terminal");
-                //◆ The death is evidence, not the cause: the accepted terminal is the interrupted outcome
-                //◆  elected from this execution's own published normal end, never from the boundary
-                //◆  observation that named the dead process and never from timing.
-                Assert.Equal("Interrupted", terminal.GetProperty("outcome").GetString());
+                Assert.Equal("Failed", terminal.GetProperty("outcome").GetString());
                 JsonElement basis = terminal.GetProperty("basis");
                 Assert.Equal("Lifecycle", basis.GetProperty("kind").GetString());
-                Assert.Equal(normalEndIdentity, basis.GetProperty("factId").GetString());
+                terminalBasis = basis.GetProperty("factId").GetString();
                 JsonElement local = body.GetProperty("localPublication");
                 Assert.NotEqual(JsonValueKind.Null, local.ValueKind);
                 Assert.Equal("Verified", local.GetProperty("standing").GetString());
                 JsonElement source = body.GetProperty("source");
+                JsonElement binding = source.GetProperty("commands").GetProperty("binding");
+                Assert.Equal(executionId, binding.GetProperty("executionId").GetString());
+                Assert.Equal(activationId, binding.GetProperty("activationId").GetString());
                 overviewCommands = source.GetProperty("commands").GetRawText();
                 overviewEvidence = source.GetProperty("evidence").GetRawText();
             }
 
+            IEnumerable<JsonElement> timeline = ReadLossPages(runnerCase, environment, executionId, activationId,
+                overviewCommands, overviewEvidence, series: false);
+            string normalEndIdentity = AssertLossEvidenceAndElectedEnding(timeline, run.Killed,
+                out DateTimeOffset exitBefore, out DateTimeOffset exitAfter);
+            Assert.Equal(normalEndIdentity, terminalBasis);
+
             //◆ The resource series is read from this execution's own established source and stays a separate
             //◆  fact: a time-indexed sample set beside the loss never becomes its attribution.
-            CommandRun series = runnerCase.Command(environment, "--mega-review", "series", "--execution",
-                executionId, "--activation", activationId, "--format", "json", "--max-items", "200",
-                "--max-bytes", "1048576");
-            Assert.True(series.Launch.NormalCompletion && series.Launch.SingleProcess, series.Describe());
-            Assert.Equal(0, series.Launch.ExitCode);
-            using (JsonDocument document = JsonDocument.Parse(series.Output))
+            var samples = new List<JsonElement>(ReadLossPages(runnerCase, environment, executionId, activationId,
+                overviewCommands, overviewEvidence, series: true));
+            Assert.True(samples.Count >= 2, "CPU interval coverage needs successive actual readings");
+            bool cpuObserved = false;
+            bool memoryObserved = false;
+            bool browserMeasuredBeforeExit = false;
+            bool hostMeasuredAfterExit = false;
+            long? exitedBrowserProcessorTime = null;
+            int hostPid = int.Parse(hostExits[0].Pid, CultureInfo.InvariantCulture);
+            long hostBirth = long.Parse(hostExits[0].Created, CultureInfo.InvariantCulture);
+            foreach (JsonElement sample in samples)
             {
-                JsonElement answer = document.RootElement.GetProperty("answer");
-                string status = answer.GetProperty("status").GetString();
-                Assert.True(status == "Found" || status == "Partial", "series status: " + status);
-                Assert.Equal(JsonValueKind.Null, answer.GetProperty("after").ValueKind);
-                JsonElement source = answer.GetProperty("source");
-                Assert.Equal(overviewCommands, source.GetProperty("commands").GetRawText());
-                Assert.Equal(overviewEvidence, source.GetProperty("evidence").GetRawText());
-
-                JsonElement samples = answer.GetProperty("samples");
-                Assert.True(samples.GetArrayLength() >= 2, "CPU interval coverage needs successive actual readings");
-                bool cpuObserved = false;
-                bool memoryObserved = false;
-                bool browserMeasuredBeforeExit = false;
-                bool hostMeasuredAfterExit = false;
-                long? exitedBrowserProcessorTime = null;
-                int hostPid = int.Parse(hostExits[0].Pid, CultureInfo.InvariantCulture);
-                long hostBirth = long.Parse(hostExits[0].Created, CultureInfo.InvariantCulture);
-                foreach (JsonElement sample in samples.EnumerateArray())
+                JsonElement cpu = sample.GetProperty("cpuPercent");
+                if (cpu.GetProperty("disposition").GetString() == "Observed")
                 {
-                    JsonElement cpu = sample.GetProperty("cpuPercent");
-                    if (cpu.GetProperty("disposition").GetString() == "Observed")
-                    {
-                        Assert.Equal("percent-of-machine", cpu.GetProperty("unit").GetString());
-                        double value = double.Parse(cpu.GetProperty("recordedValue").GetString(), CultureInfo.InvariantCulture);
-                        Assert.InRange(value, 0.0, 100.0);
-                        cpuObserved = true;
-                    }
-                    JsonElement memory = sample.GetProperty("memoryInUseBytes");
-                    if (memory.GetProperty("disposition").GetString() == "Observed")
-                    {
-                        Assert.Equal("byte", memory.GetProperty("unit").GetString());
-                        Assert.True(long.Parse(memory.GetProperty("recordedValue").GetString(), CultureInfo.InvariantCulture) > 0);
-                        memoryObserved = true;
-                    }
-                    JsonElement time = sample.GetProperty("observed");
-                    if (time.GetProperty("utcDisposition").GetString() != "Observed") continue;
-                    bool beforeExit = time.GetProperty("utcAfter").GetDateTimeOffset() < exitBefore;
-                    bool afterExit = time.GetProperty("utcBefore").GetDateTimeOffset() > exitAfter;
-                    bool hostMeasured = false;
-                    foreach (JsonElement own in sample.GetProperty("own").EnumerateArray())
-                    {
-                        JsonElement process = own.GetProperty("process");
-                        int pid = process.GetProperty("pid").GetInt32();
-                        long birth = process.GetProperty("startTime").GetDateTimeOffset().UtcTicks;
-                        bool measured = own.GetProperty("privateBytes").GetProperty("disposition").GetString()
-                            == "Observed";
-                        if (pid == run.Killed.Pid && birth == run.Killed.CreatedTicks)
-                        {
-                            if (measured && beforeExit) browserMeasuredBeforeExit = true;
-                            JsonElement processorTime = own.GetProperty("processorTime");
-                            if (afterExit && processorTime.GetProperty("disposition").GetString() == "Observed")
-                            {
-                                //◇ A retained handle can still expose the dead browser's final CPU total.
-                                long ticks = long.Parse(processorTime.GetProperty("recordedValue").GetString(),
-                                    CultureInfo.InvariantCulture);
-                                if (exitedBrowserProcessorTime.HasValue) Assert.Equal(exitedBrowserProcessorTime.Value, ticks);
-                                exitedBrowserProcessorTime = ticks;
-                            }
-                        }
-                        if (pid == hostPid && birth == hostBirth && measured) hostMeasured = true;
-                    }
-                    if (hostMeasured && afterExit) hostMeasuredAfterExit = true;
+                    Assert.Equal("percent-of-machine", cpu.GetProperty("unit").GetString());
+                    double value = double.Parse(cpu.GetProperty("recordedValue").GetString(), CultureInfo.InvariantCulture);
+                    Assert.InRange(value, 0.0, 100.0);
+                    cpuObserved = true;
                 }
-                Assert.True(cpuObserved && memoryObserved, "the published series must contain observed CPU and memory");
-                Assert.True(browserMeasuredBeforeExit, "no pre-exit sample measured the exact killed browser");
-                Assert.True(hostMeasuredAfterExit, "no post-exit sample measured the exact surviving host");
+                JsonElement memory = sample.GetProperty("memoryInUseBytes");
+                if (memory.GetProperty("disposition").GetString() == "Observed")
+                {
+                    Assert.Equal("byte", memory.GetProperty("unit").GetString());
+                    Assert.True(long.Parse(memory.GetProperty("recordedValue").GetString(), CultureInfo.InvariantCulture) > 0);
+                    memoryObserved = true;
+                }
+                JsonElement time = sample.GetProperty("observed");
+                if (time.GetProperty("utcDisposition").GetString() != "Observed") continue;
+                bool beforeExit = time.GetProperty("utcAfter").GetDateTimeOffset() < exitBefore;
+                bool afterExit = time.GetProperty("utcBefore").GetDateTimeOffset() > exitAfter;
+                bool hostMeasured = false;
+                foreach (JsonElement own in sample.GetProperty("own").EnumerateArray())
+                {
+                    JsonElement process = own.GetProperty("process");
+                    int pid = process.GetProperty("pid").GetInt32();
+                    long birth = process.GetProperty("startTime").GetDateTimeOffset().UtcTicks;
+                    bool measured = own.GetProperty("privateBytes").GetProperty("disposition").GetString()
+                        == "Observed";
+                    if (pid == run.Killed.Pid && birth == run.Killed.CreatedTicks)
+                    {
+                        if (measured && beforeExit) browserMeasuredBeforeExit = true;
+                        JsonElement processorTime = own.GetProperty("processorTime");
+                        if (afterExit && processorTime.GetProperty("disposition").GetString() == "Observed")
+                        {
+                            //◇ A retained handle can still expose the dead browser's final CPU total.
+                            long ticks = long.Parse(processorTime.GetProperty("recordedValue").GetString(),
+                                CultureInfo.InvariantCulture);
+                            if (exitedBrowserProcessorTime.HasValue) Assert.Equal(exitedBrowserProcessorTime.Value, ticks);
+                            exitedBrowserProcessorTime = ticks;
+                        }
+                    }
+                    if (pid == hostPid && birth == hostBirth && measured) hostMeasured = true;
+                }
+                if (hostMeasured && afterExit) hostMeasuredAfterExit = true;
             }
+            Assert.True(cpuObserved && memoryObserved, "the published series must contain observed CPU and memory");
+            Assert.True(browserMeasuredBeforeExit, "no pre-exit sample measured the exact killed browser");
+            Assert.True(hostMeasuredAfterExit, "no post-exit sample measured the exact surviving host");
+        }
+
+        //◆ Keep the published source fixed. Follow advancing continuations through a complete terminal page.
+        private static IEnumerable<JsonElement> ReadLossPages(StockRunnerCase runnerCase,
+            Dictionary<string, string> environment, string executionId, string activationId,
+            string commands, string evidence, bool series)
+        {
+            string view = series ? "series" : "rows";
+            string after = null;
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            for (int page = 0; page < 10; page++)
+            {
+                var arguments = new List<string> { "--mega-review", view, "--execution", executionId,
+                    "--activation", activationId, "--format", "json", "--max-items", "200", "--max-bytes", "1048576" };
+                if (after != null) { arguments.Add("--after"); arguments.Add(after); }
+                CommandRun run = runnerCase.Command(environment, arguments.ToArray());
+                Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
+                Assert.Equal(0, run.Launch.ExitCode);
+                using (JsonDocument document = JsonDocument.Parse(run.Output))
+                {
+                    JsonElement answer = document.RootElement.GetProperty("answer");
+                    JsonElement source = answer.GetProperty("source");
+                    Assert.Equal(commands, source.GetProperty("commands").GetRawText());
+                    Assert.Equal(evidence, source.GetProperty("evidence").GetRawText());
+                    if (!series) Assert.Equal("0", answer.GetProperty("unknownExcluded").GetString());
+                    string status = answer.GetProperty("status").GetString();
+                    string fault = answer.GetProperty("fault").GetString();
+                    after = answer.GetProperty("after").GetString();
+                    bool found = status == "Found" && fault == "None";
+                    bool continued = status == "Partial" && fault == (series ? "Capacity" : "None");
+                    Assert.True(found || (after != null && continued), run.Describe());
+                    if (after != null) Assert.True(after.Length > 0 && seen.Add(after), run.Describe());
+                    foreach (JsonElement item in answer.GetProperty(series ? "samples" : "timeline").EnumerateArray())
+                        yield return item.Clone();
+                }
+                if (after == null) yield break;
+            }
+            Assert.True(false, view + " did not reach its terminal page within 10 requests");
         }
 
         //◆ The one observed member of this run's own Job that carries the terminated pid; its image is the
@@ -295,7 +297,7 @@ namespace Mega.Tests.ProductGoals
         //◆ result is an observed supported failure, the authored row issued after the death stays an
         //◆ unestablished provider loss, and exactly one normal end is published. Its identity is returned, so
         //◆ the caller can require the terminal to name that ending fact and nothing else.
-        private static string AssertLossEvidenceAndElectedEnding(JsonElement timeline, SlimKill killed,
+        private static string AssertLossEvidenceAndElectedEnding(IEnumerable<JsonElement> timeline, SlimKill killed,
             out DateTimeOffset exitBefore, out DateTimeOffset exitAfter)
         {
             exitBefore = default(DateTimeOffset);
@@ -305,7 +307,7 @@ namespace Mega.Tests.ProductGoals
             int lostAfterDeath = 0;
             int normalEnds = 0;
             string normalEnd = null;
-            foreach (JsonElement entry in timeline.EnumerateArray())
+            foreach (JsonElement entry in timeline)
             {
                 JsonElement command;
                 if (entry.TryGetProperty("command", out command) && command.ValueKind != JsonValueKind.Null)
@@ -320,8 +322,7 @@ namespace Mega.Tests.ProductGoals
                         Assert.Equal(JsonValueKind.Null, result.ValueKind);
                         if (command.GetProperty("uncertainty").GetString() == "ProviderLost") lostAfterDeath++;
                     }
-                    //◆ Every other authored row concluded before the death, so an observed failure here would
-                    //◆  make the failed outcome the correct one and this interruption claim wrong.
+                    //◆ Every other authored row concluded successfully before the death.
                     else if (result.ValueKind != JsonValueKind.Null)
                         Assert.Equal("Succeeded", result.GetProperty("kind").GetString());
                 }
@@ -392,20 +393,6 @@ namespace Mega.Tests.ProductGoals
             return normalEnd;
         }
 
-        //◆ StockRunnerCase.CompleteEnvironment() does not carry the seven Review-mode page/fold budgets
-        //◆  (COMMAND-LINE.md); these are the values Arrangement.Setup___ShippingRuntimeCommand.cs already uses.
-        private static Dictionary<string, string> ReviewEnvironment(StockRunnerCase runnerCase)
-        {
-            Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
-            environment["MEGA_REVIEW_MAX_CONCURRENT_READS"] = "4";
-            environment["MEGA_REVIEW_PAGE_ITEMS"] = "100";
-            environment["MEGA_REVIEW_PAGE_BYTES"] = "1048576";
-            environment["MEGA_REVIEW_SOURCE_PAGE_FACTS"] = "2048";
-            environment["MEGA_REVIEW_SOURCE_PAGE_BYTES"] = "65536";
-            environment["MEGA_REVIEW_OUTPUT_BUFFER_BYTES"] = "8192";
-            environment["MEGA_REVIEW_MAX_OUTPUT_BYTES"] = "16777216";
-            return environment;
-        }
 
         //◆ One parsed "host-exit <pid> <created> <waited> <standing> <exitCode> <reason>" SlimSteps report
         //◆  line; SlimRun's own constructor does not parse this kind. A "~" field decodes to null like any other.

@@ -14,11 +14,27 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    //◆ Each field is written in IPayloadCodec's fixed version-3 order by its own statement here, never by
+    //◆ Each field is written in IPayloadCodec's fixed version-6 order by its own statement here, never by
     //◆  reflection or constructor order.
+    //◆ Version 6 is this channel's whole grammar, and both sides speak exactly it: a frame opens with this
+    //◆  version byte and its message tag, and a peer that states another version is refused at the head rather
+    //◆  than read. Against version 5 it adds exactly one thing, at the end of the Execute line: one presence
+    //◆  flag, and when present exactly one canonical flag byte per expected value, saying which of those values
+    //◆  is a pattern rather than a literal. The expected values already carry the one authoritative count, so
+    //◆  no count is serialized beside the flags and a vector of any other length is not representable here at
+    //◆  all. A line stating no pattern carries one false byte more than version 5's and nothing else.
+    //◆  The read selection's kind bound reaches BrowserReadKind.SelectorMatchCount and carries the two probe
+    //◆  texts only when its own kind is a probe kind; the Execute intent bound reaches CommandIntent.ReplaceText;
+    //◆  the Match code reaches MatchRule.EqualsAsciiIgnoreCase. Every other field and order is version 5's
+    //◆  unchanged, the whole reply direction included: a pattern verdict travels as the line answer's existing
+    //◆  observed value and matched cell, so no answer field was added for it.
+    //◆ Every enum this schema carries is written and read within its own declared range, so a sender cannot put a
+    //◆  code on the wire that its receiver must refuse, and a received code outside the range is no request at all.
+    //◇ No claim of compatibility with any build speaking version 5 is made or implied: both sides of this
+    //◇ channel are deployed together, and an earlier version is refused at the head rather than reinterpreted.
     internal sealed class PayloadCodec : IPayloadCodec
     {
-        private const byte Version = 3;
+        private const byte Version = 6;
         private const byte ActivateTag = 1;
         private const byte ExecuteTag = 2;
         private const byte EndTag = 3;
@@ -103,7 +119,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                         WriteText(s, w, line.AuthoredId);
                         WriteInt(s, w, line.Row);
                         WriteText(s, w, line.Command);
-                        WriteEnum(s, w, (int)line.Intent, (int)CommandIntent.WaitCondition);
+                        WriteEnum(s, w, (int)line.Intent, (int)CommandIntent.ReplaceText);
                         WriteEnum(s, w, (int)line.WaitIntent, (int)WaitIntent.Verification);
                         WriteFlag(s, w, line.OperationTimeout.HasValue);
                         if (line.OperationTimeout.HasValue) WriteLong(s, w, line.OperationTimeout.Value.Ticks);
@@ -115,6 +131,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                         WriteTexts(s, w, line.OriginalFields);
                         WriteText(s, w, line.CollectionRowKey);
                         WriteReadSelection(s, w, line.ReadSelection);
+                        WriteFlag(s, w, line.SingleObservationRequested);
+                        WriteEnum(s, w, (int)line.Match, (int)MatchRule.EqualsAsciiIgnoreCase);
+                        WriteFlag(s, w, line.Negated);
+                        WritePatternFlags(s, w, line.ExpectedValues, line.ExpectedPatternFlags);
                     }
                     return ImmutableArray.Create(s.ToArray());
                 }
@@ -139,7 +159,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                         string authoredId = ReadText(s, r);
                         int row = r.ReadInt32();
                         string command = ReadText(s, r);
-                        var intent = (CommandIntent)ReadEnum(r, (int)CommandIntent.WaitCondition);
+                        var intent = (CommandIntent)ReadEnum(r, (int)CommandIntent.ReplaceText);
                         var waitIntent = (WaitIntent)ReadEnum(r, (int)WaitIntent.Verification);
                         TimeSpan? timeout = null;
                         if (ReadFlag(r)) timeout = new TimeSpan(r.ReadInt64());
@@ -151,7 +171,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                         ImmutableArray<string> original = ReadTexts(s, r);
                         string rowKey = ReadText(s, r);
                         BrowserReadSelection selection = ReadReadSelection(s, r);
-                        line = new AuthoredLine(authoredId, row, command, intent, waitIntent, timeout, target, protectedValue, expected, group, page, original, rowKey, selection);
+                        bool singleObservationRequested = ReadFlag(r);
+                        var match = (MatchRule)ReadEnum(r, (int)MatchRule.EqualsAsciiIgnoreCase);
+                        bool negated = ReadFlag(r);
+                        line = new AuthoredLine(authoredId, row, command, intent, waitIntent, timeout, target, protectedValue, expected, group, page, original, rowKey, selection, singleObservationRequested, match, negated, ReadPatternFlags(r, expected));
                     }
                     if (s.Position != s.Length) return null;
                     return new ExecuteRequest(binding, requestId, line);
@@ -171,6 +194,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 {
                     Head(s, w, EndTag);
                     WriteBinding(s, w, request.Binding);
+                    WriteFlag(s, w, request.SupportedCompletionFailed);
                     return ImmutableArray.Create(s.ToArray());
                 }
             }
@@ -188,8 +212,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 {
                     if (!Head(r, EndTag)) return null;
                     ExecutionBinding binding = ReadBinding(s, r);
+                    //◆ Read as this wire's canonical flag and before the exact-length check, so a noncanonical
+                    //◆  byte, an omitted field and a trailing byte are each no End request at all. A sender that
+                    //◆  stated nothing is never read as a sender that observed no failure.
+                    bool supportedCompletionFailed = ReadFlag(r);
                     if (s.Position != s.Length) return null;
-                    return new EndRequest(binding, requestId, cut);
+                    return new EndRequest(binding, requestId, cut, supportedCompletionFailed);
                 }
             }
             catch (EndOfStreamException) { return null; }
@@ -299,6 +327,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                     WriteEnum(s, w, (int)answer.Continuation, (int)ContinuationKind.Stop);
                     WriteTerminal(s, w, answer.Terminal);
                     WriteEnum(s, w, (int)answer.Persistence, (int)TerminalPersistence.Durable);
+                    WriteText(s, w, answer.ObservedValue);
                     return ImmutableArray.Create(s.ToArray());
                 }
             }
@@ -320,8 +349,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                     var continuation = (ContinuationKind)ReadEnum(r, (int)ContinuationKind.Stop);
                     TerminalSnapshot terminal = ReadTerminal(s, r);
                     var persistence = (TerminalPersistence)ReadEnum(r, (int)TerminalPersistence.Durable);
+                    string observedValue = ReadText(s, r);
                     if (s.Position != s.Length) return null;
-                    return new LineAnswer(status, message, continuation, terminal, persistence);
+                    return new LineAnswer(status, message, continuation, terminal, persistence, observedValue);
                 }
             }
             catch (EndOfStreamException) { return null; }
@@ -485,23 +515,77 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             w.Write(value ? (byte)1 : (byte)0);
         }
 
+        //◆ The two probe texts are written only for the two probe kinds, after the attribute name. An absent
+        //◆  side of a probe selection is refused here rather than written as a null the reader would have to
+        //◆  interpret, because a probe with one side is no predicate.
         private void WriteReadSelection(MemoryStream s, BinaryWriter w, BrowserReadSelection value)
         {
             WriteFlag(s, w, value != null);
             if (value == null) return;
-            WriteEnum(s, w, (int)value.Kind, (int)BrowserReadKind.TableRow);
+            WriteEnum(s, w, (int)value.Kind, (int)BrowserReadKind.SelectorMatchCount);
             WriteText(s, w, value.KeyColumn);
             WriteText(s, w, value.RowKey);
             WriteTexts(s, w, value.Columns);
+            WriteText(s, w, value.AttributeName);
+            if (!Probe(value.Kind)) return;
+            if (value.ProbeValue == null || value.ProbeText == null) throw new ArgumentException("probe");
+            WriteText(s, w, value.ProbeValue);
+            WriteText(s, w, value.ProbeText);
         }
 
         private static BrowserReadSelection ReadReadSelection(MemoryStream s, BinaryReader r)
         {
             if (!ReadFlag(r)) return null;
-            var kind = (BrowserReadKind)ReadEnum(r, (int)BrowserReadKind.TableRow);
+            var kind = (BrowserReadKind)ReadEnum(r, (int)BrowserReadKind.SelectorMatchCount);
             string keyColumn = ReadText(s, r);
             string rowKey = ReadText(s, r);
-            return new BrowserReadSelection(kind, keyColumn, rowKey, ReadTexts(s, r));
+            ImmutableArray<string> columns = ReadTexts(s, r);
+            string attributeName = ReadText(s, r);
+            if (!Probe(kind)) return new BrowserReadSelection(kind, keyColumn, rowKey, columns, attributeName);
+            string probeValue = ReadText(s, r);
+            if (probeValue == null) throw new ArgumentException("probe");
+            string probeText = ReadText(s, r);
+            if (probeText == null) throw new ArgumentException("probe");
+            return new BrowserReadSelection(kind, keyColumn, rowKey, columns, attributeName, probeValue, probeText);
+        }
+
+        private static bool Probe(BrowserReadKind kind)
+        {
+            return kind == BrowserReadKind.TextProbeFull || kind == BrowserReadKind.TextProbePartial;
+        }
+
+        //◆ One presence flag, then -- only when present -- exactly one flag per expected value. The expected
+        //◆  values already carry the one authoritative count, so no count is serialized beside them: a vector
+        //◆  whose length would disagree with them is not representable on this wire at all. A sender refuses to
+        //◆  write a vector of any other length rather than writing a shape its receiver must reject.
+        //◆ A line with NO expected value can therefore state no vector at all: a present one there would be a
+        //◆  vector of no positions, which marks nothing, so it is refused here rather than carried as presence
+        //◆  with an empty body.
+        private void WritePatternFlags(MemoryStream s, BinaryWriter w, ImmutableArray<string> expected,
+            ImmutableArray<bool> flags)
+        {
+            if (flags.IsDefault) { WriteFlag(s, w, false); return; }
+            int count = expected.IsDefault ? 0 : expected.Length;
+            if (count == 0 || flags.Length != count) throw new ArgumentException("pattern flags");
+            WriteFlag(s, w, true);
+            for (int at = 0; at < flags.Length; at++) WriteFlag(s, w, flags[at]);
+        }
+
+        //◆ The mirror: absent, or exactly as many canonical flag bytes as there are expected values. A
+        //◆  noncanonical byte is refused by ReadFlag itself, and a truncated tail by the reader, so a damaged
+        //◆  vector is no request rather than a short or defaulted one.
+        //◆ Presence with no expected value is refused for the same reason the writer refuses it: it would make
+        //◆  an empty, nondefault vector, which is a shape that marks nothing and that the record cannot frame at
+        //◆  all. Refusing it here is what keeps the one shape out of the system rather than letting a request
+        //◆  that no sender of this codec could have produced be admitted and then recorded unreadably.
+        private static ImmutableArray<bool> ReadPatternFlags(BinaryReader r, ImmutableArray<string> expected)
+        {
+            if (!ReadFlag(r)) return default(ImmutableArray<bool>);
+            int count = expected.IsDefault ? 0 : expected.Length;
+            if (count == 0) throw new ArgumentException("pattern flags");
+            bool[] flags = new bool[count];
+            for (int at = 0; at < count; at++) flags[at] = ReadFlag(r);
+            return ImmutableArray.Create(flags);
         }
 
         private void WriteInt(MemoryStream s, BinaryWriter w, int value)

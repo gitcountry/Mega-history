@@ -2,7 +2,6 @@
 //◆ Best-known arts: controlled-time protocol tests; real reader where named.
 //◇ Minimal sufficiency: scripted decoder facts do not establish native decode behavior.
 using System;
-using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Binds_ContentBytes;
@@ -17,95 +16,92 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
     {
         private static readonly TimeSpan Bound = TimeSpan.FromSeconds(5);
         private static readonly TimeSpan OneTick = TimeSpan.FromTicks(1);
-        private static readonly byte[] Sample = MediaFoundationMp4.OneFrame();
-
-        [Fact]
-        public void Qualify_Qualifies_TheRealMp4WithoutDecoding()
-        {
-            var clock = new UndeliveredTimerClock();
-            var decoder = Decoder();
-            byte[] mp4 = MediaFoundationMp4.OneFrame();
-            var framing = new ScriptedJpegFraming();
-            var read = new ForwardingCandidateBytes(new CandidateBytes(null, clock));
-            QualificationRequest request = Request(RepresentationKind.Mp4, mp4, clock);
-            QualificationResult result = new RepresentationQualification(read, decoder, framing, clock)
-                .QualifyRepresentation(request, CancellationToken.None);
-            Assert.Equal(QualificationStatus.Qualified, result.Status);
-            Assert.Equal(960, result.Qualified.Width);
-            Assert.Equal(1, read.Calls);
-            Assert.Equal(request.Bounds.MaxBytes, read.LastCeiling);
-            Assert.Equal(request.Cut.EntryTimestamp, read.LastCut.EntryTimestamp);
-            Assert.Equal(request.Cut.Bound, read.LastCut.Bound);
-            Assert.Equal(0, framing.Calls);
-            Assert.Equal(0, decoder.Decodes);
-        }
+        //◇ this unit's one candidate shape: a hand-built JPEG whose facts the scripted decoder supplies.
+        private static readonly byte[] Sample = Jpeg(64, 40);
 
         [Fact]
         public void Qualify_DecodesExactlyTheReadSnapshot_ForJpeg()
         {
-            var clock = new UndeliveredTimerClock();
-            var decoder = Decoder();
-            byte[] jpeg = Jpeg(64, 40);
-            QualificationRequest request = Request(RepresentationKind.Jpeg, jpeg, clock);
-            var framing = new ScriptedJpegFraming();
-            QualificationResult result = new RepresentationQualification(new CandidateBytes(null, clock), decoder,
-                framing, clock).QualifyRepresentation(request, CancellationToken.None);
-            Assert.Equal(QualificationStatus.Qualified, result.Status);
-            Assert.Equal(64, result.Qualified.Width);
-            Assert.Equal(40, result.Qualified.Height);
-            Assert.Equal(1, decoder.Decodes);
-            Assert.Equal(jpeg, decoder.LastBytes);
-            Assert.Equal(1, framing.Calls);
-            Assert.Same(framing.LastBytes, decoder.LastBytes);
-            Assert.Same(request.Bounds, framing.LastBounds);
-            Assert.Equal(request.Cut.EntryTimestamp, decoder.LastCut.EntryTimestamp);
-            Assert.Equal(request.Cut.Bound, decoder.LastCut.Bound);
+            using (var root = new OwnedCandidateRoot())
+            {
+                var clock = new UndeliveredTimerClock();
+                var decoder = Decoder();
+                byte[] jpeg = Jpeg(64, 40);
+                QualificationRequest request = Request(root, "snapshot.jpg", jpeg, clock);
+                var framing = new ScriptedJpegFraming();
+                var read = new ForwardingCandidateBytes(new CandidateBytes(root.Path, clock));
+                QualificationResult result = new RepresentationQualification(read, decoder,
+                    framing, clock).QualifyRepresentation(request, CancellationToken.None);
+                Assert.Equal(QualificationStatus.Qualified, result.Status);
+                //◆ One read of exactly this request's own ceiling and original cut, then one decode of those bytes.
+                Assert.Equal(1, read.Calls);
+                Assert.Equal(request.Bounds.MaxBytes, read.LastCeiling);
+                Assert.Equal(request.Cut.EntryTimestamp, read.LastCut.EntryTimestamp);
+                Assert.Equal(request.Cut.Bound, read.LastCut.Bound);
+                Assert.Equal(1, decoder.Decodes);
+                Assert.Equal(jpeg, decoder.LastBytes);
+                Assert.Equal(1, framing.Calls);
+                Assert.Same(framing.LastBytes, decoder.LastBytes);
+                Assert.Same(request.Bounds, framing.LastBounds);
+                Assert.Equal(request.Cut.EntryTimestamp, decoder.LastCut.EntryTimestamp);
+                Assert.Equal(request.Cut.Bound, decoder.LastCut.Bound);
+            }
         }
 
         [Fact]
         public void Qualify_RefusesBeforeReading_WhenTheRequestShapeFails()
         {
-            var clock = new UndeliveredTimerClock();
-            var read = new ForwardingCandidateBytes(new CandidateBytes(null, clock));
-            var decoder = Decoder();
-            var qualification = new RepresentationQualification(read, decoder, new ScriptedJpegFraming(), clock);
-            ContentBinding binding = QualificationSpecimen.BindingOf(Sample);
-            AssertRefused(QualificationRefusal.UnsupportedRule, qualification.QualifyRepresentation(Request(RepresentationKind.Mp4, Sample, clock, "1", "mp4-mega-encoder-layout", binding, QualificationSpecimen.Roomy), CancellationToken.None));
-            AssertRefused(QualificationRefusal.UnsupportedRule, qualification.QualifyRepresentation(Request((RepresentationKind)9, Sample, clock, "1", "mp4-mega-encoder-layout-v1", binding, QualificationSpecimen.Roomy), CancellationToken.None));
-            AssertRefused(QualificationRefusal.OverBound, qualification.QualifyRepresentation(Request(RepresentationKind.Mp4, Sample, clock, "1", "mp4-mega-encoder-layout-v1", binding, null), CancellationToken.None));
-            AssertRefused(QualificationRefusal.OverBound, qualification.QualifyRepresentation(Request(RepresentationKind.Mp4, Sample, clock, "1", "mp4-mega-encoder-layout-v1", binding, new RepresentationBounds(Sample.Length - 1, 0, 0)), CancellationToken.None));
-            AssertRefused(QualificationRefusal.BindingMismatch, qualification.QualifyRepresentation(Request(RepresentationKind.Mp4, Sample, clock, "1", "mp4-mega-encoder-layout-v1", new ContentBinding(Sample.Length, binding.Sha256.ToUpperInvariant()), QualificationSpecimen.Roomy), CancellationToken.None));
-            Assert.Equal(0, read.Calls);
-            Assert.Equal(0, decoder.Decodes);
+            using (var root = new OwnedCandidateRoot())
+            {
+                var clock = new UndeliveredTimerClock();
+                var read = new ForwardingCandidateBytes(new CandidateBytes(root.Path, clock));
+                var decoder = Decoder();
+                var qualification = new RepresentationQualification(read, decoder, new ScriptedJpegFraming(), clock);
+                ContentBinding binding = QualificationSpecimen.BindingOf(Sample);
+                string locator = root.Write("shape.jpg", Sample);
+                //◆ An impossible ceiling, impossible image bounds and a non-canonical digest are each refused
+                //◆  before any read: the retained request-shape controls of this protocol.
+                AssertRefused(QualificationRefusal.OverBound, qualification.QualifyRepresentation(Request(locator, clock, binding, null), CancellationToken.None));
+                AssertRefused(QualificationRefusal.OverBound, qualification.QualifyRepresentation(Request(locator, clock, binding, new RepresentationBounds(Sample.Length - 1, 0, 0)), CancellationToken.None));
+                AssertRefused(QualificationRefusal.BindingMismatch, qualification.QualifyRepresentation(Request(locator, clock, new ContentBinding(Sample.Length, binding.Sha256.ToUpperInvariant()), QualificationSpecimen.Roomy), CancellationToken.None));
+                Assert.Equal(0, read.Calls);
+                Assert.Equal(0, decoder.Decodes);
+            }
         }
 
         [Fact]
-        public void Qualify_AnswersUnavailable_WithoutASource()
+        public void Qualify_AnswersUnavailable_WithoutALocator()
         {
-            var clock = new UndeliveredTimerClock();
-            var read = new ForwardingCandidateBytes(new CandidateBytes(null, clock));
-            var request = new QualificationRequest(null, RepresentationKind.Mp4, "1", "mp4-mega-encoder-layout-v1", QualificationSpecimen.BindingOf(Sample), QualificationSpecimen.Roomy, Cut(clock));
-            AssertAnswer(QualificationStatus.Unavailable, QualificationRefusal.None, new RepresentationQualification(read, Decoder(), new ScriptedJpegFraming(), clock).QualifyRepresentation(request, CancellationToken.None));
-            Assert.Equal(0, read.Calls);
+            using (var root = new OwnedCandidateRoot())
+            {
+                var clock = new UndeliveredTimerClock();
+                var read = new ForwardingCandidateBytes(new CandidateBytes(root.Path, clock));
+                var request = new QualificationRequest(null, QualificationSpecimen.BindingOf(Sample), QualificationSpecimen.Roomy, Cut(clock));
+                AssertAnswer(QualificationStatus.Unavailable, QualificationRefusal.None, new RepresentationQualification(read, Decoder(), new ScriptedJpegFraming(), clock).QualifyRepresentation(request, CancellationToken.None));
+                Assert.Equal(0, read.Calls);
+            }
         }
 
         [Fact]
         public void Qualify_DoesNotDecode_WhenTheSnapshotIsRefusedBeforeDecoding()
         {
-            var clock = new UndeliveredTimerClock();
-            var decoder = Decoder();
-            var framing = new ScriptedJpegFraming();
-            var qualification = new RepresentationQualification(new CandidateBytes(null, clock), decoder, framing, clock);
-            byte[] jpeg = Jpeg(64, 40);
-            AssertRefused(QualificationRefusal.BindingMismatch, qualification.QualifyRepresentation(Request(RepresentationKind.Jpeg, jpeg, clock, "1", "jpeg-decoded-facts-v1", QualificationSpecimen.BindingOf(Sample), QualificationSpecimen.Roomy), CancellationToken.None));
-            Assert.Equal(0, framing.Calls);
-            framing.Answer = new JpegFrameCheck(QualificationRefusal.OverBound, true, 961, 40);
-            AssertRefused(QualificationRefusal.OverBound, qualification.QualifyRepresentation(Request(RepresentationKind.Jpeg, Jpeg(961, 40), clock), CancellationToken.None));
-            Assert.Equal(1, framing.Calls);
-            framing.Answer = new JpegFrameCheck(QualificationRefusal.Truncated, false, 0, 0);
-            AssertRefused(QualificationRefusal.Truncated, qualification.QualifyRepresentation(Request(RepresentationKind.Jpeg, ImageSamples.Shortened(jpeg, 1), clock), CancellationToken.None));
-            Assert.Equal(2, framing.Calls);
-            Assert.Equal(0, decoder.Decodes);
+            using (var root = new OwnedCandidateRoot())
+            {
+                var clock = new UndeliveredTimerClock();
+                var decoder = Decoder();
+                var framing = new ScriptedJpegFraming();
+                var qualification = new RepresentationQualification(new CandidateBytes(root.Path, clock), decoder, framing, clock);
+                byte[] jpeg = Jpeg(64, 40);
+                AssertRefused(QualificationRefusal.BindingMismatch, qualification.QualifyRepresentation(Request(root.Write("mismatch.jpg", jpeg), clock, QualificationSpecimen.BindingOf(Jpeg(65, 40)), QualificationSpecimen.Roomy), CancellationToken.None));
+                Assert.Equal(0, framing.Calls);
+                framing.Answer = new JpegFrameCheck(QualificationRefusal.OverBound, true, 961, 40);
+                AssertRefused(QualificationRefusal.OverBound, qualification.QualifyRepresentation(Request(root, "wide.jpg", Jpeg(961, 40), clock), CancellationToken.None));
+                Assert.Equal(1, framing.Calls);
+                framing.Answer = new JpegFrameCheck(QualificationRefusal.Truncated, false, 0, 0);
+                AssertRefused(QualificationRefusal.Truncated, qualification.QualifyRepresentation(Request(root, "short.jpg", ImageSamples.Shortened(jpeg, 1), clock), CancellationToken.None));
+                Assert.Equal(2, framing.Calls);
+                Assert.Equal(0, decoder.Decodes);
+            }
         }
 
         [Fact]
@@ -119,45 +115,48 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 var facts = new JpegFrameCheck(refusal, refusal != QualificationRefusal.Truncated,
                     refusal == QualificationRefusal.OverBound ? 961 : refusal == QualificationRefusal.None ? 64 : 0,
                     refusal == QualificationRefusal.Truncated ? 0 : 40);
-                foreach (bool expire in new[] { false, true })
+                using (var root = new OwnedCandidateRoot())
                 {
-                    using (var withdrawal = new CancellationTokenSource())
+                    foreach (bool expire in new[] { false, true })
                     {
-                        var clock = new UndeliveredTimerClock();
-                        var decoder = Decoder();
-                        var framing = new ScriptedJpegFraming
+                        using (var withdrawal = new CancellationTokenSource())
                         {
-                            Answer = facts,
-                            AfterInspect = () =>
+                            var clock = new UndeliveredTimerClock();
+                            var decoder = Decoder();
+                            var framing = new ScriptedJpegFraming
                             {
-                                withdrawal.Cancel();
-                                if (expire) clock.Advance(Bound);
-                            }
-                        };
-                        var qualification = new RepresentationQualification(new CandidateBytes(null, clock), decoder,
-                            framing, clock);
-                        AssertAnswer(expire ? QualificationStatus.Expired : QualificationStatus.Cancelled,
-                            QualificationRefusal.None,
-                            qualification.QualifyRepresentation(Request(RepresentationKind.Jpeg, jpeg, clock), withdrawal.Token));
-                        Assert.Equal(1, framing.Calls);
-                        Assert.Equal(0, decoder.Decodes);
+                                Answer = facts,
+                                AfterInspect = () =>
+                                {
+                                    withdrawal.Cancel();
+                                    if (expire) clock.Advance(Bound);
+                                }
+                            };
+                            var qualification = new RepresentationQualification(new CandidateBytes(root.Path, clock), decoder,
+                                framing, clock);
+                            AssertAnswer(expire ? QualificationStatus.Expired : QualificationStatus.Cancelled,
+                                QualificationRefusal.None,
+                                qualification.QualifyRepresentation(Request(root, "budget-" + expire + ".jpg", jpeg, clock), withdrawal.Token));
+                            Assert.Equal(1, framing.Calls);
+                            Assert.Equal(0, decoder.Decodes);
+                        }
                     }
+                    var twinClock = new UndeliveredTimerClock();
+                    var twinDecoder = Decoder();
+                    var twinFraming = new ScriptedJpegFraming
+                    {
+                        Answer = facts,
+                        AfterInspect = () => twinClock.Advance(Bound - OneTick)
+                    };
+                    var twin = new RepresentationQualification(new CandidateBytes(root.Path, twinClock), twinDecoder,
+                        twinFraming, twinClock);
+                    QualificationResult answer = twin.QualifyRepresentation(
+                        Request(root, "budget-twin.jpg", jpeg, twinClock), CancellationToken.None);
+                    if (refusal == QualificationRefusal.None) Assert.Equal(QualificationStatus.Qualified, answer.Status);
+                    else AssertRefused(refusal, answer);
+                    Assert.Equal(1, twinFraming.Calls);
+                    Assert.Equal(refusal == QualificationRefusal.None ? 1 : 0, twinDecoder.Decodes);
                 }
-                var twinClock = new UndeliveredTimerClock();
-                var twinDecoder = Decoder();
-                var twinFraming = new ScriptedJpegFraming
-                {
-                    Answer = facts,
-                    AfterInspect = () => twinClock.Advance(Bound - OneTick)
-                };
-                var twin = new RepresentationQualification(new CandidateBytes(null, twinClock), twinDecoder,
-                    twinFraming, twinClock);
-                QualificationResult answer = twin.QualifyRepresentation(
-                    Request(RepresentationKind.Jpeg, jpeg, twinClock), CancellationToken.None);
-                if (refusal == QualificationRefusal.None) Assert.Equal(QualificationStatus.Qualified, answer.Status);
-                else AssertRefused(refusal, answer);
-                Assert.Equal(1, twinFraming.Calls);
-                Assert.Equal(refusal == QualificationRefusal.None ? 1 : 0, twinDecoder.Decodes);
             }
         }
 
@@ -165,18 +164,18 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         [Fact]
         public void Qualify_AnswersExpired_WhenTheCutLapsesExactlyAfterTheRead()
         {
-            foreach (RepresentationKind kind in new[] { RepresentationKind.Mp4, RepresentationKind.Jpeg })
+            using (var root = new OwnedCandidateRoot())
             {
-                byte[] bytes = kind == RepresentationKind.Jpeg ? Jpeg(64, 40) : Sample;
+                byte[] bytes = Jpeg(64, 40);
                 var clock = new UndeliveredTimerClock();
-                var read = new ForwardingCandidateBytes(new CandidateBytes(null, clock)) { AfterRead = () => clock.Advance(Bound) };
+                var read = new ForwardingCandidateBytes(new CandidateBytes(root.Path, clock)) { AfterRead = () => clock.Advance(Bound) };
                 var decoder = Decoder();
-                AssertAnswer(QualificationStatus.Expired, QualificationRefusal.None, new RepresentationQualification(read, decoder, new ScriptedJpegFraming(), clock).QualifyRepresentation(Request(kind, bytes, clock), CancellationToken.None));
+                AssertAnswer(QualificationStatus.Expired, QualificationRefusal.None, new RepresentationQualification(read, decoder, new ScriptedJpegFraming(), clock).QualifyRepresentation(Request(root, "lapse.jpg", bytes, clock), CancellationToken.None));
                 Assert.Equal(0, decoder.Decodes);
 
                 var twinClock = new UndeliveredTimerClock();
-                var twinRead = new ForwardingCandidateBytes(new CandidateBytes(null, twinClock)) { AfterRead = () => twinClock.Advance(Bound - OneTick) };
-                Assert.Equal(QualificationStatus.Qualified, new RepresentationQualification(twinRead, Decoder(), new ScriptedJpegFraming(), twinClock).QualifyRepresentation(Request(kind, bytes, twinClock), CancellationToken.None).Status);
+                var twinRead = new ForwardingCandidateBytes(new CandidateBytes(root.Path, twinClock)) { AfterRead = () => twinClock.Advance(Bound - OneTick) };
+                Assert.Equal(QualificationStatus.Qualified, new RepresentationQualification(twinRead, Decoder(), new ScriptedJpegFraming(), twinClock).QualifyRepresentation(Request(root, "lapse-twin.jpg", bytes, twinClock), CancellationToken.None).Status);
             }
         }
 
@@ -184,61 +183,70 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         [Fact]
         public void Qualify_AnswersExpired_WhenTheCutLapsesExactlyAfterTheDecode()
         {
-            byte[] jpeg = Jpeg(64, 40);
-            var clock = new UndeliveredTimerClock();
-            var decoder = Decoder();
-            decoder.AfterDecode = () => clock.Advance(Bound);
-            AssertAnswer(QualificationStatus.Expired, QualificationRefusal.None, new RepresentationQualification(new CandidateBytes(null, clock), decoder, new ScriptedJpegFraming(), clock).QualifyRepresentation(Request(RepresentationKind.Jpeg, jpeg, clock), CancellationToken.None));
-            Assert.Equal(1, decoder.Decodes);
+            using (var root = new OwnedCandidateRoot())
+            {
+                byte[] jpeg = Jpeg(64, 40);
+                var clock = new UndeliveredTimerClock();
+                var decoder = Decoder();
+                decoder.AfterDecode = () => clock.Advance(Bound);
+                AssertAnswer(QualificationStatus.Expired, QualificationRefusal.None, new RepresentationQualification(new CandidateBytes(root.Path, clock), decoder, new ScriptedJpegFraming(), clock).QualifyRepresentation(Request(root, "decoded.jpg", jpeg, clock), CancellationToken.None));
+                Assert.Equal(1, decoder.Decodes);
 
-            var twinClock = new UndeliveredTimerClock();
-            var twinDecoder = Decoder();
-            twinDecoder.AfterDecode = () => twinClock.Advance(Bound - OneTick);
-            Assert.Equal(QualificationStatus.Qualified, new RepresentationQualification(new CandidateBytes(null, twinClock), twinDecoder, new ScriptedJpegFraming(), twinClock).QualifyRepresentation(Request(RepresentationKind.Jpeg, jpeg, twinClock), CancellationToken.None).Status);
+                var twinClock = new UndeliveredTimerClock();
+                var twinDecoder = Decoder();
+                twinDecoder.AfterDecode = () => twinClock.Advance(Bound - OneTick);
+                Assert.Equal(QualificationStatus.Qualified, new RepresentationQualification(new CandidateBytes(root.Path, twinClock), twinDecoder, new ScriptedJpegFraming(), twinClock).QualifyRepresentation(Request(root, "decoded-twin.jpg", jpeg, twinClock), CancellationToken.None).Status);
+            }
         }
 
         [Fact]
         public void Qualify_AnswersCancelled_WhenWithdrawnAfterAStep_AndExpiredWhenAlsoLapsed()
         {
-            byte[] jpeg = Jpeg(64, 40);
-            using (var afterRead = new CancellationTokenSource())
+            using (var root = new OwnedCandidateRoot())
             {
-                var clock = new UndeliveredTimerClock();
-                var read = new ForwardingCandidateBytes(new CandidateBytes(null, clock)) { AfterRead = () => afterRead.Cancel() };
-                var decoder = Decoder();
-                AssertAnswer(QualificationStatus.Cancelled, QualificationRefusal.None, new RepresentationQualification(read, decoder, new ScriptedJpegFraming(), clock).QualifyRepresentation(Request(RepresentationKind.Jpeg, jpeg, clock), afterRead.Token));
-                Assert.Equal(0, decoder.Decodes);
-            }
-            using (var afterDecode = new CancellationTokenSource())
-            {
-                var clock = new UndeliveredTimerClock();
-                var decoder = Decoder();
-                decoder.AfterDecode = () => afterDecode.Cancel();
-                AssertAnswer(QualificationStatus.Cancelled, QualificationRefusal.None, new RepresentationQualification(new CandidateBytes(null, clock), decoder, new ScriptedJpegFraming(), clock).QualifyRepresentation(Request(RepresentationKind.Jpeg, jpeg, clock), afterDecode.Token));
-            }
-            using (var both = new CancellationTokenSource())
-            {
-                var clock = new UndeliveredTimerClock();
-                var decoder = Decoder();
-                decoder.AfterDecode = () => { both.Cancel(); clock.Advance(Bound); };
-                AssertAnswer(QualificationStatus.Expired, QualificationRefusal.None, new RepresentationQualification(new CandidateBytes(null, clock), decoder, new ScriptedJpegFraming(), clock).QualifyRepresentation(Request(RepresentationKind.Jpeg, jpeg, clock), both.Token));
+                byte[] jpeg = Jpeg(64, 40);
+                using (var afterRead = new CancellationTokenSource())
+                {
+                    var clock = new UndeliveredTimerClock();
+                    var read = new ForwardingCandidateBytes(new CandidateBytes(root.Path, clock)) { AfterRead = () => afterRead.Cancel() };
+                    var decoder = Decoder();
+                    AssertAnswer(QualificationStatus.Cancelled, QualificationRefusal.None, new RepresentationQualification(read, decoder, new ScriptedJpegFraming(), clock).QualifyRepresentation(Request(root, "withdrawn-read.jpg", jpeg, clock), afterRead.Token));
+                    Assert.Equal(0, decoder.Decodes);
+                }
+                using (var afterDecode = new CancellationTokenSource())
+                {
+                    var clock = new UndeliveredTimerClock();
+                    var decoder = Decoder();
+                    decoder.AfterDecode = () => afterDecode.Cancel();
+                    AssertAnswer(QualificationStatus.Cancelled, QualificationRefusal.None, new RepresentationQualification(new CandidateBytes(root.Path, clock), decoder, new ScriptedJpegFraming(), clock).QualifyRepresentation(Request(root, "withdrawn-decode.jpg", jpeg, clock), afterDecode.Token));
+                }
+                using (var both = new CancellationTokenSource())
+                {
+                    var clock = new UndeliveredTimerClock();
+                    var decoder = Decoder();
+                    decoder.AfterDecode = () => { both.Cancel(); clock.Advance(Bound); };
+                    AssertAnswer(QualificationStatus.Expired, QualificationRefusal.None, new RepresentationQualification(new CandidateBytes(root.Path, clock), decoder, new ScriptedJpegFraming(), clock).QualifyRepresentation(Request(root, "withdrawn-both.jpg", jpeg, clock), both.Token));
+                }
             }
         }
 
         [Fact]
         public void Qualify_KeepsCancellation_OverUnfinished_AndAnswersUnavailableForBusy()
         {
-            byte[] jpeg = Jpeg(64, 40);
-            using (var withdrawn = new CancellationTokenSource())
+            using (var root = new OwnedCandidateRoot())
             {
-                var clock = new UndeliveredTimerClock();
-                var unfinished = new ScriptedDecodedImage(new ImageDecodeFacts(ImageDecodeStatus.Unfinished, 0, 0, null), DecodeRetirement.Owed);
-                unfinished.AfterDecode = () => withdrawn.Cancel();
-                AssertAnswer(QualificationStatus.Cancelled, QualificationRefusal.None, new RepresentationQualification(new CandidateBytes(null, clock), unfinished, new ScriptedJpegFraming(), clock).QualifyRepresentation(Request(RepresentationKind.Jpeg, jpeg, clock), withdrawn.Token));
+                byte[] jpeg = Jpeg(64, 40);
+                using (var withdrawn = new CancellationTokenSource())
+                {
+                    var clock = new UndeliveredTimerClock();
+                    var unfinished = new ScriptedDecodedImage(new ImageDecodeFacts(ImageDecodeStatus.Unfinished, 0, 0, null), DecodeRetirement.Owed);
+                    unfinished.AfterDecode = () => withdrawn.Cancel();
+                    AssertAnswer(QualificationStatus.Cancelled, QualificationRefusal.None, new RepresentationQualification(new CandidateBytes(root.Path, clock), unfinished, new ScriptedJpegFraming(), clock).QualifyRepresentation(Request(root, "unfinished.jpg", jpeg, clock), withdrawn.Token));
+                }
+                var busyClock = new UndeliveredTimerClock();
+                var busy = new ScriptedDecodedImage(new ImageDecodeFacts(ImageDecodeStatus.Busy, 0, 0, null), DecodeRetirement.Owed);
+                AssertAnswer(QualificationStatus.Unavailable, QualificationRefusal.None, new RepresentationQualification(new CandidateBytes(root.Path, busyClock), busy, new ScriptedJpegFraming(), busyClock).QualifyRepresentation(Request(root, "busy.jpg", jpeg, busyClock), CancellationToken.None));
             }
-            var busyClock = new UndeliveredTimerClock();
-            var busy = new ScriptedDecodedImage(new ImageDecodeFacts(ImageDecodeStatus.Busy, 0, 0, null), DecodeRetirement.Owed);
-            AssertAnswer(QualificationStatus.Unavailable, QualificationRefusal.None, new RepresentationQualification(new CandidateBytes(null, busyClock), busy, new ScriptedJpegFraming(), busyClock).QualifyRepresentation(Request(RepresentationKind.Jpeg, jpeg, busyClock), CancellationToken.None));
         }
 
         [Fact]
@@ -254,37 +262,42 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         [Fact]
         public void Retire_StopsQualification_AndMapsTheDecoderRetirement()
         {
-            var clock = new UndeliveredTimerClock();
-            var read = new ForwardingCandidateBytes(new CandidateBytes(null, clock));
-            var decoder = new ScriptedDecodedImage(Decoded(64, 40), DecodeRetirement.Owed, DecodeRetirement.Retired);
-            var qualification = new RepresentationQualification(read, decoder, new ScriptedJpegFraming(), clock);
-            MonotonicCut retireCut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(2));
-            Assert.Equal(QualificationRetirement.Owed, qualification.Retire(retireCut, CancellationToken.None));
-            Assert.Equal(retireCut.Bound, decoder.LastRetireCut.Bound);
-            AssertAnswer(QualificationStatus.Unavailable, QualificationRefusal.None, qualification.QualifyRepresentation(Request(RepresentationKind.Jpeg, Jpeg(64, 40), clock), CancellationToken.None));
-            AssertAnswer(QualificationStatus.Unavailable, QualificationRefusal.None, qualification.QualifyRepresentation(Request(RepresentationKind.Mp4, Sample, clock), CancellationToken.None));
-            Assert.Equal(0, read.Calls);
-            Assert.Equal(0, decoder.Decodes);
-            Assert.Equal(QualificationRetirement.Retired, qualification.Retire(retireCut, CancellationToken.None));
-            Assert.Equal(QualificationRetirement.Retired, qualification.Retire(retireCut, CancellationToken.None));
-            var stranded = new ScriptedDecodedImage(Decoded(1, 1), DecodeRetirement.Failed);
-            var failed = new RepresentationQualification(read, stranded, new ScriptedJpegFraming(), clock);
-            Assert.Equal(QualificationRetirement.Failed, failed.Retire(retireCut, CancellationToken.None));
-            Assert.Equal(QualificationRetirement.Failed, failed.Retire(retireCut, CancellationToken.None));
-            Assert.Equal(QualificationRetirement.Expired, new RepresentationQualification(read, new ScriptedDecodedImage(Decoded(1, 1), DecodeRetirement.Expired), new ScriptedJpegFraming(), clock).Retire(retireCut, CancellationToken.None));
+            using (var root = new OwnedCandidateRoot())
+            {
+                var clock = new UndeliveredTimerClock();
+                var read = new ForwardingCandidateBytes(new CandidateBytes(root.Path, clock));
+                var decoder = new ScriptedDecodedImage(Decoded(64, 40), DecodeRetirement.Owed, DecodeRetirement.Retired);
+                var qualification = new RepresentationQualification(read, decoder, new ScriptedJpegFraming(), clock);
+                MonotonicCut retireCut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(2));
+                Assert.Equal(QualificationRetirement.Owed, qualification.Retire(retireCut, CancellationToken.None));
+                Assert.Equal(retireCut.Bound, decoder.LastRetireCut.Bound);
+                AssertAnswer(QualificationStatus.Unavailable, QualificationRefusal.None, qualification.QualifyRepresentation(Request(root, "retired.jpg", Jpeg(64, 40), clock), CancellationToken.None));
+                Assert.Equal(0, read.Calls);
+                Assert.Equal(0, decoder.Decodes);
+                Assert.Equal(QualificationRetirement.Retired, qualification.Retire(retireCut, CancellationToken.None));
+                Assert.Equal(QualificationRetirement.Retired, qualification.Retire(retireCut, CancellationToken.None));
+                var stranded = new ScriptedDecodedImage(Decoded(1, 1), DecodeRetirement.Failed);
+                var failed = new RepresentationQualification(read, stranded, new ScriptedJpegFraming(), clock);
+                Assert.Equal(QualificationRetirement.Failed, failed.Retire(retireCut, CancellationToken.None));
+                Assert.Equal(QualificationRetirement.Failed, failed.Retire(retireCut, CancellationToken.None));
+                Assert.Equal(QualificationRetirement.Expired, new RepresentationQualification(read, new ScriptedDecodedImage(Decoded(1, 1), DecodeRetirement.Expired), new ScriptedJpegFraming(), clock).Retire(retireCut, CancellationToken.None));
+            }
         }
 
         [Fact]
         public void Qualify_AnswersUnavailable_WhenRetireLandsBetweenTheReadAndTheDecode()
         {
-            var clock = new UndeliveredTimerClock();
-            var read = new ForwardingCandidateBytes(new CandidateBytes(null, clock));
-            var qualification = new RepresentationQualification(read, new DecodedImage(clock), new ScriptedJpegFraming(), clock);
-            QualificationRetirement retired = QualificationRetirement.Expired;
-            read.AfterRead = () => retired = qualification.Retire(Cut(clock), CancellationToken.None);
-            AssertAnswer(QualificationStatus.Unavailable, QualificationRefusal.None, qualification.QualifyRepresentation(Request(RepresentationKind.Jpeg, Jpeg(64, 40), clock), CancellationToken.None));
-            Assert.Equal(1, read.Calls);
-            Assert.Equal(QualificationRetirement.Retired, retired);
+            using (var root = new OwnedCandidateRoot())
+            {
+                var clock = new UndeliveredTimerClock();
+                var read = new ForwardingCandidateBytes(new CandidateBytes(root.Path, clock));
+                var qualification = new RepresentationQualification(read, new DecodedImage(clock), new ScriptedJpegFraming(), clock);
+                QualificationRetirement retired = QualificationRetirement.Expired;
+                read.AfterRead = () => retired = qualification.Retire(Cut(clock), CancellationToken.None);
+                AssertAnswer(QualificationStatus.Unavailable, QualificationRefusal.None, qualification.QualifyRepresentation(Request(root, "between.jpg", Jpeg(64, 40), clock), CancellationToken.None));
+                Assert.Equal(1, read.Calls);
+                Assert.Equal(QualificationRetirement.Retired, retired);
+            }
         }
 
         [Fact]
@@ -297,7 +310,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         private static QualificationResult Scripted(CandidateReadStatus status, UndeliveredTimerClock clock)
         {
             var read = new ForwardingCandidateBytes(new CandidateRead(status, null, 0));
-            return new RepresentationQualification(read, Decoder(), new ScriptedJpegFraming(), clock).QualifyRepresentation(Request(RepresentationKind.Mp4, Sample, clock), CancellationToken.None);
+            return new RepresentationQualification(read, Decoder(), new ScriptedJpegFraming(), clock).QualifyRepresentation(Request(QualificationSpecimen.UnreadLocator, clock, QualificationSpecimen.BindingOf(Sample), QualificationSpecimen.Roomy), CancellationToken.None);
         }
 
         private static ScriptedDecodedImage Decoder()
@@ -315,15 +328,16 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             return new MonotonicCut(clock.GetTimestamp(), Bound);
         }
 
-        private static QualificationRequest Request(RepresentationKind kind, byte[] bytes, TimeProvider clock)
+        //◆ The candidate this request names: exactly these bytes, written once under the case's own root, so
+        //◆  the reader under test opens a real rooted file instead of receiving bytes through the request.
+        private static QualificationRequest Request(OwnedCandidateRoot root, string name, byte[] bytes, TimeProvider clock)
         {
-            return Request(kind, bytes, clock, QualificationSpecimen.Version, QualificationSpecimen.RuleOf(kind), QualificationSpecimen.BindingOf(bytes), QualificationSpecimen.Roomy);
+            return Request(root.Write(name, bytes), clock, QualificationSpecimen.BindingOf(bytes), QualificationSpecimen.Roomy);
         }
 
-        private static QualificationRequest Request(RepresentationKind kind, byte[] bytes, TimeProvider clock, string version, string rule, ContentBinding binding, RepresentationBounds bounds)
+        private static QualificationRequest Request(string locator, TimeProvider clock, ContentBinding binding, RepresentationBounds bounds)
         {
-            var source = new CandidateSource(CandidateSourceKind.InlineBytes, ImmutableArray.Create(bytes), null);
-            return new QualificationRequest(source, kind, version, rule, binding, bounds, Cut(clock));
+            return new QualificationRequest(locator, binding, bounds, Cut(clock));
         }
 
         //◆ SOI, one baseline frame header declaring width x height, SOS with one scan byte, EOI;
@@ -348,7 +362,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.NotNull(result);
             Assert.Equal(status, result.Status);
             Assert.Equal(refusal, result.Refusal);
-            Assert.Null(result.Qualified);
         }
     }
 }

@@ -30,13 +30,15 @@ namespace Mega.Tests.CooperationGuarantees
         private readonly List<IRecordControl> courses = new List<IRecordControl>();
         private readonly List<IReviewRetirement> retirements = new List<IReviewRetirement>();
         private readonly string owned;
+        private readonly TimeProvider clock;
         //◆ This case's own short configured publication root, outside the owned record root.
         private readonly string published;
         private bool retainOwnedInputs;
         private bool cleaned;
 
-        internal ReadSelectionRecordCourse(string caseName)
+        internal ReadSelectionRecordCourse(string caseName, TimeProvider clock = null)
         {
+            this.clock = clock ?? TimeProvider.System;
             this.owned = Path.Combine(Path.GetTempPath(), "mi31-coop-read", caseName + "-" + Token());
             RootPath = Path.Combine(this.owned, "origin");
             Directory.CreateDirectory(RootPath);
@@ -59,7 +61,7 @@ namespace Mega.Tests.CooperationGuarantees
         //◆ The configured PUBLICATION root: the parent a sealed execution namespace appears under, and the
         //◆  physical read root a receiving reader binds, with the original binding supplying the execution.
         internal string PublicationRoot { get { return this.published; } }
-        internal TimeProvider Clock { get { return TimeProvider.System; } }
+        internal TimeProvider Clock { get { return this.clock; } }
 
         internal MonotonicCut Cut() { return new MonotonicCut(Clock.GetTimestamp(), Budget); }
 

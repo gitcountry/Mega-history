@@ -39,8 +39,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
         //◆ header against the caller's exact selection. The native source page is this unit's own configured
         //◆ bound, distinct from the caller's output page, so one call never rebuilds the whole listing to
         //◆ deliver one page of matches.
-        //◇ An unreadable folder is disclosed and skipped, never silently absent; a valid no-activation header
-        //◇ matches only an exact execution id and never poisons the clean-traversal flag.
+        //◇ An unreadable folder is disclosed and skipped, never silently absent.
         public LocateAnswer LocateExecutions(LocateRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Root == null || request.Selector == null

@@ -1,16 +1,22 @@
-//◆ Draws per-launch secret text from the platform cryptographic random source.
+//◆ Owns the fixture entry's one platform-randomness source: a fresh Guid invocation label and launch secret.
 //◆ Best-known arts: cryptographic randomness; per-launch capability.
-//◇ Minimal sufficiency: one random secret per launch; no persistent secret service.
+//◇ Minimal sufficiency: one random source for both needs; no persistent secret or identity service.
+using System;
 using System.Security.Cryptography;
 
 namespace Mega.Automation.RunnerIntegration
 {
-    internal sealed class CryptographicLaunchSecrets : ILaunchSecrets
+    internal sealed class FixtureRandomness : IFixtureRandomness
     {
         private const int SecretBytes = 32;
         private const string Digits = "0123456789abcdef";
 
-        public string Draw()
+        public string NewInvocationId()
+        {
+            return Guid.NewGuid().ToString();
+        }
+
+        public string DrawLaunchSecret()
         {
             var drawn = new byte[SecretBytes];
             using (var source = new RNGCryptoServiceProvider()) source.GetBytes(drawn);

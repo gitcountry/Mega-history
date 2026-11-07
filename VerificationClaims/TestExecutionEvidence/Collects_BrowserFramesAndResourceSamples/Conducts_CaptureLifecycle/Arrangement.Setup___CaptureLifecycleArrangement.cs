@@ -202,7 +202,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal GapFact Gap(string identity, GapKind kind)
         {
-            return new GapFact(identity, EvidenceSourceKind.ResourceSeries.ToString(), kind,
+            return new GapFact(identity, EvidenceSourceKind.ResourceSeries.ToString(),
+                EvidenceSourceKind.ResourceSeries, kind,
                 "the series reported this span", null, null,
                 new MissingExtent(Sample(100000L), Sample(200000L), "the reported span"),
                 Series_(EvidenceRequirement.Required), Sample(200000L));

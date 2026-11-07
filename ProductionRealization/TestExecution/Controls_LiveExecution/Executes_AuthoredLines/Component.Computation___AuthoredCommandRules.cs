@@ -25,8 +25,38 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         private static readonly TimeSpan MinimumOperationTimeout = TimeSpan.FromMilliseconds(100);
         private static readonly TimeSpan MaximumOperationTimeout = TimeSpan.FromSeconds(90);
 
+        //◆ REQ-021: the same inclusive range applies to ambient settings and accepted line-local timeouts.
+        private static bool InRange(TimeSpan setting)
+        {
+            return setting >= MinimumOperationTimeout && setting <= MaximumOperationTimeout;
+        }
+
+        internal static bool Overriding(AuthoredLine line)
+        {
+            return line.Intent == CommandIntent.WaitCondition && line.OperationTimeout.HasValue
+                && (line.WaitIntent == WaitIntent.Verification || IsSelectorCountWait(line));
+        }
+
+        private static bool IsSelectorCountWait(AuthoredLine line)
+        {
+            return line.Intent == CommandIntent.WaitCondition
+                && (line.WaitIntent == WaitIntent.Neutral || line.WaitIntent == WaitIntent.Verification)
+                && line.ReadSelection != null && line.ReadSelection.Kind == BrowserReadKind.SelectorMatchCount;
+        }
+
+        //◆ Whether a refusal on this line is about its own stated timeout rather than a misplaced verification
+        //◆ input, so the recorded failure names the actual cause. Used only to name it; the refusal itself is
+        //◆ Prepare's.
+        internal static bool TimeoutOverrideRefused(AuthoredLine line)
+        {
+            return Overriding(line) && !InRange(line.OperationTimeout.Value);
+        }
+
+        //◆ currentPoint is the execution's ambient verification point, exactly like currentTimeout: this owner
+        //◆  reads it and never sets it. It freezes a verification's own single-observation rule into its meaning
+        //◆  and leaves the budget alone, so a later ambient change cannot alter an already frozen row.
         internal static CommandPreparation Prepare(AuthoredLine line, string currentSessionId,
-            TimeSpan currentTimeout, string timeoutSource)
+            TimeSpan currentTimeout, string timeoutSource, bool currentPoint)
         {
             TimeSpan effectiveTimeout;
             string effectiveTimeoutSource;
@@ -38,19 +68,34 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 //◆ value itself, per REQ-021's stated 100ms-90s inclusive bound.
                 effectiveTimeout = line.OperationTimeout.Value;
                 effectiveTimeoutSource = line.AuthoredId;
-                if (effectiveTimeout < MinimumOperationTimeout || effectiveTimeout > MaximumOperationTimeout)
-                    refusal = RefusalExplanation.Invalid;
+                if (!InRange(effectiveTimeout)) refusal = RefusalExplanation.Invalid;
             }
             else if (line.Intent == CommandIntent.ResetOperationTimeout)
             {
                 effectiveTimeout = DefaultOperationTimeout;
                 effectiveTimeoutSource = line.AuthoredId;
             }
+            else if (Overriding(line))
+            {
+                //◆ Freeze the stated value even on refusal. The line's own budget never changes the ambient setting.
+                effectiveTimeout = line.OperationTimeout.Value;
+                effectiveTimeoutSource = line.AuthoredId;
+                if (!InRange(effectiveTimeout)) refusal = RefusalExplanation.Invalid;
+            }
             else
             {
                 effectiveTimeout = currentTimeout;
                 effectiveTimeoutSource = timeoutSource;
             }
+            if (line.Intent != CommandIntent.VerifyProperty
+                && (line.SingleObservationRequested || line.Match != MatchRule.OrdinalEquals
+                    || (line.Negated && !IsSelectorCountWait(line))))
+                refusal = RefusalExplanation.Invalid;
+            //◆ A pattern vector is aligned to the expected values, so a present one must have exactly as many
+            //◆  entries and must mark at least one: an all-literal vector states nothing and is a shape this
+            //◆  owner refuses rather than freezes as absent. The vector still reaches the frozen meaning for the
+            //◆  record, exactly as a refused timeout's requested number does, and no browser work is dispatched.
+            if (!Shaped(line)) refusal = RefusalExplanation.Invalid;
 
             ProtectedCommandMeaning meaning = new ProtectedCommandMeaning(
                 line.AuthoredId,
@@ -67,7 +112,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 line.CollectionRowKey,
                 effectiveTimeout,
                 effectiveTimeoutSource,
-                line.ReadSelection);
+                line.ReadSelection,
+                SingleObservation(line.Intent, currentPoint, line.SingleObservationRequested),
+                line.Match,
+                line.Negated,
+                line.ExpectedPatternFlags);
 
             return new CommandPreparation(meaning, Classify(line.Intent, line.WaitIntent), refusal);
         }
@@ -88,6 +137,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 && accepted.CollectionRowKey == proposed.CollectionRowKey
                 && accepted.EffectiveTimeout == proposed.EffectiveTimeout
                 && accepted.TimeoutSource == proposed.TimeoutSource
+                && accepted.SingleObservation == proposed.SingleObservation
+                && accepted.Match == proposed.Match
+                && accepted.Negated == proposed.Negated
+                //◆ How a value is to be read is frozen meaning too: the same spelling asked for as a literal
+                //◆  and asked for as a pattern are two different requests, and the digest cannot tell them
+                //◆  apart because it covers the consumed text and not its interpretation.
+                && SameFlags(accepted.ExpectedPatternFlags, proposed.ExpectedPatternFlags)
                 && SameSelection(accepted.ReadSelection, proposed.ReadSelection);
         }
 
@@ -103,15 +159,35 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         //◆ Every supported operation's own safe default (REQ-020); WaitCondition alone distinguishes
         //◆ neutral standalone waits from verification-only soft failure (REQ-023).
+        //◆ A pure read is continuation-permitted, so a read this page could not answer counts toward the existing
+        //◆ soft limit and the page goes on. That is a stated difference from the legacy getter, which throws and
+        //◆ continues without counting; it adds no second limit or policy.
         private static EffectiveClassification Classify(CommandIntent intent, WaitIntent wait)
         {
             if (intent == CommandIntent.WaitCondition)
                 return wait == WaitIntent.Neutral
                     ? EffectiveClassification.Neutral
                     : EffectiveClassification.ContinuationPermitted;
-            if (intent == CommandIntent.VerifyProperty || intent == CommandIntent.VerifyCollection)
+            if (intent == CommandIntent.VerifyProperty || intent == CommandIntent.VerifyCollection
+                || intent == CommandIntent.ObserveValue)
                 return EffectiveClassification.ContinuationPermitted;
+            //◆ A replacement is a state change like the typing it is built from, so it keeps the Blocking
+            //◆ default every acting intent has: a page whose field could not be replaced does not go on.
             return EffectiveClassification.Blocking;
+        }
+
+        //◆ Which rows observe exactly once. A pure read is single by its own intent, whatever the ambient point.
+        //◆ A property verification is single when its own line asks to be, which is how a converted getter
+        //◆ observes once under either polarity with no ambient point set at all. The ambient verification point
+        //◆ independently reaches VerifyProperty and VerifyCollection, so waits, acts, Navigate, End and the
+        //◆ setting rows themselves keep their own behaviour under it.
+        //◆ Precondition: a request on any other intent was refused above, so it cannot reach this rule.
+        private static bool SingleObservation(CommandIntent intent, bool currentPoint, bool requested)
+        {
+            if (intent == CommandIntent.ObserveValue) return true;
+            if (requested && intent == CommandIntent.VerifyProperty) return true;
+            return currentPoint && (intent == CommandIntent.VerifyProperty
+                || intent == CommandIntent.VerifyCollection);
         }
 
         //◆ Digest only the consumed protected value and expected values, in their authored order, never an
@@ -146,6 +222,28 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return true;
         }
 
+        //◆ Whether this line's pattern vector, if it states one at all, is the shape a pattern vector may have:
+        //◆  one entry per expected value, and at least one of them true.
+        private static bool Shaped(AuthoredLine line)
+        {
+            ImmutableArray<bool> flags = line.ExpectedPatternFlags;
+            if (flags.IsDefault) return true;
+            int expected = line.ExpectedValues.IsDefault ? 0 : line.ExpectedValues.Length;
+            if (flags.Length != expected) return false;
+            for (int at = 0; at < flags.Length; at++) if (flags[at]) return true;
+            return false;
+        }
+
+        private static bool SameFlags(ImmutableArray<bool> accepted, ImmutableArray<bool> proposed)
+        {
+            if (accepted.IsDefault != proposed.IsDefault) return false;
+            if (accepted.IsDefault) return true;
+            if (accepted.Length != proposed.Length) return false;
+            for (int at = 0; at < accepted.Length; at++)
+                if (accepted[at] != proposed[at]) return false;
+            return true;
+        }
+
         private static bool SameSelection(BrowserReadSelection accepted, BrowserReadSelection proposed)
         {
             if (accepted == null || proposed == null)
@@ -153,6 +251,12 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return accepted.Kind == proposed.Kind
                 && accepted.KeyColumn == proposed.KeyColumn
                 && accepted.RowKey == proposed.RowKey
+                && accepted.AttributeName == proposed.AttributeName
+                //◆ Both probe sides are part of the frozen meaning: they are the predicate this row asked for,
+                //◆  and the digest above covers only the consumed value and expected values, so a row differing
+                //◆  in either side would otherwise pass as the same operation.
+                && accepted.ProbeValue == proposed.ProbeValue
+                && accepted.ProbeText == proposed.ProbeText
                 && SameFields(accepted.Columns, proposed.Columns);
         }
     }

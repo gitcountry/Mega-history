@@ -33,6 +33,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         //◆ An unreadable clock answers null, which is the arranged "no established reading" case and never a
         //◆ substituted or remembered time.
         internal bool ClockUnavailable { get; set; }
+        internal bool ClockIsReceiptOnly { get; set; }
         //◆ An established raw reading whose persisted observation could not be built, and one whose clock domain
         //◆ is unestablished: neither may be completed with a substituted domain or origin.
         internal bool ObservationUnavailable { get; set; }
@@ -61,6 +62,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             long timestamp = _time.GetTimestamp();
             if (ObservationUnavailable) return new ClockReading(timestamp, null);
             long receiptTick = ObservedDuration.ToPersistedUnits(timestamp, _time.TimestampFrequency);
+            if (ClockIsReceiptOnly)
+            {
+                DateTimeOffset utc = LifecycleValues.Birth.AddTicks(receiptTick);
+                return new ClockReading(timestamp, new ObservationTime(LifecycleValues.ClockDomain, false, 0,
+                    receiptTick, Disposition.Observed, utc, utc, TimeShape.Point, TimeSpan.FromTicks(1)));
+            }
             return new ClockReading(timestamp, DomainUnavailable
                 ? LifecycleValues.AtWithoutDomain(receiptTick) : LifecycleValues.At(receiptTick));
         }

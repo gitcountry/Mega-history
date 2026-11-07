@@ -36,6 +36,9 @@ namespace Mega.Tests.ProductGoals
         private readonly StockRunnerCase _runnerCase;
         private readonly HeldLoopbackNavigation _navigation;
         private FileOpenOplock _hold;
+        //◆ The alternative hold: this test process's own read handle on the same one frame, opened without
+        //◆  delete sharing. Only one of the two is ever taken by a course.
+        private FileStream _denied;
         private Task<SlimRun> _course;
         private volatile string _reportPath;
         private bool _disposed;
@@ -111,6 +114,25 @@ namespace Mega.Tests.ProductGoals
         internal void BeginHeldCourse(IDictionary<string, string> environment, string[] steps,
             int outstandingCallOrdinal, TimeSpan bound)
         {
+            Begin(environment, steps, outstandingCallOrdinal, bound, false);
+        }
+
+        //◆ The same course and the same rendezvous, holding that one frame with this test process's own read
+        //◆  handle instead of the oplock: FileAccess.Read with FileShare.Read, which denies every delete of that
+        //◆  name while it stands and still admits the ordinary encoder read (the encoder opens a frame
+        //◆  Open/Read/FileShare.Read). A handle this process owns also outlives the runner child, so the hold
+        //◆  stands across the course's own end, a drain and a later kick.
+        //◇ The oplock scenario is untouched: that path still takes FileOpenOplock and this one never does, so
+        //◇ AwaitConflictingFrameOpen stays the oplock course's own observation and is not available here.
+        internal void BeginDeniedDeleteCourse(IDictionary<string, string> environment, string[] steps,
+            int outstandingCallOrdinal, TimeSpan bound)
+        {
+            Begin(environment, steps, outstandingCallOrdinal, bound, true);
+        }
+
+        private void Begin(IDictionary<string, string> environment, string[] steps, int outstandingCallOrdinal,
+            TimeSpan bound, bool denyDelete)
+        {
             if (environment == null) throw new ArgumentNullException(nameof(environment));
             if (steps == null) throw new ArgumentNullException(nameof(steps));
             if (outstandingCallOrdinal <= 0) throw new ArgumentOutOfRangeException(nameof(outstandingCallOrdinal));
@@ -118,13 +140,13 @@ namespace Mega.Tests.ProductGoals
             _course = Task.Factory.StartNew(() => _runnerCase.Run(environment, path => _reportPath = path, steps),
                 TaskCreationOptions.LongRunning);
             HeldFrame = FrameDuringOutstandingCall(outstandingCallOrdinal, bound);
-            _hold = FileOpenOplock.Open(HeldFrame);
+            if (denyDelete) _denied = new FileStream(HeldFrame, FileMode.Open, FileAccess.Read, FileShare.Read);
+            else _hold = FileOpenOplock.Open(HeldFrame);
             if (!StillOutstanding(outstandingCallOrdinal))
             {
-                _hold.Close();
-                _hold = null;
+                ReleaseFrameRead();
                 throw new InvalidOperationException("call " + outstandingCallOrdinal
-                    + " answered before this case's own oplock was actually granted on " + HeldFrame);
+                    + " answered before this case's own hold was actually taken on " + HeldFrame);
             }
             File.WriteAllText(MarkerFile, MarkerNonce, new UTF8Encoding(false));
         }
@@ -144,10 +166,13 @@ namespace Mega.Tests.ProductGoals
             return _navigation.AwaitNavigationRequest(bound);
         }
 
-        //◆ Completes the break by closing the oplock handle, so the held conflicting open proceeds.
+        //◆ Releases whichever hold this course took: closing the oplock handle completes a held break, and
+        //◆  disposing the read handle is what first admits a delete of that frame. Idempotent, and the only
+        //◆  release path, so Dispose ends either hold on every path including a failed body.
         internal void ReleaseFrameRead()
         {
-            if (_hold != null) _hold.Close();
+            if (_hold != null) { _hold.Close(); _hold = null; }
+            if (_denied != null) { _denied.Dispose(); _denied = null; }
         }
 
         internal void AnswerNavigation() { _navigation.AnswerNavigation(); }

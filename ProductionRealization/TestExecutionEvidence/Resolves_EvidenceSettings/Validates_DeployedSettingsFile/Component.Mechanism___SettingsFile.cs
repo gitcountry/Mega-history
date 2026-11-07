@@ -26,7 +26,6 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
         }
 
         //◆ Require an absolute path. Read-only sharing holds one version; conflicting holders mean Unavailable.
-        //◆ Missing file means Absent only in an existing directory; other failed queries mean Unavailable.
         //◆ Admit open, each read and EOF against the original cut/token; final expiry precedes withdrawal.
         //◆ After every owned native call and the handle's own close, one centralized final answer is taken
         //◆  against the SAME cut/token: a native call that finishes late never hands back bytes, Absent or

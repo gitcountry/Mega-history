@@ -29,11 +29,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             IVideoProcessing video,
             IVideoRetirement videoRetirement,
             IRepresentationQualification qualifier, IQualificationRetirement qualificationRetirement,
-            IEvidenceCompleteness completeness, IOwnedProcessControl processes, IOwnedProcessRead processRead,
+            IEvidenceCompleteness completeness, IOwnedProcessRead processRead,
             IHostObservation observation, string publicationDestination, TimeProvider time)
         {
             return new ExecutionRecovery(root, courses, read, outcomes, union, cleanup, video, videoRetirement,
-                qualifier, qualificationRetirement, completeness, processes, processRead, observation,
+                qualifier, qualificationRetirement, completeness, processRead, observation,
                 new WorkFiles(root, time), new RecoveryCustody(), publicationDestination, time);
         }
     }

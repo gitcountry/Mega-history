@@ -992,7 +992,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             if (PermanentGapRefusal(answer))
             {
                 var disclosure = new GapFact(CapturePending.GapDisclosureIdentity(original.Identity),
-                    original.Source, original.Kind, "capture gap not recordable: " + Answered(answer),
+                    original.Source, DisclosedOrigin(original.Origin), original.Kind,
+                    "capture gap not recordable: " + Answered(answer),
                     null, original.WindowId, original.Extent, original.Obligation, original.Observed);
                 _state.KeepGapDisclosure(original.Identity, disclosure);
                 return AppendGapDisclosure(cut, cancellation);
@@ -1020,6 +1021,16 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return fault == RecordFault.None ? RecordFault.Unestablished : fault;
         }
 
+        //◆ The refused row's own origin, carried through to the disclosure of its refusal, so the disclosure says
+        //◆  which source was degraded. An origin outside the declared set is the reason that row was refused, so it
+        //◆  becomes an explicit unestablished origin here: keeping it would make this disclosure refusable in turn,
+        //◆  and substituting a source would attribute the degradation to one that was never observed.
+        private static EvidenceSourceKind? DisclosedOrigin(EvidenceSourceKind? origin)
+        {
+            return origin.HasValue && origin.Value >= EvidenceSourceKind.BrowserFrames
+                && origin.Value <= EvidenceSourceKind.FailureVideo ? origin : null;
+        }
+
         private static bool PermanentGapRefusal(FactWriteAnswer answer)
         {
             return answer != null && (answer.Status == FactWriteStatus.Conflict
@@ -1043,7 +1054,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 : new MissingExtent(loss.FirstReceipt, loss.LastReceipt,
                     "the receipt bracket of this cause's reports; its source extent is unestablished");
             return new GapFact("gap-frames-" + loss.Stage + "-" + loss.Group,
-                nameof(EvidenceSourceKind.BrowserFrames),
+                nameof(EvidenceSourceKind.BrowserFrames), EvidenceSourceKind.BrowserFrames,
                 sourced && counted ? GapKind.Missing : GapKind.Unknown,
                 "the " + loss.Stage + " stage reported " + loss.Reasons, null, null, extent, obligation,
                 loss.LastReceipt ?? loss.FirstReceipt);
@@ -1055,7 +1066,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆ Missing over the requested extent at its own boundary, distinguishing admission from record append.
         private static GapFact WindowLossGap(WindowFact window, string answer, bool admission = false)
         {
-            return new GapFact(LossIdentity(window.WindowId), nameof(EvidenceSourceKind.FailureVideo), GapKind.Missing,
+            return new GapFact(LossIdentity(window.WindowId), nameof(EvidenceSourceKind.FailureVideo),
+                EvidenceSourceKind.FailureVideo, GapKind.Missing,
                 LossReason("this window", answer, admission), window.Command,
                 window.WindowId, new MissingExtent(window.From, window.To,
                     "this window's whole requested extent, which no record holds"), window.Obligation, window.Mark);
@@ -1067,6 +1079,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         {
             ObservationTime frame = still.Frame == null ? null : still.Frame.Source;
             return new GapFact(LossIdentity(still.StillId), nameof(EvidenceSourceKind.VerificationStills),
+                EvidenceSourceKind.VerificationStills,
                 GapKind.Missing, LossReason("this verification still", answer, admission),
                 still.Command, null, new MissingExtent(frame, frame,
                     "the one frame this verification still named, which no record holds"), still.Obligation, frame);

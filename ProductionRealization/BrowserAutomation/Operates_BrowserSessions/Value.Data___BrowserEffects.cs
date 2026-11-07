@@ -23,8 +23,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 
     public sealed class PerformRequest
     {
-        public PerformRequest(SessionRef session, CommandIntent intent, string authoredTarget, string value, ImmutableArray<string> expectedValues, EffectAttempt attempt, TimeSpan pollInterval, MonotonicCut cut, BrowserReadSelection readSelection)
-        { Session = session; Intent = intent; AuthoredTarget = authoredTarget; Value = value; ExpectedValues = expectedValues; Attempt = attempt; PollInterval = pollInterval; Cut = cut; ReadSelection = readSelection; }
+        public PerformRequest(SessionRef session, CommandIntent intent, string authoredTarget, string value, ImmutableArray<string> expectedValues, EffectAttempt attempt, TimeSpan pollInterval, MonotonicCut cut, BrowserReadSelection readSelection, bool singleObservation = false, MatchRule match = MatchRule.OrdinalEquals, bool negated = false, ImmutableArray<bool> expectedPatternFlags = default(ImmutableArray<bool>))
+        { Session = session; Intent = intent; AuthoredTarget = authoredTarget; Value = value; ExpectedValues = expectedValues; Attempt = attempt; PollInterval = pollInterval; Cut = cut; ReadSelection = readSelection; SingleObservation = singleObservation; Match = match; Negated = negated; ExpectedPatternFlags = expectedPatternFlags; }
         public SessionRef Session { get; }
         public CommandIntent Intent { get; }
         public string AuthoredTarget { get; }
@@ -33,6 +33,19 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public BrowserReadSelection ReadSelection { get; }
         //◆ Required for a state-changing operation; null for a read-only verification or wait.
         public EffectAttempt Attempt { get; }
+        //◆ This read decides on its first observation and never polls again, so it carries no interval; a
+        //◆  polling read carries a positive one. The cut is unaffected either way: a single observation still
+        //◆  runs under the whole supplied budget and never gains a shorter or separate one.
+        public bool SingleObservation { get; }
+        //◆ The comparison and polarity this operation's own frozen meaning decided, carried once on this request
+        //◆  and applied to each observed value. They reach only a property verification; every other operation
+        //◆  supplies their defaults and is refused if it does not.
+        public MatchRule Match { get; }
+        public bool Negated { get; }
+        //◆ Which expected values this operation carries as patterns rather than literals, aligned by position.
+        //◆  The pattern text is in the expected value itself; nothing of it reaches the page provider, which
+        //◆  receives no expected value at all. Default means every value is a literal.
+        public ImmutableArray<bool> ExpectedPatternFlags { get; }
         public TimeSpan PollInterval { get; }
         //◆ the line's one original cut, stamped from its arrival: Bound is the operation's whole budget,
         //◆  never restarted, extended or recomputed by this box.
@@ -83,12 +96,30 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆ True when the supplied operation cut decided expiry at the closing reading.
         public bool BudgetExpired { get; }
         //◆ the operation's objective conclusion, decided once from its closing reading, elapsed first;
-        //◆  null unless Concluded. Satisfied or matched within the cut: Succeeded. A provider failure, or the cut
+        //◆  null unless Concluded. Satisfied or matched within the cut: Succeeded. A provider failure (except on a
+        //◆  selector count, stated below), or the cut
         //◆  lapsing for an action or a verification (before or after its provider work, before issuance included, with
         //◆  zero samples allowed): Failed; a late provider Done is still Failed. The cut lapsing for a standalone wait:
-        //◆  WaitExpired, distinct from an observed failed wait. Unobservable is never concluded here. A conclusion
-        //◆  reached before the cut stays as reached whatever the caller's later continuation, and a loss also observed
-        //◆  never removes it; no consumer redecides it from a later reading.
+        //◆  WaitExpired, distinct from an observed failed wait.
+        //◆ One lapse concludes nothing at all, on ANY of these reading intents, a wait included: the operation whose
+        //◆  last read asked a pattern engine about a position and had nothing established there. The page was read and
+        //◆  the value observed, but what the row asked of it was never decided under either polarity, so the lapse is
+        //◆  no evidence of a mismatch and the answer is CompletionUnknown with BudgetExpired still true. A wait is not
+        //◆  exempt because WaitExpired is not neutral by itself -- what an expiry means is the authored line's policy,
+        //◆  and under every WaitIntent but Neutral that policy reduces it to a definite failure.
+        //◆ A literal read cannot reach this: it asks no engine, so its own lapse is Failed, or WaitExpired for a wait,
+        //◆  exactly as stated above.
+        //◆ A SELECTOR COUNT read is the one intent that concludes Unobservable, and only on a definite provider
+        //◆  failure of its own evaluation: the provider has settled that it could not carry the count out, which is an
+        //◆  inability to observe and not an answer about how many targets there are. It is that conclusion whether the
+        //◆  cut had lapsed or not, with BudgetExpired stating the budget's own fact as it actually stands, so the same
+        //◆  provider answer cannot mean one thing inside the budget and another at its edge. Every other intent keeps
+        //◆  the Failed a provider failure has always given it, and no other route concludes Unobservable.
+        //◆ A count also concludes nothing when the number it would answer from was never usable: none read at all, or
+        //◆  one that first arrived at expiry, which is retained in Details as evidence but establishes neither
+        //◆  polarity. A count read within the cut and then merely outlived by its budget keeps WaitExpired.
+        //◆ A conclusion reached before the cut stays as reached whatever the caller's later continuation, and a loss
+        //◆  also observed never removes it; no consumer redecides it from a later reading.
         public ObjectiveResultKind? Conclusion { get; }
         //◆ this invocation's provider mutation was actually observed delivered (the provider's own answer);
         //◆  distinct from FreshIssued, which is permission, and from Started; false when not observed and for a

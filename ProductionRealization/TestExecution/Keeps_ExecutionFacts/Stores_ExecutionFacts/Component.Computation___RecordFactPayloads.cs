@@ -20,11 +20,15 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆  zero can never be read as a fact kind. A code this cut does not implement decodes as not valid rather
         //◆  than as an invented fact.
         internal const int StreamHeadCode = 0;
-        //◆ The exact format this cut reads and writes, stated in every stream's own authenticated head. A head
-        //◆  naming any other version is refused outright: no field is ever defaulted from bytes that never carried
-        //◆  it, so an older source reads as a refusal rather than as a fact with an invented part.
+        //◆ The exact version text of each RecordFormat, as stated in a stream's own authenticated head, and the
+        //◆  format a new head is written with. Compatibility is RecordFormat's rule; these are only its wire names.
         private const string FormatFamily = "mega-record-frames/v";
-        internal const string FormatId = FormatFamily + "3";
+        internal const string FormatId = FormatFamily + "7";
+        internal const string RetainedFormatId = FormatFamily + "6";
+        internal const string PriorRetainedFormatId = FormatFamily + "5";
+        internal const string EarlierRetainedFormatId = FormatFamily + "4";
+        internal const string EarliestFormatId = FormatFamily + "3";
+        internal const RecordFormat WriteFormat = RecordFormat.V7;
         //◆ Evidence families carry their own code band, so a Commands payload can never decode as an Evidence fact
         //◆  nor the reverse, even though the two streams share one frame format and one digest chain rule.
         private const int EvidenceCodeBase = 1000;
@@ -67,14 +71,14 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     if (reader.ReadInt32() != StreamHeadCode) return NoStreamHead();
                     //◆ Fail closed on the stated version before any later field is read: a head this cut does not
                     //◆  own is not established, and nothing beyond it is interpreted.
-                    string format = TakeText(reader, bytes.Length);
-                    if (!string.Equals(format, FormatId, StringComparison.Ordinal))
-                        return NoStreamHead(IsRecordVersion(format));
+                    string stated = TakeText(reader, bytes.Length);
+                    RecordFormat? format = Established(stated);
+                    if (!format.HasValue) return NoStreamHead(IsRecordVersion(stated));
                     var stream = (RecordStream)TakeCode(reader, 1);
                     string root = TakeText(reader, bytes.Length);
                     string executionId = TakeText(reader, bytes.Length);
                     string activationId = TakeText(reader, bytes.Length);
-                    return new StreamHeadDecode(true, stream, root, executionId, activationId);
+                    return new StreamHeadDecode(true, format.Value, stream, root, executionId, activationId);
                 }
             }
             catch (InvalidDataException) { return NoStreamHead(); }
@@ -205,14 +209,15 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return ImmutableArray.Create(bytes);
         }
 
-        internal static ImmutableArray<byte> BuildGap(GapFact gap)
+        //◆ A gap row in the shape of the stream it is appended to, which is the only family that differs.
+        internal static ImmutableArray<byte> BuildGap(GapFact gap, RecordFormat format)
         {
             byte[] bytes;
             using (var buffer = new MemoryStream())
             using (var writer = new BinaryWriter(buffer, new UTF8Encoding(false, true), true))
             {
                 PutEvidencePreamble(writer, EvidenceFactKind.Gap, gap.Identity);
-                PutGap(writer, gap);
+                PutGap(writer, gap, format);
                 writer.Flush();
                 bytes = buffer.ToArray();
             }
@@ -365,7 +370,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆ Decode one Evidence payload at its frame's sequence. Valid is false for a head frame, a Commands payload,
         //◆  an Evidence family this cut does not write, or any payload the format does not establish, so undecodable
         //◆  bytes are reported as damage and never become an empty healthy Evidence fact.
-        internal static RecordedEvidenceDecode DecodeEvidence(ImmutableArray<byte> payload, long sequence)
+        //◆ format is what this stream's own authenticated head stated, which the caller has already read.
+        internal static RecordedEvidenceDecode DecodeEvidence(ImmutableArray<byte> payload, long sequence,
+            RecordFormat format)
         {
             byte[] bytes = new byte[payload.Length];
             for (int i = 0; i < payload.Length; i++) bytes[i] = payload[i];
@@ -415,7 +422,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                         return DecodedEvidence(new RecordedEvidence(sequence, kind, null, null, null, null, null,
                             null, null, null, null, null, TakeUnassigned(reader, cap)));
                     return DecodedEvidence(new RecordedEvidence(sequence, kind, null, null, null, null,
-                        TakeGap(reader, cap), null, null, null, null, null));
+                        TakeGap(reader, cap, format), null, null, null, null, null));
                 }
             }
             catch (InvalidDataException) { return new RecordedEvidenceDecode(false, null); }
@@ -528,7 +535,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         //◆ Decode one Commands payload at its frame's sequence. Valid is false for a head frame, a fact kind this cut
         //◆  does not write, or any payload the format does not establish; no field is defaulted into a fact.
-        internal static RecordedCommandDecode DecodeCommand(ImmutableArray<byte> payload, long sequence)
+        //◆ format is what this stream's own authenticated head stated, which the caller has already read; it
+        //◆  decides the command meaning's and its read selection's own layout and codes.
+        internal static RecordedCommandDecode DecodeCommand(ImmutableArray<byte> payload, long sequence,
+            RecordFormat format)
         {
             byte[] bytes = new byte[payload.Length];
             for (int i = 0; i < payload.Length; i++) bytes[i] = payload[i];
@@ -561,7 +571,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     if (kind == CommandFactKind.Publication)
                         return Decoded(new RecordedCommand(sequence, kind, null, null, null, terminal, null,
                             null, null, null, TakePublication(reader, cap), null));
-                    return Decoded(new RecordedCommand(sequence, kind, null, TakeFact(reader, cap), null, terminal,
+                    return Decoded(new RecordedCommand(sequence, kind, null, TakeFact(reader, cap, format), null, terminal,
                         null, null, null, null, null, null));
                 }
             }
@@ -609,6 +619,18 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 fact.Command.Issuance != null && fact.Command.Issuance.AttemptId != null, fact);
         }
 
+        //◆ The format a stated version establishes, or null for one this cut does not; each id is matched whole
+        //◆  and ordinally.
+        private static RecordFormat? Established(string stated)
+        {
+            if (string.Equals(stated, FormatId, StringComparison.Ordinal)) return RecordFormat.V7;
+            if (string.Equals(stated, RetainedFormatId, StringComparison.Ordinal)) return RecordFormat.V6;
+            if (string.Equals(stated, PriorRetainedFormatId, StringComparison.Ordinal)) return RecordFormat.V5;
+            if (string.Equals(stated, EarlierRetainedFormatId, StringComparison.Ordinal)) return RecordFormat.V4;
+            if (string.Equals(stated, EarliestFormatId, StringComparison.Ordinal)) return RecordFormat.V3;
+            return null;
+        }
+
         private static bool IsRecordVersion(string format)
         {
             if (format == null || !format.StartsWith(FormatFamily, StringComparison.Ordinal)
@@ -620,7 +642,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         private static StreamHeadDecode NoStreamHead(bool unsupportedFormat = false)
         {
-            return new StreamHeadDecode(false, RecordStream.Commands, null, null, null, unsupportedFormat);
+            return new StreamHeadDecode(false, WriteFormat, RecordStream.Commands, null, null, null,
+                unsupportedFormat);
         }
 
         private static void Put(BinaryWriter writer, string text)
@@ -789,6 +812,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new ExecutionBinding(root, executionId, TakeText(reader, cap));
         }
 
+        //◆ Written in the one layout this cut writes, which is WriteFormat's: a command fact is built only by a
+        //◆  live course, and a live open is already refused on a stream stating any other format, so no older
+        //◆  layout is ever asked to hold a field or a code it has no place for.
         private static void PutSelection(BinaryWriter writer, BrowserReadSelection value)
         {
             writer.Write(value != null);
@@ -797,15 +823,56 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             Put(writer, value.KeyColumn);
             Put(writer, value.RowKey);
             PutTexts(writer, value.Columns);
+            Put(writer, value.AttributeName);
+            //◆ The two probe texts are written only where this selection's own kind asks the predicate, so a row
+            //◆  of any older kind carries not one added byte and the kind already read states their presence. A
+            //◆  probe missing a side is no predicate, so it is refused rather than recorded as half of one.
+            if (!Probe(value.Kind)) return;
+            if (value.ProbeValue == null || value.ProbeText == null)
+                throw new InvalidDataException("A recorded text probe states only one side.");
+            Put(writer, value.ProbeValue);
+            Put(writer, value.ProbeText);
         }
 
-        private static BrowserReadSelection TakeSelection(BinaryReader reader, int cap)
+        //◆ The read kinds, the attribute-name field and the two probe texts a stream's own stated format
+        //◆  establishes: V3 and V4 reach TableRow and hold no attribute name at all, V5 reaches
+        //◆  ChildElementCount and holds the name but neither probe nor count, and V6 and V7 reach the two probe
+        //◆  kinds and the selector count, holding the probe texts. Each format's retained bytes are therefore
+        //◆  read exactly as they were written, a code
+        //◆  above its own set is damage rather than a new kind, and a probe text is never sought where the
+        //◆  format or the row's own kind says there is none.
+        //◇ Each of the three conditions below names the RETAINED formats and lets every other fall through to
+        //◇  the current set, rather than naming the current ones: a format added later then reads with this
+        //◇  unit's own newest bound, which is the only one its rows can have been written under. Naming the
+        //◇  current formats instead would hand the NEWEST stream the OLDEST bound and read a counted or probing
+        //◇  row as damage -- silently, since it compiles either way.
+        private static BrowserReadSelection TakeSelection(BinaryReader reader, int cap, RecordFormat format)
         {
             if (!reader.ReadBoolean()) return null;
-            var kind = (BrowserReadKind)TakeCode(reader, 4);
+            var kind = (BrowserReadKind)TakeCode(reader, format == RecordFormat.V3 || format == RecordFormat.V4
+                ? (int)BrowserReadKind.TableRow
+                : format == RecordFormat.V5 ? (int)BrowserReadKind.ChildElementCount
+                : (int)BrowserReadKind.SelectorMatchCount);
             string keyColumn = TakeText(reader, cap);
             string rowKey = TakeText(reader, cap);
-            return new BrowserReadSelection(kind, keyColumn, rowKey, TakeTexts(reader, cap));
+            ImmutableArray<string> columns = TakeTexts(reader, cap);
+            string attributeName = format == RecordFormat.V3 || format == RecordFormat.V4
+                ? null : TakeText(reader, cap);
+            if (format == RecordFormat.V3 || format == RecordFormat.V4 || format == RecordFormat.V5 || !Probe(kind))
+                return new BrowserReadSelection(kind, keyColumn, rowKey, columns, attributeName);
+            //◆ A probe row states both sides, so an absent one here is damage rather than a half predicate: the
+            //◆  writer refuses to write one, and reading one back would be reading some other row's bytes.
+            string probeValue = TakeText(reader, cap);
+            string probeText = TakeText(reader, cap);
+            if (probeValue == null || probeText == null)
+                throw new InvalidDataException("A framed text probe states only one side.");
+            return new BrowserReadSelection(kind, keyColumn, rowKey, columns, attributeName, probeValue,
+                probeText);
+        }
+
+        private static bool Probe(BrowserReadKind kind)
+        {
+            return kind == BrowserReadKind.TextProbeFull || kind == BrowserReadKind.TextProbePartial;
         }
 
         private static void PutMeaning(BinaryWriter writer, ProtectedCommandMeaning value)
@@ -827,14 +894,78 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             PutSpan(writer, value.EffectiveTimeout);
             Put(writer, value.TimeoutSource);
             PutSelection(writer, value.ReadSelection);
+            writer.Write(value.SingleObservation);
+            writer.Write((int)value.Match);
+            writer.Write(value.Negated);
+            PutPatternFlags(writer, value.ExpectedPatternFlags);
         }
 
-        private static ProtectedCommandMeaning TakeMeaning(BinaryReader reader, int cap)
+        //◆ One presence flag and, when present, this vector's own length then that many canonical flag bytes.
+        //◆  The length is serialized here because a recorded meaning has nothing to derive it from: it keeps the
+        //◆  authored raw cells, which hold the command, the target and every other field beside the expected
+        //◆  values, and it keeps no expected-values array at all. A real scalar verification records several raw
+        //◆  cells and exactly one flag, so no count on this row can stand in for the vector's own. That makes
+        //◆  the length the only truthful representation here, and it is not redundant with anything.
+        //◇ The wire is different and keeps its own shape: an Execute frame carries the expected values
+        //◇  themselves, so there the count IS derivable and serializing one would be redundant.
+        //◇ A present vector of no entries is refused rather than written, exactly as a half probe is above: its
+        //◇  own reader calls that shape damage, so writing one would commit a row this unit could not read back.
+        private static void PutPatternFlags(BinaryWriter writer, ImmutableArray<bool> flags)
+        {
+            if (flags.IsDefault) { writer.Write(false); return; }
+            if (flags.Length == 0)
+                throw new InvalidDataException("A recorded pattern vector states no position at all.");
+            writer.Write(true);
+            writer.Write(flags.Length);
+            for (int at = 0; at < flags.Length; at++) writer.Write(flags[at]);
+        }
+
+        //◆ The exact mirror, bounded by the same payload cap every other framed count is: a negative or
+        //◆  oversized length is damage, a truncated tail is damage, a byte that is neither 0 nor 1 is damage,
+        //◆  and a PRESENT vector of no flags is damage too, because a present vector always states at least one
+        //◆  position. That last one matters beyond tidiness: this layout's presence byte is what tells a V7 row
+        //◆  from the retained row it extends, so admitting an empty one would make an older row's next field
+        //◆  readable as a vector stating nothing.
+        //◇ A shape the rules owner will REFUSE is a different thing and is kept, not rejected: an admission is
+        //◇  written before that rule runs, so a vector with no true entry, or one whose length does not match
+        //◇  the row's expected values, reads back here exactly as it was asked for -- as a refused timeout's
+        //◇  requested number does. Only a vector no writer could have produced is damage.
+        private static ImmutableArray<bool> TakePatternFlags(BinaryReader reader, int cap)
+        {
+            if (!TakeFlag(reader)) return default(ImmutableArray<bool>);
+            int count = reader.ReadInt32();
+            if (count <= 0 || count > cap)
+                throw new InvalidDataException("A framed pattern vector states an impossible length.");
+            bool[] flags = new bool[count];
+            for (int at = 0; at < count; at++) flags[at] = TakeFlag(reader);
+            return ImmutableArray.Create(flags);
+        }
+
+        //◆ One flag byte, exactly 0 or 1. BinaryReader.ReadBoolean admits ANY nonzero byte as true, so a damaged
+        //◆  byte would read back as a plausible different vector rather than as damage. V7's own field states
+        //◆  canonical bytes, so it is the one that enforces them, here, where the claim is made.
+        //◇ The readers of the formats already in retained streams keep ReadBoolean unchanged: those bytes were
+        //◇  written under that rule and tightening it now would reject streams that are not damaged.
+        private static bool TakeFlag(BinaryReader reader)
+        {
+            byte value = reader.ReadByte();
+            if (value > 1) throw new InvalidDataException("A framed flag byte is neither false nor true.");
+            return value == 1;
+        }
+
+        //◆ The intents, the single-observation rule, the comparison and the pattern vector a stream's own stated
+        //◆  format establishes: V3 and V4 reach WaitCondition and carry none of them, so a retained row derives
+        //◆  exactly the defaults it was written under -- ordinary ordinal equality, not negated, not single, all
+        //◆  literal -- and an appended code there is damage rather than a reinterpreted older row. V5, V6 and V7
+        //◆  carry the first three; V5 reaches SetVerificationPoint while V6 and V7 reach ReplaceText; and only V7
+        //◆  carries the pattern vector. No older byte is re-read as a newer field, and nothing is migrated.
+        private static ProtectedCommandMeaning TakeMeaning(BinaryReader reader, int cap, RecordFormat format)
         {
             if (!reader.ReadBoolean()) return null;
             string authoredId = TakeText(reader, cap);
             int row = reader.ReadInt32();
-            var intent = (CommandIntent)TakeCode(reader, 11);
+            var intent = (CommandIntent)TakeCode(reader, format == RecordFormat.V3 || format == RecordFormat.V4
+                ? (int)CommandIntent.WaitCondition : format == RecordFormat.V5 ? (int)CommandIntent.SetVerificationPoint : (int)CommandIntent.ReplaceText);
             string originalCommand = TakeText(reader, cap);
             string originalTarget = TakeText(reader, cap);
             string group = TakeText(reader, cap);
@@ -846,9 +977,25 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             string collectionRowKey = TakeText(reader, cap);
             var effectiveTimeout = new TimeSpan(reader.ReadInt64());
             string timeoutSource = TakeText(reader, cap);
+            BrowserReadSelection selection = TakeSelection(reader, cap, format);
+            if (format == RecordFormat.V3 || format == RecordFormat.V4)
+                return new ProtectedCommandMeaning(authoredId, row, intent, originalCommand, originalTarget, group,
+                    sessionId, protectedInputDigest, waitIntent, page, originalFields, collectionRowKey,
+                    effectiveTimeout, timeoutSource, selection);
+            bool singleObservation = reader.ReadBoolean();
+            var match = (MatchRule)TakeCode(reader, (int)MatchRule.EqualsAsciiIgnoreCase);
+            bool negated = reader.ReadBoolean();
+            //◆ The pattern vector is V7's own addition: one presence flag and, when present, its own length
+            //◆  then that many flags. A V6 or earlier row states none, so it reads back all-literal from its own
+            //◆  bytes and nothing of a newer field is sought in it.
+            //◇ Named as the retained formats that LACK it, for the same reason the selection's bounds are: a
+            //◇  format added later carries this unit's current fields, and asking for V7 by name would quietly
+            //◇  read a newer row's vector as the bytes of whatever follows it.
+            ImmutableArray<bool> patternFlags = format == RecordFormat.V5 || format == RecordFormat.V6
+                ? default(ImmutableArray<bool>) : TakePatternFlags(reader, cap);
             return new ProtectedCommandMeaning(authoredId, row, intent, originalCommand, originalTarget, group,
                 sessionId, protectedInputDigest, waitIntent, page, originalFields, collectionRowKey, effectiveTimeout,
-                timeoutSource, TakeSelection(reader, cap));
+                timeoutSource, selection, singleObservation, match, negated, patternFlags);
         }
 
         private static void PutReference(BinaryWriter writer, CommandReference value)
@@ -879,11 +1026,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             writer.Write(value.Revision);
         }
 
-        private static CommandAdmission TakeAdmission(BinaryReader reader, int cap)
+        private static CommandAdmission TakeAdmission(BinaryReader reader, int cap, RecordFormat format)
         {
             if (!reader.ReadBoolean()) return null;
             CommandReference reference = TakeReference(reader, cap);
-            ProtectedCommandMeaning meaning = TakeMeaning(reader, cap);
+            ProtectedCommandMeaning meaning = TakeMeaning(reader, cap, format);
             var classification = (EffectiveClassification)TakeCode(reader, 2);
             ObservationTime started = TakeTime(reader, cap);
             return new CommandAdmission(reference, meaning, classification, started, reader.ReadInt64());
@@ -1114,10 +1261,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             writer.Write(value.Revision);
         }
 
-        private static CommandFact TakeFact(BinaryReader reader, int cap)
+        private static CommandFact TakeFact(BinaryReader reader, int cap, RecordFormat format)
         {
             if (!reader.ReadBoolean()) return null;
-            CommandAdmission admission = TakeAdmission(reader, cap);
+            CommandAdmission admission = TakeAdmission(reader, cap, format);
             var stage = (CommandStage)TakeCode(reader, 3);
             EffectIssuance issuance = TakeIssuance(reader, cap);
             ObjectiveResult result = TakeResult(reader, cap);
@@ -1825,7 +1972,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆ A degradation exactly as its producer observed it: its own typed kind, raw reason, missing extent and the
         //◆  obligation it bears against. The command reference it may name is stored as supplied and is never
         //◆  rewritten, attributed or completed here.
-        private static void PutGap(BinaryWriter writer, GapFact value)
+        //◆ V4 and later end with the origin's presence flag and, only when present, its closed code: an explicitly
+        //◆  unestablished origin is a written false flag, which is a recorded fact and not an omitted field.
+        private static void PutGap(BinaryWriter writer, GapFact value, RecordFormat format)
         {
             writer.Write(value != null);
             if (value == null) return;
@@ -1838,9 +1987,15 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             PutExtent(writer, value.Extent);
             PutObligation(writer, value.Obligation);
             PutTime(writer, value.Observed);
+            if (format == RecordFormat.V3) return;
+            writer.Write(value.Origin.HasValue);
+            if (value.Origin.HasValue) writer.Write((int)value.Origin.Value);
         }
 
-        private static GapFact TakeGap(BinaryReader reader, int cap)
+        //◆ A V4 or later row MUST carry that presence field: a payload ending before it runs off its own end and is
+        //◆  reported as damage, never as an absent origin. A V3 row's origin is unestablished and is never
+        //◆  reconstructed from Source, Identity or reason text.
+        private static GapFact TakeGap(BinaryReader reader, int cap, RecordFormat format)
         {
             if (!reader.ReadBoolean()) return null;
             string identity = TakeText(reader, cap);
@@ -1851,8 +2006,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             string windowId = TakeText(reader, cap);
             MissingExtent extent = TakeExtent(reader, cap);
             EvidenceObligation obligation = TakeObligation(reader);
-            return new GapFact(identity, source, kind, reason, command, windowId, extent, obligation,
-                TakeTime(reader, cap));
+            ObservationTime observed = TakeTime(reader, cap);
+            EvidenceSourceKind? origin = null;
+            if (format != RecordFormat.V3 && reader.ReadBoolean())
+                origin = (EvidenceSourceKind)TakeCode(reader, (int)EvidenceSourceKind.FailureVideo);
+            return new GapFact(identity, source, origin, kind, reason, command, windowId, extent, obligation,
+                observed);
         }
 
         private static void PutPrefix(BinaryWriter writer, RecordPrefix value)

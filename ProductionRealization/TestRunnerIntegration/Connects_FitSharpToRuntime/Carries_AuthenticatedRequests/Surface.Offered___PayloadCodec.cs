@@ -7,19 +7,23 @@ using Mega.TestExecution.Controls_LiveExecution;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    //◆ Wire version 3, fixed as written here (a later reordering or extension of a Value's constructor
-    //◆  changes nothing on this wire; a new wire needs a new version). A payload is the version byte 3, one tag byte,
+    //◆ Wire version 6, fixed as written here (a later reordering or extension of a Value's constructor
+    //◆  changes nothing on this wire; a new wire needs a new version). A payload is the version byte 6, one tag byte,
     //◆  then exactly that tag's fields below, nothing after them. "?" marks a presence byte (0 absent, 1 present)
-    //◆  before a nested value.
+    //◆  before a nested value, and "[cond]" a field the grammar itself states the presence of.
     //◆  1 Activate: InvocationId, ExternalReferences?(Run, Test, Attempt), DurationOverridden, Duration,
     //◆    SoftMaximumOverridden, SoftMaximum, Runner?(Process), Predecessor?(Standing, InvocationId,
     //◆    Execution?(Binding), ReportedTerminalIdentity, ActivationAcknowledged, Host?(Process)).
     //◆  2 Execute: Binding?(Binding), Line?(AuthoredId, Row, Command, Intent, WaitIntent, OperationTimeout?(TimeSpan),
     //◆    Target, ProtectedValue, ExpectedValues, Group, Page, OriginalFields, CollectionRowKey,
-    //◆    ReadSelection?(Kind, KeyColumn, RowKey, Columns)). Prior channel versions are refused, never reinterpreted.
+    //◆    ReadSelection?(Kind, KeyColumn, RowKey, Columns, AttributeName, [Kind is a text probe] ProbeValue,
+    //◆    ProbeText), SingleObservationRequested, Match, Negated, ExpectedPatternFlags?(one flag per
+    //◆    ExpectedValues entry, no serialized count)). Prior channel versions are refused, never
+    //◆    reinterpreted, and a probe text following a non-probe kind is trailing bytes. Intent reaches
+    //◆    ReplaceText, which adds no field of its own.
     //◆  3 End: Binding?(Binding). 4 AwaitRelease: Binding?(Binding), TerminalIdentity.
     //◆  129 ActivationAnswer: Status, Binding?(Binding), Policy?(FrozenPolicyKind), Refusal.
-    //◆  130 LineAnswer: Status, Message, Continuation, Terminal?(Terminal), Persistence.
+    //◆  130 LineAnswer: Status, Message, Continuation, Terminal?(Terminal), Persistence, ObservedValue.
     //◆  131 EndAnswer: Status, Terminal?(Terminal), ReleaseOwed, Blockers, LastFault?(LifecycleFault).
     //◆  132 ReleaseAnswer: Status, Blockers, LastFault?(LifecycleFault).
     //◆  LifecycleFault: Category, Phase?(LifecycleFaultPhase), Step?(LifecycleFaultStep), Observed?(Time).
@@ -32,7 +36,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◆  string or enum list an int32 count (-1 for missing, distinct from empty) and its items; a bool one byte, 0 or
     //◆  1; an enum an int32 within its declared members; Row, SoftMaximum and Pid int32 and the ticks and sequence
     //◆  values int64, little-endian; a TimeSpan its int64 ticks; a DateTimeOffset its int64 ticks and int64 offset
-    //◆  ticks (whole minutes within +-14 h). Observe and Retire frames have no payload in version 3. Persisted,
+    //◆  ticks (whole minutes within +-14 h). Observe and Retire frames have no payload in version 6. Persisted,
     //◆  domain-tagged ObservationTime is carried as data; a receiver never derives an operation cut from it.
     //◆ Bound: the codec's byte ceiling is the connection's configured maxFrameBytes, received at
     //◆  construction. Encoding answers default(ImmutableArray<byte>), meaning no encoded payload (never a valid empty

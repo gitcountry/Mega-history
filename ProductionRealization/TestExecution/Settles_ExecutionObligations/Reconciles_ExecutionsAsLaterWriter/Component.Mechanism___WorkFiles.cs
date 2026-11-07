@@ -713,12 +713,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return new string(text);
         }
 
-        //◆ The only admitted retained payloads are the exact qualification rules the qualifier declares for
-        //◆  Jpeg and Mp4, so an unqualified still or a temporary frame has no rule here and is refused.
+        //◆ The only admitted retained payloads are the exact rules their own producers declare, the still
+        //◆  qualifier's and the encoder's, so an unqualified still or a temporary frame has no rule here.
         private static bool Admitted(string qualificationRule)
         {
             return string.Equals(qualificationRule, RepresentationRules.JpegV1RuleId, StringComparison.Ordinal)
-                || string.Equals(qualificationRule, RepresentationRules.Mp4V1RuleId, StringComparison.Ordinal);
+                || string.Equals(qualificationRule, VideoRules.Mp4V1RuleId, StringComparison.Ordinal);
         }
 
         //◆ Name this execution's own stage under destination, by the same rule ExpectedStage validates, so one

@@ -120,13 +120,6 @@ namespace Mega.Tests.ProductGoals
             Dictionary<string, string> read = runner.CompleteEnvironment();
             read["MEGA_DATA_ROOT"] = cohort.SharedDataRoot;
             read["MEGA_PUBLICATION_ROOT"] = cohort.SharedPublicationRoot;
-            read["MEGA_REVIEW_MAX_CONCURRENT_READS"] = "4";
-            read["MEGA_REVIEW_PAGE_ITEMS"] = "4096";
-            read["MEGA_REVIEW_PAGE_BYTES"] = "8388608";
-            read["MEGA_REVIEW_SOURCE_PAGE_FACTS"] = "2048";
-            read["MEGA_REVIEW_SOURCE_PAGE_BYTES"] = "65536";
-            read["MEGA_REVIEW_OUTPUT_BUFFER_BYTES"] = "65536";
-            read["MEGA_REVIEW_MAX_OUTPUT_BYTES"] = "33554432";
             string activation;
             using (JsonDocument located = Read(runner, read, "locate", "--execution", execution,
                 "--max-items", "2", "--max-bytes", "1048576"))

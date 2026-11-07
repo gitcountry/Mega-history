@@ -10,10 +10,15 @@ using System.Threading.Tasks;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecution.Settles_ExecutionObligations;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
+using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
+using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
+using Mega.TestExecutionReview.Serves_ReviewReads;
 using Mega.Tests.TestFacilities.Controls_FileOplocks;
 using Xunit;
 
@@ -180,16 +185,117 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         }
 
         //◆ The real background recovery, through the public worker factory only, over this root with its own real
-        //◆ record courses and reader and the shared pure union. The owners its later arms reach are not supplied.
+        //◆ record courses and reader and the shared pure union.
+        //◆ The later arms are still not this claim's subject, but construction now requires every collaborator
+        //◆ the shipping composition supplies, so each is stated as what it actually is here: the real frame
+        //◆ cleanup over this root, which removes only frames no accepted window or retained still promises; the
+        //◆ two global native retirements, which own nothing in this claim and so truthfully answer Retired; and
+        //◆ an encoder, qualifier, assessor, owned-process reader and host clock whose own standings all stay
+        //◆ UNESTABLISHED, so nothing is encoded, certified, assessed, identified or stamped by them.
+        //◇ No port here answers a success it did not establish, so none can carry a false green; and none
+        //◇ throws, because this composition does legitimately reach its media request once a job is rebuilt —
+        //◇ the activation this root's own producer wrote freezes resolved policy terms.
+        //◇ The readers and assessor are local ports rather than this box's real public offers because those
+        //◇ offers live in Composition projects this test home does not reference, and adding references is not
+        //◇ this change's business. Their unestablished answers reproduce exactly what this claim disclosed
+        //◇ before, when the same collaborators were passed as null.
         private static IRecovery Worker(StorageRoot root, string rootPath)
         {
             ExecutionFactsOffer facts = ExecutionFactsBox.Create(TimeProvider.System, MaximumRowBytes);
-            var options = new WorkerOptions(root, rootPath, TimeSpan.FromSeconds(30), 16, TimeSpan.FromSeconds(1),
-                null, TimeProvider.System);
+            var options = new WorkerOptions(root, rootPath, 16, null, TimeProvider.System);
             WorkerObligationsOffer worker = ExecutionObligationsBox.CreateWorker(options, facts.Courses, facts.Read,
-                facts.Outcome, CaptureBox.CreateWindowUnion(), null, null, null, null, null, null, null, null, null);
+                facts.Outcome, CaptureBox.CreateWindowUnion(),
+                CaptureBox.CreateCleanup(new CaptureOptions(root, TimeProvider.System)), new UnstartedEncoder(),
+                new UnstartedVideoRetirement(), new UnstartedQualification(),
+                new UnstartedQualificationRetirement(), new UnassessedCompleteness(),
+                new NoOwnedSelf(), new NoHostReading());
             Assert.NotNull(worker.Recovery);
             return worker.Recovery;
+        }
+
+        //◆ The media surfaces this claim composes without starting any of their native work, and the two global
+        //◆  native retirements it owns nothing for. Each answers its own standing truthfully: an unestablished
+        //◆  media answer certifies nothing and publishes nothing, and Retired is the honest standing of an owner
+        //◆  that never started. None of them can report a success it did not establish.
+        private sealed class UnstartedEncoder : IVideoProcessing
+        {
+            public VideoProcessingAnswer ProcessVideo(ProcessVideoRequest request, CancellationToken cancellation)
+            {
+                return new VideoProcessingAnswer(VideoProcessingStatus.Unavailable, null,
+                    VideoPendingReason.Unknown, null, null);
+            }
+
+            public VideoProcessingAnswer VerifyExisting(VideoVerificationRequest request,
+                CancellationToken cancellation)
+            {
+                return new VideoProcessingAnswer(VideoProcessingStatus.Unavailable, null,
+                    VideoPendingReason.Unknown, null, null);
+            }
+        }
+
+        private sealed class UnstartedQualification : IRepresentationQualification
+        {
+            public QualificationResult QualifyRepresentation(QualificationRequest request,
+                CancellationToken cancellation)
+            {
+                return new QualificationResult(QualificationStatus.Unavailable, QualificationRefusal.None);
+            }
+        }
+
+        private sealed class UnstartedVideoRetirement : IVideoRetirement
+        {
+            public VideoRetirement Retire(MonotonicCut cut, CancellationToken cancellation)
+            {
+                return new VideoRetirement(VideoRetirementStatus.Retired, null, null, null);
+            }
+        }
+
+        private sealed class UnstartedQualificationRetirement : IQualificationRetirement
+        {
+            public QualificationRetirement Retire(MonotonicCut cut, CancellationToken cancellation)
+            {
+                return QualificationRetirement.Retired;
+            }
+        }
+
+        //◆ An assessment this claim never establishes: no completeness is decided here, so nothing is finalized
+        //◆  on one, exactly as this case disclosed when it supplied no assessor at all.
+        private sealed class UnassessedCompleteness : IEvidenceCompleteness
+        {
+            public CompletenessAssessment Assess(CompletenessFacts facts)
+            {
+                return new CompletenessAssessment(EvidenceCompleteness.Owed,
+                    ImmutableArray<CoverageItem>.Empty, null);
+            }
+        }
+
+        //◆ No self identity established for this scope, so this worker names no producer identity of its own
+        //◆  and writes none — the honest absence this claim always had, now from a present reader.
+        private sealed class NoOwnedSelf : IOwnedProcessRead
+        {
+            public OwnedMembers ReadMembers(OwnedScope scope)
+            {
+                return new OwnedMembers(null, ImmutableArray<ProcessRef>.Empty);
+            }
+        }
+
+        //◆ No clock reading and no process standing established: a fact this worker authors carries no stamp it
+        //◆  did not read, and no participant observation is recorded from an unestablished reading.
+        private sealed class NoHostReading : IHostObservation
+        {
+            public ClockReading ReadClock() { return null; }
+
+            public ObserveProcessesResult ObserveProcesses(ObserveProcessesRequest request,
+                CancellationToken cancellation)
+            {
+                return new ObserveProcessesResult(ReadingStatus.Unavailable,
+                    ImmutableArray<ProcessStanding>.Empty);
+            }
+
+            public MachineSampleResult SampleMachine(MachineSampleRequest request, CancellationToken cancellation)
+            {
+                throw new InvalidOperationException("this claim samples no machine");
+            }
         }
 
         //◆ One real live producer of this execution: it activates, records its own boundary cause and one window,

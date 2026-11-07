@@ -39,6 +39,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //◆ composition; the pure rules stay the one home of the initial values until an authored set or reset wins.
         private TimeSpan _timeout;
         private string _timeoutSource;
+        //◆ The execution's ambient verification point, beside the ambient operation setting and owned the same
+        //◆ way: one authored setting row raises it, and any accepted timeout set or reset clears it. It is not a
+        //◆ second budget and never replaces _timeout or its source.
+        private bool _point;
 
         private string _sessionId;
         private int _sessionOccurrence;
@@ -58,6 +62,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         private string _pendingSessionId;
         private TimeSpan _pendingTimeout;
         private string _pendingTimeoutSource;
+        private bool _pendingPoint;
         private bool _pendingAdmitted;
         //◆ This request's answer is the record's own already stored result for its exact command. It stands on the
         //◆ frozen request, not on one call's local work, so a later equal request re-reads that same stored command
@@ -76,6 +81,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         private string _lastSessionId;
         private TimeSpan _lastTimeout;
         private string _lastTimeoutSource;
+        private bool _lastPoint;
         private LineAnswer _lastAnswer;
 
         //◆ One immutable loss-to-command pair, published and read as a single reference so a concurrent reader can
@@ -97,6 +103,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         internal TimeSpan CurrentTimeout { get { return _timeout; } }
         internal string CurrentTimeoutSource { get { return _timeoutSource; } }
+        internal bool CurrentPoint { get { return _point; } }
         internal string CurrentSessionId { get { return _sessionId; } }
 
         //◆ The exact observed pair of the one active session, or absent while none is established.
@@ -157,6 +164,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             _pendingSessionId = _sessionId;
             _pendingTimeout = _timeout;
             _pendingTimeoutSource = _timeoutSource;
+            _pendingPoint = _point;
             _pendingAdmitted = false;
         }
 
@@ -187,6 +195,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             _lastSessionId = _pendingSessionId;
             _lastTimeout = _pendingTimeout;
             _lastTimeoutSource = _pendingTimeoutSource;
+            _lastPoint = _pendingPoint;
             _lastMeaning = _pendingAdmission.Meaning;
             _lastAnswer = answer;
             _pendingBinding = null;
@@ -209,7 +218,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             if (!string.Equals(_pendingRequestId, requestId)) return LineReplayStanding.Absent;
             if (!SameBinding(_pendingBinding, binding)) return LineReplayStanding.Conflict;
             ProtectedCommandMeaning proposed = AuthoredCommandRules.Prepare(line, _pendingSessionId,
-                _pendingTimeout, _pendingTimeoutSource).Meaning;
+                _pendingTimeout, _pendingTimeoutSource, _pendingPoint).Meaning;
             return AuthoredCommandRules.SameRequest(_pendingAdmission.Meaning, proposed)
                 ? LineReplayStanding.Exact : LineReplayStanding.Conflict;
         }
@@ -224,7 +233,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             if (!string.Equals(_lastRequestId, requestId)) return LineReplayStanding.Absent;
             if (!SameBinding(_lastBinding, binding)) return LineReplayStanding.Conflict;
             ProtectedCommandMeaning proposed = AuthoredCommandRules.Prepare(line, _lastSessionId, _lastTimeout,
-                _lastTimeoutSource).Meaning;
+                _lastTimeoutSource, _lastPoint).Meaning;
             if (!AuthoredCommandRules.SameRequest(_lastMeaning, proposed)) return LineReplayStanding.Conflict;
             answer = _lastAnswer;
             return LineReplayStanding.Exact;
@@ -361,10 +370,20 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             _sessionOccurrence = 0;
         }
 
+        //◆ An accepted timeout set or reset wins the ambient budget and its source, and clears the verification
+        //◆ point with them: one authored setting owns both, so no point survives a line that just restated the
+        //◆ execution's own budget.
         internal void AcceptTimeout(TimeSpan timeout, string source)
         {
             _timeout = timeout;
             _timeoutSource = source;
+            _point = false;
+        }
+
+        //◆ Raise the ambient verification point and leave the budget and its source exactly as they stand.
+        internal void AcceptPoint()
+        {
+            _point = true;
         }
 
         private static bool SameBinding(ExecutionBinding accepted, ExecutionBinding proposed)

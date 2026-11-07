@@ -38,11 +38,15 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             var table = new PageTable();
             var losses = new BoundaryLosses();
             Cleanup = new BrowserRetirement(Processes, Chrome, Operations, table, losses, Host, Clock);
-            Pages = new PageLifecycle(Host, Frames, Chrome, Record, Operations, Cleanup, table, losses, Launch, Clock);
+            //◆ The real pattern mechanism, not a substitute: it is this unit's own stateless local type with no
+            //◆  external technology behind it, so a case asking about pattern meaning asks the actual engine.
+            Patterns = new TextPatternMatch();
+            Pages = new PageLifecycle(Host, Frames, Chrome, Patterns, Record, Operations, Cleanup, table, losses, Launch, Clock);
         }
 
         internal ArmedTimerClock Clock { get; }
         internal CallLog Log { get; }
+        internal TextPatternMatch Patterns { get; }
         internal ScriptedChromeProvider Chrome { get; }
         internal ScriptedHostObservation Host { get; }
         internal ScriptedEffectAuthorization Record { get; }
@@ -89,6 +93,29 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         internal PerformRequest Read(SessionRef session, CommandIntent intent, string target, ImmutableArray<string> expected, TimeSpan interval, TimeSpan bound)
         {
             return new PerformRequest(session, intent, target, null, expected, null, interval, Cut(bound), intent == CommandIntent.VerifyCollection ? new BrowserReadSelection(BrowserReadKind.TableRow, "Key", "row", ImmutableArray.Create("Column")) : intent == CommandIntent.WaitCondition ? new BrowserReadSelection(BrowserReadKind.Visibility, null, null, ImmutableArray<string>.Empty) : intent == CommandIntent.VerifyProperty ? new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty) : BrowserReadSelection.None);
+        }
+
+        //◆ One pure read request as the engine issues it: no attempt, no expected value, no poll interval, and the
+        //◆ single-observation rule its own intent carries. The bound is the whole budget it still runs under.
+        internal PerformRequest Getter(SessionRef session, string target, BrowserReadSelection selection,
+            TimeSpan bound)
+        {
+            return new PerformRequest(session, CommandIntent.ObserveValue, target, null,
+                ImmutableArray<string>.Empty, null, TimeSpan.Zero, Cut(bound), selection, true);
+        }
+
+        //◆ One comparing property verification frozen single, as the converted check issues it or as the ambient
+        //◆ verification point freezes it: the same request the engine already issues, with the mode, the
+        //◆ comparison and polarity its frozen meaning decided, and no poll interval.
+        internal PerformRequest SingleVerification(SessionRef session, string target,
+            ImmutableArray<string> expected, TimeSpan bound, MatchRule match = MatchRule.OrdinalEquals,
+            bool negated = false, BrowserReadSelection selection = null)
+        {
+            return new PerformRequest(session, CommandIntent.VerifyProperty, target, null, expected, null,
+                TimeSpan.Zero, Cut(bound),
+                selection ?? new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                    ImmutableArray<string>.Empty),
+                true, match, negated);
         }
 
         internal RetireBrowserRequest Retire(TimeSpan bound)

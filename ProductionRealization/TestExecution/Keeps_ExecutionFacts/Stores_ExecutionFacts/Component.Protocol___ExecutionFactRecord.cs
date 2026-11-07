@@ -5,7 +5,9 @@ using System;
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 {
@@ -32,6 +34,14 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆  Evidence fact that names a command is judged against it without any Commands read or row lookup.
         //◇ Published, like the prefixes and handles, before the compare-and-set that marks this course open.
         private ExecutionBinding _binding;
+        //◆ The format this course's Evidence stream states, set alongside the Evidence handle by the acquisition
+        //◆  that established it. Every Evidence append and every Evidence row read back at its locator uses it.
+        private RecordFormat _evidenceFormat = RecordFactPayloads.WriteFormat;
+        //◆ The format this course's Commands stream states, set alongside the Commands handle by the accepted Open
+        //◆  that established it. A command row read back at its own locator is decoded by it, because the command
+        //◆  meaning's layout differs between formats. Appends need no such choice: only a live course appends a
+        //◆  command fact, and the Live gate below admits only a stream stating the format this cut writes.
+        private RecordFormat _commandsFormat = RecordFactPayloads.WriteFormat;
 
         internal ExecutionFactRecord(IRecordFiles files, IRecordRetirement retirement, RecordCourseState state,
             TimeProvider time, long maximumRowBytes)
@@ -47,10 +57,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆  receives its own head frame, an existing one is replayed so every accepted fact, the accepted activation
         //◆  and the latched terminal are restored before any new append. A torn or damaged stream refuses the open and
         //◆  leaves the bytes untouched; repair is owed and never happens here.
-        //◆ Open never touches Evidence: it opens no second handle, writes no second head and answers a null Evidence
-        //◆  prefix. That absence is lazy, not a claim that Evidence is empty and healthy; the first actual Evidence
-        //◆  operation establishes it under the Evidence slot. An unreachable or damaged Evidence stream therefore
-        //◆  cannot refuse an open, and ordinary Commands never waits for Evidence I/O.
+        //◆ Open never touches Evidence: it opens no second handle and writes no second head; the first actual
+        //◆  Evidence operation establishes it under the Evidence slot. An unreachable or damaged Evidence stream
+        //◆  therefore cannot refuse an open, and ordinary Commands never waits for Evidence I/O.
         public RecordOpenAnswer Open(ExecutionBinding binding, RecordOpenPurpose purpose, MonotonicCut cut,
             CancellationToken cancellation)
         {
@@ -88,6 +97,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     if (!answer.CommandsClosed || !answer.EvidenceClosed) return answer;
                     _commandsFile = null;
                     _evidenceFile = null;
+                    _evidenceFormat = RecordFactPayloads.WriteFormat;
+                    _commandsFormat = RecordFactPayloads.WriteFormat;
                     _binding = null;
                     _state.MarkRetired();
                     return answer;
@@ -471,11 +482,15 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆  binding this course's own open established, folded as the filesystem folds the execution identity. A
         //◆  foreign execution is refused rather than stored, because the caller supplying a reference is not what
         //◆  makes the attribution lawful. A null reference stays null and is never replaced by a current command.
-        //◇ The check reads one immutable field, so it needs no Commands read, no admission map lookup and no lock:
-        //◇ Evidence still never waits on Commands I/O.
+        //◆ A stated origin must be one of the closed set, because a value outside it would encode a code no reader
+        //◆  can decode back into a source. An absent origin is lawful and is NOT refused: it is this row's own
+        //◆  honest statement that its source was never established, which is what keeps a permanent-refusal
+        //◆  disclosure of an invalid row writable rather than permanently refused in turn.
+        //◇ The checks read one immutable field and one closed value, so they need no Commands read, no admission map
+        //◇ lookup and no lock: Evidence still never waits on Commands I/O.
         public FactWriteAnswer RecordGap(GapFact gap, MonotonicCut cut, CancellationToken cancellation)
         {
-            if (gap == null || string.IsNullOrEmpty(gap.Identity))
+            if (gap == null || string.IsNullOrEmpty(gap.Identity) || !StatedOrigin(gap.Origin))
                 return Answer(FactWriteStatus.Refused, RecordFault.Invalid);
             if (!_state.TryBegin(RecordStream.Evidence)) return Answer(FactWriteStatus.Refused, RecordFault.Busy);
             try
@@ -485,10 +500,19 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     return Answer(FactWriteStatus.Refused, RecordFault.ForeignBinding);
                 FactWriteAnswer ready = EvidenceReady(cut, cancellation);
                 if (ready != null) return ready;
-                return WriteEvidenceRow(EvidenceFactKind.Gap, gap.Identity, RecordFactPayloads.BuildGap(gap), cut,
-                    cancellation);
+                return WriteEvidenceRow(EvidenceFactKind.Gap, gap.Identity,
+                    RecordFactPayloads.BuildGap(gap, _evidenceFormat), cut, cancellation);
             }
             finally { _state.EndOperation(RecordStream.Evidence); }
+        }
+
+        //◆ Absent, or one declared EvidenceSourceKind. Out of range is refused at this boundary rather than written
+        //◆  as a code, and is never quietly folded to the unestablished value: dropping a producer's own statement
+        //◆  would hide the defect that produced it.
+        private static bool StatedOrigin(EvidenceSourceKind? origin)
+        {
+            return !origin.HasValue || (origin.Value >= EvidenceSourceKind.BrowserFrames
+                && origin.Value <= EvidenceSourceKind.FailureVideo);
         }
 
         //◆ Activity nobody could attribute to a command, kept exactly as observed, in its own independent Evidence
@@ -667,9 +691,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             finally { _state.EndOperation(RecordStream.Evidence); }
         }
 
-        //◆ Preserve what a worker observed about one input frame: removed, still present, or unreadable, with its
-        //◆  own raw reason. The named job must already hold an accepted terminal standing of Completed, because an
-        //◆  irrecoverable job never produced the output that stands in for the frame.
+        //◆ Preserve one input frame's established absence, with its own raw reason. The named job must already
+        //◆  hold an accepted terminal standing of Completed, because an irrecoverable job never produced the
+        //◆  output that stands in for the frame.
         //◇ The worker owns the deletion, the completed-output qualification and the retained-still exclusion.
         //◇ Accepting this observation is not permission to delete anything, and Record rebuilds no catalogue of
         //◇ removed frames to second-guess the frame the worker selected.
@@ -693,6 +717,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 if (settled == null) return Answer(WriteStatusOf(standing, fault), fault);
                 if (settled.JobProgress == null || settled.JobProgress.Standing != JobStanding.Completed)
                     return Answer(FactWriteStatus.Refused, RecordFault.PrerequisiteMissing);
+                //◇ Checked only for a key that does NOT yet stand, so an accepted row — including a historical
+                //◇ one of another disposition — still reaches the unchanged convergence and conflict law below.
+                if (absence.Absence != Disposition.Absent
+                    && _state.EvidenceRow(EvidenceKey(EvidenceFactKind.InputAbsence, absence.FrameId)) == null)
+                    return Answer(FactWriteStatus.Refused, RecordFault.Invalid);
                 return WriteEvidenceRow(EvidenceFactKind.InputAbsence, absence.FrameId,
                     RecordFactPayloads.BuildAbsence(absence), cut, cancellation);
             }
@@ -719,7 +748,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             FrameScan frame = RecordFraming.AuthenticateRow(head.Bytes, tail.Bytes, row, _maximumRowBytes);
             if (frame.Outcome != FrameScanOutcome.Frame)
             { standing = FileIoStanding.Failed; fault = DamageFault(frame.Outcome); return null; }
-            RecordedEvidenceDecode decoded = RecordFactPayloads.DecodeEvidence(frame.Payload, frame.Sequence);
+            RecordedEvidenceDecode decoded = RecordFactPayloads.DecodeEvidence(frame.Payload, frame.Sequence,
+                _evidenceFormat);
             if (!decoded.Valid) { standing = FileIoStanding.Failed; fault = RecordFault.Corrupt; return null; }
             return decoded.Fact;
         }
@@ -1003,12 +1033,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆  stage, then answer with the pair re-validated from that copy. Both streams are copied under this
         //◆  course's own slots, so a close while the copy acts is refused rather than reporting retirement, and
         //◆  another execution's course is untouched.
-        //◆ The answer's prefixes carry the original Binding, SourceId, End, LastSequence and ChainDigest, because
-        //◆  each copied stream's own head frame still states the origin it was written for; only the read root
-        //◆  differs. Nothing is reserialized, no whole stream is held in memory, and the authenticated walk is one
-        //◆  forward pass per file rather than a scan from genesis per frame.
-        //◇ This proves the raw pair alone. It decides no artifact membership, copies no retained payload, and
-        //◇ certifies no configured publication.
+        //◆ Each copied stream's own head frame still states the origin it was written for, so only the read root
+        //◆  differs from the supplied prefixes. Nothing is reserialized, no whole stream is held in memory, and the
+        //◆  authenticated walk is one forward pass per file rather than a scan from genesis per frame.
+        //◇ It decides no artifact membership and copies no retained payload.
         public SourceRead CopyStablePrefixes(RecordPrefix commands, RecordPrefix evidence, StorageRoot stage,
             MonotonicCut cut, CancellationToken cancellation)
         {
@@ -1333,7 +1361,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             ScanFacts facts;
             RecordPrefix trusted;
             RecordPrefix commandsPrefix = Scan(commandsFile, binding, RecordStream.Commands, commandsOpen.Length,
-                -1, true, cut, cancellation, out standing, out fault, out facts, out trusted, out _);
+                -1, true, cut, cancellation, out standing, out fault, out facts, out trusted,
+                out bool unsupportedFormat);
             //◆ Only an exclusive recovery open may drop a torn tail, and only the one the walk itself proved. A live
             //◆  open answers exactly as it always has: Repaired leaves the walk's own standing and fault untouched
             //◆  for every stop it may not repair, including every stop of a live course.
@@ -1346,11 +1375,22 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 if (commandsPrefix == null)
                 {
                     Release(commandsFile, cut, cancellation);
-                    return Unopened(OpenStatusOf(repairStanding, repairFault), repairFault);
+                    return Unopened(OpenStatusOf(repairStanding, repairFault), repairFault,
+                        unsupportedFormat);
                 }
+            }
+            //◆ A live course records onto this stream, so it requires the format this cut writes: a retained older
+            //◆  stream is completed by recovery instead, which reads and appends in that stream's own shape. The
+            //◆  refusal happens before any append and releases the exclusion this attempt took, so the retained
+            //◆  bytes are left exactly as they are and no other writer is locked out by the refused attempt.
+            if (purpose == RecordOpenPurpose.Live && facts.Format != RecordFactPayloads.WriteFormat)
+            {
+                Release(commandsFile, cut, cancellation);
+                return Unopened(RecordOpenStatus.Refused, RecordFault.Invalid, true);
             }
             _commandsFile = commandsFile;
             _purpose = purpose;
+            _commandsFormat = facts.Format;
             _binding = commandsPrefix.Binding;
             _state.AcceptPrefix(commandsPrefix);
             _state.MarkOpened();
@@ -1378,10 +1418,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 return Answer(WriteStatusOf(opened.Standing, opened.Fault), opened.Fault);
             FileIoStanding standing;
             RecordFault fault;
-            ScanFacts ignored;
+            ScanFacts stated;
             RecordPrefix trusted;
             RecordPrefix prefix = Scan(file, binding, RecordStream.Evidence, opened.Length, -1, true, cut,
-                cancellation, out standing, out fault, out ignored, out trusted, out _);
+                cancellation, out standing, out fault, out stated, out trusted, out _);
             //◆ The lazy Evidence acquisition takes the same repair as the Commands open, under the same purpose and
             //◆  the same single-writer exclusion over this execution's own second file, because it is the same
             //◆  acquiring walk of a stream this course exclusively owns.
@@ -1397,6 +1437,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     return Answer(WriteStatusOf(repairStanding, repairFault), repairFault);
                 }
             }
+            //◆ This stream's own format, taken from the head this acquisition read or appended, and published with
+            //◆  the handle it belongs to: a retained older Evidence stream is extended in its own shape.
+            _evidenceFormat = stated.Format;
             _evidenceFile = file;
             _state.AcceptPrefix(prefix);
             return null;
@@ -1470,9 +1513,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             if (length == 0 && limit < 0)
             {
                 RecordPrefix head = AppendHead(file, binding, stream, cut, cancellation, out standing, out fault);
-                if (head != null) facts = new ScanFacts(null, null, null, null);
+                if (head != null)
+                    facts = new ScanFacts(RecordFactPayloads.WriteFormat, null, null, null, null);
                 return head;
             }
+            RecordFormat format = RecordFactPayloads.WriteFormat;
             long at = 0;
             string chain = RecordFraming.GenesisChainDigest;
             long lastSequence = -1;
@@ -1489,7 +1534,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     standing = FileIoStanding.Failed;
                     fault = DamageFault(scan.Outcome);
                     trusted = Retained(scan.Outcome, limit, bound, stream, sourceId, at, lastSequence, chain);
-                    if (trusted != null) facts = new ScanFacts(activation, handoff, finalized, finalizedCommands);
+                    if (trusted != null) facts = new ScanFacts(format, activation, handoff, finalized, finalizedCommands);
                     return null;
                 }
                 if (limit >= 0 && at + RecordFraming.FrameBytes(scan.PayloadLength) > limit)
@@ -1503,7 +1548,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     standing = FileIoStanding.Failed;
                     fault = DamageFault(frame.Outcome);
                     trusted = Retained(frame.Outcome, limit, bound, stream, sourceId, at, lastSequence, chain);
-                    if (trusted != null) facts = new ScanFacts(activation, handoff, finalized, finalizedCommands);
+                    if (trusted != null) facts = new ScanFacts(format, activation, handoff, finalized, finalizedCommands);
                     return null;
                 }
                 if (frame.Sequence != lastSequence + 1) { standing = FileIoStanding.Failed; fault = RecordFault.Corrupt; return null; }
@@ -1520,6 +1565,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     if (stated.Stream != stream) { standing = FileIoStanding.Failed; fault = RecordFault.ForeignBinding; return null; }
                     bound = Named(stated, binding, out bool agrees);
                     if (!agrees) { standing = FileIoStanding.Failed; fault = RecordFault.ForeignBinding; return null; }
+                    format = stated.Format;
                     sourceId = frame.PayloadDigest;
                 }
                 else if (stream == RecordStream.Commands)
@@ -1533,14 +1579,14 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     if (stated.Kind == CommandFactKind.Activation)
                     {
                         RecordedCommandDecode decoded = RecordFactPayloads.DecodeCommand(frame.Payload,
-                            frame.Sequence);
+                            frame.Sequence, format);
                         if (!decoded.Valid) { standing = FileIoStanding.Failed; fault = RecordFault.Corrupt; return null; }
                         activation = decoded.Fact.Activation;
                     }
                     else if (stated.Kind == CommandFactKind.Handoff)
                     {
                         RecordedCommandDecode release = RecordFactPayloads.DecodeCommand(frame.Payload,
-                            frame.Sequence);
+                            frame.Sequence, format);
                         if (!release.Valid)
                         { standing = FileIoStanding.Failed; fault = RecordFault.Corrupt; return null; }
                         handoff = release.Fact.Handoff;
@@ -1552,7 +1598,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     else if (stated.Kind == CommandFactKind.Finalized)
                     {
                         RecordedCommandDecode settled = RecordFactPayloads.DecodeCommand(frame.Payload,
-                            frame.Sequence);
+                            frame.Sequence, format);
                         if (!settled.Valid)
                         { standing = FileIoStanding.Failed; fault = RecordFault.Corrupt; return null; }
                         finalized = settled.Fact.Finalized;
@@ -1586,7 +1632,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
             if (sourceId == null) { standing = FileIoStanding.Failed; fault = RecordFault.Corrupt; return null; }
             if (limit >= 0 && at != limit) { standing = FileIoStanding.Failed; fault = RecordFault.Corrupt; return null; }
-            facts = new ScanFacts(activation, handoff, finalized, finalizedCommands);
+            facts = new ScanFacts(format, activation, handoff, finalized, finalizedCommands);
             return new RecordPrefix(bound, stream, sourceId, at, lastSequence, chain);
         }
 
@@ -1713,7 +1759,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             if (tail.Standing != FileIoStanding.Completed) { standing = ReadStop(tail, out fault); return null; }
             FrameScan frame = RecordFraming.AuthenticateRow(head.Bytes, tail.Bytes, row, _maximumRowBytes);
             if (frame.Outcome != FrameScanOutcome.Frame) { standing = FileIoStanding.Failed; fault = DamageFault(frame.Outcome); return null; }
-            RecordedCommandDecode decoded = RecordFactPayloads.DecodeCommand(frame.Payload, frame.Sequence);
+            RecordedCommandDecode decoded = RecordFactPayloads.DecodeCommand(frame.Payload, frame.Sequence,
+                _commandsFormat);
             if (!decoded.Valid || decoded.Fact.Command == null) { standing = FileIoStanding.Failed; fault = RecordFault.Corrupt; return null; }
             return decoded.Fact.Command;
         }
@@ -2165,9 +2212,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return IssueStatus.Refused;
         }
 
-        private static RecordOpenAnswer Unopened(RecordOpenStatus status, RecordFault fault)
+        private static RecordOpenAnswer Unopened(RecordOpenStatus status, RecordFault fault,
+            bool unsupportedFormat = false)
         {
-            return new RecordOpenAnswer(status, fault, null, null, null);
+            return new RecordOpenAnswer(status, fault, null, null, null, unsupportedFormat);
         }
 
         //◆ The one category these mappings share: whether a fault rejects what the caller named, or reports an
@@ -2248,6 +2296,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             private long _at;
             private string _chain;
             private long _sequence;
+            //◆ The format this pass decodes rows by, taken from this stream's own head frame once this walk has
+            //◆  authenticated it, and null until then. Nullable so that no row can be decoded by a default format
+            //◆  that nothing stated, across the page boundary this reader resumes over.
+            private RecordFormat? _format;
 
             internal CommandReader(IRecordFile file, RecordPrefix prefix, long maximumRowBytes)
             {
@@ -2292,8 +2344,19 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     _sequence = frame.Sequence;
                     _at = _at + frameBytes;
                     bytes = bytes + frameBytes;
-                    if (frame.Sequence == 0) continue;
-                    RecordedCommandDecode decoded = RecordFactPayloads.DecodeCommand(frame.Payload, frame.Sequence);
+                    if (frame.Sequence == 0)
+                    {
+                        //◆ The head states the shape of every row this pass goes on to decode, so it is read here
+                        //◆  rather than skipped. A head this cut does not establish damages the read: the rows
+                        //◆  after it would otherwise be decoded by a format nothing stated.
+                        StreamHeadDecode stated = RecordFactPayloads.DecodeStreamHead(frame.Payload);
+                        if (!stated.Valid) return Damaged(FrameScanOutcome.Corrupt, page, held);
+                        _format = stated.Format;
+                        continue;
+                    }
+                    if (!_format.HasValue) return Damaged(FrameScanOutcome.Corrupt, page, held);
+                    RecordedCommandDecode decoded = RecordFactPayloads.DecodeCommand(frame.Payload, frame.Sequence,
+                        _format.Value);
                     if (!decoded.Valid) return Damaged(FrameScanOutcome.Corrupt, page, held);
                     page[held] = decoded.Fact;
                     held++;
@@ -2349,6 +2412,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             private long _at;
             private string _chain;
             private long _sequence;
+            //◆ The format this pass decodes rows by, taken from this stream's own head frame once this walk has
+            //◆  authenticated it, and null until then. Nullable so that no row can be decoded by a default format
+            //◆  that nothing stated, across the page boundary this reader resumes over.
+            private RecordFormat? _format;
 
             internal EvidenceReader(IRecordFile file, RecordPrefix prefix, long maximumRowBytes)
             {
@@ -2393,8 +2460,19 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     _sequence = frame.Sequence;
                     _at = _at + frameBytes;
                     bytes = bytes + frameBytes;
-                    if (frame.Sequence == 0) continue;
-                    RecordedEvidenceDecode decoded = RecordFactPayloads.DecodeEvidence(frame.Payload, frame.Sequence);
+                    if (frame.Sequence == 0)
+                    {
+                        //◆ The head states the shape of every row this pass goes on to decode, so it is read here
+                        //◆  rather than skipped. A head this cut does not establish damages the read: the rows
+                        //◆  after it would otherwise be decoded by a format nothing stated.
+                        StreamHeadDecode stated = RecordFactPayloads.DecodeStreamHead(frame.Payload);
+                        if (!stated.Valid) return Damaged(FrameScanOutcome.Corrupt, page, held);
+                        _format = stated.Format;
+                        continue;
+                    }
+                    if (!_format.HasValue) return Damaged(FrameScanOutcome.Corrupt, page, held);
+                    RecordedEvidenceDecode decoded = RecordFactPayloads.DecodeEvidence(frame.Payload, frame.Sequence,
+                        _format.Value);
                     if (!decoded.Valid) return Damaged(FrameScanOutcome.Corrupt, page, held);
                     page[held] = decoded.Fact;
                     held++;

@@ -7,6 +7,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
@@ -41,8 +42,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //◆  retirement looks at it again — announce, pin, one challenge, verify — once per admitted pass and without
     //◆  waiting, inside the one lease its first admitted cut opened, and always before the disposal that would end
     //◆  the subject. A start that staged no channel at all can only be honestly Owed, and says so.
-    //◇ The old no-Node restriction was this file's own SDK-specific rule, not a product guarantee; Root's
-    //◇  Playwright choice supersedes it, and the driver is named here instead of being dropped.
     //◆ One launch attempt per provider: once a launch was submitted, whatever its outcome (refused, failed,
     //◆  expired, unknown, or a browser later lost), no later Open launches again; those Opens answer Failed
     //◆  (browser-not-connected) or Closed (browser-lost). A new browser needs a new provider.
@@ -53,11 +52,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //◆  task of this file's own, never on a caller's thread. Every SDK callback enters and leaves a counted section;
     //◆  Retire answers Done only when the ledger is empty, no callback runs, the cut attempt did not throw and every
     //◆  subscription ended. CloseAsync returning, or Dispose returning, is never taken as that join.
-    //◇ Playwright 1.61.0's StdIOTransport.Close shuts the driver's stdin and then waits for its exit with no
+    //◇ This pinned SDK's StdIOTransport.Close shuts the driver's stdin and then waits for its exit with no
     //◇  bound, and its IsClosed can be set before another close's wait finishes, so neither return is a join.
-    //◆ Owed (not proved): that no SDK event reaches a handler after the connection ended. A late callback
-    //◆  only records into retired state: the cast handler is detached and its closed flag stops any enqueue. Proving
-    //◆  that join is left to the Pair.
     //◆ Owed by phase for the driver's own exit: a start that staged no channel, one whose channel never
     //◆  carried an announce, and one whose issued challenge was never answered all leave this provider without an
     //◆  identity it may speak for. Each stays Owed and is named by its phase; none is ever reported as closed.
@@ -69,10 +65,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //◆  pinned only by B1, through ObserveContainedMembers on a held task started after each Open and each completed
     //◆  Navigate, as the scope's exact members for its samplers and retirement; they are never this provider's
     //◆  session members, so a child's routine exit (a renderer swap, a page close) is not a boundary loss here.
-    //◆  Proof limit: the real-child unit tests launch through a test-owned Job launcher, not B1; the B1 launch route
-    //◆  is owed to the Pair.
-    //◆ Every wait reads the received clock: elapsed first, then cancellation; a lapse answers Expired and
-    //◆  a withdrawal leaves the call unsettled (Unknown/CompletionUnknown), its task still held.
     //◆ Admission: every SDK or launch submission, the first of a call and each one after an internal
     //◆  wait, is preceded by Admitted on the call's own cut and token (elapsed first). Once either has ended nothing
     //◆  further is submitted: the call answers Expired or Unknown/CompletionUnknown. Owned cleanup (closing a context
@@ -109,7 +101,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private readonly TimeProvider _time;
         private readonly Func<string> _witnessAsset;
         private readonly object _gate = new object();
-        private readonly List<Task> _pending = new List<Task>();
+        //◆ each entry carries the task and the name of the member that submitted it (the name is diagnostic
+        //◆  only); the ledger's own rules: one entry per Own call, duplicates kept, and each settlement removes
+        //◆  exactly one matching entry.
+        private readonly List<KeyValuePair<Task, string>> _pending = new List<KeyValuePair<Task, string>>();
         private readonly List<SdkPage> _pages = new List<SdkPage>();
         private readonly List<Profile> _profiles = new List<Profile>();
         private int _opens;
@@ -144,11 +139,17 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  or null when no retirement has asked. It decides nothing.
         private string _driverResume;
         private readonly CutAttempts _cut = new CutAttempts();
+        //◆ diagnostic only: the step of its own disconnection the admitted attempt entered last, or null when
+        //◆  none has run. A label is never a completion and decides nothing (see CutPhase).
+        private string _cutPhase;
         private IBrowser _cutBrowser;
         private IBrowser _cutLate;
         private IPlaywright _cutDriver;
         private ProviderDisconnect _disconnect = new ProviderDisconnect(false, null);
         private int _callbacks;
+        //◆ one way: evidence-callback admission closes on the final eligible Done decision and never reopens.
+        //◆  It gates the five evidence callbacks only; the first-disconnect loss observation stays ungated.
+        private bool _evidenceCallbacksClosed;
         private int _losses;
         //◆ the console and page-error callbacks of every page of this provider, in one first-observed order
         //◆  stamped under the one gate below, retained until a reader acknowledges them by cursor and never cleared
@@ -287,13 +288,25 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆  order is load-bearing: after the disposal there is nothing left to answer a challenge.
             ResumeDriverHandshake(cut, cancellation);
             DisconnectOwned();
+            //◆ before the wait this fact can end, not after it: a relayed exit already supplied by the
+            //◆  caller is read here, so a reservation whose only other witness is unobtainable does not spend a
+            //◆  whole cut discovering evidence that arrived with the request. It changes no other prerequisite.
+            LatchAndRecordRelayedDriverExit(retiredScope, retired);
             Ended ended = AwaitQuiet(cut, cancellation);
             int running = Acting();
             //◆ the exact registered driver's own exit is part of this join: a provider that started a
             //◆  driver it could not identify, or whose registered identity has not been observed exited by either
             //◆  of its two evidence routes, never answers Done however quiet its own ledger is.
             ProviderStatus drained = DriverEnded(retiredScope, retired, cut, cancellation);
-            if (ended == Ended.Completed && running == 0 && drained == ProviderStatus.Done) return new ProviderCloseOutcome(ProviderStatus.Done, 0);
+            //◆ the eligible Done answer and the closing of evidence admission are one act: the reading is
+            //◆  retaken under the gate, and work that appeared since the reading above refuses this pass
+            //◆  instead of being reported as none. Nothing is dropped, exempted or shortened by it.
+            if (ended == Ended.Completed && running == 0 && drained == ProviderStatus.Done)
+            {
+                int still;
+                if (CloseEvidenceAdmission(out still)) return new ProviderCloseOutcome(ProviderStatus.Done, 0);
+                return new ProviderCloseOutcome(ProviderStatus.Unknown, still);
+            }
             if (ended == Ended.Completed && running == 0) return new ProviderCloseOutcome(drained, running);
             if (ended == Ended.Cancelled) return new ProviderCloseOutcome(ProviderStatus.Unknown, running);
             return new ProviderCloseOutcome(ProviderStatus.Expired, running);
@@ -1492,6 +1505,27 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             lock (_gate) _driverResume = outcome;
         }
 
+        //◆ The relayed route's whole decision, in one place and used at both points it is needed: when this
+        //◆  provider registered a driver whose exit is not yet observed and the relayed answer is that exact
+        //◆  scope's own Retired with nothing still owned, the exit is latched and the release labelled, because
+        //◆  that label is this provider's disclosure of which route established the exit.
+        //◆ Guard, match, latch and label are one hold of the gate, so no reader can see the exit latched
+        //◆  without its label. Everything under it is pure: the same static comparison, a flag and a string. No
+        //◆  native query, no new state and nothing scheduled, so this is never held across native work.
+        //◆ Nothing is forged: a provider that created no driver, one whose driver is not known yet, and one
+        //◆  whose exit is already observed all leave here having done nothing, so a course that relays nothing
+        //◆  still reaches the pin route in DriverEnded after its joins.
+        private void LatchAndRecordRelayedDriverExit(OwnedScope retiredScope, RetireOwnedResult retired)
+        {
+            lock (_gate)
+            {
+                if (!_driverCreated || _driverExitObserved || _driverProcess == null) return;
+                if (!ScopeRetiredTheDriver(_driverProcess, retiredScope, retired)) return;
+                _driverExitObserved = true;
+                _driverRelease = "scope-retired:" + Named(_driverProcess.Scope);
+            }
+        }
+
         //◆ Done only when this provider started no driver, or the exact registered driver's exit was
         //◆  observed, by either of ScopeRetiredTheDriver's two routes, or — for a driver this provider
         //◆  authenticated and B1 did not adopt — by its own retained pin below. The observation is latched, so a
@@ -1500,20 +1534,20 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  observation reported by two owners, and only one of them still holds a handle by then: once the scope's
         //◆  own retirement has released that pin, this provider's release can only answer NoPin, which establishes
         //◆  nothing. When no fact is relayed the pin route is unchanged and is the only route.
+        //◆ That relayed decision lives in one operation, which this retirement also asked before its quiet
+        //◆  wait; asking it here again is what accepts a driver identified only during those joins.
         private ProviderStatus DriverEnded(OwnedScope retiredScope, RetireOwnedResult retired, MonotonicCut cut, CancellationToken cancellation)
         {
+            //◆ the same one relayed decision as before the quiet wait, asked again here because a driver this
+            //◆  provider only identified during those joins is known by now and its relayed exit is still that
+            //◆  scope's own fact. Asking twice costs one pure comparison and keeps one decision, not two.
+            LatchAndRecordRelayedDriverExit(retiredScope, retired);
             ProcessRef driver;
             bool created;
             bool observed;
             lock (_gate) { driver = _driverProcess; created = _driverCreated; observed = _driverExitObserved; }
             if (!created || observed) return ProviderStatus.Done;
             if (driver == null) return DriverExitedByOwnPin(cut, cancellation);
-            if (ScopeRetiredTheDriver(driver, retiredScope, retired))
-            {
-                lock (_gate) _driverExitObserved = true;
-                RecordDriverRelease("scope-retired:" + Named(driver.Scope));
-                return ProviderStatus.Done;
-            }
             ExitPinRelease released;
             try { released = _processes.ReleaseExited(driver, cut, cancellation); }
             catch (Exception failure)
@@ -1672,17 +1706,24 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             lock (_gate) _driverStanding = standing;
         }
 
-        //◆ the driver identity this provider established, its exact adopted pid and birth, the fixed
-        //◆  categories of its last pin release and last read-only standing, and the phase its retained start
-        //◆  custody is in: for the retirement activity's disclosure, never a cleanup claim and never an exit.
+        //◆ this provider's whole retirement standing, for the retirement activity's disclosure, never a
+        //◆  cleanup claim and never an exit: the driver identity it established, its exact adopted pid and birth,
+        //◆  the fixed categories of its last pin release and last read-only standing, the phase its retained
+        //◆  start custody is in, and — for a retirement that has not reached Done — the ledger, callback, setup
+        //◆  and cut-attempt facts plus each page's own cast, reservation and context-closure standing, each
+        //◆  documented on the helper that composes it. Every part is a snapshot and none of them is a join.
         //◆ The custody phase is what makes a refused retirement readable: none is a start that staged no
         //◆  channel at all, channel is one that never read an announce, pinned is an issued challenge still
         //◆  unanswered, authenticated is this provider's own proved identity awaiting its exit, and released is a
         //◆  custody whose channel and pin are both gone, whether after an observed exit or after a refusal.
         //◆ The adoption secret is deliberately absent. It authenticates one handshake and nothing is
         //◆  served by disclosing it; the birth is the part that identifies the process.
-        internal string ReadDriverIdentity()
+        internal string ReadRetirementDiagnosis()
         {
+            bool cutAdmitted;
+            int cutFaultsEver;
+            string cutLastFault;
+            _cut.ReadAttempts(out cutAdmitted, out cutFaultsEver, out cutLastFault);
             lock (_gate)
             {
                 string adopted = _driverProcess == null
@@ -1698,8 +1739,61 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     + "; standing " + (_driverStanding ?? "not-observed")
                     + "; exitObserved " + (_driverExitObserved ? "true" : "false")
                     + "; custody " + custody
-                    + "; resume " + (_driverResume ?? "not-asked");
+                    + "; resume " + (_driverResume ?? "not-asked")
+                    + "; pending " + PendingLocked()
+                    + "; callbacks " + _callbacks.ToString(CultureInfo.InvariantCulture)
+                    + "; evidenceAdmission " + (_evidenceCallbacksClosed ? "closed" : "open")
+                    + "; setups " + _opens.ToString(CultureInfo.InvariantCulture)
+                    + "; connecting " + Standing(_connecting)
+                    + "; startingDriver " + Standing(_startingDriver)
+                    + "; cutPhase " + (_cutPhase ?? "none")
+                    + "; cutAdmitted " + (cutAdmitted ? "true" : "false")
+                    + "; cutFaultsEver " + cutFaultsEver.ToString(CultureInfo.InvariantCulture) + "/" + (cutLastFault ?? "none")
+                    + "; pages " + PagesLocked();
             }
+        }
+
+        //◆ one task's own reported status, or none when no such task was ever submitted. It is a snapshot of
+        //◆  what the framework says now and never a join: a status is not an outcome anyone here has read.
+        private static string Standing(Task task)
+        {
+            return task == null ? "none" : task.Status.ToString();
+        }
+
+        //◆ Called under the gate. The ledger's own count with its entries grouped by their ACTUAL reported
+        //◆  TaskStatus, so a receipt can say whether this provider's submitted SDK work is waiting to run,
+        //◆  running or already settled while the ledger still holds it.
+        //◆ Each entry is grouped by its submitting member's name and status.
+        //◆ The compiler supplies that name when the work is submitted to the ledger. It names which member asked,
+        //◆  never when the SDK admitted the request, never any ordering against another thread's state, and
+        //◆  never an outcome. Two members of this file may share a simple name; the name is read as written.
+        //◆  The admission fact above (cutAdmitted) remains separate and is not evidence about any entry.
+        private string PendingLocked()
+        {
+            if (_pending.Count == 0) return "0";
+            var grouped = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            foreach (KeyValuePair<Task, string> each in _pending)
+            {
+                string standing = (each.Value ?? "unnamed") + ":"
+                    + (each.Key == null ? "none" : each.Key.Status.ToString());
+                int seen;
+                grouped[standing] = grouped.TryGetValue(standing, out seen) ? seen + 1 : 1;
+            }
+            string described = _pending.Count.ToString(CultureInfo.InvariantCulture) + "[";
+            foreach (KeyValuePair<string, int> group in grouped)
+                described += group.Key + "=" + group.Value.ToString(CultureInfo.InvariantCulture) + ",";
+            return described + "]";
+        }
+
+        //◆ Called under the gate: every page this provider still holds, each with its own retirement
+        //◆  standing, so the cast, the reservation and the context closure are separate facts rather than one
+        //◆  "provider" verdict.
+        private string PagesLocked()
+        {
+            if (_pages.Count == 0) return "0";
+            string described = _pages.Count.ToString(CultureInfo.InvariantCulture) + "[";
+            foreach (SdkPage page in _pages) described += page.RetirementStandingLocked() + "|";
+            return described + "]";
         }
 
         //◆ the call's own remaining budget as whole milliseconds, at least one: every SDK operation is
@@ -1813,10 +1907,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         }
 
         //◆ the connection ends through the browser's own CloseAsync and the driver through the SDK's
-        //◆  Dispose; the transport is the SDK's and is never disposed by this file. The cut runs on a held task of
-        //◆  its own, never on the caller's thread: Retire stays bounded by its cut and counts the cut as acting.
-        //◇ Playwright 1.61.0's transport close waits for the driver's exit without bound, so neither call may run
-        //◇  on a caller's thread.
+        //◆  Dispose; the transport is the SDK's and is never disposed by this file. Those requests are MADE on
+        //◆  this thread, before this call returns, so the owner that stops a peer next cannot get ahead of them;
+        //◆  everything that waits for them, and the blocking disposal itself, runs on the one held task below,
+        //◆  never on the caller's thread. Retire stays bounded by its cut and counts that task as acting.
+        //◇ This pinned SDK's transport close waits for the driver's exit without bound, so no wait on it may
+        //◇  run on a caller's thread.
         //◆ One cut attempt runs at a time (CutAttempts); a later call starts another for an object the last
         //◆  one did not cover, or again after an attempt that threw. A browser stop (B1's kill) that closes the
         //◆  connection before this cut does is not this file's own close and is recorded as a loss.
@@ -1828,7 +1924,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  threw, so a second close cannot fault the later attempt the deferred driver needs.
         private void DisconnectOwned()
         {
-            Task cutting;
+            IBrowser closeBrowser;
+            IBrowser closeLate;
+            IPlaywright disposeDriver;
             lock (_gate)
             {
                 IBrowser late = _connecting != null && _connecting.Status == TaskStatus.RanToCompletion && _connecting.Result != null && !ReferenceEquals(_connecting.Result, _browser) ? _connecting.Result : null;
@@ -1848,9 +1946,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 _cutBrowser = browser;
                 _cutLate = late;
                 _cutDriver = lateDriver;
-                cutting = Task.Run(() => Attempt(askBrowser, askLate, askDriver));
+                closeBrowser = askBrowser;
+                closeLate = askLate;
+                disposeDriver = askDriver;
             }
-            Own(cutting);
+            //◆ outside the gate, and the one task this ledger owns for the whole teardown: its own first
+            //◆  steps run on this thread, so the close requests are made before this call returns.
+            Own(TeardownAsync(closeBrowser, closeLate, disposeDriver));
         }
 
         //◆ Whether the disposal still waits for the answer only that subprocess can give. Called under the
@@ -1868,56 +1970,75 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         //◆ one held cut attempt; its outcome reaches CutAttempts before the task completes, so the ledger
         //◆  never empties ahead of a recorded throw.
-        private void Attempt(IBrowser browser, IBrowser late, IPlaywright driver)
+        //◆ One admitted attempt's whole teardown, ordered by what the SDK's own lifetime requires: both
+        //◆  connections are ASKED to close first, on the caller's thread, before this operation's first await,
+        //◆  so an owner that stops a peer next cannot get ahead of those requests. Both are then awaited,
+        //◆  whatever the other did — and only after that is the driver disposed, because the transport that
+        //◆  disposal ends is the very thing those requests are travelling on. A disposal that lands under an
+        //◆  outstanding request can strand it, so the transport outlives its own async users here.
+        //◆ The FIRST failure is the one kept, the attempt ledger ends on every path before this task
+        //◆  completes, and a start that throws becomes its own faulted task so the step after it still starts.
+        //◆  The disposal's return is never read as the driver's exit, and nothing started here is left
+        //◆  unawaited.
+        private async Task TeardownAsync(IBrowser browser, IBrowser late, IPlaywright driver)
         {
-            try
+            CutPhase("entered");
+            Task closingLate = late == null ? null : StartClose(late, "late");
+            Task closingBrowser = browser == null ? null : StartClose(browser, "browser");
+            Exception failure = await Joined(closingLate, "late-close-awaiting").ConfigureAwait(false);
+            Exception closed = await Joined(closingBrowser, "browser-close-awaiting").ConfigureAwait(false);
+            Task disposing = null;
+            if (driver != null)
             {
-                Cut(browser, late, driver);
+                disposing = Task.Run(() => driver.Dispose());
+                CutPhase("driver-dispose-queued");
             }
-            catch (Exception failure)
-            {
-                _cut.Ended(Describe(failure));
-                return;
-            }
-            _cut.Ended(null);
+            Exception disposed = await Joined(disposing, "driver-dispose-awaiting").ConfigureAwait(false);
+            failure = failure ?? closed ?? disposed;
+            CutPhase(failure == null ? "ended" : "ended-throwing");
+            _cut.Ended(failure == null ? null : Describe(failure));
         }
 
-        //◆ every step runs even when an earlier one threw; the first failure is then thrown. The driver is
-        //◆  disposed last, after both connections were asked to close, and its return is never read as its exit.
-        private void Cut(IBrowser browser, IBrowser late, IPlaywright driver)
-        {
-            Exception failure = null;
-            if (late != null) failure = Quietly(late);
-            if (browser != null)
-            {
-                Exception closed = Quietly(browser);
-                failure = failure ?? closed;
-            }
-            try
-            {
-                if (driver != null) driver.Dispose();
-            }
-            catch (Exception thrown)
-            {
-                failure = failure ?? thrown;
-            }
-            if (failure != null) throw failure;
-        }
-
-        //◆ this provider's own close request: the handler is detached first, so the disconnect this close
-        //◆  raises reaches nobody and is not a loss, while every disconnect before the detach was already recorded.
-        //◆  Answers what CloseAsync faulted with, or null when it completed.
+        //◆ asks one connection to close and answers that request's own task, unawaited. The handler is
+        //◆  detached first, so the disconnect this close raises reaches nobody and is not a loss, while every
+        //◆  disconnect before the detach was already recorded. A synchronous throw becomes this task's own
+        //◆  fault, so a later step still starts; the task is not put in the ledger, because this teardown awaits
+        //◆  it and one aggregate attempt is what the ledger owns.
+        //◆ The two labels are different facts: one says the call is about to be made, the other that it
+        //◆  returned its task. Only the second says this API was actually invoked.
         //◇ Playwright has no Disconnect: CloseAsync is the only public end of a connection, and the measured D3
         //◇  course showed it raises Disconnected while the separately owned Chrome root stays Alive, so it is this
         //◇  file's own cut and not a browser stop.
         //◆ Residual: a genuine loss falling between the detach and the close cannot be told from this own
         //◆  close by any means this file has, so it is not recorded.
-        private Exception Quietly(IBrowser browser)
+        private Task StartClose(IBrowser browser, string which)
         {
+            CutPhase(which + "-close-calling");
             try
             {
                 browser.Disconnected -= OnDisconnected;
-                browser.CloseAsync(new BrowserCloseOptions { Reason = "mega-provider-retire" }).GetAwaiter().GetResult();
+                Task closing = browser.CloseAsync(new BrowserCloseOptions { Reason = "mega-provider-retire" })
+                    ?? Task.FromResult(true);
+                CutPhase(which + "-close-submitted");
+                return closing;
+            }
+            catch (Exception failure)
+            {
+                var refused = new TaskCompletionSource<bool>();
+                refused.SetException(failure);
+                return refused.Task;
+            }
+        }
+
+        //◆ awaits one started step whatever the other steps did and answers its failure, or null when it
+        //◆  succeeded or was never started. It never skips a started step and never rethrows.
+        private async Task<Exception> Joined(Task started, string phase)
+        {
+            if (started == null) return null;
+            CutPhase(phase);
+            try
+            {
+                await started.ConfigureAwait(false);
                 return null;
             }
             catch (Exception failure)
@@ -1926,19 +2047,65 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        //◆ quiet: the ledger is empty, no callback runs, the last cut attempt did not throw, and neither a
-        //◆  connection nor a driver still being acquired is in flight. The SDK's transport is not this file's to
-        //◆  observe, so no socket or receive-task term appears here; the driver's own exit stays owed.
+        //◆ diagnostic only: which step of its own disconnection the admitted attempt entered last, so a
+        //◆  receipt can say where a disconnection that never returned is standing instead of leaving it to be
+        //◆  guessed. One label, written under the gate before each step, read only by this owner's own
+        //◆  disclosure. It decides nothing, waits for nothing and is never a completion: a label says a step was
+        //◆  ENTERED, never that it returned, and the attempt's own admission and faults remain separate facts.
+        private void CutPhase(string phase)
+        {
+            lock (_gate) _cutPhase = phase;
+        }
+
+        //◆ quiet: the ledger is empty, no callback runs, no cut attempt is admitted and the last one did not
+        //◆  throw, and neither a connection nor a driver still being acquired is in flight. The SDK's transport
+        //◆  is not this file's to observe, so no socket or receive-task term appears here; the driver's own exit
+        //◆  stays owed.
+        //◆ The admission is read in THIS critical section, beside the ledger's own snapshot, because an
+        //◆  attempt is admitted under this gate and its task is owned after the gate is released: a reading taken
+        //◆  before entering could see neither, and answer quiet over a teardown that had already begun. Counting
+        //◆  admission and the owned task together covers that whole interval, and overlapping is deliberate -
+        //◆  this answer may never be short.
+        //◇ Lock order is the one this method already used: this gate, then the attempt ledger's own. Every
+        //◇  CutAttempts member takes only that gate and calls nothing out, so no inverse order exists.
         private int Acting()
+        {
+            lock (_gate) return ActingLocked();
+        }
+
+        //◆ the same reading, called under the gate: every term and its reason are the mark above, unchanged.
+        private int ActingLocked()
+        {
+            int acting = _pending.Count + _callbacks;
+            _cut.ReadAttempts(out bool admitted, out _, out _);
+            if (admitted || _cut.Faulted) acting++;
+            if (_connecting != null && !_connecting.IsCompleted) acting++;
+            if (_startingDriver != null && !_startingDriver.IsCompleted) acting++;
+            foreach (SdkPage page in _pages) acting += page.ActingLocked();
+            return acting;
+        }
+
+        //◆ The final eligible Done decision's own critical section, and the only place admission closes: the
+        //◆  quiet reading is taken AGAIN here with this owner's setup count beside it, because the earlier
+        //◆  readings were separate ones, and evidence admission closes only if both are zero. Answering Done is
+        //◆  then the same act as closing that admission, so nothing can be admitted between them.
+        //◆ `_opens` is this owner's own field and cannot rise after retirement began (Open refuses first), so
+        //◆  this conjunct makes the precondition self-contained rather than resting on AwaitQuiet's own reads.
+        //◆ It closes admission for the five EVIDENCE callbacks only. A callback already admitted is
+        //◆  untouched and still counted to its own finally, and the first-disconnect loss observation stays
+        //◆  admissible afterwards (see OnDisconnected), so this is never "no callback ever runs after Done".
+        //◇ Disclosed consequence: TryEndCast's context arm accepts the observed driver exit as a third
+        //◇ witness, so a reservation can be ended with contextClosed false and its close faulted. Closing here
+        //◇ then withholds a later context-closure or page-closure observation; it never fabricates one, and no
+        //◇ duty that gates this answer is stranded, because every page was already quiet.
+        private bool CloseEvidenceAdmission(out int acting)
         {
             lock (_gate)
             {
-                int acting = _pending.Count + _callbacks;
-                if (_cut.Faulted) acting++;
-                if (_connecting != null && !_connecting.IsCompleted) acting++;
-                if (_startingDriver != null && !_startingDriver.IsCompleted) acting++;
-                foreach (SdkPage page in _pages) acting += page.ActingLocked();
-                return acting;
+                acting = ActingLocked();
+                if (acting != 0 || _opens != 0) return false;
+                _evidenceCallbacksClosed = true;
+                return true;
             }
         }
 
@@ -1967,7 +2134,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         //◆ starts an SDK call and holds its task in the ledger until it completes; a synchronous throw
         //◆  becomes that task's fault.
-        private Task Run(Func<Task> start)
+        private Task Run(Func<Task> start, [CallerMemberName] string origin = null)
         {
             Task task;
             try
@@ -1980,11 +2147,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 faulted.SetException(failure);
                 task = faulted.Task;
             }
-            Own(task);
+            Own(task, origin);
             return task;
         }
 
-        private Task<T> Run<T>(Func<Task<T>> start)
+        private Task<T> Run<T>(Func<Task<T>> start, [CallerMemberName] string origin = null)
         {
             Task<T> task;
             try
@@ -2003,23 +2170,35 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 faulted.SetException(failure);
                 task = faulted.Task;
             }
-            Own(task);
+            Own(task, origin);
             return task;
         }
 
-        private void Own(Task task)
+        //◆ origin is the compiler-supplied name of the member that asked for this work, carried only so a
+        //◆  surviving entry can be named; diagnostic only, nothing reads it to decide anything.
+        private void Own(Task task, [CallerMemberName] string origin = null)
         {
             lock (_gate)
             {
                 if (task.IsCompleted) return;
-                _pending.Add(task);
+                _pending.Add(new KeyValuePair<Task, string>(task, origin));
             }
             task.ContinueWith(Settled, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         }
 
+        //◆ removes exactly ONE entry holding this task, the first, which is what this ledger did when it
+        //◆  held tasks alone: a task owned twice therefore still settles twice, once per entry.
         private void Settled(Task task)
         {
-            lock (_gate) _pending.Remove(task);
+            lock (_gate)
+            {
+                for (int at = 0; at < _pending.Count; at++)
+                {
+                    if (!ReferenceEquals(_pending[at].Key, task)) continue;
+                    _pending.RemoveAt(at);
+                    return;
+                }
+            }
         }
 
         //◆ waits for the task, the cut's lapse on the received clock or the caller's withdrawal; elapsed
@@ -2074,9 +2253,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  crash, a kill, a lost driver or one whose cause cannot be told; never "no loss" because Retire was
         //◆  acting. This provider's own close detaches the handler before closing, so its own cut never arrives
         //◆  here, and no thread or time window decides the attribution.
+        //◆ That is also why this entry is NOT gated by the evidence admission Done closes: an arrival after
+        //◆  that detach is from a delegate captured before it and may be genuine, so admitting it late can only
+        //◆  add truth. The observation is monotone and loss-only — the first disconnect with this box's receipt
+        //◆  reading, launching no evidence, effect, resource or task — and it is still counted, so a retirement
+        //◆  in flight joins it.
         private void OnDisconnected(object sender, IBrowser browser)
         {
-            if (!EnterCallback()) return;
+            EnterLossObservation();
             try
             {
                 RecordDisconnect();
@@ -2098,13 +2282,25 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        private bool EnterCallback()
+        //◆ The one admission the five evidence callbacks take, and the one place a late entrant is refused:
+        //◆  the check and the count are the SAME critical section, so a delegate obtained before closure and
+        //◆  preempted on its way here is refused when it arrives. A refusal counts nothing and publishes
+        //◆  nothing, so it cannot be mistaken for an observation; it is also not recorded as a loss, because
+        //◆  this entry is never the loss observation's own route.
+        private bool EnterEvidenceCallback()
         {
             lock (_gate)
             {
+                if (_evidenceCallbacksClosed) return false;
                 _callbacks++;
                 return true;
             }
+        }
+
+        //◆ the loss observation's own entry: counted exactly like an evidence callback and never refused.
+        private void EnterLossObservation()
+        {
+            lock (_gate) _callbacks++;
         }
 
         private void ExitCallback()
@@ -2118,7 +2314,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         }
 
         //◆ a fixed category for a provider code, never free text from the SDK or the page.
-        //◇ Verified of Playwright 1.61.0: PlaywrightException is public, TargetClosedException is internal, no
+        //◇ Verified of this pinned SDK: PlaywrightException is public, TargetClosedException is internal, no
         //◇  Microsoft.Playwright.TimeoutException exists, and an elapsed operation budget arrives as the framework
         //◇  System.TimeoutException. These are the resolved types this file categorizes by; it never reads the
         //◇  SDK's message text, and no category here decides an outcome.
@@ -2174,44 +2370,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             if (text.Length <= DiagnosticCharacters) return text;
             omittedBytes = CountOmittedUtf8(text, DiagnosticCharacters);
             return text.Substring(0, DiagnosticCharacters);
-        }
-
-        //◆ a JPEG's pixel size from its first start-of-frame marker; 0 x 0 when none is found.
-        private static void JpegSize(byte[] jpeg, out int width, out int height)
-        {
-            width = 0;
-            height = 0;
-            if (jpeg == null || jpeg.Length < 4 || jpeg[0] != 0xFF || jpeg[1] != 0xD8) return;
-            int at = 2;
-            while (at + 4 <= jpeg.Length)
-            {
-                if (jpeg[at] != 0xFF)
-                {
-                    at++;
-                    continue;
-                }
-                byte marker = jpeg[at + 1];
-                if (marker == 0xFF)
-                {
-                    at++;
-                    continue;
-                }
-                if (marker == 0xD8 || marker == 0x01 || marker >= 0xD0 && marker <= 0xD7)
-                {
-                    at += 2;
-                    continue;
-                }
-                int length = (jpeg[at + 2] << 8) | jpeg[at + 3];
-                bool frame = marker >= 0xC0 && marker <= 0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC;
-                if (frame && at + 8 < jpeg.Length)
-                {
-                    height = (jpeg[at + 5] << 8) | jpeg[at + 6];
-                    width = (jpeg[at + 7] << 8) | jpeg[at + 8];
-                    return;
-                }
-                if (length < 2) return;
-                at += 2 + length;
-            }
         }
 
         private enum Ended { Completed, Expired, Cancelled }
@@ -2322,20 +2480,29 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     case CommandIntent.ActivateTarget:
                     case CommandIntent.EnterText:
                     case CommandIntent.SelectOption:
+                    case CommandIntent.ReplaceText:
                         //◆ The resolution is a read that costs a round trip, so this call is re-admitted on
                         //◆  its own original cut and token afterwards and its remaining budget is read again before
                         //◆  anything is dispatched. A lapse or withdrawal in that round trip dispatches nothing and is
-                        //◆  never reported as the page's settled negative.
-                        ProviderOperationStatus resolved = Resolved(authoredTarget, cut, cancellation);
-                        if (resolved != ProviderOperationStatus.Completed) return Outcome(resolved, false, resolved == ProviderOperationStatus.Failed ? "target-missing" : "target-unresolved");
+                        //◆  never reported as the page's settled negative, and a target that is not there yet is
+                        //◆  waited for inside that same cut instead of being answered as absent.
+                        string resolution;
+                        ProviderOperationStatus resolved = Resolved(authoredTarget, cut, cancellation, out resolution);
+                        if (resolved != ProviderOperationStatus.Completed) return Outcome(resolved, false, resolution);
                         ProviderOperationStatus readmitted = Admitted(cut, cancellation);
                         if (readmitted != ProviderOperationStatus.Completed) return Outcome(readmitted, false, "not-admitted-after-resolve");
                         ProviderOperationStatus stillHeld = Lost();
                         if (stillHeld != ProviderOperationStatus.Completed) return Outcome(stillHeld, false, "lost-after-resolve");
                         timeout = _owner.Milliseconds(cut);
-                        if (intent == CommandIntent.ActivateTarget) call = _owner.Run(() => _page.ClickAsync(authoredTarget, new PageClickOptions { Timeout = timeout }));
-                        else if (intent == CommandIntent.EnterText) call = _owner.Run(() => _page.Locator(authoredTarget, null).PressSequentiallyAsync(value ?? "", new LocatorPressSequentiallyOptions { Timeout = timeout }));
-                        else call = _owner.Run(() => _page.SelectOptionAsync(authoredTarget, new[] { value ?? "" }, new PageSelectOptionOptions { Timeout = timeout }));
+                        //◆ A replacement is its own bounded course of several dispatches, so it answers from
+                        //◆  there rather than through the single-call settlement below.
+                        if (intent == CommandIntent.ReplaceText) return Replaced(authoredTarget, value, cut, cancellation);
+                        //◆ one strict dispatch through the same locator the resolution counted, so the
+                        //◆  authored text means exactly one thing in this call and the act cannot quietly take a
+                        //◆  first match of several.
+                        if (intent == CommandIntent.ActivateTarget) call = _owner.Run(() => Target(authoredTarget).ClickAsync(new LocatorClickOptions { Timeout = timeout }));
+                        else if (intent == CommandIntent.EnterText) call = _owner.Run(() => Target(authoredTarget).PressSequentiallyAsync(value ?? "", new LocatorPressSequentiallyOptions { Timeout = timeout }));
+                        else call = _owner.Run(() => Target(authoredTarget).SelectOptionAsync(new[] { value ?? "" }, new LocatorSelectOptionOptions { Timeout = timeout }));
                         break;
                     case CommandIntent.ConfigureViewport:
                         int width;
@@ -2358,8 +2525,66 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 return Outcome(Classify(call.Exception, cut), false, "call:" + Describe(call.Exception));
             }
 
+            //◆ One bounded replacement over the one locator the resolution already counted: focus it with a
+            //◆  strict click, select its whole contents, delete that selection, then type the authored text as
+            //◆  key events. Four dispatches, in that order, each once.
+            //◆ Before every step after the first, this browser's liveness and the caller's ORIGINAL cut and token
+            //◆  are read again and the remaining budget is recomputed from that same cut, so a loss, a lapse or a
+            //◆  withdrawal between steps dispatches nothing further. The first step that does not complete ends
+            //◆  the course as itself: nothing is retried, nothing is replayed, no later step is attempted, and no
+            //◆  pause is inserted anywhere.
+            //◆ Delivery is this course's own observation, not an inference from having dispatched: it is observed
+            //◆  once ANY step of the course positively completed, which is exactly what a completed
+            //◆  ActivateTarget already reports for the same strict click. A course whose very first step lapsed
+            //◆  or was withdrawn observed nothing, and that is reported as not observed BESIDE its unsettled
+            //◆  status -- never as an affirmative no-effect, which this provider is in no position to state.
+            //◇ Each step is dispatched through Target(...) afresh for the same reason the single acts are: the
+            //◇ locator is the pinned grammar over the authored text, and resolving once more would be a second
+            //◇ count this course does not make and must not be read as pinning the DOM.
+            private ProviderOperationOutcome Replaced(string authoredTarget, string value, MonotonicCut cut, CancellationToken cancellation)
+            {
+                bool delivered = false;
+                for (int step = 0; step < 4; step++)
+                {
+                    if (step > 0)
+                    {
+                        ProviderOperationStatus held = Lost();
+                        if (held != ProviderOperationStatus.Completed) return Outcome(held, delivered, "replace:lost-before-" + step);
+                        ProviderOperationStatus again = Admitted(cut, cancellation);
+                        if (again != ProviderOperationStatus.Completed) return Outcome(again, delivered, "replace:not-admitted-before-" + step);
+                    }
+                    int remaining = _owner.Milliseconds(cut);
+                    ILocator target = Target(authoredTarget);
+                    Task call = step == 0
+                        ? _owner.Run(() => target.ClickAsync(new LocatorClickOptions { Timeout = remaining }))
+                        : step == 1
+                        ? _owner.Run(() => target.PressAsync("Control+a", new LocatorPressOptions { Timeout = remaining }))
+                        : step == 2
+                        ? _owner.Run(() => target.PressAsync("Backspace", new LocatorPressOptions { Timeout = remaining }))
+                        : _owner.Run(() => target.PressSequentiallyAsync(value ?? "", new LocatorPressSequentiallyOptions { Timeout = remaining }));
+                    Ended ended = _owner.Await(call, cut, cancellation);
+                    if (ended != Ended.Completed) Unsettled(call);
+                    if (ended == Ended.Expired) return Outcome(ProviderOperationStatus.Expired, delivered, "replace:Expired-at-" + step);
+                    if (ended == Ended.Cancelled) return Outcome(ProviderOperationStatus.CompletionUnknown, delivered, "replace:Cancelled-at-" + step);
+                    if (call.Status != TaskStatus.RanToCompletion)
+                        return Outcome(Classify(call.Exception, cut), delivered, "replace:" + Describe(call.Exception) + "-at-" + step);
+                    //◆ Any step of this course that positively completed is an observed delivery, which is the
+                    //◆  same meaning a completed ActivateTarget already has for the identical strict click on the
+                    //◆  identical locator. The click and the selection are real interactions the page can react
+                    //◆  to -- a click, focus or Control+a handler may change the field itself -- so a course that
+                    //◆  completed one of them and then could not go on has delivered something, and saying
+                    //◆  otherwise would record an affirmative no-effect this provider never observed.
+                    delivered = true;
+                }
+                return Outcome(ProviderOperationStatus.Completed, true, "completed");
+            }
+
             //◆ A read observes exactly one target. Text is raw textContent; value is only the native
-            //◆  INPUT/SELECT/TEXTAREA value. Neither null nor an unreadable getter becomes an empty string. A table
+            //◆  INPUT/SELECT/TEXTAREA value; an attribute read is the named DOM attribute of that one element,
+            //◆  distinguishing a set attribute from one that is not set there; a child-element-count read is the
+            //◆  number of that element's own immediate element children as invariant decimal text, counting no text
+            //◆  node and no deeper descendant. Neither null nor an unreadable getter
+            //◆  becomes an empty string. A table
             //◆  is HTML TABLE or role=table, with exactly one all-header row, scoped rows/cells belonging to that
             //◆  closest table/row, equal widths and span attributes absent or exactly literal 1. Header names and
             //◆  keys are ordinal raw text. Data-row ordinals are zero-based in scoped DOM row order, header excluded.
@@ -2369,16 +2594,46 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             {
                 ProviderOperationStatus lost = Lost();
                 if (lost != ProviderOperationStatus.Completed) return Observation(lost, ImmutableArray<CommandDetail>.Empty);
-                if (selection == null || selection.Kind == BrowserReadKind.None || selection.Columns.IsDefault) return Observation(ProviderOperationStatus.Failed, ImmutableArray<CommandDetail>.Empty, "read:unsupported-selection");
+                bool probe = selection != null && (selection.Kind == BrowserReadKind.TextProbeFull
+                    || selection.Kind == BrowserReadKind.TextProbePartial);
+                if (selection == null || selection.Kind == BrowserReadKind.None || selection.Columns.IsDefault
+                    || selection.Kind == BrowserReadKind.Attribute && string.IsNullOrEmpty(selection.AttributeName)
+                    //◆ A probe with either side missing names no predicate, so this provider refuses it here
+                    //◆  rather than evaluating an expression built from an absent operand.
+                    || probe && (selection.ProbeValue == null || selection.ProbeText == null)) return Observation(ProviderOperationStatus.Failed, ImmutableArray<CommandDetail>.Empty, "read:unsupported-selection");
                 ProviderOperationStatus previous = AwaitPrevious(cut, cancellation);
                 if (previous != ProviderOperationStatus.Completed) return Observation(previous, ImmutableArray<CommandDetail>.Empty);
                 ProviderOperationStatus admitted = Admitted(cut, cancellation);
                 if (admitted != ProviderOperationStatus.Completed) return Observation(admitted, ImmutableArray<CommandDetail>.Empty);
-                const string script = @"({target, kind, keyColumn, rowKey, columns}) => {
+                //◆ The two probe kinds ask the browser's own XPath 1.0 engine one fixed predicate, built here from
+                //◆  a fixed template: normalize-space of @value or of the node's text, both sides folded by one
+                //◆  translate over A-Z only, compared by equality (Full) or containment (Partial) over
+                //◆  descendant-or-self. The engine performs the whitespace and case rules, so this box authors no
+                //◆  trim, no \s class and no toLowerCase of its own, and the predicate is the same one the source
+                //◆  scripts already rely on.
+                //◆ Each probe side arrives as an argument VALUE and becomes an XPath string literal through one
+                //◆  bounded quoting step: it is split on the apostrophe and rejoined through concat, so an
+                //◆  apostrophe is quoted data and never breaks the expression. The empty tail argument keeps
+                //◆  concat at its required two arguments for a side with no apostrophe at all. No authored text is
+                //◆  concatenated into the evaluated JavaScript source.
+                //◆ A probe therefore answers one boolean cell and only after a completed evaluation: an engine
+                //◆  that is absent, refuses the expression or answers a non-boolean is unreadable, never false.
+                //◆ A selector-count read is answered FIRST, from the same one evaluation's own matched set, so it
+                //◆  is the only read that reaches an answer without a single element: zero matches is an observed
+                //◆  "0" rather than a missing target, and several matches is that number rather than a refused
+                //◆  ambiguity. It counts whatever the authored target matched, hidden elements included, and asks
+                //◆  the page nothing else. A length that is not a nonnegative integer is unreadable, never zero.
+                //◇ booleanType is XPathResult.BOOLEAN_TYPE, asked for by its value so the predicate is evaluated
+                //◇ as a boolean rather than materialising any node set.
+                const string script = @"(targets, {kind, keyColumn, rowKey, columns, attributeName, probeValue, probeText}) => {
                     const answer = (Code, Row = -1, Values = []) => ({Code, Row, Values});
                     const text = cell => { const value = cell.textContent; if (typeof value !== 'string') throw new Error('unreadable'); return value; };
                     try {
-                        const targets = document.querySelectorAll(target);
+                        if (kind === 9) {
+                            const matched = targets.length;
+                            if (!Number.isInteger(matched) || matched < 0) return answer('query-unreadable');
+                            return answer('observed', 0, [String(matched)]);
+                        }
                         if (targets.length === 0) return answer('target-missing');
                         if (targets.length !== 1) return answer('target-duplicate');
                         const element = targets[0];
@@ -2392,6 +2647,40 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                             const style = getComputedStyle(element), box = element.getBoundingClientRect();
                             const visible = element.isConnected && style.display !== 'none' && style.visibility !== 'hidden' && style.visibility !== 'collapse' && box.width > 0 && box.height > 0;
                             return answer('observed', 0, [visible ? 'true' : 'false']);
+                        }
+                        if (kind === 5) {
+                            const attribute = element.getAttribute(attributeName);
+                            if (attribute === null) return answer('attribute-absent', 0);
+                            return typeof attribute === 'string' ? answer('observed', 0, [attribute]) : answer('query-unreadable');
+                        }
+                        if (kind === 6) {
+                            const children = element.children.length;
+                            if (!Number.isInteger(children) || children < 0) return answer('query-unreadable');
+                            return answer('observed', 0, [String(children)]);
+                        }
+                        if (kind === 7 || kind === 8) {
+                            const upper = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', lower = 'abcdefghijklmnopqrstuvwxyz';
+                            const apostrophe = String.fromCharCode(39), quoted = String.fromCharCode(34, 39, 34);
+                            const literal = given => {
+                                const parts = given.split(apostrophe);
+                                let built = 'concat(';
+                                for (let at = 0; at < parts.length; at++) {
+                                    if (at > 0) built = built + ',' + quoted + ',';
+                                    built = built + apostrophe + parts[at] + apostrophe;
+                                }
+                                return built + ',' + apostrophe + apostrophe + ')';
+                            };
+                            const fold = given => 'translate(' + given + ',' + apostrophe + upper + apostrophe + ',' + apostrophe + lower + apostrophe + ')';
+                            const side = (axis, given) => kind === 7
+                                ? fold('normalize-space(' + axis + ')') + '=' + fold(literal(given))
+                                : 'contains(' + fold('normalize-space(' + axis + ')') + ',' + fold(literal(given)) + ')';
+                            const expression = 'boolean(descendant-or-self::*[' + side('@value', probeValue) + ' or ' + side('.', probeText) + '])';
+                            const owner = element.ownerDocument;
+                            if (!owner || typeof owner.evaluate !== 'function') return answer('query-unreadable');
+                            const booleanType = 3;
+                            const held = owner.evaluate(expression, element, null, booleanType, null).booleanValue;
+                            if (typeof held !== 'boolean') return answer('query-unreadable');
+                            return answer('observed', 0, [held ? 'true' : 'false']);
                         }
                         if (kind !== 4 || !(element.tagName === 'TABLE' || element.getAttribute('role') === 'table')) return answer('table-unsupported');
                         const tableSelector = 'table,[role=table]', rowSelector = 'tr,[role=row]';
@@ -2429,17 +2718,26 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         return answer('observed', ordinal, indices.map(index => text(matched[index])));
                     } catch (_) { return answer('query-unreadable'); }
                 }";
-                //◆ Playwright passes one argument, so the five inputs travel as one object the script
+                //◆ Playwright passes one argument, so the selection's inputs travel as one object the script
                 //◆  destructures; the read's own contract, its outcome codes and its scoping are unchanged.
                 var inputs = new Dictionary<string, object>
                 {
-                    { "target", authoredTarget },
                     { "kind", (int)selection.Kind },
                     { "keyColumn", selection.KeyColumn },
                     { "rowKey", selection.RowKey },
-                    { "columns", selection.Columns.ToArray() }
+                    { "columns", selection.Columns.ToArray() },
+                    //◆ The attribute name travels as one argument value the script reads, so no authored text is
+                    //◆  ever concatenated into the evaluated source.
+                    { "attributeName", selection.AttributeName },
+                    { "probeValue", selection.ProbeValue },
+                    { "probeText", selection.ProbeText }
                 };
-                Task<JsonElement> read = _owner.Run(() => _page.EvaluateAsync<JsonElement>(script, inputs));
+                //◆ one atomic evaluation of this read's own locator: the same pinned grammar the acts use
+                //◆  resolves the authored target, in the one round trip that then decides everything below, and
+                //◆  the matched nodes arrive as the script's first argument. A target of any supported grammar is
+                //◆  therefore a real target here, and absence or ambiguity stays this read's own answer rather
+                //◆  than an unreadable query.
+                Task<JsonElement> read = _owner.Run(() => Target(authoredTarget).EvaluateAllAsync<JsonElement>(script, inputs));
                 Ended ended = _owner.Await(read, cut, cancellation);
                 if (ended != Ended.Completed) Unsettled(read);
                 if (ended == Ended.Expired) return Observation(ProviderOperationStatus.Expired, ImmutableArray<CommandDetail>.Empty);
@@ -2456,35 +2754,56 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (result.ValueKind != JsonValueKind.Object || !result.TryGetProperty("Code", out codeValue) || codeValue.ValueKind != JsonValueKind.String || !result.TryGetProperty("Row", out rowValue) || rowValue.ValueKind != JsonValueKind.Number || !result.TryGetProperty("Values", out values) || values.ValueKind != JsonValueKind.Array || !rowValue.TryGetInt32(out int row)) return Observation(ProviderOperationStatus.CompletionUnknown, ImmutableArray<CommandDetail>.Empty, "read:unreadable-response");
                 string code = codeValue.GetString();
                 bool observed = code == "observed";
+                //◆ An attribute this element does not set is a settled observation of that element, so it carries
+                //◆  its own cell with no text: the one answer that distinguishes a not-set attribute from an
+                //◆  element that is not there, which carries no cell at all.
+                bool attributeAbsent = code == "attribute-absent";
                 bool missing = code == "target-missing" || code == "header-missing" || code == "key-column-missing" || code == "column-missing" || code == "row-missing";
                 bool refused = code == "target-duplicate" || code == "control-unsupported" || code == "table-unsupported" || code == "table-span-unsupported" || code == "header-duplicate" || code == "header-unsupported" || code == "row-shape-unsupported" || code == "row-duplicate";
                 int count = selection.Kind == BrowserReadKind.TableRow ? selection.Columns.Length : 1;
-                if (observed && (row < 0 || values.GetArrayLength() != count)) return Observation(ProviderOperationStatus.CompletionUnknown, ImmutableArray<CommandDetail>.Empty, "read:unreadable-response");
+                if (attributeAbsent && selection.Kind != BrowserReadKind.Attribute) return Observation(ProviderOperationStatus.CompletionUnknown, ImmutableArray<CommandDetail>.Empty, "read:unreadable-response");
+                if ((observed || attributeAbsent) && (row < 0 || values.GetArrayLength() != (observed ? count : 0))) return Observation(ProviderOperationStatus.CompletionUnknown, ImmutableArray<CommandDetail>.Empty, "read:unreadable-response");
                 ClockReading reading = _owner._observation.ReadClock();
-                var compared = new ComparisonCell[observed ? count : 0];
+                var compared = new ComparisonCell[observed ? count : attributeAbsent ? 1 : 0];
                 for (int at = 0; at < compared.Length; at++)
                 {
-                    if (values[at].ValueKind != JsonValueKind.String) return Observation(ProviderOperationStatus.CompletionUnknown, ImmutableArray<CommandDetail>.Empty, "read:unreadable-response");
-                    string column = selection.Kind == BrowserReadKind.TableRow ? selection.Columns[at] : selection.Kind == BrowserReadKind.Visibility ? "visibility" : selection.Kind == BrowserReadKind.ControlValue ? "value" : "text";
-                    compared[at] = new ComparisonCell(row, column, null, Disposition.Observed, values[at].GetString(), null, false);
+                    if (observed && values[at].ValueKind != JsonValueKind.String) return Observation(ProviderOperationStatus.CompletionUnknown, ImmutableArray<CommandDetail>.Empty, "read:unreadable-response");
+                    //◆ Each probe kind names itself, and names the actual predicate: the value OR the text, not
+                    //◆  the text alone, so a recorded cell cannot be read as a plain text observation.
+                    string column = selection.Kind == BrowserReadKind.TableRow ? selection.Columns[at] : selection.Kind == BrowserReadKind.Visibility ? "visibility" : selection.Kind == BrowserReadKind.ControlValue ? "value" : selection.Kind == BrowserReadKind.Attribute ? selection.AttributeName : selection.Kind == BrowserReadKind.ChildElementCount ? "childElementCount" : selection.Kind == BrowserReadKind.TextProbeFull ? "selfOrChildValueOrTextFull" : selection.Kind == BrowserReadKind.TextProbePartial ? "selfOrChildValueOrTextPartial" : selection.Kind == BrowserReadKind.SelectorMatchCount ? "selectorMatchCount" : "text";
+                    compared[at] = new ComparisonCell(row, column, null, observed ? Disposition.Observed : Disposition.Absent, observed ? values[at].GetString() : null, null, false);
                 }
-                var detail = new CommandDetail(selection.Kind == BrowserReadKind.TableRow ? selection.RowKey : authoredTarget, selection.Kind == BrowserReadKind.TableRow ? authoredTarget : null, code, observed ? Disposition.Observed : missing ? Disposition.Absent : Disposition.Unavailable, reading == null ? null : reading.Observed, ImmutableArray.Create(compared));
-                return Observation(observed || missing ? ProviderOperationStatus.Completed : refused ? ProviderOperationStatus.Failed : ProviderOperationStatus.CompletionUnknown, ImmutableArray.Create(detail), "read:" + code);
+                var detail = new CommandDetail(selection.Kind == BrowserReadKind.TableRow ? selection.RowKey : authoredTarget, selection.Kind == BrowserReadKind.TableRow ? authoredTarget : null, code, observed ? Disposition.Observed : missing || attributeAbsent ? Disposition.Absent : Disposition.Unavailable, reading == null ? null : reading.Observed, ImmutableArray.Create(compared));
+                return Observation(observed || missing || attributeAbsent ? ProviderOperationStatus.Completed : refused ? ProviderOperationStatus.Failed : ProviderOperationStatus.CompletionUnknown, ImmutableArray.Create(detail), "read:" + code);
             }
 
             public ScreencastOutcome Subscribe(FrameBounds bounds, SessionRef session, MonotonicCut cut, CancellationToken cancellation)
             {
                 if (bounds == null || session == null) return new ScreencastOutcome(ProviderStatus.Failed, "subscribe:invalid");
+                bool attached;
+                bool retired;
+                bool refused;
                 lock (_owner._gate)
                 {
-                    if (_reserved || _subscribing || _closing || _owner._retired) return new ScreencastOutcome(ProviderStatus.Failed, "subscribe:not-admitted");
-                    _subscribing = true;
+                    attached = _reserved || _subscribing;
+                    retired = _owner._retired;
+                    refused = attached || _closing || retired;
+                    if (!refused) _subscribing = true;
+                }
+                //◆ the two refusals that are not this session's capture failing: another ask already holds or is
+                //◆  taking the reservation, so nothing was lost; and a retired provider, whose stream is already
+                //◆  sealed, so its own retirement answer is the terminal evidence and a later report would be a
+                //◆  late enqueue. Every other unconfirmed ask attempts one report, reservation taken or not.
+                if (refused)
+                {
+                    var denied = new ScreencastOutcome(ProviderStatus.Failed, "subscribe:not-admitted");
+                    return attached || retired ? denied : Unconfirmed(session, denied);
                 }
                 try
                 {
                     Ended admitted = _owner.Admitted(cut, cancellation);
-                    if (admitted != Ended.Completed) return new ScreencastOutcome(admitted == Ended.Expired ? ProviderStatus.Expired : ProviderStatus.Unknown, "subscribe-not-admitted:" + admitted.ToString());
-                    if (!_owner._ingress.BeginSubscription()) return new ScreencastOutcome(ProviderStatus.Failed, "ingress:closed");
+                    if (admitted != Ended.Completed) return Unconfirmed(session, new ScreencastOutcome(admitted == Ended.Expired ? ProviderStatus.Expired : ProviderStatus.Unknown, "subscribe-not-admitted:" + admitted.ToString()));
+                    if (!_owner._ingress.BeginSubscription()) return Unconfirmed(session, new ScreencastOutcome(ProviderStatus.Failed, "ingress:closed"));
                     bool closing;
                     lock (_owner._gate)
                     {
@@ -2494,8 +2813,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         closing = _closing || _castClosed || _owner._retired;
                         if (closing) _castClosed = true;
                     }
-                    if (closing) return new ScreencastOutcome(ProviderStatus.Unknown, "cast:closed-during-setup");
-                    return Subscribing(bounds, cut, cancellation);
+                    if (closing) return Unconfirmed(session, new ScreencastOutcome(ProviderStatus.Unknown, "cast:closed-during-setup"));
+                    return Unconfirmed(session, Subscribing(bounds, cut, cancellation));
                 }
                 finally
                 {
@@ -2664,6 +2983,29 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 lock (_owner._gate) return _close;
             }
 
+            //◆ Called under the owner's gate: this page's own retirement standing as separate facts — the
+            //◆  cast's held-callback count, the stop and detach calls' actual task status, the reservation's two
+            //◆  bits, whether cast admission is closed, whether an end is in flight, which ending course this
+            //◆  page took, whether the context's own closure was observed, this page's requested close task, and
+            //◆  any earlier unsettled call of this page.
+            //◆ Diagnostic only: every one of these is a snapshot, none is a join, and no caller may read a
+            //◆  task status or a flag here as an outcome. It decides nothing and changes nothing.
+            internal string RetirementStandingLocked()
+            {
+                return "cast=" + _castCallbacks.ToString(CultureInfo.InvariantCulture)
+                    + " stop=" + Standing(_castStop)
+                    + " detach=" + Standing(_castDetach)
+                    + " reserved=" + (_reserved ? "true" : "false")
+                    + " ended=" + (_ended ? "true" : "false")
+                    + " subscribing=" + (_subscribing ? "true" : "false")
+                    + " castClosed=" + (_castClosed ? "true" : "false")
+                    + " endPending=" + (_castEndPending ? "true" : "false")
+                    + " endsWithContext=" + (_castEndsWithContext ? "true" : "false")
+                    + " contextClosed=" + (_contextClosed ? "true" : "false")
+                    + " close=" + Standing(_close)
+                    + " unsettled=" + Standing(_unsettled);
+            }
+
             //◆ under the owner's gate: this page's screencast work still acting (a held callback, an
             //◆  unfinished stop or detach, or a reservation not yet ended).
             internal int ActingLocked()
@@ -2712,8 +3054,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
             }
 
-            //◆ ends the reservation after callbacks join and either stop/detach settle or context closure is
-            //◆  observed in provider retirement. The reservation stays owed until ingress accepts the end.
+            //◆ ends the reservation after callbacks join and either stop/detach settle, context closure is
+            //◆  observed in provider retirement, or that retirement latched the exact registered driver's own
+            //◆  exit — which retires a witness that exit made unobtainable, never a join. The reservation stays
+            //◆  owed until ingress accepts the end.
             private Ended AwaitCast(MonotonicCut cut, CancellationToken cancellation)
             {
                 while (true)
@@ -2727,13 +3071,25 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
 
             //◆ non-blocking: ends the reservation once quiet (exactly once); true when none is open.
+            //◆ The context branch takes a third terminal evidence: this provider's own latched exit of the
+            //◆  exact registered driver. Its role is NOT to assert quiet — the four conjuncts below are the
+            //◆  whole safety argument and none of them moves. It retires an unobtainable requirement: once that
+            //◆  driver is gone, the context closure this branch demands can only be reported over its own dead
+            //◆  connection and the requested close can only fault, so the gate is unsatisfiable rather than
+            //◆  slow, and a reservation would stay owed forever with nothing left that could ever end it.
+            //◆ No claim is made that no callback can arrive after that exit: a captured handler may still
+            //◆  enter this process. It cannot enqueue, because EndCast detaches synchronously, OnCastFrame reads
+            //◆  the closed admission under this gate before any delivery, and every entrant is counted here
+            //◆  until its own finally. Done still needs Acting() == 0, which counts this ledger and these
+            //◆  callbacks independently of any relayed answer, so a relayed fact can end a reservation but can
+            //◆  never stand in for a join.
             internal bool TryEndCast()
             {
                 lock (_owner._gate)
                 {
                     if (!_reserved || _ended) return true;
                     bool castEnded = _castEndsWithContext
-                        ? _contextClosed || (_close != null && _close.Status == TaskStatus.RanToCompletion)
+                        ? _contextClosed || (_close != null && _close.Status == TaskStatus.RanToCompletion) || _owner._driverExitObserved
                         : (_castStop == null || _castStop.IsCompleted) && (_castDetach == null || _castDetach.IsCompleted);
                     bool quiet = _castClosed && !_subscribing && !_castEndPending && _castCallbacks == 0 && castEnded;
                     if (!quiet) return false;
@@ -2753,27 +3109,63 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 lock (_owner._gate) _unsettled = call;
             }
 
-            //◆ the settled negative this provider establishes itself, for an acting intent only: Failed
-            //◆  only when the page answered that the selector resolves no node, so nothing was dispatched and the
-            //◆  negative is this provider's own observation. A present or ambiguous count is Completed and the act
-            //◆  follows; any failure of the count itself is CompletionUnknown and nothing is dispatched.
-            //◇ A thrown failure cannot carry this fact. An elapsed budget arrives as the framework
-            //◇  System.TimeoutException, and that an act timed out proves neither that no element matched nor that
-            //◇  nothing was dispatched: an action can begin and not settle. So without this one read before
-            //◇  dispatch, ProviderOperationStatus.Failed would have no truthful source for an acting intent.
-            //◆ It is one count before one act. It never retries, never re-reads after the act, never
-            //◆  inspects SDK message text, and is not performed for Navigate or ConfigureViewport.
-            private ProviderOperationStatus Resolved(string authoredTarget, MonotonicCut cut, CancellationToken cancellation)
+            //◆ one pinned grammar for every top-level target: the SDK's own locator over the authored text,
+            //◆  unchanged. The resolution, all three acts and the read use this one route, so a target cannot
+            //◆  mean one thing to a count and another to the effect or the read it decides.
+            private ILocator Target(string authoredTarget)
             {
-                Task<int> count = _owner.Run(() => _page.Locator(authoredTarget, null).CountAsync());
-                Ended ended = _owner.Await(count, cut, cancellation);
-                if (ended != Ended.Completed)
+                return _page.Locator(authoredTarget, null);
+            }
+
+            //◆ the one resolution before one act, for an acting intent only. It counts this call's own
+            //◆  locator and looks again while that count is zero, inside the caller's own cut: a node that is not
+            //◆  there yet is not a negative about the page. Two or more nodes, observed while that cut is still
+            //◆  open, are the one settled negative this resolution establishes itself (Failed, target-duplicate):
+            //◆  the act is ambiguous, so nothing is dispatched and no first match is taken. Exactly one allows
+            //◆  the single strict act that follows.
+            //◆ Cut precedence is absolute and is read before any count is interpreted: once this call's own
+            //◆  cut has ended, the answer is Expired (a withdrawal, CompletionUnknown) with nothing dispatched,
+            //◆  however many zeroes were observed inside it. A lapsed budget is never laundered into the page's
+            //◆  settled negative; the code then names only what was last observed. Any failure of the count
+            //◆  itself stays unknown, and SDK message text is never inspected, so a generic provider exception
+            //◆  never becomes a claim about the selector.
+            //◇ A thrown failure cannot carry a negative: an elapsed budget arrives as the framework's
+            //◇  TimeoutException, and that an act timed out proves neither that no element matched nor that
+            //◇  nothing was dispatched. This count is therefore the only truthful source of Failed for an acting
+            //◇  intent, and it pins nothing: the DOM may change between it and the act, which is exactly why the
+            //◇  act is strict and is dispatched once, never re-resolved or replayed.
+            private ProviderOperationStatus Resolved(string authoredTarget, MonotonicCut cut, CancellationToken cancellation, out string code)
+            {
+                code = "target-unresolved";
+                while (true)
                 {
-                    Unsettled(count);
-                    return ended == Ended.Expired ? ProviderOperationStatus.Expired : ProviderOperationStatus.CompletionUnknown;
+                    Task<int> count = _owner.Run(() => Target(authoredTarget).CountAsync());
+                    Ended ended = _owner.Await(count, cut, cancellation);
+                    if (ended != Ended.Completed)
+                    {
+                        Unsettled(count);
+                        return ended == Ended.Expired ? ProviderOperationStatus.Expired : ProviderOperationStatus.CompletionUnknown;
+                    }
+                    if (count.Status != TaskStatus.RanToCompletion) return Classify(count.Exception, cut) == ProviderOperationStatus.Expired ? ProviderOperationStatus.Expired : ProviderOperationStatus.CompletionUnknown;
+                    CutEnd end = cut.End(_owner._time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+                    if (end == CutEnd.Withdrawn) return ProviderOperationStatus.CompletionUnknown;
+                    if (end == CutEnd.Expired)
+                    {
+                        if (count.Result == 0) code = "target-missing-at-lapse";
+                        return ProviderOperationStatus.Expired;
+                    }
+                    if (count.Result > 1)
+                    {
+                        code = "target-duplicate";
+                        return ProviderOperationStatus.Failed;
+                    }
+                    if (count.Result == 1)
+                    {
+                        code = "target-present";
+                        return ProviderOperationStatus.Completed;
+                    }
+                    _owner.Pause(EndpointPoll, cut, cancellation);
                 }
-                if (count.Status != TaskStatus.RanToCompletion) return Classify(count.Exception, cut) == ProviderOperationStatus.Expired ? ProviderOperationStatus.Expired : ProviderOperationStatus.CompletionUnknown;
-                return count.Result == 0 ? ProviderOperationStatus.Failed : ProviderOperationStatus.Completed;
             }
 
             //◆ Completed when no earlier unsettled call of this page still acts; otherwise this call's own
@@ -2794,7 +3186,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
 
             //◆ a screencast frame message is never dropped without a trace. A message this callback cannot
-            //◆  turn into an event (an unreadable message or payload, a clock reading that throws, an ack that cannot
+            //◆  turn into an event (an unreadable message, a clock reading that throws, an ack that cannot
             //◆  be submitted) is reported through ingress as a provider Degradation of one known lost frame with
             //◆  unknown source and receipt (stage "frame-unprocessed"). If the ingress call itself throws, the frame's
             //◆  fate there is unknown (it may have been admitted), so the report carries no count (stage
@@ -2803,12 +3195,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆  trailing, not a loss. Residuals: a report that ingress itself throws on cannot be delivered by any
             //◆  course this callback has; and a message too malformed to carry its sessionId cannot be acknowledged, so
             //◆  Chrome sends no further frames for it. The callback never throws into the SDK's receive loop.
+            //◆ The per-message cost that remains here is the SDK's own message handling, this one property
+            //◆  read, the base64 text copy and the acknowledgement; a sample whose text cannot be decoded is not a
+            //◆  provider report but ingress's own refused sample, because only selection decodes.
             //◇ Playwright subscribes per CDP event name, so the event's own name replaces the message
             //◇  filter, and the acknowledgement has no fire-and-forget overload: its task is held in the ledger.
             private void OnCastFrame(object sender, JsonElement? message)
             {
                 if (message == null) return;
-                _owner.EnterCallback();
+                if (!_owner.EnterEvidenceCallback()) return;
                 bool open;
                 SessionRef session;
                 ICDPSession cast;
@@ -2833,8 +3228,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     }
                     ClockReading reading = _owner._observation.ReadClock();
                     JsonElement encoded;
-                    byte[] jpeg = data.TryGetProperty("data", out encoded) && encoded.ValueKind == JsonValueKind.String ? Convert.FromBase64String(encoded.GetString()) : null;
-                    FrameEvent produced = reading == null ? Unstamped(session) : Frame(session, jpeg, data, reading);
+                    string image = data.TryGetProperty("data", out encoded) && encoded.ValueKind == JsonValueKind.String ? encoded.GetString() : null;
+                    FrameEvent produced = reading == null ? Unstamped(session) : Frame(session, image, data, reading);
                     handedToIngress = true;
                     _owner._ingress.Enqueue(produced);
                 }
@@ -2851,11 +3246,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
             //◆ a frame's represented point is its local receipt reading; the browser's own timestamp is
             //◆  the image's production UTC only, never a tick in this clock domain.
-            private static FrameEvent Frame(SessionRef session, byte[] jpeg, JsonElement data, ClockReading reading)
+            //◆ The event carries the message's own base64 text, copied out of the message here: nothing of
+            //◆  the provider message outlives this callback, and this callback neither decodes that text nor reads the
+            //◆  image's pixel size, which the delivery activity does for the frame its cadence selects.
+            private static FrameEvent Frame(SessionRef session, string image, JsonElement data, ClockReading reading)
             {
-                int width;
-                int height;
-                JpegSize(jpeg, out width, out height);
                 ObservationTime receipt = reading.Observed;
                 Disposition utc = Disposition.Unavailable;
                 DateTimeOffset produced = default(DateTimeOffset);
@@ -2868,8 +3263,32 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     utc = Disposition.Observed;
                 }
                 var source = new ObservationTime(receipt.ClockDomain, false, 0, receipt.ReceiptTick, utc, produced, produced, TimeShape.Point, receipt.Precision);
-                ImmutableArray<byte> image = jpeg == null ? default(ImmutableArray<byte>) : ImmutableArray.Create(jpeg);
-                return new FrameEvent(FrameEventKind.Frame, session.ExecutionId, session, image, width, height, source, null, null);
+                return new FrameEvent(FrameEventKind.Frame, session.ExecutionId, session, image, source, null, null);
+            }
+
+            //◆ an ask this call did not confirm, whether or not it reached the reservation: the cast never
+            //◆  started, so capture for this session is unestablished and this one attempted report is the only
+            //◆  trace of it. Count, extent and receipt stay unknown - a failed start proves no lost frame and no
+            //◆  missing interval - and the caller's answer is returned unchanged.
+            //◆ One attempt, best effort, never throwing: the ingress decides admission by its own order and
+            //◆  this answer is deliberately not read, so a sealed or never-bound queue leaves the inability
+            //◆  undisclosed rather than retried or written elsewhere. A Done answer attempts nothing.
+            private ScreencastOutcome Unconfirmed(SessionRef session, ScreencastOutcome outcome)
+            {
+                if (outcome.Status == ProviderStatus.Done || session == null) return outcome;
+                try
+                {
+                    //◆ the typed reason carries what the stage text cannot: a summary omits provider stage
+                    //◆  text and counts only its bytes, so StartUnconfirmed beside Provider is the only way a
+                    //◆  reader of that summary can still tell an unestablished attachment from a counted
+                    //◆  provider loss. Count, extent and receipt stay unknown either way.
+                    var loss = new FrameLoss(FrameLossStage.Provider, FrameLossGroup.Ordinary, FrameLossReason.Provider | FrameLossReason.StartUnconfirmed, 0, false, 1, 1, 0, false, null, null, null, null, 0);
+                    _owner._ingress.Enqueue(new FrameEvent(FrameEventKind.Degradation, session.ExecutionId, session, null, null, "subscribe-unconfirmed", loss));
+                }
+                catch (Exception)
+                {
+                }
+                return outcome;
             }
 
             //◆ best effort, never throwing: reports a frame message that could not be completed as a
@@ -2883,7 +3302,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     FrameLoss loss = handedToIngress
                         ? new FrameLoss(FrameLossStage.Provider, FrameLossGroup.Ordinary, FrameLossReason.Provider, 0, false, 1, 1, 0, false, null, null, null, null, 0)
                         : new FrameLoss(FrameLossStage.Provider, FrameLossGroup.Ordinary, FrameLossReason.Provider, 1, true, 1, 0, 0, false, null, null, null, null, 0);
-                    _owner._ingress.Enqueue(new FrameEvent(FrameEventKind.Degradation, session.ExecutionId, session, default(ImmutableArray<byte>), 0, 0, null, handedToIngress ? "enqueue-failed" : "frame-unprocessed", loss));
+                    _owner._ingress.Enqueue(new FrameEvent(FrameEventKind.Degradation, session.ExecutionId, session, null, null, handedToIngress ? "enqueue-failed" : "frame-unprocessed", loss));
                 }
                 catch (Exception)
                 {
@@ -2895,7 +3314,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             private static FrameEvent Unstamped(SessionRef session)
             {
                 var loss = new FrameLoss(FrameLossStage.Provider, FrameLossGroup.Ordinary, FrameLossReason.Provider, 1, true, 1, 0, 0, false, null, null, null, null, 0);
-                return new FrameEvent(FrameEventKind.Degradation, session.ExecutionId, session, default(ImmutableArray<byte>), 0, 0, null, "receipt-unread", loss);
+                return new FrameEvent(FrameEventKind.Degradation, session.ExecutionId, session, null, null, "receipt-unread", loss);
             }
 
             //◆ actual SDK response metadata only; no body, headers or asynchronous callback work.
@@ -2905,7 +3324,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆  omitted-byte companion and the message version are unchanged for the readers of that form.
             private void OnResponse(object sender, IResponse args)
             {
-                lock (_owner._gate) { _owner.EnterCallback(); _httpCallbacks++; }
+                lock (_owner._gate) { if (!_owner.EnterEvidenceCallback()) return; _httpCallbacks++; }
                 bool accounted = false;
                 try
                 {
@@ -3076,7 +3495,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◇  is renewed at every operation boundary and renewing an unacknowledged event's budget would drop it.
             private void Record(string kind, string text)
             {
-                lock (_owner._gate) { _owner.EnterCallback(); _consoleCallbacks++; _owner._consoleActing++; _owner._consoleEverAttached = true; }
+                lock (_owner._gate) { if (!_owner.EnterEvidenceCallback()) return; _consoleCallbacks++; _owner._consoleActing++; _owner._consoleEverAttached = true; }
                 bool accounted = false;
                 try
                 {
@@ -3114,7 +3533,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◇  and it is counted like every other SDK callback so retirement joins it.
             private void OnContextClosed(object sender, IBrowserContext args)
             {
-                _owner.EnterCallback();
+                if (!_owner.EnterEvidenceCallback()) return;
                 try
                 {
                     lock (_owner._gate) _contextClosed = true;
@@ -3138,7 +3557,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆ a crash marks the closure as never Mega's own, even when a Close event came first.
             private void Closed(bool crash)
             {
-                _owner.EnterCallback();
+                if (!_owner.EnterEvidenceCallback()) return;
                 try
                 {
                     ClockReading reading = _owner._observation.ReadClock();

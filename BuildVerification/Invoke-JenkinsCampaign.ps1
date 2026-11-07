@@ -157,9 +157,17 @@ if($Course -eq 'LocalHttp'){
  }
  $runArchive=Join-Path $workspacePath ('run\'+$RunId)
  New-Item -ItemType Directory -Path $runArchive -Force|Out-Null
- # Archives the owned run temp verbatim (case root + sealed oracle record + raw launcher stdout/stderr); no
- # second copy of anything already there.
- Copy-Item -LiteralPath $temp -Destination (Join-Path $runArchive 'giga-temp') -Recurse
+ $oracleFiles=@(Get-ChildItem -LiteralPath $temp -File -Filter 'giga-vs1-oracle-*.json' -ErrorAction SilentlyContinue)
+ $launcherOut=@(Get-ChildItem -LiteralPath $temp -File -Filter 'giga-launcher-*.out' -ErrorAction SilentlyContinue)
+ $launcherErr=@(Get-ChildItem -LiteralPath $temp -File -Filter 'giga-launcher-*.err' -ErrorAction SilentlyContinue)
+ $pinFiles=@(Get-ChildItem -LiteralPath $temp -File -Filter 'giga-pin-head-*.out*' -ErrorAction SilentlyContinue)
+ # Keep the case and its evidence siblings. The temporary runtime stage is a launch input.
+ $tempArchive=Join-Path $runArchive 'giga-temp'
+ New-Item -ItemType Directory -Path $tempArchive|Out-Null
+ Copy-Item -LiteralPath $caseRoot.FullName -Destination $tempArchive -Recurse
+ foreach($file in ($oracleFiles+$launcherOut+$launcherErr+$pinFiles)){
+  Copy-Item -LiteralPath $file.FullName -Destination $tempArchive
+ }
  foreach($leaf in @('receipt.json','receipt.md','results.trx','stdout.txt','stderr.txt','command.txt','listing.json')){
   $from=Join-Path $source ('runs\'+$runName+'\'+$leaf)
   if(Test-Path -LiteralPath $from -PathType Leaf){$destination=Join-Path $runArchive ('course-'+$leaf);if(Test-Path -LiteralPath $destination){throw 'receipt destination collision'};Copy-Item -LiteralPath $from -Destination $destination}
@@ -169,18 +177,19 @@ if($Course -eq 'LocalHttp'){
  # course's own 'course-receipt.json' etc. already use.
  $caseFolderRelative='giga-temp/'+$caseRoot.Name
  function GigaLeafLink([string]$name){ if(Test-Path -LiteralPath (Join-Path $caseRoot.FullName $name) -PathType Leaf){ $caseFolderRelative+'/'+$name } else { $null } }
- $oracleFiles=@(Get-ChildItem -LiteralPath $temp -File -Filter 'giga-vs1-oracle-*.json' -ErrorAction SilentlyContinue)
- $launcherOut=@(Get-ChildItem -LiteralPath $temp -File -Filter 'giga-launcher-*.out' -ErrorAction SilentlyContinue)
- $launcherErr=@(Get-ChildItem -LiteralPath $temp -File -Filter 'giga-launcher-*.err' -ErrorAction SilentlyContinue)
  # -Include with -Recurse silently matches every file (not just the given extensions) under Windows
  # PowerShell 5.1's literal-path provider behavior; filter the real extension explicitly instead.
  $caseFiles=@(Get-ChildItem -LiteralPath $caseRoot.FullName -Recurse -File -ErrorAction SilentlyContinue)
  $stillFiles=@($caseFiles|Where-Object{$_.Extension -ceq '.jpg' -or $_.Extension -ceq '.jpeg' -or $_.Extension -ceq '.png'})
  function CaseMediaLink($Files){ if(@($Files).Count -ne 1){return $null}; $caseFolderRelative+'/'+$Files[0].FullName.Substring($caseRoot.FullName.Length+1).Replace('\','/') }
+ $resourcePages=@(Get-ChildItem -LiteralPath $caseRoot.FullName -File -Filter 'review-series-*.out' |
+  Where-Object { $_.Name -cmatch '^review-series-[1-9][0-9]{0,8}\.out$' } |
+  Sort-Object { [int]$_.BaseName.Substring('review-series-'.Length) } |
+  ForEach-Object { $caseFolderRelative+'/'+$_.Name })
  $links=[ordered]@{
   video=(GigaLeafLink 'soft-failure-video.mp4');still=(CaseMediaLink $stillFiles)
   rows=(GigaLeafLink 'giga-course-rows.txt');overview=(GigaLeafLink 'giga-course-overview.txt')
-  resources=(GigaLeafLink 'giga-course-series.txt')
+  resources=(GigaLeafLink 'giga-course-series.txt');resourcePages=$resourcePages
   finalWait=(GigaLeafLink 'giga-course-final.txt');transcript=(GigaLeafLink 'giga-walking-course.txt')
   oracleRecord=if(@($oracleFiles).Count -eq 1){'giga-temp/'+$oracleFiles[0].Name}else{$null}
   launcherStdout=if(@($launcherOut).Count -eq 1){'giga-temp/'+$launcherOut[0].Name}else{$null}
@@ -200,18 +209,41 @@ if($Course -eq 'LocalHttp'){
  function EvidenceLine([string]$Label,$Relative){
   if($Relative){'<li><a href="'+(HtmlText $Relative)+'">'+(HtmlText $Label)+'</a></li>'}else{'<li>'+(HtmlText $Label)+': not available</li>'}
  }
+ #◇ Sha here is this exact archived file's own digest, computed once at archiving time -- it never claims
+ #◇ MP4 container/decode correctness was verified; see Invoke-JenkinsEvidence.ps1's matching Render note.
+ function VideoEvidenceLine([string]$Label,$Relative,[string]$AbsolutePath){
+  if(-not $Relative){return '<li>'+(HtmlText $Label)+': not available</li>'}
+  $note=''
+  if($AbsolutePath -and (Test-Path -LiteralPath $AbsolutePath -PathType Leaf)){
+   $length=(Get-Item -LiteralPath $AbsolutePath).Length
+   $note=' SHA256 '+(HtmlText (Sha $AbsolutePath))+', '+$length+' bytes. Download video; if Jenkins blocks playback, save it and open locally. Not a decode/container check.'
+  }
+  '<li><a href="'+(HtmlText $Relative)+'">'+(HtmlText $Label)+'</a>'+$note+'</li>'
+ }
  $html=New-Object Text.StringBuilder
  [void]$html.Append('<!doctype html><meta charset="utf-8"><title>Giga run '+(HtmlText $RunId)+'</title><h1>Giga run '+(HtmlText $RunId)+'</h1>')
  [void]$html.Append('<p>Test '+(HtmlText $case)+'<br>Build '+(HtmlText $env:JOB_NAME)+' #'+(HtmlText $env:BUILD_NUMBER)+' / run '+(HtmlText $RunId)+'<br>')
- [void]$html.Append('Declared stimulus: '+(HtmlText $Stimulus)+'<br>Observed outcome: exit code '+$actualExit+', VSTest verdict '+(HtmlText $receipt.verdict)+'</p>')
- if($failureMessage){[void]$html.Append('<h2>Actual failure message</h2><pre>'+(HtmlText $failureMessage)+'</pre>')}
+ [void]$html.Append('Declared stimulus: '+(HtmlText $Stimulus)+'<br>Observed outcome: exit code '+$actualExit+', VSTest verdict '+(HtmlText $receipt.verdict)+'<br><a href="'+(HtmlText $buildUri.AbsoluteUri)+'">Jenkins build status</a></p>')
+ if($failureMessage){
+  $summary=($failureMessage -split '\r?\n',2)[0].Trim()
+  if($summary.Length -gt 512){$summary=$summary.Substring(0,512)+'...'}
+  [void]$html.Append('<h2>Test failure</h2><p>'+(HtmlText $summary)+'</p>')
+ }
  [void]$html.Append('<h2>Evidence</h2><ul>')
- [void]$html.Append((EvidenceLine 'Failure video' $links.video))
+ $videoAbsolute=$null;if($links.video){$videoAbsolute=Join-Path $caseRoot.FullName 'soft-failure-video.mp4'}
+ [void]$html.Append((VideoEvidenceLine 'Failure video' $links.video $videoAbsolute))
  [void]$html.Append((EvidenceLine 'Still image' $links.still))
- [void]$html.Append((EvidenceLine 'Public execution rows/timeline' $links.rows))
+ [void]$html.Append((EvidenceLine 'Public timeline and browser diagnostics (session and observation times)' $links.rows))
  [void]$html.Append((EvidenceLine 'Overview' $links.overview))
  # Resource samples have their own public series view, separate from rows and overview.
- [void]$html.Append((EvidenceLine 'Resource observations (public series, including clocks and gaps)' $links.resources))
+ [void]$html.Append((EvidenceLine 'Resource observations (all returned pages as text)' $links.resources))
+ if($links.resourcePages.Count){
+  [void]$html.Append('<li>Resource read outputs, in read order. Follow all pages. An empty page alone does not establish that no samples were recorded.<ol>')
+  foreach($page in $links.resourcePages){
+   [void]$html.Append((EvidenceLine (Split-Path $page -Leaf) $page))
+  }
+  [void]$html.Append('</ol></li>')
+ }
  [void]$html.Append((EvidenceLine 'GIGA business oracle record' $links.oracleRecord))
  [void]$html.Append((EvidenceLine 'Actual test result (TRX)' $links.testResult))
  [void]$html.Append((EvidenceLine 'Acceptance receipt' $links.receipt))
@@ -220,7 +252,6 @@ if($Course -eq 'LocalHttp'){
  [void]$html.Append((EvidenceLine 'Giga launcher stdout' $links.launcherStdout))
  [void]$html.Append((EvidenceLine 'Giga launcher stderr' $links.launcherStderr))
  [void]$html.Append('<li><a href="'+(HtmlText $links.rawDiagnostics)+'/">Raw diagnostic directory (whole case root)</a></li></ul>')
- [void]$html.Append('<h2>Browser console</h2><p>No friendly time-based projection is available for this course; see the raw diagnostic directory above for the actual captured output.</p>')
  Set-Content -LiteralPath (Join-Path $runArchive 'giga-index.html') -Value $html.ToString() -Encoding utf8 -NoNewline
  Write-Output ('MEGA_GIGA_HUMAN '+$buildUri.AbsoluteUri+'artifact/run/'+$RunId+'/giga-index.html')
  Write-Output ('MEGA_GIGA_FRONT_DOOR '+$buildUri.AbsoluteUri+'artifact/run/'+$RunId+'/mega-giga-run.json')

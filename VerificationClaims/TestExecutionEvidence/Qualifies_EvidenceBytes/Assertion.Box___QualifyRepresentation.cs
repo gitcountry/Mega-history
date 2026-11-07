@@ -1,8 +1,7 @@
-//◆ Checks public qualification/retirement with real candidate reads and platform decoding.
+//◆ Checks public qualification/retirement with real rooted candidate reads and platform decoding.
 //◆ Best-known arts: public-contract integration tests.
-//◇ Minimal sufficiency: owned files/inline values and injected clock; no private-unit shortcut.
+//◇ Minimal sufficiency: owned candidate files and injected clock; no private-unit shortcut.
 using System;
-using System.Collections.Immutable;
 using System.IO;
 using System.Security.Cryptography;
 using System.Threading;
@@ -31,11 +30,11 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
                     string outside = Path.Combine(Path.GetDirectoryName(root.Path), "outside.jpg");
                     foreach (string locator in new[] { missing, outside })
                     {
-                        QualificationResult result = box.Qualification.QualifyRepresentation(TimedJpegRequest(Located(locator), jpeg, Cut(TimeProvider.System)), CancellationToken.None);
+                        QualificationResult result = box.Qualification.QualifyRepresentation(TimedJpegRequest(locator, jpeg, Cut(TimeProvider.System)), CancellationToken.None);
                         AssertAnswer(QualificationStatus.Unavailable, QualificationRefusal.None, result);
                     }
                     string present = root.Write("present.jpg", jpeg);
-                    Assert.Equal(QualificationStatus.Qualified, box.Qualification.QualifyRepresentation(TimedJpegRequest(Located(present), jpeg, Cut(TimeProvider.System)), CancellationToken.None).Status);
+                    Assert.Equal(QualificationStatus.Qualified, box.Qualification.QualifyRepresentation(TimedJpegRequest(present, jpeg, Cut(TimeProvider.System)), CancellationToken.None).Status);
                 }
                 finally
                 {
@@ -57,9 +56,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
                 {
                     using (new FileStream(file, FileMode.Open, FileAccess.Write, FileShare.ReadWrite))
                     {
-                        AssertAnswer(QualificationStatus.Unavailable, QualificationRefusal.Changed, box.Qualification.QualifyRepresentation(TimedJpegRequest(Located(file), jpeg, Cut(TimeProvider.System)), CancellationToken.None));
+                        AssertAnswer(QualificationStatus.Unavailable, QualificationRefusal.Changed, box.Qualification.QualifyRepresentation(TimedJpegRequest(file, jpeg, Cut(TimeProvider.System)), CancellationToken.None));
                     }
-                    Assert.Equal(QualificationStatus.Qualified, box.Qualification.QualifyRepresentation(TimedJpegRequest(Located(file), jpeg, Cut(TimeProvider.System)), CancellationToken.None).Status);
+                    Assert.Equal(QualificationStatus.Qualified, box.Qualification.QualifyRepresentation(TimedJpegRequest(file, jpeg, Cut(TimeProvider.System)), CancellationToken.None).Status);
                 }
                 finally
                 {
@@ -68,8 +67,10 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
             }
         }
 
+        //◆ A Qualified answer reports no measurements of its own, so what proves the real decoder measured THIS
+        //◆  candidate is the bound either side of its exact size: 63x40 and 64x39 are over bound, 64x40 is not.
         [Fact]
-        public void QualifyRepresentation_QualifiesARealJpeg_InlineOrFromAFile()
+        public void QualifyRepresentation_QualifiesARealJpeg_OnlyWithinItsOwnMeasuredDimensions()
         {
             using (var root = new OwnedEvidenceRoot())
             {
@@ -78,17 +79,11 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
                 EvidenceBytesOffer box = QualifiesEvidenceBytesSetup.Compose(root.Path, TimeProvider.System);
                 try
                 {
-                    foreach (CandidateSource source in new[] { Inline(jpeg), Located(file) })
-                    {
-                        QualificationResult result = box.Qualification.QualifyRepresentation(JpegRequest(source, jpeg, Bounds), CancellationToken.None);
-                        Assert.Equal(QualificationStatus.Qualified, result.Status);
-                        Assert.Equal(RepresentationKind.Jpeg, result.Qualified.Kind);
-                        Assert.Equal(jpeg.Length, result.Qualified.Length);
-                        Assert.Equal(Sha256Hex(jpeg), result.Qualified.Sha256);
-                        Assert.Equal(64, result.Qualified.Width);
-                        Assert.Equal(40, result.Qualified.Height);
-                        Assert.Equal(RepresentationRules.JpegV1RuleId, result.Qualified.RuleId);
-                    }
+                    AssertAnswer(QualificationStatus.Refused, QualificationRefusal.OverBound, box.Qualification.QualifyRepresentation(JpegRequest(file, jpeg, new RepresentationBounds(1 << 20, 63, 40)), CancellationToken.None));
+                    AssertAnswer(QualificationStatus.Refused, QualificationRefusal.OverBound, box.Qualification.QualifyRepresentation(JpegRequest(file, jpeg, new RepresentationBounds(1 << 20, 64, 39)), CancellationToken.None));
+                    Assert.Equal(QualificationStatus.Qualified, box.Qualification.QualifyRepresentation(JpegRequest(file, jpeg, new RepresentationBounds(1 << 20, 64, 40)), CancellationToken.None).Status);
+                    //◆ And the exact bytes still have to be the producer's own: one wrong digest is refused.
+                    AssertAnswer(QualificationStatus.Refused, QualificationRefusal.BindingMismatch, box.Qualification.QualifyRepresentation(new QualificationRequest(file, new ContentBinding(jpeg.Length, Sha256Hex(JpegSamples.Jpeg(8, 8))), Bounds, Cut(TimeProvider.System)), CancellationToken.None));
                 }
                 finally
                 {
@@ -102,54 +97,56 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
         [Fact]
         public void QualifyRepresentation_RefusesTruncatedForeignAndOversizedImages()
         {
-            byte[] jpeg = JpegSamples.Jpeg(64, 40);
-            byte[] truncated = new byte[jpeg.Length - 64];
-            Array.Copy(jpeg, truncated, truncated.Length);
-            byte[] png = JpegSamples.Png(64, 40);
-            EvidenceBytesOffer box = QualifiesEvidenceBytesSetup.Compose(null, TimeProvider.System);
-            try
+            using (var root = new OwnedEvidenceRoot())
             {
-                AssertAnswer(QualificationStatus.Refused, QualificationRefusal.Truncated, box.Qualification.QualifyRepresentation(JpegRequest(Inline(truncated), truncated, Bounds), CancellationToken.None));
-                AssertAnswer(QualificationStatus.Refused, QualificationRefusal.Malformed, box.Qualification.QualifyRepresentation(JpegRequest(Inline(png), png, Bounds), CancellationToken.None));
-                AssertAnswer(QualificationStatus.Refused, QualificationRefusal.OverBound, box.Qualification.QualifyRepresentation(JpegRequest(Inline(jpeg), jpeg, new RepresentationBounds(1 << 20, 63, 40)), CancellationToken.None));
-                Assert.Equal(QualificationStatus.Qualified, box.Qualification.QualifyRepresentation(JpegRequest(Inline(jpeg), jpeg, new RepresentationBounds(1 << 20, 64, 40)), CancellationToken.None).Status);
-            }
-            finally
-            {
-                Assert.Equal(QualificationRetirement.Retired, box.Retirement.Retire(Cut(TimeProvider.System), CancellationToken.None));
+                byte[] jpeg = JpegSamples.Jpeg(64, 40);
+                byte[] truncated = new byte[jpeg.Length - 64];
+                Array.Copy(jpeg, truncated, truncated.Length);
+                byte[] png = JpegSamples.Png(64, 40);
+                string jpegFile = root.Write("whole.jpg", jpeg);
+                string truncatedFile = root.Write("truncated.jpg", truncated);
+                string pngFile = root.Write("foreign.jpg", png);
+                EvidenceBytesOffer box = QualifiesEvidenceBytesSetup.Compose(root.Path, TimeProvider.System);
+                try
+                {
+                    AssertAnswer(QualificationStatus.Refused, QualificationRefusal.Truncated, box.Qualification.QualifyRepresentation(JpegRequest(truncatedFile, truncated, Bounds), CancellationToken.None));
+                    AssertAnswer(QualificationStatus.Refused, QualificationRefusal.Malformed, box.Qualification.QualifyRepresentation(JpegRequest(pngFile, png, Bounds), CancellationToken.None));
+                    AssertAnswer(QualificationStatus.Refused, QualificationRefusal.OverBound, box.Qualification.QualifyRepresentation(JpegRequest(jpegFile, jpeg, new RepresentationBounds(1 << 20, 63, 40)), CancellationToken.None));
+                    Assert.Equal(QualificationStatus.Qualified, box.Qualification.QualifyRepresentation(JpegRequest(jpegFile, jpeg, new RepresentationBounds(1 << 20, 64, 40)), CancellationToken.None).Status);
+                }
+                finally
+                {
+                    Assert.Equal(QualificationRetirement.Retired, box.Retirement.Retire(Cut(TimeProvider.System), CancellationToken.None));
+                }
             }
         }
 
         [Fact]
         public void Retire_EndsQualification_AfterARealDecode()
         {
-            byte[] jpeg = JpegSamples.Jpeg(64, 40);
-            EvidenceBytesOffer box = QualifiesEvidenceBytesSetup.Compose(null, TimeProvider.System);
-            Assert.Equal(QualificationStatus.Qualified, box.Qualification.QualifyRepresentation(JpegRequest(Inline(jpeg), jpeg, Bounds), CancellationToken.None).Status);
-            Assert.Equal(QualificationRetirement.Retired, box.Retirement.Retire(Cut(TimeProvider.System), CancellationToken.None));
-            AssertAnswer(QualificationStatus.Unavailable, QualificationRefusal.None, box.Qualification.QualifyRepresentation(JpegRequest(Inline(jpeg), jpeg, Bounds), CancellationToken.None));
-            AssertAnswer(QualificationStatus.Unavailable, QualificationRefusal.None, box.Qualification.QualifyRepresentation(TimedJpegRequest(Inline(JpegSamples.Jpeg(8, 8)), JpegSamples.Jpeg(8, 8), Cut(TimeProvider.System)), CancellationToken.None));
-            Assert.Equal(QualificationRetirement.Retired, box.Retirement.Retire(Cut(TimeProvider.System), CancellationToken.None));
+            using (var root = new OwnedEvidenceRoot())
+            {
+                byte[] jpeg = JpegSamples.Jpeg(64, 40);
+                byte[] other = JpegSamples.Jpeg(8, 8);
+                string file = root.Write("decoded.jpg", jpeg);
+                string second = root.Write("second.jpg", other);
+                EvidenceBytesOffer box = QualifiesEvidenceBytesSetup.Compose(root.Path, TimeProvider.System);
+                Assert.Equal(QualificationStatus.Qualified, box.Qualification.QualifyRepresentation(JpegRequest(file, jpeg, Bounds), CancellationToken.None).Status);
+                Assert.Equal(QualificationRetirement.Retired, box.Retirement.Retire(Cut(TimeProvider.System), CancellationToken.None));
+                AssertAnswer(QualificationStatus.Unavailable, QualificationRefusal.None, box.Qualification.QualifyRepresentation(JpegRequest(file, jpeg, Bounds), CancellationToken.None));
+                AssertAnswer(QualificationStatus.Unavailable, QualificationRefusal.None, box.Qualification.QualifyRepresentation(TimedJpegRequest(second, other, Cut(TimeProvider.System)), CancellationToken.None));
+                Assert.Equal(QualificationRetirement.Retired, box.Retirement.Retire(Cut(TimeProvider.System), CancellationToken.None));
+            }
         }
 
-        private static QualificationRequest TimedJpegRequest(CandidateSource source, byte[] bound, MonotonicCut cut)
+        private static QualificationRequest TimedJpegRequest(string locator, byte[] bound, MonotonicCut cut)
         {
-            return new QualificationRequest(source, RepresentationKind.Jpeg, RepresentationRules.JpegV1Version, RepresentationRules.JpegV1RuleId, new ContentBinding(bound.Length, Sha256Hex(bound)), Bounds, cut);
+            return new QualificationRequest(locator, new ContentBinding(bound.Length, Sha256Hex(bound)), Bounds, cut);
         }
 
-        private static QualificationRequest JpegRequest(CandidateSource source, byte[] bound, RepresentationBounds bounds)
+        private static QualificationRequest JpegRequest(string locator, byte[] bound, RepresentationBounds bounds)
         {
-            return new QualificationRequest(source, RepresentationKind.Jpeg, RepresentationRules.JpegV1Version, RepresentationRules.JpegV1RuleId, new ContentBinding(bound.Length, Sha256Hex(bound)), bounds, Cut(TimeProvider.System));
-        }
-
-        private static CandidateSource Inline(byte[] bytes)
-        {
-            return new CandidateSource(CandidateSourceKind.InlineBytes, ImmutableArray.Create(bytes), null);
-        }
-
-        private static CandidateSource Located(string path)
-        {
-            return new CandidateSource(CandidateSourceKind.Locator, default(ImmutableArray<byte>), path);
+            return new QualificationRequest(locator, new ContentBinding(bound.Length, Sha256Hex(bound)), bounds, Cut(TimeProvider.System));
         }
 
         private static MonotonicCut Cut(TimeProvider clock)
@@ -169,7 +166,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
             Assert.NotNull(result);
             Assert.Equal(status, result.Status);
             Assert.Equal(refusal, result.Refusal);
-            Assert.Null(result.Qualified);
         }
     }
 }

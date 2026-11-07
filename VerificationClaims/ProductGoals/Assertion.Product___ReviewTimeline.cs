@@ -17,6 +17,12 @@ namespace Mega.Tests.ProductGoals
 {
     public sealed class ReviewTimelineProductTest
     {
+        //◆ The program's own output working-buffer size, stated here independently of source rather than read
+        //◆  back from an environment that no longer carries it. The claims below need a role string longer than
+        //◆  one buffer, so what matters is that this is the real value; a drift makes those cases fail, and the
+        //◆  staging generator separately checks the shipped profile's own values against source.
+        private const string OutputBufferBytes = "65536";
+
         //◆ A malformed output format refuses before rendering. The same source can still answer a valid empty query.
         [Fact]
         public void OfflineReview_RefusesInvalidFormatAndStillReturnsValidEmptyJson()
@@ -522,8 +528,10 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
 
                 Dictionary<string, string> environment = command.CompleteEnvironment();
-                environment["MEGA_REVIEW_SOURCE_PAGE_FACTS"] = "1";
-                //◇ One source fact per request makes the nonmatching row consume its own page.
+                //◇ The per-request source fact count is the review's own private bound with no public flag; a
+                //◇  nonmatching row consuming its own page is exercised at the owner's scope by the small-fold
+                //◇  case named above. What this case claims is the public one: filtering never reports a
+                //◇  nonmatching row and never loses a matching one across continuations.
                 var seenContinuations = new HashSet<string>(StringComparer.Ordinal);
                 var identities = new List<string>();
                 var occurrences = new List<int>();
@@ -580,6 +588,15 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Series and Failures carry the overview's capacity refusal and read when the bound is restored.
+        //◆ The refusal is driven by the CALLER's own public byte bound (--max-bytes), which is the half of this
+        //◆  law that remains representable: a caller may still ask for a page too small to hold one fact, and
+        //◆  every bounded metadata view must refuse it the same way and then read once the ask is adequate.
+        //◇ The other half - a CONFIGURED source page below a legal row - is intentionally unrepresentable now:
+        //◇  the supported profile derives the source page from the accepted record row maximum, so it cannot be
+        //◇  set under one, and the staging generator independently refuses a profile where that relation fails.
+        //◇  That branch's behaviour is kept at the owner's own scope instead, in
+        //◇  Assertion.Box___BoundReviewReads.ReadReview_StopsWithCapacity_WhenTheConfiguredSourcePageCannotHoldOneFact,
+        //◇  rather than left here as a Product case that could only ever pass.
         [Fact]
         public void OfflineReview_SeriesAndFailuresPreserveTheOverviewCapacityRefusal()
         {
@@ -593,8 +610,8 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
 
                 Dictionary<string, string> environment = command.CompleteEnvironment();
-                string sourcePageBytes = environment["MEGA_REVIEW_SOURCE_PAGE_BYTES"];
-                environment["MEGA_REVIEW_SOURCE_PAGE_BYTES"] = "1";
+                //◆ One byte: below any stored fact, so the caller's own ask is what cannot hold one.
+                string askBytes = "1";
                 string reason;
                 using (JsonDocument overview = Read("overview", 2))
                 {
@@ -616,7 +633,7 @@ namespace Mega.Tests.ProductGoals
                     }
                 }
 
-                environment["MEGA_REVIEW_SOURCE_PAGE_BYTES"] = sourcePageBytes;
+                askBytes = "1048576";
                 foreach (string view in new[] { "overview", "series", "failures" })
                 {
                     using (JsonDocument response = Read(view, 0))
@@ -630,7 +647,8 @@ namespace Mega.Tests.ProductGoals
                 JsonDocument Read(string view, int exitCode)
                 {
                     CommandRun run = command.Run(environment, 30000, "--mega-review", view, "--execution",
-                        seed.Binding.ExecutionId, "--activation", seed.Binding.ActivationId, "--format", "json");
+                        seed.Binding.ExecutionId, "--activation", seed.Binding.ActivationId, "--format", "json",
+                        "--max-items", "50", "--max-bytes", askBytes);
                     Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
                     Assert.Equal(exitCode, run.Launch.ExitCode);
                     return JsonDocument.Parse(run.Output);
@@ -669,7 +687,11 @@ namespace Mega.Tests.ProductGoals
                     source = answer.GetProperty("source").GetRawText();
                 }
 
-                environment["MEGA_REVIEW_MAX_FOLD_ENTRIES"] = "3";
+                //◆ The fold bound is the review's own retained-entry ceiling and has no public flag, so its
+                //◆  law moved to Assertion.Box___BoundReviewReads.
+                //◆  ReadReview_PagesWithoutRepeatingOrLosingARow_WhenTheFoldIsSmallerThanTheSource. What this
+                //◆  case still owns is the PUBLIC continuation contract: paging a real review command on its
+                //◆  own --max-items reaches every retained row exactly once and ends with a null continuation.
                 var seen = new HashSet<string>(StringComparer.Ordinal);
                 string after = null;
                 for (int page = 0; page < 8; page++)
@@ -877,7 +899,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
 
                 Dictionary<string, string> environment = command.CompleteEnvironment();
-                Assert.True(role.Length > int.Parse(environment["MEGA_REVIEW_OUTPUT_BUFFER_BYTES"],
+                Assert.True(role.Length > int.Parse(OutputBufferBytes,
                     CultureInfo.InvariantCulture));
                 CommandRun run = command.Run(environment, 30000, "--mega-review", "rows",
                     "--execution", seed.Binding.ExecutionId, "--activation", seed.Binding.ActivationId,
@@ -937,7 +959,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(closed.CommandsClosed && closed.EvidenceClosed, "course did not close cleanly");
 
                 Dictionary<string, string> environment = command.CompleteEnvironment();
-                int bufferBytes = int.Parse(environment["MEGA_REVIEW_OUTPUT_BUFFER_BYTES"],
+                int bufferBytes = int.Parse(OutputBufferBytes,
                     CultureInfo.InvariantCulture);
                 Assert.True(longField.Length > bufferBytes,
                     "the literal field must exceed the configured output buffer to force multiple chunk flushes");
@@ -1038,10 +1060,19 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(FactWriteStatus.Committed, seed.RecordSample(sample).Status);
                 ObservationTime from = seed.Observed(receiptTick + 1);
                 ObservationTime to = seed.Observed(receiptTick + 2);
-                var gap = new GapFact("series-missing-tick", "resource", GapKind.Missing, "sample not available",
+                var gap = new GapFact("series-missing-tick", "resource", EvidenceSourceKind.ResourceSeries,
+                    GapKind.Missing, "sample not available",
                     null, null, new MissingExtent(from, to, "one missed sample"),
                     new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null), from);
                 Assert.Equal(FactWriteStatus.Committed, seed.RecordGap(gap).Status);
+                //◆ A second gap whose producer established no origin at all. A v4 stream records that explicitly,
+                //◆ so the published rows below must distinguish a stated origin from an explicitly unknown one.
+                var unknownOrigin = new GapFact("series-unknown-origin", "resource", null,
+                    GapKind.Unknown, "the source of this shortfall was not established",
+                    null, null, new MissingExtent(from, to, "one unattributed span"),
+                    new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null),
+                    from);
+                Assert.Equal(FactWriteStatus.Committed, seed.RecordGap(unknownOrigin).Status);
                 var nextSample = new ResourceSample("tick-series-literal-3", sample.CpuPercent, sample.CpuBusyTime,
                     sample.CpuCapacityTime, sample.MemoryInUseBytes, sample.MemoryAvailableBytes,
                     sample.FreeDiskBytes, ImmutableArray<ProcessResources>.Empty, seed.Observed(receiptTick + 3));
@@ -1101,6 +1132,12 @@ namespace Mega.Tests.ProductGoals
                     Assert.Equal("Missing", missing.GetProperty("kind").GetString());
                     Assert.Equal("sample not available", missing.GetProperty("reason").GetString());
                     Assert.Equal("resource", missing.GetProperty("source").GetString());
+                    //◆ The typed origin is published as its own declared field beside the producer's raw text, by
+                    //◆ the producer's own value and not derived from that text. Its declared shape is a JSON
+                    //◆ STRING of the source's own name, never its ordinal, so the raw text is pinned here with an
+                    //◆ expectation written out rather than taken from the formatter.
+                    Assert.Equal("ResourceSeries", missing.GetProperty("origin").GetString());
+                    Assert.Equal("\"ResourceSeries\"", missing.GetProperty("origin").GetRawText());
                     Assert.Equal(JsonValueKind.Null, missing.GetProperty("command").ValueKind);
                     Assert.Equal(JsonValueKind.Null, missing.GetProperty("windowId").ValueKind);
                     JsonElement extent = missing.GetProperty("extent");
@@ -1120,9 +1157,40 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(textPage.Launch.NormalCompletion && textPage.Launch.SingleProcess, textPage.Describe());
                 Assert.Equal(0, textPage.Launch.ExitCode);
                 Assert.Contains("samples: 0 gaps: 1", textPage.Output);
-                Assert.Contains("gap: series-missing-tick kind: Missing", textPage.Output);
+                Assert.Contains("gap: series-missing-tick kind: Missing origin: ResourceSeries", textPage.Output);
 
+                //◆ The unestablished origin is published as an explicit JSON null, which means UNKNOWN: the row
+                //◆ exists and states that its source was never established. It is not an absent field, not an
+                //◆ empty string and not a claim that the origin went unrecorded, which is a different fact this
+                //◆ reader cannot establish.
+                string thirdAfter;
                 using (JsonDocument document = ReadPage(secondAfter))
+                {
+                    JsonElement answer = document.RootElement.GetProperty("answer");
+                    Assert.Equal(source, answer.GetProperty("source").GetRawText());
+                    thirdAfter = answer.GetProperty("after").GetString();
+                    Assert.False(string.IsNullOrEmpty(thirdAfter));
+                    Assert.NotEqual(secondAfter, thirdAfter);
+                    Assert.Empty(answer.GetProperty("samples").EnumerateArray());
+                    JsonElement unknown = Assert.Single(answer.GetProperty("gaps").EnumerateArray());
+                    Assert.Equal("series-unknown-origin", unknown.GetProperty("identity").GetString());
+                    Assert.Equal("Unknown", unknown.GetProperty("kind").GetString());
+                    Assert.Equal("resource", unknown.GetProperty("source").GetString());
+                    Assert.Equal(JsonValueKind.Null, unknown.GetProperty("origin").ValueKind);
+                    Assert.Equal("null", unknown.GetProperty("origin").GetRawText());
+                }
+
+                //◆ Plain text says the word unknown for that same row, and never 'unrecorded'.
+                CommandRun unknownText = command.Run(environment, 30000, "--mega-review", "series", "--execution",
+                    seed.Binding.ExecutionId, "--activation", seed.Binding.ActivationId, "--format", "text",
+                    "--max-items", "1", "--max-bytes", "1048576", "--after", secondAfter);
+                Assert.True(unknownText.Launch.NormalCompletion && unknownText.Launch.SingleProcess,
+                    unknownText.Describe());
+                Assert.Equal(0, unknownText.Launch.ExitCode);
+                Assert.Contains("gap: series-unknown-origin kind: Unknown origin: unknown", unknownText.Output);
+                Assert.DoesNotContain("unrecorded", unknownText.Output);
+
+                using (JsonDocument document = ReadPage(thirdAfter))
                 {
                     JsonElement answer = document.RootElement.GetProperty("answer");
                     Assert.Equal(source, answer.GetProperty("source").GetRawText());

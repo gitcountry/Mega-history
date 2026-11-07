@@ -4,6 +4,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -184,6 +185,378 @@ namespace Mega.Tests.ProductGoals
                 return Occurrence("occ-v", "Schema Version Case", "profile-v", "Passed", "1", "exec-v", "act-v",
                     new JsonArray(read));
             }, "unsupported-public-export");
+        }
+
+        //◆ A bound build context renders the index's own recorded jenkinsResult standing as one concise,
+        //◆ HTML-escaped Build/API link, never a claim that this static page later learns or states the
+        //◆ final result; the canonical facts' jenkinsResult field itself is untouched by rendering, and
+        //◆ no sibling verdict file/link is introduced.
+        [Fact]
+        public void JenkinsFinalResult_LinksTheAuthoritativeBuildRecord_AndNeverClaimsItsOwnFinalResult()
+        {
+            RunInOwnedWork(work =>
+            {
+                const string jobName = "job&real";
+                const string buildNumber = "1";
+                string buildUrl = "http://127.0.0.1:1/job/" + jobName + "/" + buildNumber + "/";
+                string apiUrl = buildUrl + "api/json";
+
+                JsonObject occurrence = Occurrence("occ-jenkins", "Jenkins Standing Case", "profile-jenkins",
+                    "Passed", "1", "exec-jenkins", "act-jenkins", new JsonArray());
+                string manifestPath = Path.Combine(work, "manifest.json");
+                WriteJson(manifestPath, Manifest(FullContext("run-jenkins1", buildNumber, jobName), occurrence));
+                string outDir = Path.Combine(work, "out");
+                Directory.CreateDirectory(outDir);
+                RunReportExpectSuccess(manifestPath, outDir, work);
+
+                string runRoot = Path.Combine(outDir, "run", "run-jenkins1");
+                using (JsonDocument document = ReadJsonDocument(Path.Combine(runRoot, "facts.json")))
+                {
+                    JsonElement jenkinsResult = document.RootElement.GetProperty("jenkinsResult");
+                    Assert.Equal("UnknownUntilCompletedBuildApi", jenkinsResult.GetProperty("status").GetString());
+                    Assert.Equal(apiUrl, jenkinsResult.GetProperty("apiUrl").GetString());
+                }
+
+                string indexHtml = File.ReadAllText(Path.Combine(runRoot, "index.html"));
+                //◇ Never the old permanent-pending wording, and never a claim that a final result is known now.
+                Assert.DoesNotContain("pending its completed build API", indexHtml);
+                Assert.DoesNotContain("unknown until the completed build API confirms it", indexHtml);
+                Assert.Contains("Archived during the build", indexHtml);
+                Assert.Contains(
+                    "is the authoritative, current source for the final Jenkins result", indexHtml);
+                Assert.Contains("separate from automation, evidence and process standing", indexHtml);
+                Assert.Contains(
+                    "<a href=\"" + System.Net.WebUtility.HtmlEncode(buildUrl) + "\">Build</a>", indexHtml);
+                Assert.Contains(
+                    "<a href=\"" + System.Net.WebUtility.HtmlEncode(apiUrl) + "\">API</a>", indexHtml);
+                Assert.Contains("job&amp;real", indexHtml);
+                Assert.DoesNotContain("job&real/", indexHtml);
+                //◇ No new sibling verdict file/link: this run's own output tree carries nothing else new.
+                Assert.False(File.Exists(Path.Combine(runRoot, "jenkins-result.json")));
+            });
+        }
+
+        //◆ An Available MP4 evidence item shows the already-recorded, byte-checked reference digest/length
+        //◆ (never a hash freshly computed by rendering) plus a compact download/open note, and the text
+        //◆ never claims independent decode/container media qualification merely from extension, role,
+        //◆ Available status or a hash -- that remains the live producer's own separate, unobserved fact.
+        [Fact]
+        public void Mp4Evidence_ShowsRecordedDigestAndLength_WithCspSafeGuidance_NeverClaimingDecodeQualification()
+        {
+            RunInOwnedWork(work =>
+            {
+                const string executionId = "exec-mp4";
+                const string activationId = "act-mp4";
+                string videoPath = Path.Combine(work, "video-evidence.mp4");
+                byte[] ownedBytes = Encoding.ASCII.GetBytes("not a real decodable container, just owned test bytes");
+                File.WriteAllBytes(videoPath, ownedBytes);
+                string sha256 = Sha256Of(videoPath);
+                string length = new FileInfo(videoPath).Length.ToString(CultureInfo.InvariantCulture);
+                string requestedPath = Path.GetFullPath(videoPath);
+
+                JsonObject evidenceItemForIndex = EvidenceItem(sha256, length, executionId);
+                JsonObject evidenceItemForRequest = EvidenceItem(sha256, length, executionId);
+
+                JsonObject rowsWithIndex = new JsonObject
+                {
+                    ["schema"] = "mega.offline-review",
+                    ["schemaVersion"] = 2,
+                    ["view"] = "rows",
+                    ["request"] = new JsonObject
+                    {
+                        ["binding"] = new JsonObject { ["executionId"] = executionId, ["activationId"] = activationId }
+                    },
+                    ["entryExit"] = 0,
+                    ["answer"] = new JsonObject
+                    {
+                        ["timeline"] = new JsonArray(),
+                        ["gaps"] = null,
+                        ["index"] = new JsonArray(new JsonObject { ["item"] = evidenceItemForIndex })
+                    }
+                };
+                JsonObject bytesExport = new JsonObject
+                {
+                    ["schema"] = "mega.offline-review",
+                    ["schemaVersion"] = 2,
+                    ["view"] = "evidence",
+                    ["request"] = new JsonObject
+                    {
+                        ["binding"] = new JsonObject { ["executionId"] = executionId, ["activationId"] = activationId },
+                        ["item"] = evidenceItemForRequest,
+                        ["offset"] = "0"
+                    },
+                    ["entryExit"] = 0,
+                    ["answer"] = new JsonObject
+                    {
+                        ["status"] = "Bytes",
+                        ["sha256"] = sha256,
+                        ["bytes"] = new JsonObject { ["length"] = length, ["file"] = requestedPath }
+                    },
+                    ["output"] = new JsonObject
+                    {
+                        ["write"] = "Written",
+                        ["referenceMatched"] = true,
+                        ["wholeItemDigestMatched"] = true,
+                        ["requestedPath"] = requestedPath
+                    }
+                };
+
+                JsonObject readRowsIndex = WriteExportAndRead(work, "rows-index.json", rowsWithIndex);
+                JsonObject readBytes = WriteExportAndRead(work, "evidence-export.json", bytesExport);
+
+                JsonObject occurrence = Occurrence("occ-mp4", "Mp4 Evidence Case", "profile-mp4", "Passed", "1",
+                    executionId, activationId, new JsonArray(readRowsIndex, readBytes));
+                occurrence["evidence"] = new JsonArray(new JsonObject
+                {
+                    ["role"] = "video",
+                    ["status"] = "Available",
+                    ["readIndex"] = 1,
+                    ["path"] = "video-evidence.mp4",
+                    ["reason"] = null
+                });
+
+                string manifestPath = Path.Combine(work, "manifest.json");
+                WriteJson(manifestPath, Manifest(FullContext("run-mp4-1", "1", "job-mp4"), occurrence));
+                string outDir = Path.Combine(work, "out");
+                Directory.CreateDirectory(outDir);
+                RunReportExpectSuccess(manifestPath, outDir, work);
+
+                string dossierPath = Path.Combine(outDir, "run", "run-mp4-1", "occurrences", "occ-mp4", "index.html");
+                string dossierHtml = File.ReadAllText(dossierPath);
+                Assert.Contains("SHA256 " + sha256, dossierHtml);
+                Assert.Contains(", " + length + " bytes.", dossierHtml);
+                Assert.Contains(
+                    "Download video; if Jenkins blocks playback, save it and open locally.", dossierHtml);
+                Assert.Contains("Not a decode/container check.", dossierHtml);
+                //◇ Never a bare, unqualified decode/verification claim for this role/extension/status/hash alone.
+                Assert.DoesNotContain("has been verified for playback", dossierHtml);
+            });
+        }
+
+        private static JsonObject EvidenceItem(string sha256, string length, string executionId)
+        {
+            return new JsonObject { ["sha256"] = sha256, ["length"] = length, ["executionId"] = executionId };
+        }
+
+        //◇ The real Series() reason text (ReviewRetrieval.cs) for its two paged, non-stalled fault branches.
+        private const string CapacityPageReason =
+            "the page byte bound ended the fold early, and the continuation names the next unscanned address";
+        private const string IoFailurePageReason =
+            "a source reader close was not observed; its native custody is retained until retirement";
+
+        //◆ A mid-page Partial/Capacity answer with a nonempty After is the producer's own legitimate paging
+        //◆ signal (ReviewRetrieval.cs Series), never loss; only a Found/None page with After null closes the
+        //◆ chain, so a Capacity page's clean fault alone never establishes wholeness by itself.
+        [Fact]
+        public void SeriesLaw_MidPageCapacityWithNonemptyAfterThenFoundNoneTerminal_QualifiesTheWholeChain()
+        {
+            RunInOwnedWork(work =>
+            {
+                const string executionId = "exec-series-pos";
+                const string activationId = "act-series-pos";
+                const string cursor = "series-cursor-page1";
+
+                JsonObject page1 = SeriesPageEnvelope(executionId, activationId, "A", null, "Partial", "Capacity",
+                    CapacityPageReason, cursor, new JsonArray());
+                JsonObject page2 = SeriesPageEnvelope(executionId, activationId, "A", cursor, "Found", "None", null,
+                    null, new JsonArray(RealShapedResourceSample("tick-1")));
+
+                JsonObject occurrence = Occurrence("occ-series-pos", "Series Capacity Then Found Case",
+                    "profile-series-pos", "Passed", "1", executionId, activationId,
+                    new JsonArray(WriteExportAndRead(work, "series-page1.json", page1),
+                        WriteExportAndRead(work, "series-page2.json", page2)));
+
+                string manifestPath = Path.Combine(work, "manifest.json");
+                WriteJson(manifestPath, Manifest(FullContext("run-series-pos", "1", "job-series-pos"), occurrence));
+                string outDir = Path.Combine(work, "out");
+                Directory.CreateDirectory(outDir);
+                RunReportExpectSuccess(manifestPath, outDir, work);
+
+                using (JsonDocument document =
+                    ReadJsonDocument(Path.Combine(outDir, "run", "run-series-pos", "facts.json")))
+                {
+                    JsonElement review = document.RootElement.GetProperty("occurrences")[0].GetProperty("review");
+                    Assert.Equal("WholePinnedReturnedSeries", review.GetProperty("seriesStanding").GetString());
+                }
+            });
+        }
+
+        //◆ Five owned variants a correct wholeness check must still reject: real damage (IoFailure) surfacing
+        //◆ only on the page after a clean Capacity page; Capacity claiming After null as a terminal page;
+        //◆ a produced After value reused rather than advanced (undetected by adjacent-only chaining); a
+        //◆ source-pin change on the claimed terminal page; and a Found status whose own fault is not None.
+        [Fact]
+        public void SeriesLaw_RejectsDamagedCapacityWithoutAfterRepeatedCursorAndSourceChange()
+        {
+            RunInOwnedWork(work =>
+            {
+                AssertSeriesNotWhole(work, "damaged-io", "exec-series-io", "act-series-io", new[]
+                {
+                    SeriesPageEnvelope("exec-series-io", "act-series-io", "A", null, "Partial", "Capacity",
+                        CapacityPageReason, "cursor-io-1", new JsonArray()),
+                    //◇ Damage surfaces only on this claimed-terminal page; page 1's own clean Capacity fault
+                    //◇ could not have shown it.
+                    SeriesPageEnvelope("exec-series-io", "act-series-io", "A", "cursor-io-1", "Partial", "IoFailure",
+                        IoFailurePageReason, null, new JsonArray())
+                });
+
+                AssertSeriesNotWhole(work, "capacity-null-after", "exec-series-cn", "act-series-cn", new[]
+                {
+                    SeriesPageEnvelope("exec-series-cn", "act-series-cn", "A", null, "Found", "None", null,
+                        "cursor-cn-1", new JsonArray(RealShapedResourceSample("tick-cn-1"))),
+                    //◇ Capacity claiming After null: never a valid terminal page, regardless of its own After.
+                    SeriesPageEnvelope("exec-series-cn", "act-series-cn", "A", "cursor-cn-1", "Partial", "Capacity",
+                        CapacityPageReason, null, new JsonArray())
+                });
+
+                AssertSeriesNotWhole(work, "repeated-cursor", "exec-series-rc", "act-series-rc", new[]
+                {
+                    SeriesPageEnvelope("exec-series-rc", "act-series-rc", "A", null, "Partial", "Capacity",
+                        CapacityPageReason, "cursor-rc-A", new JsonArray()),
+                    //◇ Page 2 reuses the exact cursor it was just given instead of advancing: adjacent
+                    //◇ request/After chaining matches perfectly at every step, so only a seen-After set (not
+                    //◇ compared one page back) distinguishes this from real progress.
+                    SeriesPageEnvelope("exec-series-rc", "act-series-rc", "A", "cursor-rc-A", "Partial", "Capacity",
+                        CapacityPageReason, "cursor-rc-A", new JsonArray()),
+                    SeriesPageEnvelope("exec-series-rc", "act-series-rc", "A", "cursor-rc-A", "Found", "None", null,
+                        null, new JsonArray(RealShapedResourceSample("tick-rc-1")))
+                });
+
+                AssertSeriesNotWhole(work, "source-change", "exec-series-sc", "act-series-sc", new[]
+                {
+                    SeriesPageEnvelope("exec-series-sc", "act-series-sc", "A", null, "Partial", "Capacity",
+                        CapacityPageReason, "cursor-sc-1", new JsonArray()),
+                    //◇ A different source pin on the claimed terminal page, caught by the pin-consistency
+                    //◇ check alone, independent of the page's own status/fault.
+                    SeriesPageEnvelope("exec-series-sc", "act-series-sc", "B", "cursor-sc-1", "Found", "None", null,
+                        null, new JsonArray(RealShapedResourceSample("tick-sc-1")))
+                });
+
+                AssertSeriesNotWhole(work, "found-corrupt", "exec-series-fc", "act-series-fc", new[]
+                {
+                    SeriesPageEnvelope("exec-series-fc", "act-series-fc", "A", null, "Partial", "Capacity",
+                        CapacityPageReason, "cursor-fc-1", new JsonArray()),
+                    //◇ Found alone is not enough: a nonNone fault on the claimed terminal page, with an
+                    //◇ otherwise consistent pin and chain, must still reject it.
+                    SeriesPageEnvelope("exec-series-fc", "act-series-fc", "A", "cursor-fc-1", "Found", "Corrupt",
+                        "the retained record disagreed with its own recorded identity on this page",
+                        null, new JsonArray(RealShapedResourceSample("tick-fc-1")))
+                });
+            });
+        }
+
+        private static void AssertSeriesNotWhole(string work, string tag, string executionId, string activationId,
+            JsonObject[] pages)
+        {
+            JsonArray reads = new JsonArray();
+            for (int i = 0; i < pages.Length; i++)
+                reads.Add(WriteExportAndRead(work, "series-" + tag + "-" + i + ".json", pages[i]));
+            JsonObject occurrence = Occurrence("occ-series-" + tag, "Series " + tag + " Case", "profile-series-" + tag,
+                "Passed", "1", executionId, activationId, reads);
+            string manifestPath = Path.Combine(work, "manifest-" + tag + ".json");
+            WriteJson(manifestPath, Manifest(FullContext("run-series-" + tag, "1", "job-series-" + tag), occurrence));
+            string outDir = Path.Combine(work, "out-" + tag);
+            Directory.CreateDirectory(outDir);
+            RunReportExpectSuccess(manifestPath, outDir, work);
+            using (JsonDocument document =
+                ReadJsonDocument(Path.Combine(outDir, "run", "run-series-" + tag, "facts.json")))
+            {
+                JsonElement review = document.RootElement.GetProperty("occurrences")[0].GetProperty("review");
+                string seriesStanding = review.GetProperty("seriesStanding").GetString();
+                Assert.True(seriesStanding != "WholePinnedReturnedSeries",
+                    tag + ": expected not-whole, got " + seriesStanding);
+            }
+        }
+
+        private static JsonObject SeriesPageEnvelope(string executionId, string activationId, string pinTag,
+            string requestAfter, string status, string fault, string reason, string answerAfter, JsonArray samples)
+        {
+            return new JsonObject
+            {
+                ["schema"] = "mega.offline-review",
+                ["schemaVersion"] = 2,
+                ["view"] = "series",
+                ["request"] = new JsonObject
+                {
+                    ["binding"] = new JsonObject { ["executionId"] = executionId, ["activationId"] = activationId },
+                    ["source"] = SeriesSourcePin(pinTag, executionId, activationId),
+                    ["maximumItems"] = 500,
+                    ["maximumBytes"] = "1048576",
+                    ["after"] = requestAfter
+                },
+                ["entryExit"] = 0,
+                ["answer"] = new JsonObject
+                {
+                    ["status"] = status,
+                    ["fault"] = fault,
+                    ["reason"] = reason,
+                    ["source"] = SeriesSourcePin(pinTag, executionId, activationId),
+                    ["samples"] = samples,
+                    ["gaps"] = new JsonArray(),
+                    ["after"] = answerAfter
+                }
+            };
+        }
+
+        //◇ Real ReviewSource/RecordPrefix shape (ReviewOutput.cs JReviewSource/JRecordPrefix): end/lastSequence
+        //◇ as Int64 text, operationalCommands legitimately null. pinTag differentiates the one source-change
+        //◇ negative variant; every other call reuses the one tag so pages compare pinned-identical.
+        private static JsonObject SeriesSourcePin(string pinTag, string executionId, string activationId)
+        {
+            JsonObject RecordPrefix(string stream, string end, string lastSequence) => new JsonObject
+            {
+                ["binding"] = new JsonObject
+                {
+                    ["root"] = new JsonObject { ["identity"] = "root-" + pinTag },
+                    ["executionId"] = executionId,
+                    ["activationId"] = activationId
+                },
+                ["stream"] = stream,
+                ["sourceId"] = "source-" + pinTag,
+                ["end"] = end,
+                ["lastSequence"] = lastSequence,
+                ["chainDigest"] = new string(pinTag[0], 64)
+            };
+            return new JsonObject
+            {
+                ["commands"] = RecordPrefix("Commands", "9748", "9"),
+                ["evidence"] = RecordPrefix("Evidence", "9881", "21"),
+                ["final"] = true,
+                ["operationalCommands"] = null
+            };
+        }
+
+        //◇ Real ResourceSample shape (ReviewOutput.cs JResourceSample): each measured field carries its own
+        //◇ Observed disposition and unit, own is legitimately null, observed is a full real ObservationTime.
+        private static JsonObject RealShapedResourceSample(string tickId)
+        {
+            JsonObject Measured(string unit, string recordedValue) => new JsonObject
+            {
+                ["disposition"] = "Observed", ["unit"] = unit, ["recordedValue"] = recordedValue
+            };
+            return new JsonObject
+            {
+                ["tickId"] = tickId,
+                ["cpuPercent"] = Measured("percent-of-machine", "23.5"),
+                ["cpuBusyTime"] = Measured("tick100ns", "1200000"),
+                ["cpuCapacityTime"] = Measured("tick100ns", "10000000"),
+                ["memoryInUseBytes"] = Measured("byte", "4294967296"),
+                ["memoryAvailableBytes"] = Measured("byte", "8589934592"),
+                ["freeDiskBytes"] = Measured("byte", "107374182400"),
+                ["own"] = null,
+                ["observed"] = new JsonObject
+                {
+                    ["clockDomain"] = "Monotonic",
+                    ["sourceKnown"] = true,
+                    ["sourceTick"] = "1000000",
+                    ["receiptTick"] = "1000050",
+                    ["utcDisposition"] = "Observed",
+                    ["utcBefore"] = "2026-11-06T16:00:00.0000000+00:00",
+                    ["utcAfter"] = "2026-11-06T16:00:00.0100000+00:00",
+                    ["shape"] = "Point",
+                    ["precisionTicks"] = "10000"
+                }
+            };
         }
 
         //◆ Matching is by comparisonKey alone: two "Alpha" occurrences with different case profiles stay in

@@ -23,25 +23,19 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         public WorkerOptions(
             StorageRoot root,
             string exclusionDirectory,
-            TimeSpan launchBudget,
             int folderPageItems,
-            TimeSpan idleBound,
             string publicationDestination,
             TimeProvider time)
         {
             Root = root;
             ExclusionDirectory = exclusionDirectory;
-            LaunchBudget = launchBudget;
             FolderPageItems = folderPageItems;
-            IdleBound = idleBound;
             PublicationDestination = publicationDestination;
             Time = time;
         }
         public StorageRoot Root { get; }
         public string ExclusionDirectory { get; }
-        public TimeSpan LaunchBudget { get; }
         public int FolderPageItems { get; }
-        public TimeSpan IdleBound { get; }
         public string PublicationDestination { get; }
         public TimeProvider Time { get; }
     }
@@ -67,13 +61,15 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
     public static class ExecutionObligationsBox
     {
         //◆ The foreground offer: a read-only release observer and the one kick with its retirement. No recovery,
-        //◆  dispatch, media or publication owner is constructed or reachable from here.
-        public static LiveObligationsOffer CreateLive(WorkerOptions options, IRecordRead read,
+        //◆  dispatch, media or publication owner is constructed or reachable from here. Reads exactly the two
+        //◆  inputs the kick needs, received directly rather than through WorkerOptions, which carries fields
+        //◆  this offer has no use for.
+        public static LiveObligationsOffer CreateLive(TimeSpan launchBudget, TimeProvider time, IRecordRead read,
             IHostObservation observation, IIndependentLaunch launch)
         {
             IWorkKick kick;
             IKickRetirement kickRetirement;
-            Dispatches_OwedWork.UnitFactory.CreateKick(launch, options.LaunchBudget, options.Time, out kick,
+            Dispatches_OwedWork.UnitFactory.CreateKick(launch, launchBudget, time, out kick,
                 out kickRetirement);
             return new LiveObligationsOffer(Observes_LiveRelease.UnitFactory.Create(read, observation), kick,
                 kickRetirement);
@@ -84,15 +80,15 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
             IRecordRead read, IExecutionOutcomeRules outcomes, IWindowUnion union, ITemporaryFrameCleanup cleanup,
             IVideoProcessing video, IVideoRetirement videoRetirement, IRepresentationQualification qualifier,
             IQualificationRetirement qualificationRetirement, IEvidenceCompleteness completeness,
-            IOwnedProcessControl processes, IOwnedProcessRead processRead, IHostObservation observation)
+            IOwnedProcessRead processRead, IHostObservation observation)
         {
             IRecovery recovery = Reconciles_ExecutionsAsLaterWriter.UnitFactory.Create(options.Root, courses, read,
                 outcomes, union, cleanup, video, videoRetirement, qualifier, qualificationRetirement, completeness,
-                processes, processRead, observation, options.PublicationDestination, options.Time);
+                processRead, observation, options.PublicationDestination, options.Time);
             IWorkDispatch dispatch;
             IWorkDispatchRetirement dispatchRetirement;
             Dispatches_OwedWork.UnitFactory.CreateDispatch(options.Root, recovery, read,
-                options.ExclusionDirectory, options.FolderPageItems, options.IdleBound, options.Time,
+                options.ExclusionDirectory, options.FolderPageItems, options.Time,
                 out dispatch, out dispatchRetirement);
             return new WorkerObligationsOffer(recovery, dispatch, dispatchRetirement);
         }

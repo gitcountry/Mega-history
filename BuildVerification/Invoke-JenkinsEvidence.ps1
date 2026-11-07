@@ -512,17 +512,26 @@ function Review-Projection($Reads,$Occurrence,$Commands) {
   }
  }
  $wholeSeries=$series.Count -gt 0;$seriesPin=$null;$next=$null;$pageNumber=0
+ $seenAfters=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
  foreach($page in $series){
-  $answer=$page['answer'];$request=$page['request']
+  $answer=$page['answer'];$request=$page['request'];$pageAfter=Text $answer['after'] -Nullable
   if($pageNumber -gt 0 -and $null -eq $next){$wholeSeries=$false}
-  if($answer['status'] -cne 'Found' -or $answer['fault'] -cne 'None' -or $null -eq $answer['samples'] -or
-    $null -eq $answer['source'] -or -not (Same-Text $request['after'] $next)){$wholeSeries=$false}
+  #◇ Capacity qualifies only mid-chain, with a usable after; it is never a valid terminal page. A clean
+  #◇ fault on one page proves nothing about a later page -- only the complete chain reaching a true
+  #◇ Found/None terminal establishes wholeness.
+  $pageOk=((Is-Token $answer['status'] 'Found') -and (Is-Token $answer['fault'] 'None')) -or
+   ((Is-Token $answer['status'] 'Partial') -and (Is-Token $answer['fault'] 'Capacity') -and ($null -ne $pageAfter))
+  if(-not $pageOk -or $null -eq $answer['samples'] -or $null -eq $answer['source'] -or
+    -not (Same-Text $request['after'] $next)){$wholeSeries=$false}
+  #◇ Adjacent request/after chaining alone cannot see a cursor reused rather than advanced; a seen-after set
+  #◇ catches a stalled/cyclic page both the per-page and adjacency checks would otherwise pass.
+  if($null -ne $pageAfter -and -not $seenAfters.Add($pageAfter)){$wholeSeries=$false}
   if($null -ne $answer['source']){
    $pin=Json-Text $answer['source']
    if($null -eq $seriesPin){$seriesPin=$pin}elseif($seriesPin -cne $pin){$wholeSeries=$false}
    if((Json-Text $request['source']) -cne $pin){$wholeSeries=$false}
   }
-  $next=Text $answer['after'] -Nullable
+  $next=$pageAfter
   $pageNumber++
  }
  if($null -ne $next){$wholeSeries=$false}
@@ -679,7 +688,16 @@ function Report([switch]$InspectOnly) {
 
 function Render($Model,[string]$Root) {
  $index=[Text.StringBuilder]::new();[void]$index.Append('<!doctype html><meta charset="utf-8"><title>Mega run</title><h1>Mega run '+(Html $Model['context']['runId'])+'</h1>')
- [void]$index.Append('<p>Campaign '+(Html $Model['context']['campaignId'])+'; controller '+(Html $Model['context']['controllerId'])+'; build '+(Html $Model['context']['buildNumber'])+'. '+(Html $Model['context']['provenance'])+'</p><p><a href="facts.json">Canonical facts</a> | <a href="occurrences.jsonl">Occurrence JSONL</a> | <a href="http.jsonl">HTTP facts and limits JSONL</a></p><p>Jenkins final result: pending its completed build API. Assertion, Mega terminal, evidence and process standing are separate.</p>')
+ $jenkinsResult=$Model['jenkinsResult']
+ #◆ The archived facts' own recorded standing, never re-derived from assertion/Mega terminal/cleanup:
+ #◆ those are proved separately above and do not establish a completed Jenkins build result. Render's
+ #◆ only caller always supplies a bound build context, so UnboundLocalSource never reaches here.
+ if(Is-Token $jenkinsResult['status'] 'UnknownUntilCompletedBuildApi'){
+  #◇ Written while the build still ran and never rewritten afterward (facts.json/index.html are
+  #◇ one-shot), so this names Jenkins' own Build/API page as the current source instead of a result.
+  $jenkinsHtml='<p>Archived during the build. <a href="'+(Html $Model['context']['buildUrl'])+'">Build</a> / <a href="'+(Html $jenkinsResult['apiUrl'])+'">API</a> is the authoritative, current source for the final Jenkins result -- separate from automation, evidence and process standing.</p>'
+ }else{Fail 'unrecognized-jenkins-result-status'}
+ [void]$index.Append('<p>Campaign '+(Html $Model['context']['campaignId'])+'; controller '+(Html $Model['context']['controllerId'])+'; build '+(Html $Model['context']['buildNumber'])+'. '+(Html $Model['context']['provenance'])+'</p><p><a href="facts.json">Canonical facts</a> | <a href="occurrences.jsonl">Occurrence JSONL</a> | <a href="http.jsonl">HTTP facts and limits JSONL</a></p>'+$jenkinsHtml)
  [void]$index.Append('<h2>Course gates and source context</h2><p>Producer-owned course facts; an intentional failed assertion does not elect artifact or cleanup success.</p><pre>'+(Html (Json-Text $Model['course']))+'</pre>')
  $groups=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
  $occurrenceLines=[Collections.Generic.List[string]]::new();$httpLines=[Collections.Generic.List[string]]::new()
@@ -702,7 +720,13 @@ function Render($Model,[string]$Root) {
   [void]$body.Append('<h2>Automation, evidence and cleanup</h2><pre>'+ (Html (Json-Text ([ordered]@{fitSharp=$occurrence['fitSharp'];overview=$occurrence['overview'];process=$occurrence['process'];artifactLimits=$occurrence['artifactLimits']})))+'</pre><h2>Evidence</h2><ul>')
   foreach($item in $occurrence['evidence']){
    if($item['status'] -ceq 'Available'){
-    [void]$body.Append('<li><a href="../../'+(Html $item['path'])+'">'+(Html $item['role'])+'</a> SHA256 '+(Html $item['reference']['sha256'])+'</li>')
+    #◇ Length is the already-recorded reference (Report's own qualification above), never a fresh
+    #◇ hash. The note makes no decode/container claim, so it owes no moov/internals explanation.
+    $mp4Note=''
+    if([IO.Path]::GetExtension($item['path']) -ceq '.mp4'){
+     $mp4Note=', '+(Html $item['reference']['length'])+' bytes. Download video; if Jenkins blocks playback, save it and open locally. Not a decode/container check.'
+    }
+    [void]$body.Append('<li><a href="../../'+(Html $item['path'])+'">'+(Html $item['role'])+'</a> SHA256 '+(Html $item['reference']['sha256'])+$mp4Note+'</li>')
    }else{[void]$body.Append('<li>'+ (Html $item['role']) +': '+(Html $item['status'])+' - '+(Html $item['reason'])+'</li>')}
   }
   [void]$body.Append('</ul><h2>HTTP observations - '+(Html $occurrence['http']['standing'])+'</h2><p>'+(Html $occurrence['http']['scope'])+'</p><pre>'+(Html (Json-Text ([ordered]@{responses=$occurrence['http']['responses'];windows=$occurrence['http']['windows'];rejections=$occurrence['http']['rejections']})))+'</pre><h2>Recorded rows</h2>')

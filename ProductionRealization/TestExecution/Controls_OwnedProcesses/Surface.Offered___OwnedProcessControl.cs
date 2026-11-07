@@ -27,7 +27,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
         RegisterResult Register(RegisterRequest request, CancellationToken cancellation);
 
         //◆ InterveneOwnedProcess [REQ-014, REQ-021]: Stop or kill one exact owned process through its
-        //◆  retained handle and report observed, failed or unknown; never reopen by PID.
+        //◆  retained handle and report observed, failed or unknown; never reopen by PID. Intervene itself
+        //◆  never releases that handle: the caller still owes Retire or ReleaseExited for it.
         InterveneResult Intervene(InterveneRequest request, CancellationToken cancellation);
 
         //◆ RetireOwnedProcesses [REQ-023, REQ-034]: A valid request closes the scope's admission and makes

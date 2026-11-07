@@ -15,26 +15,33 @@ namespace Mega.Tests.ProductGoals
     {
         //◆ Mode-selected native inputs refuse before source work; healthy follow-up progresses. Final exits
         //◆ preserve0/1/2/3 distinctions.
+        //◆ Each refusal names its own reason on standard error as one bounded line under the invalid-invocation
+        //◆ category, while standard output stays empty, so a reader learns which boundary refused and why
+        //◆ without any machine-readable answer changing; the healthy follow-up writes nothing to that stream.
         //◇ No arguments and an unknown reserved mode both fail RuntimeArguments.Parse itself, before any root,
         //◇ so this needs no Live/Review/Worker unit to actually run; nothing new appears under the data root.
+        //◇ The unknown-mode case also carries the no-echo law: the refused flag is this case's own value, so its
+        //◇ absence from the line is a real witness that no argument vector reaches the diagnostic.
         [Fact]
         public void RuntimeCommand_RefusesWithExit2BeforeAnyRoot_WhenTheModeOrItsArgumentsAreMalformed()
         {
             ShippingRuntimeCommand.WithRoots("data", command =>
             {
+                const string UnknownMode = "--mega-unknown-mode";
                 string[] before = Directory.GetFileSystemEntries(command.DataRoot, "*", SearchOption.AllDirectories);
 
                 CommandRun noMode = command.Run(command.CompleteEnvironment(), 30000);
                 Assert.True(noMode.Launch.NormalCompletion && noMode.Launch.SingleProcess, noMode.Describe());
                 Assert.Equal(2, noMode.Launch.ExitCode);
                 Assert.Equal("", noMode.Output);
-                Assert.Equal("", noMode.Error);
+                Assert.Equal("invalid invocation: no runtime mode was selected", noMode.Error.Trim());
 
-                CommandRun unknownMode = command.Run(command.CompleteEnvironment(), 30000, "--mega-unknown-mode");
+                CommandRun unknownMode = command.Run(command.CompleteEnvironment(), 30000, UnknownMode);
                 Assert.True(unknownMode.Launch.NormalCompletion && unknownMode.Launch.SingleProcess, unknownMode.Describe());
                 Assert.Equal(2, unknownMode.Launch.ExitCode);
                 Assert.Equal("", unknownMode.Output);
-                Assert.Equal("", unknownMode.Error);
+                Assert.Equal("invalid invocation: unknown reserved mode", unknownMode.Error.Trim());
+                Assert.DoesNotContain(UnknownMode, unknownMode.Error, StringComparison.Ordinal);
 
                 string[] after = Directory.GetFileSystemEntries(command.DataRoot, "*", SearchOption.AllDirectories);
                 Assert.Equal(before, after);
@@ -44,8 +51,62 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(healthy.Launch.NormalCompletion && healthy.Launch.SingleProcess, healthy.Describe());
                 Assert.Equal(0, healthy.Launch.ExitCode);
                 Assert.Contains("items: 0", healthy.Output);
+                Assert.Equal("", healthy.Error);
             });
         }
+
+        //◆ None of these is a deployment input any more: the runtime image and the evidence policy are derived
+        //◆ from this program's own stage layout, and the other 24 are its own internal profile. Every one of the
+        //◆ retired names is set here to a value that WOULD have been accepted-and-wrong or refused outright while
+        //◆ it was read - a nonexistent image, a nonexistent policy file, zero and over-range numbers - and the
+        //◆ recovery kick still starts, drains and exits 0. So no retired name is aliased, translated, honoured as
+        //◆ a legacy override or reachable by any expert route: a stale deployment script cannot steer this
+        //◆ program, and the one actually supplied input (the data root) is still what it runs on.
+        //◇ The launched worker's own argument vector is asserted where that cohort is owned
+        //◇ (RecoverAcceptedEvidence's real kick), so the derived value is proved there rather than twice.
+        [Fact]
+        public void RuntimeCommand_KicksRecoveryIgnoringEveryRetiredInput_NamingTheImageItAlreadyRuns()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                Dictionary<string, string> ignored = command.CompleteEnvironment();
+                foreach (string retired in RetiredInputs)
+                    Assert.False(ignored.ContainsKey(retired), retired + " is still part of a complete environment");
+                ignored["MEGA_RUNTIME_EXECUTABLE"] = Path.Combine(command.Root, "no-such-build", "Mega.Other.exe");
+                ignored["MEGA_EVIDENCE_SETTINGS"] = Path.Combine(command.Root, "no-such-policy.settings");
+                //◆ Zero and past-range values: a reader would have refused these with exit 2 before any root, so
+                //◆  a successful drain is positive evidence that nothing read them.
+                foreach (string zeroed in new[] { "MEGA_RECONCILIATION_TIMEOUT_MS", "MEGA_RETIRE_ATTEMPT_TIMEOUT_MS",
+                    "MEGA_RECORD_MAX_ROW_BYTES", "MEGA_DISPATCH_WINDOW_ITEMS", "MEGA_CHANNEL_MAX_FRAME_BYTES" })
+                    ignored[zeroed] = "0";
+                foreach (string past in new[] { "MEGA_REVIEW_PAGE_ITEMS", "MEGA_REVIEW_MAX_OUTPUT_BYTES",
+                    "MEGA_OPERATOR_READ_TIMEOUT_MS", "MEGA_REPORT_WRITE_TIMEOUT_MS" })
+                    ignored[past] = "2147483648";
+                WatchedRecovery kicked = RecoveryWatchLaunch.Run(command.Root, ignored, RecoveryDrainMs,
+                    "--mega-recover", "mega-" + Guid.NewGuid().ToString("N"), "a1");
+                Assert.True(kicked.Launch.LauncherConsoleAttached, kicked.Describe());
+                Assert.True(kicked.Launch.NormalCompletion, kicked.Describe());
+                Assert.Equal(RecoveryWatch.Settled, kicked.Launch.ExitCode);
+                Assert.True(kicked.RecoveryExitCode == 0, kicked.Describe());
+            });
+        }
+
+        //◆ The complete retired surface, named here so a name quietly returning to a complete environment fails
+        //◆  the loop above rather than passing unnoticed. The fixture's own five budgets are retired with it but
+        //◆  belong to the runner process, so they are asserted at the fixture entry instead.
+        private static readonly string[] RetiredInputs =
+        {
+            "MEGA_RUNTIME_EXECUTABLE", "MEGA_EVIDENCE_SETTINGS",
+            "MEGA_BROWSER_VIEWPORT_WIDTH", "MEGA_BROWSER_VIEWPORT_HEIGHT", "MEGA_CHANNEL_MAX_FRAME_BYTES",
+            "MEGA_EXCHANGE_TIMEOUT_MS", "MEGA_WORKER_LAUNCH_TIMEOUT_MS", "MEGA_RECONCILIATION_TIMEOUT_MS",
+            "MEGA_RETIRE_ATTEMPT_TIMEOUT_MS", "MEGA_OPERATOR_READ_TIMEOUT_MS", "MEGA_REPORT_WRITE_TIMEOUT_MS",
+            "MEGA_RECORD_MAX_ROW_BYTES", "MEGA_DISPATCH_WINDOW_ITEMS", "MEGA_REVIEW_MAX_CONCURRENT_READS",
+            "MEGA_REVIEW_MAX_FOLD_ENTRIES", "MEGA_REVIEW_PAGE_ITEMS", "MEGA_REVIEW_PAGE_BYTES",
+            "MEGA_REVIEW_SOURCE_PAGE_FACTS", "MEGA_REVIEW_SOURCE_PAGE_BYTES", "MEGA_REVIEW_OUTPUT_BUFFER_BYTES",
+            "MEGA_REVIEW_MAX_OUTPUT_BYTES", "MEGA_WORKER_WAITER_TIMEOUT_MS",
+        };
+
+        private const int RecoveryDrainMs = 180000;
 
         //◇ A locate --after token missing the required "N:" prefix is rejected by RuntimeArguments.Parse
         //◇ itself, before any root or read, so this needs no Locate unit (still owed) to actually run.
@@ -76,34 +137,26 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ The literal empty-locate document refuses one byte below its UTF8 length and succeeds at equality.
-        //◆ Neither run leaves a stage; refusal publishes no partial stdout, and the same root stays usable.
+        //◆ The literal empty-locate document, byte for byte, with no stage left behind: the whole stdout is that
+        //◆ exact text and the operator stage root the run was given is as empty after it as before.
+        //◇ The output ceiling this case once refused at (one byte below the document's own length) has no
+        //◇  public flag now and no owner test project to relocate into; --max-items/--max-bytes bound the page,
+        //◇  not the output. The whole-output ceiling obligation is named at ProfileMaximumOutputBytes.
         [Fact]
-        public void OfflineReview_RespectsExactWholeStageBoundAndRefusesWithoutPartialStdout()
+        public void OfflineReview_PublishesTheExactWholeDocumentAndLeavesNoStage()
         {
             ShippingRuntimeCommand.WithRoots("data", command =>
             {
                 const string Expected = "view: locate\nentryExit: 0\nstatus: Page\nitems: 0\n"
                     + "traversalComplete: true\nafter: none\n";
-                int bytes = System.Text.Encoding.UTF8.GetByteCount(Expected);
-                Dictionary<string, string> tiny = command.CompleteEnvironment();
-                tiny["MEGA_REVIEW_MAX_OUTPUT_BYTES"] = (bytes - 1).ToString(CultureInfo.InvariantCulture);
-                Assert.Empty(Directory.GetFileSystemEntries(tiny["TEMP"]));
-                CommandRun refused = command.Run(tiny, 30000,
-                    "--mega-review", "locate", "--max-items", "1", "--max-bytes", "1048576");
-                Assert.True(refused.Launch.NormalCompletion && refused.Launch.SingleProcess, refused.Describe());
-                Assert.Equal(2, refused.Launch.ExitCode);
-                Assert.Equal("", refused.Output);
-                Assert.Empty(Directory.GetFileSystemEntries(tiny["TEMP"]));
-
-                Dictionary<string, string> exact = command.CompleteEnvironment();
-                exact["MEGA_REVIEW_MAX_OUTPUT_BYTES"] = bytes.ToString(CultureInfo.InvariantCulture);
-                CommandRun healthy = command.Run(exact, 30000,
+                Dictionary<string, string> environment = command.CompleteEnvironment();
+                Assert.Empty(Directory.GetFileSystemEntries(environment["TEMP"]));
+                CommandRun healthy = command.Run(environment, 30000,
                     "--mega-review", "locate", "--max-items", "1", "--max-bytes", "1048576");
                 Assert.True(healthy.Launch.NormalCompletion && healthy.Launch.SingleProcess, healthy.Describe());
                 Assert.Equal(0, healthy.Launch.ExitCode);
                 Assert.Equal(Expected, healthy.Output);
-                Assert.Empty(Directory.GetFileSystemEntries(exact["TEMP"]));
+                Assert.Empty(Directory.GetFileSystemEntries(environment["TEMP"]));
             });
         }
 
@@ -189,56 +242,69 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ Review refuses absent, malformed, nonpositive and overflowing required settings before reading.
+        //◆ Review refuses a missing REQUIRED INPUT before reading, publishing no partial answer, and reads with
+        //◆ the healthy environment. The inputs are the three external names plus the standard process TEMP;
+        //◆ TEMP is the one exercised here because a review mode needs it for its own operator staging and a
+        //◆ complete environment can be built without it, while removing a storage destination is already the
+        //◆ separate path-admission refusal below.
+        //◇ MEGA_REVIEW_PAGE_ITEMS and MEGA_OPERATOR_READ_TIMEOUT_MS are no longer read, so there is no value
+        //◇  left to malform; those rows retire with the capability rather than refuse for a different reason.
         [Fact]
-        public void Review_RefusesMissingMalformedAndOutOfRangeSettings_ThenReadsWithTheHealthyProfile()
+        public void Review_RefusesAMissingRequiredInput_ThenReadsWithTheHealthyEnvironment()
         {
             ShippingRuntimeCommand.WithRoots("data", command =>
             {
-                foreach (string value in new[] { null, "bad", "0", "2147483648" })
-                {
-                    Dictionary<string, string> read = command.CompleteEnvironment();
-                    if (value == null) read.Remove("MEGA_REVIEW_PAGE_ITEMS");
-                    else read["MEGA_REVIEW_PAGE_ITEMS"] = value;
-                    CommandRun refused = command.Run(read, 30000, "--mega-review", "locate", "--format", "json");
-                    Assert.True(refused.Launch.NormalCompletion && refused.Launch.SingleProcess, refused.Describe());
-                    Assert.True(refused.Launch.ExitCode == 2, refused.Describe());
-                    Assert.True(string.IsNullOrEmpty(refused.Output), refused.Describe());
-                }
-
-                foreach (string setting in new[] { "MEGA_OPERATOR_READ_TIMEOUT_MS", "TEMP" })
-                {
-                    Dictionary<string, string> read = command.CompleteEnvironment();
-                    read.Remove(setting);
-                    CommandRun refused = command.Run(read, 30000, "--mega-review", "locate", "--format", "json");
-                    Assert.True(refused.Launch.NormalCompletion && refused.Launch.SingleProcess, refused.Describe());
-                    Assert.True(refused.Launch.ExitCode == 2, refused.Describe());
-                    Assert.True(string.IsNullOrEmpty(refused.Output), refused.Describe());
-                }
+                Dictionary<string, string> read = command.CompleteEnvironment();
+                read.Remove("TEMP");
+                CommandRun refused = command.Run(read, 30000, "--mega-review", "locate", "--format", "json");
+                Assert.True(refused.Launch.NormalCompletion && refused.Launch.SingleProcess, refused.Describe());
+                Assert.True(refused.Launch.ExitCode == 2, refused.Describe());
+                Assert.True(string.IsNullOrEmpty(refused.Output), refused.Describe());
+                //◆ Which input was missing, by name, under the deployment-refused category: the absence itself is
+                //◆  the reason, so an admission refusing for any other cause would fail this case.
+                Assert.Equal("deployment refused: TEMP is missing", refused.Error.Trim());
 
                 CommandRun healthy = command.Run(command.CompleteEnvironment(), 30000,
                     "--mega-review", "locate", "--format", "json");
                 Assert.True(healthy.Launch.NormalCompletion && healthy.Launch.SingleProcess, healthy.Describe());
                 Assert.True(healthy.Launch.ExitCode == 0, healthy.Describe());
+                Assert.Equal("", healthy.Error);
                 using (JsonDocument document = JsonDocument.Parse(healthy.Output))
                     Assert.Empty(document.RootElement.GetProperty("answer").GetProperty("items").EnumerateArray());
             });
         }
 
+        //◆ The deployment-refused category names the setting and the admission sentence that actually refused,
+        //◆ so this case now discriminates WHICH path law rejected the value rather than exit 2 alone, and the
+        //◆ same command with the healthy environment still reads.
         //◇ A relative MEGA_DATA_ROOT is refused by StartupPaths.Admit before any read; a NUL-bearing value
         //◇ cannot be carried through a real Win32 environment block at all (CONVENTIONS: that boundary is
         //◇ the OS's own, not this process's), so only the relative-path shape is exercised here.
+        //◇ The refused value itself is this case's own text and is deliberately absent from the line: a
+        //◇ configured path is never echoed, only the name of the setting that held it.
         [Fact]
         public void RuntimeCommand_RefusesWithExit2_WhenAConfiguredPathIsNotAnExistingLocalPhysicalPath()
         {
             ShippingRuntimeCommand.WithRoots("data", command =>
             {
+                const string RelativeValue = "relative\\data";
                 Dictionary<string, string> relative = command.CompleteEnvironment();
-                relative["MEGA_DATA_ROOT"] = "relative\\data";
+                relative["MEGA_DATA_ROOT"] = RelativeValue;
                 CommandRun run = command.Run(relative, 30000,
                     "--mega-review", "locate", "--max-items", "1", "--max-bytes", "1048576");
                 Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
                 Assert.Equal(2, run.Launch.ExitCode);
+                Assert.Equal("", run.Output);
+                Assert.Equal("deployment refused: MEGA_DATA_ROOT is not an existing local physical path: "
+                    + "the configured path is not a local, drive-rooted path", run.Error.Trim());
+                Assert.DoesNotContain(RelativeValue, run.Error, StringComparison.Ordinal);
+
+                CommandRun healthy = command.Run(command.CompleteEnvironment(), 30000,
+                    "--mega-review", "locate", "--max-items", "1", "--max-bytes", "1048576");
+                Assert.True(healthy.Launch.NormalCompletion && healthy.Launch.SingleProcess, healthy.Describe());
+                Assert.Equal(0, healthy.Launch.ExitCode);
+                Assert.Contains("items: 0", healthy.Output);
+                Assert.Equal("", healthy.Error);
             });
         }
 
@@ -258,12 +324,15 @@ namespace Mega.Tests.ProductGoals
         {
             ShippingRuntimeCommand.WithRoots("data", command =>
             {
+                //◆ Live requires the active evidence policy, which the runtime derives from the stage its own
+                //◆ package sits in rather than from any value. So this case takes a private staged copy of that
+                //◆ package: the default policy published beside that stage is its own, and running in place
+                //◆ would instead name a file beside this build's output that every case here would share.
+                //◇ Startup admits that location by existence only; no activation occurs on this course, so its
+                //◇ content is still never read, and this claims nothing about policy resolution.
+                command.StagePrivateRuntimePackage();
+                Assert.True(File.Exists(command.DerivedSettingsFile), command.DerivedSettingsFile);
                 Dictionary<string, string> environment = command.CompleteEnvironment();
-                //◆ Startup admits the evidence-settings location by existence only; its content is never read
-                //◆ on this course, because no activation occurs, so this placeholder claims no valid policy.
-                string settings = environment["MEGA_EVIDENCE_SETTINGS"];
-                Directory.CreateDirectory(Path.GetDirectoryName(settings));
-                File.WriteAllBytes(settings, new byte[0]);
 
                 Process self = Process.GetCurrentProcess();
                 CommandRun run = command.Run(environment, 60000,
@@ -558,6 +627,105 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(PassedRow, run.Answers[12]);
             Assert.StartsWith("Released:", run.Answers[13]);
             Assert.Equal(Void, run.Answers[14]);
+        }
+
+        //◆ The one refusal line both junction cases below must present: the deployment-refused category, the
+        //◆ setting that held the value, and the reparse-chain admission sentence itself. Written here, from the
+        //◆ laws those cases claim, rather than read back from whatever the program chose to print.
+        private const string ReparseRefusal = "deployment refused: MEGA_DATA_ROOT is not an existing local "
+            + "physical path: the configured path has a reparse point in its directory chain";
+
+        //◆ A real local junction AT the configured MEGA_DATA_ROOT itself is refused with exit 2: the intended
+        //◆ reason is that StartupPaths.Admit's own root-outward walk finds the ReparsePoint attribute at the
+        //◆ target itself, the first and only level it ever reaches here, before admitting it as plain.
+        //◇ Proof scope: this and the next case are real positive counterexamples that a reparse point
+        //◇  anywhere in the admitted chain is refused, through the real EXE (StartupPaths is internal, so
+        //◇  this owner's existing idiom is used rather than a friend grant or a new test project). Each now
+        //◇  reads back the reparse-chain sentence itself, so the refusal is identified by its own reason and
+        //◇  not by exit 2 alone - a different path law refusing instead would fail this case. What the pair
+        //◇  still does not discriminate is the root-outward ORDER the production fix establishes: both
+        //◇  arrangements name no ancestor beyond the junction level itself, so a leaf-first walk over the same
+        //◇  chain would reach and report the identical ReparsePoint with the identical sentence. That order
+        //◇  distinction needs a redirecting, non-terminal ancestor with its own observable side effect, which
+        //◇  this suite does not attempt to fabricate.
+        [Fact]
+        public void RuntimeCommand_RefusesWithExit2_WhenMegaDataRootIsAReparsePointItself()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                string real = Path.Combine(command.Root, "real-data");
+                string link = Path.Combine(command.Root, "link-data");
+                Directory.CreateDirectory(real);
+                try
+                {
+                    CreateJunction(link, real);
+                    Dictionary<string, string> environment = command.CompleteEnvironment();
+                    environment["MEGA_DATA_ROOT"] = link;
+                    CommandRun run = command.Run(environment, 30000,
+                        "--mega-review", "locate", "--max-items", "1", "--max-bytes", "1048576");
+                    Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
+                    Assert.Equal(2, run.Launch.ExitCode);
+                    Assert.Equal(ReparseRefusal, run.Error.Trim());
+                }
+                finally { if (Directory.Exists(link)) Directory.Delete(link, false); }
+            });
+        }
+
+        //◆ A plain directory UNDER a reparsed ancestor - the configured MEGA_DATA_ROOT itself is an ordinary
+        //◆ directory, with no ReparsePoint attribute of its own - is refused the same way: the intended reason
+        //◆ is that StartupPaths.Admit's root-outward walk reaches and flags its reparsed parent before the
+        //◆ walk ever gets to probe this plain leaf.
+        [Fact]
+        public void RuntimeCommand_RefusesWithExit2_WhenMegaDataRootIsAPlainDirectoryUnderAReparsedAncestor()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                string real = Path.Combine(command.Root, "real-parent");
+                string link = Path.Combine(command.Root, "link-parent");
+                string nested = Path.Combine(link, "data-leaf");
+                Directory.CreateDirectory(real);
+                try
+                {
+                    CreateJunction(link, real);
+                    Directory.CreateDirectory(nested);
+                    Dictionary<string, string> environment = command.CompleteEnvironment();
+                    environment["MEGA_DATA_ROOT"] = nested;
+                    CommandRun run = command.Run(environment, 30000,
+                        "--mega-review", "locate", "--max-items", "1", "--max-bytes", "1048576");
+                    Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
+                    Assert.Equal(2, run.Launch.ExitCode);
+                    Assert.Equal(ReparseRefusal, run.Error.Trim());
+                }
+                finally { if (Directory.Exists(link)) Directory.Delete(link, false); }
+            });
+        }
+
+        //◆ One real local junction, the same technique BrowserAutomation's own ProfileStorage already uses
+        //◆ for its sibling reparse check (fresh code here, not a cross-box fixture import): no admin
+        //◆ privilege or symlink right is needed for a junction, so this needs no install or privilege change.
+        private const int StimulusTimeoutMs = 10000;
+        private static void CreateJunction(string link, string target)
+        {
+            var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+                "/d /c mklink /J \"" + link + "\" \"" + target + "\"")
+            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            using (Process child = Process.Start(start))
+            {
+                if (child == null) throw new InvalidOperationException("junction stimulus did not start");
+                if (!child.WaitForExit(StimulusTimeoutMs))
+                {
+                    //◆ Kill only requests termination; it neither waits for nor confirms the exit, and neither
+                    //◆ does the using block's own Dispose below. Join with the same bounded wait already used
+                    //◆ above so this helper never claims the child is gone without having actually observed
+                    //◆ it - whatever that join finds, the timeout already decided is the one failure reported.
+                    child.Kill();
+                    child.WaitForExit(StimulusTimeoutMs);
+                    throw new TimeoutException("junction stimulus timed out");
+                }
+                if (child.ExitCode != 0) throw new InvalidOperationException("junction stimulus failed");
+            }
+            if ((File.GetAttributes(link) & FileAttributes.ReparsePoint) == 0)
+                throw new InvalidOperationException("junction stimulus was not established");
         }
     }
 }

@@ -17,9 +17,6 @@ param(
  [string]$GigaRoot,
  #◇ The one currently real GIGA Fact (confirmed in source, not a guess); see COMMAND-ROUTE.md.
  [string]$GigaGreenCase='Mega.Tests.ProductGoals.GigaWalkingCourseProductTest.GigaDrivenWalkingCourse_PassesEveryTranscribedRowAndReleasesSucceeded_AndTheSealedGigaRecordShowsTheCompletedFinalState',
- #◇ Root-named (2026-11-02 16:40 Toronto) from the 429 notes; explicitly NOT yet compiled on this base
- #◇ (grepped, absent) -- see Invoke-JenkinsCampaign.ps1's own matching default/comment. Never substitute a
- #◇ different or blank name for it.
  [string]$GigaRedCase='Mega.Tests.ProductGoals.GigaWalkingCourseProductTest.GigaDrivenWalkingSoftCourse_CapturesTheRequiredFailureVideoAcrossTheContinuedMissingConfirmation_ThenFailsOnTheRealQuickEntryConfirmation',
  [string]$OwnedRoot='C:\MW\t\j28',
  [ValidatePattern('^[A-Za-z0-9-]{1,50}$')][string]$JobName='cx28-mega-course',

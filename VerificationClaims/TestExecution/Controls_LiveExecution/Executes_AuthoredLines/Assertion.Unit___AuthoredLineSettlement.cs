@@ -102,11 +102,16 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             string group = "group-1",
             string page = "page-1",
             string collectionRowKey = null,
-            BrowserReadSelection readSelection = null)
+            BrowserReadSelection readSelection = null,
+            bool singleObservationRequested = false,
+            MatchRule match = MatchRule.OrdinalEquals,
+            bool negated = false,
+            ImmutableArray<bool> expectedPatternFlags = default(ImmutableArray<bool>))
         {
             return new AuthoredLine(authoredId, row, command, intent, wait, operationTimeout, target,
                 protectedValue, expectedValues ?? ImmutableArray<string>.Empty, group, page,
-                ImmutableArray<string>.Empty, collectionRowKey, readSelection ?? BrowserReadSelection.None);
+                ImmutableArray<string>.Empty, collectionRowKey, readSelection ?? BrowserReadSelection.None,
+                singleObservationRequested, match, negated, expectedPatternFlags);
         }
 
         //◆ The record's own issuance receipt, whose attempt id is deliberately NOT the id this owner derives for
@@ -119,7 +124,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         private static SessionAnswer EstablishedSession(string sessionId, int occurrence)
         {
             return new SessionAnswer(SessionStatus.Established, new SessionRef(ExecutionId, sessionId, occurrence),
-                ImmutableArray<ProcessRef>.Empty, CaptureAttachment.Attached, "chrome/establish", At(10), true,
+                ImmutableArray<ProcessRef>.Empty, "chrome/establish", At(10), true,
                 true, At(20), BrowserRefusal.None, IssueStatus.FreshIssued, Issued("issued-establish"), 0);
         }
 
@@ -170,6 +175,326 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 ImmutableArray<CommandDetail>.Empty, ImmutableArray<DiagnosticEntry>.Empty,
                 DiagnosticsCollection.Observed, ImmutableArray.Create(new PollRecord(1, false, At(45))),
                 At(40), At(50), BrowserRefusal.None, null, null, 0);
+        }
+
+        //◆ One pure read's answer, exactly as the browser reports it: no issuance was asked for, one observation
+        //◆ was taken, and its one cell is what the accepted fact then holds.
+        private static EffectFacts ConcludedGetter(ObjectiveResultKind conclusion, Disposition observation,
+            string observed, string column)
+        {
+            var cell = new ComparisonCell(0, column, null, observation, observed, null, false);
+            var detail = new CommandDetail("#cell", null, "observe", observation, At(45),
+                ImmutableArray.Create(cell));
+            return new EffectFacts(EffectStatus.Concluded, conclusion, false, true, "chrome/observe",
+                ImmutableArray.Create(detail), ImmutableArray<DiagnosticEntry>.Empty,
+                DiagnosticsCollection.Observed, ImmutableArray.Create(new PollRecord(0, true, At(45))),
+                At(40), At(50), BrowserRefusal.None, null, null, 0);
+        }
+
+        private static AuthoredLine Getter(string authoredId, string attributeName)
+        {
+            return Line(CommandIntent.ObserveValue, authoredId: authoredId, command: "ObserveValue",
+                target: "#cell", protectedValue: attributeName,
+                readSelection: new BrowserReadSelection(BrowserReadKind.Attribute, null, null,
+                    ImmutableArray<string>.Empty, attributeName));
+        }
+
+        //◆ A pure read's value comes from its own accepted fact's single observed cell and from nowhere else: the
+        //◆ exact text, the empty string when that is what was there, or null for an attribute the element does not
+        //◆ set. The row's own status still carries the outcome, so a value is present only on Passed.
+        //◆ The mode and the attribute name reach the browser once, on the one request this frozen meaning issues,
+        //◆ and that request carries no poll interval.
+        //◇ Empty against absent is the one pair a value field can collapse, and it is exactly the difference
+        //◇ between an observed empty attribute and one that is not set.
+        [Fact]
+        public void Run_ReturnsThePureReadsOwnObservedValueFromItsAcceptedFact_KeepingEmptyAndAbsentApart()
+        {
+            World world = NewWorld();
+            GiveSession(world, "session-1", 1);
+
+            world.Effects.Script(ConcludedGetter(ObjectiveResultKind.Succeeded, Disposition.Observed, "x y",
+                "data-testid"));
+            LineAnswer observed = world.Run("r-get-1", Getter("2", "data-testid"));
+            Assert.Equal(LineStatus.Passed, observed.Status);
+            Assert.Equal("x y", observed.ObservedValue);
+            PerformRequest issued = world.Effects.Requests().Last();
+            Assert.Equal(CommandIntent.ObserveValue, issued.Intent);
+            Assert.True(issued.SingleObservation);
+            Assert.Equal(TimeSpan.Zero, issued.PollInterval);
+            Assert.Null(issued.Attempt);
+            Assert.Empty(issued.ExpectedValues);
+            Assert.Equal(BrowserReadKind.Attribute, issued.ReadSelection.Kind);
+            Assert.Equal("data-testid", issued.ReadSelection.AttributeName);
+
+            world.Effects.Script(ConcludedGetter(ObjectiveResultKind.Succeeded, Disposition.Observed, "",
+                "data-testid"));
+            Assert.Equal("", world.Run("r-get-2", Getter("3", "data-testid")).ObservedValue);
+
+            world.Effects.Script(ConcludedGetter(ObjectiveResultKind.Succeeded, Disposition.Absent, null, "role"));
+            LineAnswer absent = world.Run("r-get-3", Getter("4", "role"));
+            Assert.Equal(LineStatus.Passed, absent.Status);
+            Assert.Null(absent.ObservedValue);
+
+            //◆ A settled negative read is an ordinary continuation-permitted failure carrying no value at all.
+            world.Effects.Script(ConcludedGetter(ObjectiveResultKind.Failed, Disposition.Absent, null,
+                "data-testid"));
+            LineAnswer failed = world.Run("r-get-4", Getter("5", "data-testid"));
+            Assert.Equal(LineStatus.FailedContinue, failed.Status);
+            Assert.Null(failed.ObservedValue);
+
+            //◆ An unestablished read carries no value either, however its cells read.
+            world.Effects.Script(new EffectFacts(EffectStatus.CompletionUnknown, null, false, false,
+                "chrome/observe", ImmutableArray.Create(new CommandDetail("#cell", null, "observe",
+                    Disposition.Observed, At(45), ImmutableArray.Create(new ComparisonCell(0, "data-testid", null,
+                        Disposition.Observed, "late", null, false)))), ImmutableArray<DiagnosticEntry>.Empty,
+                DiagnosticsCollection.Observed, ImmutableArray.Create(new PollRecord(0, false, At(45))), At(40),
+                At(50), BrowserRefusal.None, null, null, 0));
+            LineAnswer unknown = world.Run("r-get-5", Getter("6", "data-testid"));
+            Assert.Equal(LineStatus.Unestablished, unknown.Status);
+            Assert.Null(unknown.ObservedValue);
+
+            //◆ Every other line answers no value, so this field never becomes a second outcome channel.
+            world.Effects.Script(Concluded(ObjectiveResultKind.Succeeded, true));
+            Assert.Null(world.Run("r-act", Line(CommandIntent.ActivateTarget, authoredId: "7",
+                command: "ActivateTarget")).ObservedValue);
+
+            //◆ The same read under a new request id is a new command and reads again; an exact re-ask of one
+            //◆ request id answers from that request's own settled fact without a second read. A repeated getter
+            //◆ is therefore never a replay of an earlier one, and re-asking one is still idempotent.
+            AuthoredLine repeated = Getter("8", "data-testid");
+            world.Effects.Script(ConcludedGetter(ObjectiveResultKind.Succeeded, Disposition.Observed, "first",
+                "data-testid"));
+            int before = world.Effects.Requests().Length;
+            Assert.Equal("first", world.Run("r-again-1", repeated).ObservedValue);
+            world.Effects.Script(ConcludedGetter(ObjectiveResultKind.Succeeded, Disposition.Observed, "second",
+                "data-testid"));
+            Assert.Equal("second", world.Run("r-again-2", repeated).ObservedValue);
+            Assert.Equal(before + 2, world.Effects.Requests().Length);
+            Assert.Equal("second", world.Run("r-again-2", repeated).ObservedValue);
+            Assert.Equal(before + 2, world.Effects.Requests().Length);
+        }
+
+        //◆ A verification input on an operation that does not accept one never reaches the browser. The row is
+        //◆ admitted and answers a recorded local failure, so an act, a collection verification and a wait cannot
+        //◆ be performed with the input quietly dropped, and no issuance is asked for or fabricated.
+        //◆ On the operation that does accept them, the comparison and polarity reach the browser once, on the one
+        //◆ request the frozen meaning issues, together with the single-observation rule and no poll interval.
+        //◇ The scripted port's recorded requests are the discriminator: a leak shows as a request that should not
+        //◇ exist, and a rule that never reached the request shows as the ordinary default on it.
+        [Fact]
+        public void Run_KeepsTheVerificationInputsOnAPropertyVerification_AndNeverDispatchesThemElsewhere()
+        {
+            World world = NewWorld();
+            GiveSession(world, "session-1", 1);
+
+            foreach (CommandIntent other in new[] { CommandIntent.ActivateTarget, CommandIntent.EnterText,
+                CommandIntent.VerifyCollection, CommandIntent.WaitCondition })
+            {
+                LineAnswer refused = world.Run("r-leak-" + other, Line(other, authoredId: "2",
+                    command: other.ToString(), target: "#t", match: MatchRule.Contains, negated: true));
+                Assert.Equal(LineStatus.FailedContinue, refused.Status);
+                Assert.Empty(world.Effects.Requests());
+                //◆ A read-only refusal asks for no issuance, and a state-changing one is refused before it would.
+                RecordedResult recorded = world.Facts.Results().Last();
+                Assert.Null(recorded.AttemptId);
+                Assert.Equal(ObjectiveResultKind.Failed, recorded.Result.Kind);
+                Assert.Empty(recorded.Result.Observations.Details);
+            }
+
+            var text = new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                ImmutableArray<string>.Empty);
+            world.Effects.Script(ConcludedRead(ObjectiveResultKind.Succeeded));
+            Assert.Equal(LineStatus.Passed, world.Run("r-verify", Line(CommandIntent.VerifyProperty,
+                authoredId: "9", command: "VerifyProperty", target: "#status", protectedValue: "textContent",
+                expectedValues: ImmutableArray.Create("Payroll.QuickEntry"), readSelection: text,
+                singleObservationRequested: true, match: MatchRule.Contains, negated: true)).Status);
+            PerformRequest issued = Assert.Single(world.Effects.Requests());
+            Assert.Equal(CommandIntent.VerifyProperty, issued.Intent);
+            Assert.Equal(MatchRule.Contains, issued.Match);
+            Assert.True(issued.Negated);
+            Assert.True(issued.SingleObservation);
+            Assert.Equal(TimeSpan.Zero, issued.PollInterval);
+            Assert.Null(issued.Attempt);
+            Assert.Equal("Payroll.QuickEntry", Assert.Single(issued.ExpectedValues));
+        }
+
+        //◆ The verification point is this unit's own authored setting: its row answers a local success with no
+        //◆ browser dispatch, it leaves the ambient budget and its winning source as they stand, and it freezes the
+        //◆ single-observation rule onto the comparing verifications that follow it. A valid timeout set or a reset
+        //◆ clears it, and the cleared verification polls again.
+        //◇ The discriminating fact is the request the next verification issues, read from the scripted port: a
+        //◇ point that never reached the frozen meaning, or one a later valid setting did not clear, shows there.
+        [Fact]
+        public void Run_SetsAndClearsTheVerificationPointAsASetting_WithoutTouchingTheOperationBudget()
+        {
+            World world = NewWorld();
+            GiveSession(world, "session-1", 1);
+            AuthoredLine verify = Line(CommandIntent.VerifyProperty, authoredId: "9", command: "VerifyProperty",
+                target: "#status", protectedValue: "text", expectedValues: ImmutableArray.Create("ready"),
+                readSelection: new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                    ImmutableArray<string>.Empty));
+
+            //◆ Before any point, the same verification polls on its own interval.
+            world.Effects.Script(ConcludedRead(ObjectiveResultKind.Succeeded));
+            Assert.Equal(LineStatus.Passed, world.Run("r-v0", verify).Status);
+            Assert.False(world.Effects.Requests().Last().SingleObservation);
+            Assert.True(world.Effects.Requests().Last().PollInterval > TimeSpan.Zero);
+            TimeSpan ambientBound = world.Effects.Requests().Last().Cut.Bound;
+
+            LineAnswer point = world.Run("r-point",
+                Line(CommandIntent.SetVerificationPoint, authoredId: "10", command: "SetVerificationPoint",
+                    target: ""));
+            Assert.Equal(LineStatus.Passed, point.Status);
+            //◆ A setting calls no browser at all, so the port saw nothing new.
+            Assert.Single(world.Effects.Requests());
+
+            world.Effects.Script(ConcludedRead(ObjectiveResultKind.Succeeded));
+            Assert.Equal(LineStatus.Passed, world.Run("r-v1", verify).Status);
+            PerformRequest single = world.Effects.Requests().Last();
+            Assert.True(single.SingleObservation);
+            Assert.Equal(TimeSpan.Zero, single.PollInterval);
+            //◆ The budget is the ambient one, unchanged by the point: it is a decision rule, not a timeout.
+            Assert.Equal(ambientBound, single.Cut.Bound);
+
+            //◆ A reset restores the product default and clears the point with it.
+            Assert.Equal(LineStatus.Passed, world.Run("r-reset",
+                Line(CommandIntent.ResetOperationTimeout, authoredId: "11",
+                    command: "ResetOperationTimeout", target: "")).Status);
+            world.Effects.Script(ConcludedRead(ObjectiveResultKind.Succeeded));
+            Assert.Equal(LineStatus.Passed, world.Run("r-v2", verify).Status);
+            Assert.False(world.Effects.Requests().Last().SingleObservation);
+            Assert.True(world.Effects.Requests().Last().PollInterval > TimeSpan.Zero);
+
+            //◆ A valid timeout set clears it too, and that set's own number is the budget the next row runs under.
+            Assert.Equal(LineStatus.Passed, world.Run("r-point-2",
+                Line(CommandIntent.SetVerificationPoint, authoredId: "12", command: "SetVerificationPoint",
+                    target: "")).Status);
+            Assert.Equal(LineStatus.Passed, world.Run("r-set",
+                Line(CommandIntent.SetOperationTimeout, authoredId: "13", command: "SetOperationTimeout",
+                    target: "", operationTimeout: TimeSpan.FromSeconds(5))).Status);
+            world.Effects.Script(ConcludedRead(ObjectiveResultKind.Succeeded));
+            Assert.Equal(LineStatus.Passed, world.Run("r-v3", verify).Status);
+            Assert.False(world.Effects.Requests().Last().SingleObservation);
+            Assert.Equal(TimeSpan.FromSeconds(5), world.Effects.Requests().Last().Cut.Bound);
+
+            //◆ A refused setting changes neither the budget nor the point, so the point it did not clear stands.
+            Assert.Equal(LineStatus.Passed, world.Run("r-point-3",
+                Line(CommandIntent.SetVerificationPoint, authoredId: "14", command: "SetVerificationPoint",
+                    target: "")).Status);
+            //◇ This arrangement's fact owner elects Continue for every accepted fact, so the refused setting's own
+            //◇ failure presents as FailedContinue here; the outcome policy that elects Stop is not this unit's.
+            Assert.Equal(LineStatus.FailedContinue, world.Run("r-refused",
+                Line(CommandIntent.SetOperationTimeout, authoredId: "15", command: "SetOperationTimeout",
+                    target: "", operationTimeout: TimeSpan.Zero)).Status);
+            world.Effects.Script(ConcludedRead(ObjectiveResultKind.Succeeded));
+            Assert.Equal(LineStatus.Passed, world.Run("r-v4", verify).Status);
+            Assert.True(world.Effects.Requests().Last().SingleObservation);
+            Assert.Equal(TimeSpan.FromSeconds(5), world.Effects.Requests().Last().Cut.Bound);
+        }
+
+        //◆ A verification wait that states its own operation timeout runs on exactly that number, and only that
+        //◆ line does: it is command-local, so it touches no ambient state and the ordinary line after it is still
+        //◆ bounded by whatever the ambient setting was. A stated value outside the accepted range is refused
+        //◆ before any browser call at all, under the same law an authored setting is judged by.
+        //◆ The execution's own deadline still wins: an override longer than the execution has left is bounded by
+        //◆ what remains, so no wait can outlive the original deadline by authoring a bigger number.
+        //◇ The discriminating fact is the budget the scripted port actually received for each line, not the
+        //◇ frozen meaning: an override that never reached the provider, one that leaked into ambient state, one
+        //◇ admitted on neutral visibility or outside the range each show as a different Cut.Bound or a
+        //◇ different request count here.
+        [Fact]
+        public void Run_GivesAVerificationWaitItsOwnStatedBudget_WithoutDisturbingTheAmbientOneOrTheDeadline()
+        {
+            World world = NewWorld();
+            GiveSession(world, "session-1", 1);
+            AuthoredLine verify = Line(CommandIntent.VerifyProperty, authoredId: "21", command: "VerifyProperty",
+                target: "#status", protectedValue: "text", expectedValues: ImmutableArray.Create("ready"),
+                readSelection: new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                    ImmutableArray<string>.Empty));
+            AuthoredLine waiting = Line(CommandIntent.WaitCondition, authoredId: "22", command: "WaitCondition",
+                wait: WaitIntent.Verification, target: "#toolbar", protectedValue: "visible/v1",
+                expectedValues: ImmutableArray<string>.Empty,
+                readSelection: new BrowserReadSelection(BrowserReadKind.Visibility, null, null,
+                    ImmutableArray<string>.Empty));
+
+            //◆ The ambient setting, established by an authored set, is what an ordinary line runs on.
+            Assert.Equal(LineStatus.Passed, world.Run("r-amb",
+                Line(CommandIntent.SetOperationTimeout, authoredId: "20", command: "SetOperationTimeout",
+                    target: "", operationTimeout: TimeSpan.FromSeconds(5))).Status);
+            world.Effects.Script(ConcludedRead(ObjectiveResultKind.Succeeded));
+            Assert.Equal(LineStatus.Passed, world.Run("r-before", verify).Status);
+            Assert.Equal(TimeSpan.FromSeconds(5), world.Effects.Requests().Last().Cut.Bound);
+
+            //◆ The wait's own stated 60 seconds is the budget its own provider call receives.
+            world.Effects.Script(ConcludedRead(ObjectiveResultKind.Succeeded));
+            Assert.Equal(LineStatus.Passed, world.Run("r-wait",
+                Overriding(waiting, TimeSpan.FromSeconds(60))).Status);
+            Assert.Equal(TimeSpan.FromSeconds(60), world.Effects.Requests().Last().Cut.Bound);
+
+            //◆ And the ordinary line after it is back on the ambient five: the override changed no ambient state.
+            world.Effects.Script(ConcludedRead(ObjectiveResultKind.Succeeded));
+            Assert.Equal(LineStatus.Passed, world.Run("r-after", verify).Status);
+            Assert.Equal(TimeSpan.FromSeconds(5), world.Effects.Requests().Last().Cut.Bound);
+
+            //◆ A neutral visibility wait keeps the ambient setting whatever it carries.
+            world.Effects.Script(ConcludedRead(ObjectiveResultKind.Succeeded));
+            Assert.Equal(LineStatus.Passed, world.Run("r-neutral",
+                Overriding(Line(CommandIntent.WaitCondition, authoredId: "23", command: "WaitCondition",
+                    wait: WaitIntent.Neutral, target: "#toolbar", protectedValue: "visible/v1",
+                    expectedValues: ImmutableArray<string>.Empty,
+                    readSelection: new BrowserReadSelection(BrowserReadKind.Visibility, null, null,
+                        ImmutableArray<string>.Empty)), TimeSpan.FromSeconds(60))).Status);
+            Assert.Equal(TimeSpan.FromSeconds(5), world.Effects.Requests().Last().Cut.Bound);
+
+            //◆ Both ends of the accepted range cross, and a value just outside either end is refused with NO
+            //◆ provider call made for it and the ambient setting left standing.
+            foreach (TimeSpan accepted in new[] { TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(90) })
+            {
+                world.Effects.Script(ConcludedRead(ObjectiveResultKind.Succeeded));
+                Assert.Equal(LineStatus.Passed, world.Run("r-edge-" + accepted.Ticks,
+                    Overriding(waiting, accepted)).Status);
+                Assert.Equal(accepted, world.Effects.Requests().Last().Cut.Bound);
+            }
+            foreach (TimeSpan rejected in new[] { TimeSpan.FromMilliseconds(99), TimeSpan.FromSeconds(91),
+                TimeSpan.Zero })
+            {
+                int before = world.Effects.Requests().Length;
+                //◇ As with a refused setting, this arrangement's fact owner elects Continue for every accepted
+                //◇ fact, so the refusal presents as FailedContinue here; the policy that elects Stop is not this
+                //◇ unit's.
+                Assert.Equal(LineStatus.FailedContinue, world.Run("r-bad-" + rejected.Ticks,
+                    Overriding(waiting, rejected)).Status);
+                Assert.Equal(before, world.Effects.Requests().Length);
+            }
+            world.Effects.Script(ConcludedRead(ObjectiveResultKind.Succeeded));
+            Assert.Equal(LineStatus.Passed, world.Run("r-still", verify).Status);
+            Assert.Equal(TimeSpan.FromSeconds(5), world.Effects.Requests().Last().Cut.Bound);
+        }
+
+        //◆ The original execution deadline still bounds a stated override: an execution with less left than the
+        //◆ wait asks for gives the wait what remains, never the bigger authored number.
+        [Fact]
+        public void Run_BoundsAStatedWaitBudgetByTheOriginalExecutionDeadline_NeverByTheAuthoredNumber()
+        {
+            World world = NewWorld(TimeSpan.FromSeconds(8));
+            GiveSession(world, "session-1", 1);
+            world.Effects.Script(ConcludedRead(ObjectiveResultKind.Succeeded));
+            Assert.Equal(LineStatus.Passed, world.Run("r-capped",
+                Overriding(Line(CommandIntent.WaitCondition, authoredId: "24", command: "WaitCondition",
+                    wait: WaitIntent.Verification, target: "#toolbar", protectedValue: "visible/v1",
+                    expectedValues: ImmutableArray<string>.Empty,
+                    readSelection: new BrowserReadSelection(BrowserReadKind.Visibility, null, null,
+                        ImmutableArray<string>.Empty)), TimeSpan.FromSeconds(60))).Status);
+            Assert.Equal(TimeSpan.FromSeconds(8), world.Effects.Requests().Last().Cut.Bound);
+        }
+
+        //◆ The same authored line with one stated operation timeout; nothing else about it moves.
+        private static AuthoredLine Overriding(AuthoredLine line, TimeSpan stated)
+        {
+            return new AuthoredLine(line.AuthoredId, line.Row, line.Command, line.Intent, line.WaitIntent,
+                stated, line.Target, line.ProtectedValue, line.ExpectedValues, line.Group, line.Page,
+                line.OriginalFields, line.CollectionRowKey, line.ReadSelection,
+                line.SingleObservationRequested, line.Match, line.Negated);
         }
 
         //◆ Established or uncertain issuance cannot authorize replay; healthy exact retry settles original
@@ -1274,6 +1599,111 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 command: "Navigate", target: "https://next.example"));
             Assert.Equal(LineStatus.Passed, healthy.Status);
             Assert.Equal(3, world.Facts.Admissions().Length);
+        }
+
+        [Fact]
+        public void Run_RecordsOnlyAStandaloneUndecidedWaitAsNeutral_WhenItsOwnBudgetExpires()
+        {
+            World world = NewWorld();
+            GiveSession(world, "S1", 1);
+            var poll = new PollRecord(1, false, At(401));
+            var expiry = new EffectFacts(EffectStatus.CompletionUnknown, null, false, true,
+                "chrome/wait", ImmutableArray<CommandDetail>.Empty,
+                ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.Observed,
+                ImmutableArray.Create(poll), At(400), At(402), BrowserRefusal.None,
+                null, null, 0, budgetExpired: true);
+            var read = new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                ImmutableArray<string>.Empty);
+
+            world.Effects.ElapseOnPerform(world.Clock, TimeSpan.FromSeconds(10));
+            world.Effects.Script(expiry);
+            AuthoredLine neutralLine = Line(CommandIntent.WaitCondition, authoredId: "2", row: 2,
+                command: "WaitCondition", wait: WaitIntent.Neutral, target: "#name",
+                protectedValue: "text_equals/v1", expectedValues: ImmutableArray.Create("^Ada$"),
+                readSelection: read, expectedPatternFlags: ImmutableArray.Create(true));
+            LineAnswer standalone = world.Run("r-2", neutralLine);
+
+            Assert.Equal(LineStatus.Neutral, standalone.Status);
+            Assert.Equal(TimeSpan.FromSeconds(10), Assert.Single(world.Effects.Requests()).Cut.Bound);
+            RecordedResult result = world.Facts.Results()[1];
+            Assert.Equal(ObjectiveResultKind.WaitExpired, result.Result.Kind);
+            Assert.Same(poll.Observed, Assert.Single(result.Result.Observations.Polls).Observed);
+            Assert.True(result.Result.Observations.CompletionObserved);
+            Assert.Empty(world.Facts.Uncertainties());
+            Assert.Equal(BoundaryPhase.EndSucceeded, world.Capture.Boundaries()[3].Phase);
+            Assert.Null(world.Capture.Boundaries()[3].TriggerClass);
+            Assert.Empty(world.Capture.PromisedFailureWindows());
+
+            world.Effects.Script(Concluded(ObjectiveResultKind.Succeeded, true));
+            LineAnswer healthy = world.Run("r-3", Line(CommandIntent.Navigate, authoredId: "3", row: 3,
+                command: "Navigate", target: "https://next.example"));
+            Assert.Equal(LineStatus.Passed, healthy.Status);
+
+            world.Effects.Script(expiry);
+            LineAnswer verification = world.Run("r-4", Line(CommandIntent.WaitCondition, authoredId: "4", row: 4,
+                command: "WaitCondition", wait: WaitIntent.Verification, target: "#name",
+                protectedValue: "text_equals/v1", expectedValues: ImmutableArray.Create("^Ada$"),
+                readSelection: read, expectedPatternFlags: ImmutableArray.Create(true)));
+
+            Assert.Equal(LineStatus.Unestablished, verification.Status);
+            Assert.Equal(3, world.Facts.Results().Length);
+            RecordedUncertainty unknown = Assert.Single(world.Facts.Uncertainties());
+            Assert.Equal(UncertaintyKind.CompletionUnobserved, unknown.Uncertainty);
+            Assert.Same(poll.Observed, Assert.Single(unknown.Observations.Polls).Observed);
+            Assert.Equal(TriggerClass.ContinuedFailure, world.Capture.Boundaries()[7].TriggerClass);
+
+            World deadline = NewWorld(TimeSpan.FromSeconds(8));
+            GiveSession(deadline, "S1", 1);
+            deadline.Effects.ElapseOnPerform(deadline.Clock, TimeSpan.FromSeconds(8));
+            deadline.Effects.Script(expiry);
+            Assert.Equal(LineStatus.Unestablished, deadline.Run("r-2", neutralLine).Status);
+            var finishingCut = new MonotonicCut(deadline.Clock.GetTimestamp(), TimeSpan.FromSeconds(5));
+            Assert.Equal(OwedLineFacts.None,
+                deadline.Subject.SettleOwed(finishingCut, System.Threading.CancellationToken.None));
+            Assert.Single(deadline.Facts.Results());
+            Assert.All(deadline.Facts.Uncertainties(), fact =>
+                Assert.Equal(UncertaintyKind.CompletionUnobserved, fact.Uncertainty));
+            Assert.NotEmpty(deadline.Facts.Uncertainties());
+
+            World lost = NewWorld();
+            GiveSession(lost, "S1", 1);
+            lost.Sessions.BoundaryStatus = BoundaryReadingStatus.Unavailable;
+            lost.Effects.ElapseOnPerform(lost.Clock, TimeSpan.FromSeconds(10));
+            lost.Effects.Script(new EffectFacts(EffectStatus.CompletionUnknown, null, false, false,
+                expiry.ProviderCode, expiry.Details, expiry.Diagnostics, DiagnosticsCollection.Interrupted,
+                expiry.Polls, expiry.Started, expiry.Ended, BrowserRefusal.None, null, null, 11,
+                budgetExpired: true));
+            Assert.Equal(LineStatus.Unestablished, lost.Run("r-2", neutralLine).Status);
+            Assert.Single(lost.Facts.Results());
+            Assert.Equal(UncertaintyKind.ProviderLost, Assert.Single(lost.Facts.Uncertainties()).Uncertainty);
+            Assert.Equal(TriggerClass.InterruptionOrBoundaryLoss, lost.Capture.Boundaries()[3].TriggerClass);
+        }
+
+        [Fact]
+        public void Run_DoesNotOfferAComparisonAnswer_WhenTheCountCheckHasNoSessionOrTheProviderRefuses()
+        {
+            var countCheck = Line(CommandIntent.VerifyProperty, authoredId: "2", row: 2,
+                command: "VerifyProperty", target: "#target", expectedValues: ImmutableArray.Create("0"),
+                readSelection: new BrowserReadSelection(BrowserReadKind.SelectorMatchCount, null, null,
+                    ImmutableArray<string>.Empty), singleObservationRequested: true);
+
+            World unstarted = NewWorld();
+            LineAnswer noSession = unstarted.Run("r-2", countCheck);
+            Assert.Equal(LineStatus.Unestablished, noSession.Status);
+            Assert.Equal(ObjectiveResultKind.Unobservable, Assert.Single(unstarted.Facts.Results()).Result.Kind);
+            Assert.Empty(unstarted.Effects.Requests());
+
+            World refused = NewWorld();
+            GiveSession(refused, "S1", 1);
+            refused.Effects.Script(new EffectFacts(EffectStatus.Refused, null, false, false, "chrome/refused",
+                ImmutableArray<CommandDetail>.Empty, ImmutableArray<DiagnosticEntry>.Empty,
+                DiagnosticsCollection.Observed, ImmutableArray<PollRecord>.Empty, null, null,
+                BrowserRefusal.SessionClosed, null, null, 0));
+            LineAnswer closed = refused.Run("r-2", countCheck);
+            Assert.Equal(LineStatus.Unestablished, closed.Status);
+            Assert.Equal(ObjectiveResultKind.Unobservable, refused.Facts.Results()[1].Result.Kind);
+            Assert.Empty(refused.Facts.Uncertainties());
+            Assert.Single(refused.Effects.Requests());
         }
 
         //◆ A verification poll can settle while the original execution cut still owns the line's expiry.

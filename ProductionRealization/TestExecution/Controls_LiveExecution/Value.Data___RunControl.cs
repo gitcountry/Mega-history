@@ -118,7 +118,11 @@ namespace Mega.TestExecution.Controls_LiveExecution
             string page,
             ImmutableArray<string> originalFields,
             string collectionRowKey,
-            BrowserReadSelection readSelection)
+            BrowserReadSelection readSelection,
+            bool singleObservationRequested = false,
+            MatchRule match = MatchRule.OrdinalEquals,
+            bool negated = false,
+            ImmutableArray<bool> expectedPatternFlags = default(ImmutableArray<bool>))
         { AuthoredId = authoredId;
             Row = row;
             Command = command;
@@ -133,12 +137,18 @@ namespace Mega.TestExecution.Controls_LiveExecution
             OriginalFields = originalFields;
             CollectionRowKey = collectionRowKey;
             ReadSelection = readSelection;
+            SingleObservationRequested = singleObservationRequested;
+            Match = match;
+            Negated = negated;
+            ExpectedPatternFlags = expectedPatternFlags;
             }
         public string AuthoredId { get; }
         public int Row { get; }
         public string Command { get; }
         public CommandIntent Intent { get; }
         public WaitIntent WaitIntent { get; }
+        //◆ Set changes the ambient timeout. Verification and selector-count waits may state a line-local timeout.
+        //◆ Other operations and neutral non-count waits keep the ambient budget.
         public TimeSpan? OperationTimeout { get; }
         public string Target { get; }
         public string ProtectedValue { get; }
@@ -148,6 +158,20 @@ namespace Mega.TestExecution.Controls_LiveExecution
         public ImmutableArray<string> OriginalFields { get; }
         public string CollectionRowKey { get; }
         public BrowserReadSelection ReadSelection { get; }
+        //◆ VerifyProperty may request a single observation, comparison or polarity. A selector-count wait may
+        //◆  also negate its ordinal count comparison. Other nondefault requests are refused before dispatch.
+        //◆ Asking is not the frozen rule: the execution's own ambient verification point also makes a property or
+        //◆  collection verification single, so the request is one of two inputs to the one frozen decision.
+        public bool SingleObservationRequested { get; }
+        public MatchRule Match { get; }
+        public bool Negated { get; }
+        //◆ Which expected values are patterns rather than literals, aligned to ExpectedValues by position. The
+        //◆  pattern text itself stays in the expected value it belongs to; this says only how to read it, and
+        //◆  the untouched authored cells are still in OriginalFields.
+        //◆ Default means every value is a literal, which is every existing line. A nondefault vector must have
+        //◆  exactly as many entries as there are expected values and at least one true, so it always changes a
+        //◆  meaning; a wrong shape is refused rather than read as all-literal.
+        public ImmutableArray<bool> ExpectedPatternFlags { get; }
     }
 
     public sealed class ExecuteRequest
@@ -178,17 +202,24 @@ namespace Mega.TestExecution.Controls_LiveExecution
             string message,
             ContinuationKind continuation,
             TerminalSnapshot terminal,
-            TerminalPersistence persistence) { Status = status;
+            TerminalPersistence persistence,
+            string observedValue = null) { Status = status;
             Message = message;
             Continuation = continuation;
             Terminal = terminal;
             Persistence = persistence;
+            ObservedValue = observedValue;
             }
         public LineStatus Status { get; }
         public string Message { get; }
         public ContinuationKind Continuation { get; }
         public TerminalSnapshot Terminal { get; }
         public TerminalPersistence Persistence { get; }
+        //◆ The value a pure read line observed, taken from its own accepted fact: the attribute's or property's
+        //◆  exact text, the empty string when that is what was there, or null for an attribute the element does
+        //◆  not set. Null for every other line and for any status but Passed, where Status alone carries the
+        //◆  outcome: a null here is never a read result on its own.
+        public string ObservedValue { get; }
     }
 
     public sealed class BoundaryObservationRequest
@@ -226,13 +257,34 @@ namespace Mega.TestExecution.Controls_LiveExecution
     {
         public EndRequest(ExecutionBinding binding,
             string requestId,
-            MonotonicCut cut) { Binding = binding;
+            MonotonicCut cut,
+            bool supportedCompletionFailed) { Binding = binding;
             RequestId = requestId;
             Cut = cut;
+            SupportedCompletionFailed = supportedCompletionFailed;
             }
         public ExecutionBinding Binding { get; }
         public string RequestId { get; }
         public MonotonicCut Cut { get; }
+        //◆ This field's whole meaning, and the caller duty on both sides of it.
+        //◆ True states that at least one operation of this execution, authored for an ALREADY ACTIVATED execution
+        //◆  and accepted by the caller's supported vocabulary, either was answered as completed-failed or reached
+        //◆  no established completion. Both ways that happens are included: the answer did not arrive or did not
+        //◆  decode -- the line exceeded the transport frame, the send was undelivered, the transport refused it,
+        //◆  the exchange ended without an answer, or the reply was undecodable -- OR the answer arrived and stated
+        //◆  that the completion itself was not established, which the runtime answers for its own reasons,
+        //◆  including before the operation was ever admitted.
+        //◆ A caller states it for its own execution only, once, and never withdraws it.
+        //◆ False states the absence of that witness, never that every operation succeeded. These leave it false
+        //◆  and a caller may not report any of them here: an authored row the caller's own vocabulary refused, a
+        //◆  row attempted with no activation, a row refused because an earlier row already stopped the script, and
+        //◆  an answer stating the runtime's OWN deadline or withdrawal, whether it arrives as the typed deadline
+        //◆  notice or as a decoded line answer, because each of those carries its own cause and terminal.
+        //◆ Required, so an end never omits what its caller observed; a receiver may not default it.
+        //◇ Needed because the caller observes answers the runtime never receives, while the runtime's accepted
+        //◇ command summary is what the ending reads. Without this one bit an execution whose only supported
+        //◇ operation never reached the runtime at all elects a clean normal end.
+        public bool SupportedCompletionFailed { get; }
     }
 
     public enum EndStatus { TerminalReported, Owed, Refused, Expired, Cancelled }

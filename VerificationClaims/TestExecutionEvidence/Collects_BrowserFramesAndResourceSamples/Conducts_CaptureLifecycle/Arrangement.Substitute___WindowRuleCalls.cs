@@ -1,6 +1,6 @@
 //◆ Scripts the shared pure bounds and union answers and records whether each rule was invoked at all.
 //◆ Best-known arts: one-collaborator protocol substitute; recorded interaction; independent expected values.
-//◇ Minimal sufficiency: scripted answers only; the rule's own arithmetic and union stay with its unit test.
+//◇ Minimal sufficiency: supplies decisions and one test rendezvous; arithmetic and union stay in the rule unit.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

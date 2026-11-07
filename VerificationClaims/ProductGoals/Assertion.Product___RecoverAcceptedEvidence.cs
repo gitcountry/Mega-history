@@ -10,6 +10,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Mega.TestExecution.Settles_ExecutionObligations;
+using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 using Xunit;
 
@@ -17,17 +18,12 @@ namespace Mega.Tests.ProductGoals
 {
     public sealed class RecoverAcceptedEvidenceProductTest
     {
-        //◆ Accepted pass budgets this case configures itself: one the kicked worker's own passes finish well
-        //◆  inside, one a traversal of the bulk root below finishes inside, and the smallest value this setting
-        //◆  admits at all. None is read back from the product.
-        private const int PassBudgetMs = 2000;
-        private const int BulkPassBudgetMs = 30000;
-        private const int SpentPassBudgetMs = 1;
+        //◆ The program's OWN reconciliation pass budget, written here independently of source so the relation
+        //◆  this case relies on is stated rather than read back: the observed-life floor must sit above it.
+        private const int PassBudgetMs = 30000;
         //◆ COMMAND-LINE IDLE_MS: a shared worker launched with no idle argument lingers on its documented
-        //◆  operational default of 60 s, which is what governs the kicked worker's own life below. The budget
-        //◆  pair instead freezes that argument at zero, where a complete quiet census stops a worker at once.
+        //◆  operational default of 60 s, which is what governs the kicked worker's own life below.
         private const int IdleDefaultMs = 60000;
-        private const string FrozenZeroIdle = "0";
         //◆ A watch bound that lets a drained worker reach that idle default and end by itself, and one that
         //◆  also holds a real encode and publication before the lingering worker ends.
         private const int DrainWatchMs = 180000;
@@ -35,13 +31,6 @@ namespace Mega.Tests.ProductGoals
         //◆ The floor this case requires between the kicked worker's own birth and its observed end: below the
         //◆  documented default by one launch margin, and far above every budget configured here.
         private const int LingeredMs = 45000;
-        //◆ The bulk root's own size, and the two bounds its budget pair is observed within. One pass of this
-        //◆  root enumerates every folder with the cut re-read before each native step and then probes each one,
-        //◆  so the work per pass is this case's own input rather than a property of the host.
-        private const int BulkFolders = 2000;
-        private const string BulkFolderPrefix = "mega-bulk-";
-        private const int BulkCompletedBoundMs = 60000;
-        private const int BulkObservedBoundMs = 20000;
 
         private const string CoursePage = "RecoverAcceptedEvidence";
         private const string CourseGroup = "Recover";
@@ -64,11 +53,14 @@ namespace Mega.Tests.ProductGoals
         //◆ exactly one shared worker whose actual command line is the literal five-element vector the kicked
         //◆ binding names - the configured image, the mode, the canonical origin root and the two requested
         //◆ identities - and no sixth idle argument, so this launch freezes no idle bound of its own.
-        //◆ That worker then drains and exits 0 having lived many multiples of the accepted
-        //◆ MEGA_RECONCILIATION_TIMEOUT_MS this launch configures, so the configured pass budget is not what
-        //◆ bounds its life: the documented idle default it was given no argument for is. Whether that same
-        //◆ value actually bounds one dispatch pass is a separate claim, and the budget case below makes it over
-        //◆ a root whose own traversal is large enough to tell the two apart.
+        //◆ That worker then drains and exits 0 having lived well past the program's own reconciliation pass
+        //◆ budget, so the pass budget is not what bounds its life: the documented idle default it was given no
+        //◆ argument for is. The observed-life floor below (45 s) sits above that internal pass budget (30 s)
+        //◆ and below the idle default (60 s), which is exactly what separates the two.
+        //◇ The pass budget is no longer an input, so this case no longer sets one; the relation it relies on is
+        //◇ now between two values the program itself selects, and the floor is what keeps the claim honest.
+        //◇ Whether that same value actually bounds one dispatch pass is a separate claim, and it is proved at
+        //◇ the dispatcher's own scope (see the capability-removal note below), not here.
         //◇ The kicked execution is absent from this empty root, which is a healthy absence, so this run claims
         //◇ the launch vector and the idle-governed life alone - nothing about recovering real work.
         [Fact]
@@ -80,7 +72,6 @@ namespace Mega.Tests.ProductGoals
                 const string Activation = "a1";
 
                 Dictionary<string, string> admitted = command.CompleteEnvironment();
-                admitted["MEGA_RECONCILIATION_TIMEOUT_MS"] = PassBudgetMs.ToString(CultureInfo.InvariantCulture);
                 WatchedRecovery kicked = RecoveryWatchLaunch.Run(command.Root, admitted, DrainWatchMs,
                     "--mega-recover", drained, Activation);
                 Console.Error.WriteLine("kicked recovery: " + kicked.Describe());
@@ -117,90 +108,34 @@ namespace Mega.Tests.ProductGoals
                 //◇ which is this product's ordinary healthy answer and is asserted as such in the case below.
                 Assert.True(worker.ExitCode == 0, worker.Describe());
                 //◆ And its life was governed by that documented idle default, not by the pass budget: the
-                //◆  observed span between its own birth and its own end is many multiples of the budget.
+                //◆  observed span between its own birth and its own end is well past that budget.
                 double lingered = (worker.Exited.Value - worker.Created.Value).TotalMilliseconds;
                 Assert.True(lingered >= LingeredMs, "the kicked worker lived " + Milliseconds(lingered)
                     + " ms, so its life was not the documented " + IdleDefaultMs + " ms idle default but something"
-                    + " nearer its " + PassBudgetMs + " ms pass budget: " + worker.Describe());
+                    + " nearer the program's own " + PassBudgetMs + " ms reconciliation pass budget: "
+                    + worker.Describe());
             });
         }
 
-        //◆ Two shared-worker launches of the shipping entry over ONE root of this case's own making, differing
-        //◆ in exactly one input: the accepted MEGA_RECONCILIATION_TIMEOUT_MS. Both receive the same frozen zero
-        //◆ IDLE_MS, where the whole stopping rule is "stop on the first complete quiet census", so the lifetime
-        //◆ variable is pinned and only the configured pass budget can move the outcome.
-        //◆ The root holds this case's own bulk of ordinary folders, none carrying a Commands stream, so each is
-        //◆ a healthy absence rather than work and one pass is one enumeration of the whole listing plus one
-        //◆ probe per name; the dispatcher re-reads its cut before every native step of that enumeration.
-        //◆ With a budget a traversal finishes inside, the worker completes one, certifies the root quiet and
-        //◆ exits 0 in less time than one of those budgets alone allows. With the smallest value this setting
-        //◆ admits, no traversal completes within the bound this case observes, the worker is therefore still
-        //◆ running when its own owned Job is closed, and the folders it never reached stand exactly as they were.
-        //◇ The small value's evidential status is comparative, not a platform guarantee: this case states no
-        //◇ per-step timing floor and needs none. Development runs of this exact arrangement showed one
-        //◇ traversal of these folders costing orders of magnitude more than that value, and a platform that
-        //◇ ever finishes one inside it makes this Fact fail rather than be weakened or retried - a worker that
-        //◇ stopped there would be a real finding about this arrangement, never a flaky result.
-        //◇ The second launch's own timeout is a bounded observation and nothing more: it says that worker was
-        //◇ still running at that bound, never that it would never stop; and the exit code after containment is
-        //◇ the containment's own rather than a product answer, so neither is read as one.
-        [Fact]
-        public void RecoverAcceptedEvidence_BoundsOneDispatchPassByItsConfiguredBudget_WhenOnlyThatValueDecidesWhetherOneTraversalCompletes()
-        {
-            ShippingRuntimeCommand.WithRoots("data", command =>
-            {
-                for (int folder = 0; folder < BulkFolders; folder++)
-                    Directory.CreateDirectory(Path.Combine(command.DataRoot, BulkFolderPrefix
-                        + folder.ToString("D4", CultureInfo.InvariantCulture)));
-                //◆ The arrangement this case actually established, read back before either launch, so a short
-                //◆  or failed setup is never read as a result about a budget.
-                string[] bulk = BulkFolderNames(command.DataRoot);
-                Assert.Equal(BulkFolders, bulk.Length);
-
-                string execution = "mega-" + Guid.NewGuid().ToString("N");
-                const string Activation = "a1";
-
-                Dictionary<string, string> fitting = command.CompleteEnvironment();
-                fitting["MEGA_DISPATCH_WINDOW_ITEMS"] = BulkFolders.ToString(CultureInfo.InvariantCulture);
-                fitting["MEGA_RECONCILIATION_TIMEOUT_MS"] = BulkPassBudgetMs.ToString(CultureInfo.InvariantCulture);
-                CommandRun completed = command.Run(fitting, BulkCompletedBoundMs, "--mega-shared-worker",
-                    command.DataRoot, execution, Activation, FrozenZeroIdle);
-                Console.Error.WriteLine("fitting pass budget: " + completed.Describe());
-
-                //◆ One window holds the whole listing, so this worker's first pass is its whole traversal: it
-                //◆  completes one, nothing it reached is owed or untrusted, and the frozen zero idle bound then
-                //◆  stops it at once. One process answers, so this launch kicked nothing and no second worker
-                //◆  took any part of that traversal.
-                Assert.True(completed.Launch.NormalCompletion && completed.Launch.SingleProcess,
-                    completed.Describe());
-                Assert.Equal(0, completed.Launch.ExitCode);
-                //◆ And it stopped in less than one of its own pass budgets, so what stopped it was the
-                //◆  completed quiet census and not that budget lapsing.
-                Assert.True(completed.Launch.ElapsedMs < BulkPassBudgetMs, completed.Describe());
-
-                Dictionary<string, string> spent = command.CompleteEnvironment();
-                spent["MEGA_DISPATCH_WINDOW_ITEMS"] = BulkFolders.ToString(CultureInfo.InvariantCulture);
-                spent["MEGA_RECONCILIATION_TIMEOUT_MS"] = SpentPassBudgetMs.ToString(CultureInfo.InvariantCulture);
-                CommandRun observed = command.Run(spent, BulkObservedBoundMs, "--mega-shared-worker",
-                    command.DataRoot, execution, Activation, FrozenZeroIdle);
-                Console.Error.WriteLine("spent pass budget: " + observed.Describe());
-
-                //◆ The same root, the same frozen zero idle bound and the same one-window traversal, and this
-                //◆  worker was still running when its own bound passed: with the stopping rule pinned, the one
-                //◆  changed input is what kept a census from completing.
-                //◆ It ran that bound out rather than refusing at once, so the value was accepted by this mode
-                //◆  and spent as a pass cut; a value this mode refuses exits 2 before any root is built.
-                Assert.True(observed.Launch.TimedOut, observed.Describe());
-                Assert.True(observed.Launch.SingleProcess, observed.Describe());
-                Assert.True(observed.Launch.ElapsedMs >= BulkObservedBoundMs, observed.Describe());
-                //◆ This case's own containment ended it and confirmed that end, so nothing of it outlived this
-                //◆  observation.
-                Assert.True(observed.Launch.CleanupConfirmed, observed.Describe());
-                //◆ Preserved, not reclassified: every folder those lapsed passes never reached stands exactly
-                //◆  as this case made it, by the same names in the same order.
-                Assert.Equal(bulk, BulkFolderNames(command.DataRoot));
-            });
-        }
+        //◇ CAPABILITY REMOVED, law relocated - RecoverAcceptedEvidence_BoundsOneDispatchPassByItsConfiguredBudget_
+        //◇ WhenOnlyThatValueDecidesWhetherOneTraversalCompletes is retired from Product scope here, and nothing
+        //◇ weaker stands in for it. Its whole subject WAS the public configurability of the reconciliation pass
+        //◇ budget: it ran two shared workers over one root of 2000 ordinary folders, both under the same frozen
+        //◇ zero IDLE_MS so the stopping rule was pinned to "stop on the first complete quiet census", differing
+        //◇ in exactly one input - the accepted budget. With a value a traversal finishes inside, the worker
+        //◇ completed one pass, certified the root quiet and exited 0 in LESS than one of those budgets; with the
+        //◇ smallest value the setting admitted, no traversal completed within the observed bound, the worker was
+        //◇ still running when its own Job closed, and the folders it never reached stood exactly as they were.
+        //◇ That budget is now the program's own internal value, so no Product arrangement can vary it and the
+        //◇ comparison is unrepresentable here. The LAW is unchanged and is owed at the dispatcher's own scope:
+        //◇ one focused case in Assertion.Unit___BoundedWorkDispatch, a controlled cut too small to finish a pass
+        //◇ followed by a healthy pass that does, with nothing settled beyond what the cut pass actually reached.
+        //◇ That file and WorkDispatch/RunDispatchRequest are P09's; this note is the explicit map, and this
+        //◇ removal's acceptance depends on P09's reviewed proof of that equivalent, never on a compile.
+        //◇ Its comparative caveats carry over and must not be softened: the small value's status is comparative,
+        //◇ not a platform guarantee; a platform that ever finishes a pass inside it must make that case FAIL
+        //◇ rather than be weakened or retried; a bounded observation says a worker was still running at a bound,
+        //◇ never that it would never stop; and an exit code after containment is the containment's own.
 
         //◆ The exact owned shared worker of this execution's own root is positively identified - image, mode
         //◆ position, subject root, pid and birth, all revalidated through the handle that ends it - and ended
@@ -235,12 +170,12 @@ namespace Mega.Tests.ProductGoals
         [Fact]
         public void RecoverAcceptedEvidence_CompletesInAReplacementRuntimeAndRefusesACorruptSelectedSource_WhenTheNamedWorkerDiesBeforeAnyEncodedOutputStands()
         {
-            var runnerCase = new StockRunnerCase();
+            var runnerCase = StockRunnerCase.OwnStage();
             //◆ The watch's own request, report and child output belong beside this case's other diagnostics, in
             //◆  the one retained root this case owns, which is the folder its own NewFile names.
             string caseRoot = Path.GetDirectoryName(runnerCase.NewFile("recovery-watch-root"));
             Dictionary<string, string> live = runnerCase.CompleteEnvironment();
-            live["MEGA_EVIDENCE_SETTINGS"] = RequiredFailureVideo(runnerCase);
+            Assert.True(File.Exists(RequiredFailureVideo(runnerCase)), "the owned stage policy was not written");
             string held = runnerCase.NewFile("recover-held-payload-report.txt");
 
             SlimRun run = runnerCase.Run(live,
@@ -299,7 +234,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("interrupted-exit " + KilledExitCode.ToString(CultureInfo.InvariantCulture),
                 SinglePhase(phases, "interrupted-exit "));
 
-            Dictionary<string, string> read = Reading(runnerCase);
+            Dictionary<string, string> read = runnerCase.CompleteEnvironment();
             string activation = Activation(runnerCase, read, execution);
 
             string jobId;
@@ -404,7 +339,7 @@ namespace Mega.Tests.ProductGoals
                 JsonElement artifact = outputs[0].GetProperty("artifact");
                 Assert.NotEqual(JsonValueKind.Null, artifact.ValueKind);
                 Assert.Equal(jobId, artifact.GetProperty("jobId").GetString());
-                Assert.Equal(RepresentationRules.Mp4V1RuleId,
+                Assert.Equal(VideoRules.Mp4V1RuleId,
                     artifact.GetProperty("qualificationRule").GetString());
                 Assert.Equal(output.GetProperty("artifactId").GetString(),
                     artifact.GetProperty("artifactId").GetString());
@@ -489,7 +424,7 @@ namespace Mega.Tests.ProductGoals
             //◆  taken at the finalized boundary, before the origin appended its publication reports, so this
             //◆  copy carries this execution's whole readable history and payload yet holds no acknowledgement of
             //◆  the origin's release. Its readiness is therefore unknown acceptance and never Published.
-            Dictionary<string, string> offline = Reading(runnerCase);
+            Dictionary<string, string> offline = runnerCase.CompleteEnvironment();
             offline["MEGA_DATA_ROOT"] = runnerCase.PublicationRoot;
             offline.Remove("MEGA_PUBLICATION_ROOT");
             using (JsonDocument document = Overview(runnerCase, offline, execution, activation, 0))
@@ -607,16 +542,6 @@ namespace Mega.Tests.ProductGoals
             return ((long)value).ToString(CultureInfo.InvariantCulture);
         }
 
-        //◆ This case's own bulk folders under that root, by its own name prefix and in ordinal order, so a
-        //◆  producing owner's private dot namespace beside them is never counted as one of them.
-        private static string[] BulkFolderNames(string dataRoot)
-        {
-            string[] found = Directory.GetDirectories(dataRoot, BulkFolderPrefix + "*");
-            for (int at = 0; at < found.Length; at++) found[at] = Path.GetFileName(found[at]);
-            Array.Sort(found, StringComparer.Ordinal);
-            return found;
-        }
-
         //◆ This case's own deployed settings plus a required FailureVideo for the class a failing
         //◆  VerifyProperty actually produces: AuthoredCommandRules classifies it ContinuationPermitted, whose
         //◆  own trigger class is ContinuedFailure. Every other term, the zero worker idle bound included, stays
@@ -625,25 +550,9 @@ namespace Mega.Tests.ProductGoals
         {
             var lines = new List<string>(StockRunnerCase.EvidenceSettings);
             lines.Insert(lines.Count - 1, "obligation=FailureVideo,Required,ContinuedFailure");
-            string path = runnerCase.NewFile("evidence-settings-recover-failure-video.txt");
+            string path = runnerCase.SettingsFile;
             File.WriteAllText(path, string.Join("\n", lines) + "\n", new UTF8Encoding(false));
             return path;
-        }
-
-        //◆ The live profile plus the read-root allowances a review mode requires. The page allowances are this
-        //◆  case's own: one complete page must hold the whole execution, so the cardinality claims are made on
-        //◆  a page with no continuation rather than on a bounded slice.
-        private static Dictionary<string, string> Reading(StockRunnerCase runnerCase)
-        {
-            Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
-            environment["MEGA_REVIEW_MAX_CONCURRENT_READS"] = "4";
-            environment["MEGA_REVIEW_PAGE_ITEMS"] = "4096";
-            environment["MEGA_REVIEW_PAGE_BYTES"] = "8388608";
-            environment["MEGA_REVIEW_SOURCE_PAGE_FACTS"] = "2048";
-            environment["MEGA_REVIEW_SOURCE_PAGE_BYTES"] = "65536";
-            environment["MEGA_REVIEW_OUTPUT_BUFFER_BYTES"] = "65536";
-            environment["MEGA_REVIEW_MAX_OUTPUT_BYTES"] = "33554432";
-            return environment;
         }
 
         //◆ The activation this execution actually recorded, located by its execution alone through one public

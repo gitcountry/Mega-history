@@ -9,6 +9,7 @@ using System.Linq;
 using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Text.Json;
+using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 using Xunit;
 
@@ -47,6 +48,19 @@ namespace Mega.Tests.ProductGoals
         private static readonly TimeSpan HeldDeadlineObservationAllowance = TimeSpan.FromSeconds(2);
         private const int CalibrationJobBoundMs = 270000;
 
+        //◆ The cadence course's own arms, run in this order so a host drift between the two passes of one arm
+        //◆  is visible instead of being read as a difference between the arms.
+        private static readonly string[] CadenceArms = { "off-1", "on-1", "on-2", "off-2" };
+        //◆ The contention arm's runner count: this course's own scaling point, not a product bound.
+        private const int ConcurrentRunners = 4;
+        //◆ The page's own motion, as 0.5 s passes of this course's animation. The window the record keeps is
+        //◆  the failing row's own: it begins one profile lead-in (lead-in-ms=10000) before that row starts and
+        //◆  ends when the row elapses its default 10 s operation budget, so motion of about six seconds from
+        //◆  the page's load sits inside that window and the rest of the failing row is a still page under live
+        //◆  capture. Both halves are therefore measured from the kept footage itself, with no driver pause
+        //◆  invented and no product deadline or cadence restated here.
+        private const int MotionPasses = 12;
+
         //◆ Compare the same real session/failure/release workload in two fresh independent hosts: one
         //◆ frozen profile declares a Required FailureVideo for the ContinuedFailure a failing
         //◆ VerifyProperty makes, the other declares none. Resource sampling is unconditional in both
@@ -68,15 +82,106 @@ namespace Mega.Tests.ProductGoals
             WriteCostSummary(video, none);
         }
 
+        //◆ The early capture measurement course: ONE changing-then-still page, the same profile in every arm
+        //◆  except the single frame obligation - and each arm proves that from the policy it actually resolved,
+        //◆  not from the file this test wrote - run off/on/on/off so host drift shows up as disagreement
+        //◆  between the two passes of one arm rather than as an arm difference. The resource series is
+        //◆  unconditional in all four. Every number is recorded for the operator and none of them is a
+        //◆  performance threshold: the oracle is the structural truth each arm must hold whatever the host
+        //◆  speed, so a slow or loaded host cannot fail this course and cannot make it pass vacuously either.
+        //◇ The competing load this comparison needs is the operator's own, held constant across the four arms
+        //◇  and named with the run; this course neither starts nor simulates one, so there is no load daemon,
+        //◇  benchmark platform, profiler or new counter anywhere in it.
+        [Fact]
+        public void FrameEvidenceOffAndOn_OverAChangingThenStillPage_RecordCadenceSelectionAndTheQuietTail()
+        {
+            var measured = new List<FrameSelection>();
+            string summaryPath = null;
+            foreach (string label in CadenceArms)
+            {
+                bool framesOn = label.StartsWith("on", StringComparison.Ordinal);
+                ArmResult arm = RunCadenceArm(label, framesOn);
+                if (summaryPath == null) summaryPath = arm.Case.NewFile("frame-evidence-cadence-summary.json");
+                using (CommonRead common = ReadCommon(arm))
+                    measured.Add(MeasureSelection(label, 1, framesOn, arm.Case.DataRoot, arm.Execution,
+                        common, arm.ElapsedMs, arm.SettingsDigest));
+            }
+            WriteCadenceSummary(summaryPath, measured,
+                "one runner per arm, each arm a fresh case run to completion before the next; this course"
+                + " makes no concurrency claim and the competing load is the operator's own");
+        }
+
+        //◆ The same course and the same four arms with four runners of one campaign at once, each with its own
+        //◆  settings, TEMP, Job and browser profile on one shared data root: the contention arm of the same
+        //◆  comparison. Each runner's own record is read and measured separately, so a slow runner is visible
+        //◆  as its own numbers rather than averaged away, and every runner's own owned cleanup is asserted.
+        //◇ Four is the scaling point that matters for the laptop and VM question and is also the only arm
+        //◇  where several browsers and several capture pipelines compete for the same cores.
+        //◇ What this Fact does NOT establish, recorded with its numbers rather than left to a reader: that the
+        //◇  four runners actually overlapped. They are started together on dedicated threads and all are joined
+        //◇  before any record is read, so overlap is structurally very likely, but each runner is its own
+        //◇  process with its own clock domain and their record ticks are never compared, so four staggered runs
+        //◇  would leave this same evidence. Witnessing it is the operator's live observation of the four owned
+        //◇  runner processes, not a barrier, schema or framework added here.
+        [Fact]
+        public void FourConcurrentRunners_OverTheSameChangingThenStillPage_RecordTheSameCourseUnderContention()
+        {
+            var measured = new List<FrameSelection>();
+            string summaryPath = null;
+            foreach (string label in CadenceArms)
+            {
+                bool framesOn = label.StartsWith("on", StringComparison.Ordinal);
+                var campaign = new ConcurrentRunnerIsolationCase(ConcurrentRunners);
+                var digests = new string[ConcurrentRunners];
+                for (int index = 0; index < ConcurrentRunners; index++)
+                {
+                    PrepareMotionPage(campaign.Runner(index));
+                    digests[index] = WriteCadenceSettings(campaign.Runner(index), framesOn);
+                }
+                if (summaryPath == null)
+                    summaryPath = campaign.Runner(0).NewFile("frame-evidence-cadence-concurrent-summary.json");
+
+                var budget = System.Diagnostics.Stopwatch.StartNew();
+                ConcurrentRun[] runs = campaign.RunAll(ConcurrentRunners, index =>
+                    CadenceSteps(label + "-r" + index.ToString(CultureInfo.InvariantCulture),
+                        campaign.Runner(index).Page));
+                budget.Stop();
+
+                for (int index = 0; index < ConcurrentRunners; index++)
+                {
+                    ConcurrentRun outcome = runs[index];
+                    Assert.Null(outcome.Failure);
+                    Assert.NotNull(outcome.Run);
+                    AssertCadenceRun(outcome.Run);
+                    StockRunnerCase runnerCase = campaign.Runner(index);
+                    Dictionary<string, string> read = SharedReviewEnvironment(runnerCase, campaign.SharedDataRoot);
+                    string execution = outcome.Run.Answers[2];
+                    var arm = new ArmResult(label + "-r" + index.ToString(CultureInfo.InvariantCulture),
+                        runnerCase, read, execution, Activation(runnerCase, read, execution),
+                        budget.ElapsedMilliseconds, digests[index]);
+                    using (CommonRead common = ReadCommon(arm))
+                        measured.Add(MeasureSelection(arm.Label, ConcurrentRunners, framesOn,
+                            campaign.SharedDataRoot, execution, common, arm.ElapsedMs, digests[index]));
+                }
+            }
+            WriteCadenceSummary(summaryPath, measured,
+                "four runners of one campaign were started together on dedicated threads and all four were"
+                + " joined before any record was read; this record carries NO overlap witness, so read these"
+                + " numbers as four runners started together, never as four runners overlapping for any"
+                + " measured span. Each runner is its own process with its own clock domain, so their record"
+                + " ticks are not comparable and are never compared here; a witness would have to come from"
+                + " the operator observing the four owned runner processes live during the course");
+        }
+
         //◆ One real course: establish a session, fail one authored VerifyProperty on purpose so it elapses its
         //◆ own default operation budget, end the session, release normally. settingsFactory null selects this
         //◆ case's own default profile (no obligation line at all); non-null writes one extra obligation line
         //◆ over that same default, exactly as the existing worker-loss case already does for its own file.
         private static ArmResult RunArm(string label, Func<StockRunnerCase, string> settingsFactory)
         {
-            var runnerCase = new StockRunnerCase();
+            var runnerCase = StockRunnerCase.OwnStage();
             Dictionary<string, string> live = runnerCase.CompleteEnvironment();
-            if (settingsFactory != null) live["MEGA_EVIDENCE_SETTINGS"] = settingsFactory(runnerCase);
+            if (settingsFactory != null) Assert.True(File.Exists(settingsFactory(runnerCase)), "the owned stage policy was not written");
 
             var budget = System.Diagnostics.Stopwatch.StartNew();
             SlimRun run = runnerCase.Run(live,
@@ -105,13 +210,13 @@ namespace Mega.Tests.ProductGoals
             string execution = run.Answers[2];
             Assert.False(string.IsNullOrEmpty(execution), run.Describe());
             AuthoredResults(run);
-            Assert.StartsWith("Released: Failed", run.Answers[6]);
+            Assert.Contains(run.Answers[6], new[] { "Released: Failed", "Released: outcome unknown" });
             Assert.Equal("0", run.RunnerExit);
             //◆ A true drain is also the observation that this run's own release kick's worker finished and
             //◆  exited by itself; nothing here waits for it a second way.
             Assert.True(run.Drained, run.Describe());
 
-            Dictionary<string, string> read = ReviewEnvironment(runnerCase);
+            Dictionary<string, string> read = runnerCase.CompleteEnvironment();
             string activation = Activation(runnerCase, read, execution);
             return new ArmResult(label, runnerCase, read, execution, activation, budget.ElapsedMilliseconds);
         }
@@ -130,14 +235,14 @@ namespace Mega.Tests.ProductGoals
         [Fact]
         public void LongPhysicalCapture_EndsAtTheDefault20MinuteDeadlineAcrossSeparatedContinuedFailureWindows()
         {
-            var runnerCase = new StockRunnerCase();
+            var runnerCase = StockRunnerCase.OwnStage();
             File.AppendAllText(new Uri(runnerCase.Page).LocalPath,
                 "<style>@keyframes capture-motion{from{transform:translateX(0)}to{transform:translateX(24px)}}"
                 + "#capture-motion{width:16px;height:16px;background:#a40;animation:capture-motion .5s linear infinite alternate}"
                 + "</style><div id=\"capture-motion\"></div>", new UTF8Encoding(false));
             Dictionary<string, string> live = runnerCase.CompleteEnvironment();
-            live["MEGA_EVIDENCE_SETTINGS"] = RequiredFailureVideoSettings(runnerCase);
-            Dictionary<string, string> read = LongCourseReadEnvironment(runnerCase);
+            Assert.True(File.Exists(RequiredFailureVideoSettings(runnerCase)), "the owned stage policy was not written");
+            Dictionary<string, string> read = runnerCase.CompleteEnvironment();
 
             string markerPath = runnerCase.NewFile("after-deadline-marker.txt");
             string nonce = Guid.NewGuid().ToString("N");
@@ -307,7 +412,7 @@ namespace Mega.Tests.ProductGoals
         {
             var runnerCase = new StockRunnerCase();
             Dictionary<string, string> live = runnerCase.CompleteEnvironment();
-            Dictionary<string, string> read = ReviewEnvironment(runnerCase);
+            Dictionary<string, string> read = runnerCase.CompleteEnvironment();
 
             string markerPath = runnerCase.NewFile("calibration-after-deadline-marker.txt");
             string nonce = Guid.NewGuid().ToString("N");
@@ -383,12 +488,12 @@ namespace Mega.Tests.ProductGoals
         [Fact]
         public void ExecutionDeadline_CutsTheHeldNavigationAtItsOriginalCutoffWithOneTimeoutWindowAndNoReplay()
         {
-            var runnerCase = new StockRunnerCase();
+            var runnerCase = StockRunnerCase.OwnStage();
             using (var navigation = new HeldLoopbackNavigation("<html><body>Held navigation</body></html>"))
             {
                 Dictionary<string, string> live = runnerCase.CompleteEnvironment();
-                live["MEGA_EVIDENCE_SETTINGS"] = RequiredFailureVideoSettings(runnerCase, "ExecutionTimeout");
-                Dictionary<string, string> read = LongCourseReadEnvironment(runnerCase);
+                Assert.True(File.Exists(RequiredFailureVideoSettings(runnerCase, "ExecutionTimeout")), "the owned stage policy was not written");
+                Dictionary<string, string> read = runnerCase.CompleteEnvironment();
                 string marker = runnerCase.NewFile("held-navigation-deadline-marker.txt");
                 string nonce = Guid.NewGuid().ToString("N");
                 StockRunnerAfterLabelObserver observer = null;
@@ -512,7 +617,7 @@ namespace Mega.Tests.ProductGoals
                     Assert.Equal(job.GetProperty("jobId").GetString(), artifact.GetProperty("jobId").GetString());
                     Assert.Equal(progress.GetProperty("output").GetProperty("artifactId").GetString(),
                         artifact.GetProperty("artifactId").GetString());
-                    Assert.Equal(RepresentationRules.Mp4V1RuleId, artifact.GetProperty("qualificationRule").GetString());
+                    Assert.Equal(VideoRules.Mp4V1RuleId, artifact.GetProperty("qualificationRule").GetString());
                     string outputPath = Produced(runnerCase.DataRoot, selection[1], artifact.GetProperty("relativePath").GetString());
                     using (FileStream output = File.OpenRead(outputPath))
                     {
@@ -736,7 +841,7 @@ namespace Mega.Tests.ProductGoals
                     JsonElement artifact = indexed.GetProperty("artifact");
                     Assert.NotEqual(JsonValueKind.Null, artifact.ValueKind);
                     Assert.Contains(artifact.GetProperty("jobId").GetString(), jobIds);
-                    Assert.Equal(RepresentationRules.Mp4V1RuleId,
+                    Assert.Equal(VideoRules.Mp4V1RuleId,
                         artifact.GetProperty("qualificationRule").GetString());
                     string relativePath = artifact.GetProperty("relativePath").GetString();
                     Assert.DoesNotContain(relativePath, seenArtifacts);
@@ -796,47 +901,17 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(PassedRow, run.Answers[5]);
         }
 
-        //◆ This case's own default profile plus a Required FailureVideo for the class a failing
-        //◆  VerifyProperty actually produces: AuthoredCommandRules classifies it ContinuationPermitted, whose
-        //◆  own trigger class is ContinuedFailure. The obligation line precedes end; every other term,
-        //◆  including the zero worker-idle bound, stays this profile's own.
+        //◆ This own-stage profile plus a Required FailureVideo for the class a failing VerifyProperty actually
+        //◆  produces: AuthoredCommandRules classifies it ContinuationPermitted, whose own trigger class is
+        //◆  ContinuedFailure. The obligation line precedes end; every other term, including the zero
+        //◆  worker-idle bound, stays this profile's own.
         private static string RequiredFailureVideoSettings(StockRunnerCase runnerCase, string trigger = "ContinuedFailure")
         {
             var lines = new List<string>(StockRunnerCase.EvidenceSettings);
             lines.Insert(lines.Count - 1, "obligation=FailureVideo,Required," + trigger);
-            string path = runnerCase.NewFile("evidence-settings-failure-video.txt");
+            string path = runnerCase.SettingsFile;
             File.WriteAllText(path, string.Join("\n", lines) + "\n", new UTF8Encoding(false));
             return path;
-        }
-
-        //◆ The live profile plus the read-root allowances a review or final-wait mode requires.
-        private static Dictionary<string, string> ReviewEnvironment(StockRunnerCase runnerCase)
-        {
-            Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
-            environment["MEGA_REVIEW_MAX_CONCURRENT_READS"] = "4";
-            environment["MEGA_REVIEW_PAGE_ITEMS"] = "200";
-            environment["MEGA_REVIEW_PAGE_BYTES"] = "1048576";
-            environment["MEGA_REVIEW_SOURCE_PAGE_FACTS"] = "2048";
-            environment["MEGA_REVIEW_SOURCE_PAGE_BYTES"] = "65536";
-            environment["MEGA_REVIEW_OUTPUT_BUFFER_BYTES"] = "8192";
-            environment["MEGA_REVIEW_MAX_OUTPUT_BYTES"] = "16777216";
-            return environment;
-        }
-
-        //◆ As ReviewEnvironment, with the 1MiB source page the record frame-row cap already admits: a 64KiB
-        //◆  source page can leave readiness Pending (Capacity) once the source grows past the small pair
-        //◆  workload, while this coherent 1MiB inner ask reaches Published. The outer page allowance is
-        //◆  raised to several asks wide (32MiB): equal to the inner ask, the first charged offer would zero
-        //◆  the whole outer budget before End ever arrives (Sweep.OfferBudget charges the offered allowance,
-        //◆  not bytes read), leaving every page Partial/Capacity forever. The item ceiling is raised with it
-        //◆  for this course's own doubled index (two windows' VideoInput entries).
-        private static Dictionary<string, string> LongCourseReadEnvironment(StockRunnerCase runnerCase)
-        {
-            Dictionary<string, string> environment = ReviewEnvironment(runnerCase);
-            environment["MEGA_REVIEW_SOURCE_PAGE_BYTES"] = "1048576";
-            environment["MEGA_REVIEW_PAGE_BYTES"] = "33554432";
-            environment["MEGA_REVIEW_PAGE_ITEMS"] = "2048";
-            return environment;
         }
 
         //◆ The one owned member whose image is this case's own shipping runtime; a different count is this
@@ -916,38 +991,176 @@ namespace Mega.Tests.ProductGoals
             Assert.True(overview.Launch.NormalCompletion && overview.Launch.SingleProcess, overview.Describe());
             Assert.Equal(0, overview.Launch.ExitCode);
             JsonDocument overviewDocument = JsonDocument.Parse(overview.Output);
-            JsonElement overviewAnswer = overviewDocument.RootElement.GetProperty("answer");
-            Assert.Equal("Found", overviewAnswer.GetProperty("status").GetString());
-            JsonElement readiness = overviewAnswer.GetProperty("readiness");
-            Assert.Equal("Published", readiness.GetProperty("kind").GetString());
-            Assert.Equal(0, readiness.GetProperty("pending").GetArrayLength());
-            Assert.Equal(0, readiness.GetProperty("pendingJobs").GetArrayLength());
-            Assert.Equal("None", readiness.GetProperty("unavailable").GetString());
-            JsonElement body = overviewAnswer.GetProperty("overview");
-            JsonElement terminal = body.GetProperty("terminal");
-            Assert.Equal("Failed", terminal.GetProperty("outcome").GetString());
-            Assert.Equal("Lifecycle", terminal.GetProperty("basis").GetProperty("kind").GetString());
-            JsonElement local = body.GetProperty("localPublication");
-            Assert.NotEqual(JsonValueKind.Null, local.ValueKind);
-            Assert.Equal("Verified", local.GetProperty("standing").GetString());
-            JsonElement host = body.GetProperty("activation").GetProperty("host");
+            bool ownsOverview = true;
+            try
+            {
+                JsonElement overviewAnswer = overviewDocument.RootElement.GetProperty("answer");
+                Assert.Equal("Found", overviewAnswer.GetProperty("status").GetString());
+                JsonElement readiness = overviewAnswer.GetProperty("readiness");
+                Assert.Equal("Published", readiness.GetProperty("kind").GetString());
+                Assert.Equal(0, readiness.GetProperty("pending").GetArrayLength());
+                Assert.Equal(0, readiness.GetProperty("pendingJobs").GetArrayLength());
+                Assert.Equal("None", readiness.GetProperty("unavailable").GetString());
+                JsonElement body = overviewAnswer.GetProperty("overview");
+                JsonElement terminal = body.GetProperty("terminal");
+                Assert.Equal("Failed", terminal.GetProperty("outcome").GetString());
+                Assert.Equal("Lifecycle", terminal.GetProperty("basis").GetProperty("kind").GetString());
+                JsonElement local = body.GetProperty("localPublication");
+                Assert.NotEqual(JsonValueKind.Null, local.ValueKind);
+                Assert.Equal("Verified", local.GetProperty("standing").GetString());
+                JsonElement host = body.GetProperty("activation").GetProperty("host");
 
-            CommandRun rows = arm.Case.Command(arm.Read, "--mega-review", "rows", "--execution", arm.Execution,
-                "--activation", arm.Activation, "--format", "json", "--max-items", "200",
-                "--max-bytes", "1048576");
-            Assert.True(rows.Launch.NormalCompletion && rows.Launch.SingleProcess, rows.Describe());
-            Assert.Equal(0, rows.Launch.ExitCode);
-            JsonDocument rowsDocument = JsonDocument.Parse(rows.Output);
-            JsonElement rowsAnswer = rowsDocument.RootElement.GetProperty("answer");
-            CompletePage(rowsAnswer);
+                JsonDocument rowGroupsDocument;
+                JsonElement rowGroups = ReadRowGroups(arm.Case, arm.Read, arm.Execution, arm.Activation,
+                    out rowGroupsDocument);
+                bool ownsRowGroups = true;
+                try
+                {
+                    int pageCount;
+                    SampleSummary samples = ReadAllSamples(arm.Case, arm.Read, arm.Execution, arm.Activation,
+                        host, out pageCount);
+                    //◆ This short pair's own series still fits its original single-page completeness claim;
+                    //◆  the generic multi-page walk a long course needs must not narrow this oracle.
+                    Assert.Equal(1, pageCount);
+                    CommonRead result = new CommonRead(overviewDocument, overviewAnswer, rowGroupsDocument,
+                        rowGroups, samples);
+                    ownsRowGroups = false;
+                    ownsOverview = false;
+                    return result;
+                }
+                finally
+                {
+                    if (ownsRowGroups) rowGroupsDocument.Dispose();
+                }
+            }
+            finally
+            {
+                if (ownsOverview) overviewDocument.Dispose();
+            }
+        }
 
-            int pageCount;
-            SampleSummary samples = ReadAllSamples(arm.Case, arm.Read, arm.Execution, arm.Activation, host,
-                out pageCount);
-            //◆ This short pair's own series still fits its original single-page completeness claim; the
-            //◆  generic multi-page walk a long course needs must not narrow this discriminating oracle.
-            Assert.Equal(1, pageCount);
-            return new CommonRead(overviewDocument, overviewAnswer, rowsDocument, rowsAnswer, samples);
+        //◆ Follows --after across however many pages a dense course produces. Per ReviewRetrieval.Build: a
+        //◆  page may be Partial/None with at least one of five groups (timeline/index/jobs/triggers/gaps)
+        //◆  unestablished; the terminal page must be Found/None with all five established. All five are
+        //◆  validated and duplicate-checked; only index/jobs are retained, as RowGroups -- not a real page's
+        //◆  answer, so never named RowsAnswer. The bound source must stay identical across pages.
+        //◇ MaxRowsPages is this test's own runaway guard, never a production page-count promise.
+        private static JsonElement ReadRowGroups(StockRunnerCase runnerCase, Dictionary<string, string> read,
+            string execution, string activation, out JsonDocument document)
+        {
+            const int MaxRowsPages = 50;
+            var pages = new List<JsonDocument>();
+            try
+            {
+                var index = new List<JsonElement>();
+                var jobs = new List<JsonElement>();
+                var seen = new HashSet<string>();
+                string sourceText = null;
+                string after = null;
+                var cursors = new List<string>();
+                int page = 0;
+                while (true)
+                {
+                    page++;
+                    Assert.True(page <= MaxRowsPages, "the rows view did not complete within " + MaxRowsPages
+                        + " pages");
+                    var arguments = new List<string> { "--mega-review", "rows", "--execution", execution,
+                        "--activation", activation, "--format", "json", "--max-items", "200",
+                        "--max-bytes", "1048576" };
+                    if (after != null) { arguments.Add("--after"); arguments.Add(after); }
+                    CommandRun run = runnerCase.Command(read, arguments.ToArray());
+                    Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
+                    Assert.Equal(0, run.Launch.ExitCode);
+                    JsonDocument pageDocument = JsonDocument.Parse(run.Output);
+                    pages.Add(pageDocument);
+                    JsonElement answer = pageDocument.RootElement.GetProperty("answer");
+
+                    Assert.Equal("None", answer.GetProperty("fault").GetString());
+                    string status = answer.GetProperty("status").GetString();
+                    string pageSourceText = answer.GetProperty("source").GetRawText();
+                    if (sourceText == null) sourceText = pageSourceText;
+                    else Assert.Equal(sourceText, pageSourceText);
+
+                    int unestablished = MergeGroup(answer, "timeline", null, seen, TimelinePositionKey)
+                        + MergeGroup(answer, "index", index, seen, IndexKey)
+                        + MergeGroup(answer, "jobs", jobs, seen, JobIdKey)
+                        + MergeGroup(answer, "triggers", null, seen, IdentityKey)
+                        + MergeGroup(answer, "gaps", null, seen, IdentityKey);
+                    if (status == "Found") Assert.Equal(0, unestablished);
+                    else { Assert.Equal("Partial", status); Assert.True(unestablished > 0, answer.GetRawText()); }
+
+                    JsonElement continuation = answer.GetProperty("after");
+                    if (continuation.ValueKind == JsonValueKind.Null)
+                    {
+                        Assert.Equal("Found", status);
+                        break;
+                    }
+                    string next = continuation.GetString();
+                    Assert.False(string.IsNullOrEmpty(next), answer.GetRawText());
+                    Assert.DoesNotContain(next, cursors);
+                    cursors.Add(next);
+                    after = next;
+                }
+
+                using (var stream = new MemoryStream())
+                {
+                    using (var writer = new Utf8JsonWriter(stream))
+                    {
+                        writer.WriteStartObject();
+                        WriteGroup(writer, "index", index);
+                        WriteGroup(writer, "jobs", jobs);
+                        writer.WriteEndObject();
+                    }
+                    document = JsonDocument.Parse(stream.ToArray());
+                }
+                return document.RootElement;
+            }
+            finally
+            {
+                foreach (JsonDocument pageDocument in pages) pageDocument.Dispose();
+            }
+        }
+
+        private static void WriteGroup(Utf8JsonWriter writer, string name, List<JsonElement> entries)
+        {
+            writer.WritePropertyName(name);
+            writer.WriteStartArray();
+            foreach (JsonElement entry in entries) entry.WriteTo(writer);
+            writer.WriteEndArray();
+        }
+
+        //◆ One row group: null is unestablished (returns 1); an array is duplicate-checked and merged into
+        //◆  into when not null; any other shape is a decode defect.
+        private static int MergeGroup(JsonElement answer, string name, List<JsonElement> into,
+            HashSet<string> seen, Func<JsonElement, string> keyOf)
+        {
+            JsonElement group = answer.GetProperty(name);
+            if (group.ValueKind == JsonValueKind.Null) return 1;
+            Assert.Equal(JsonValueKind.Array, group.ValueKind);
+            foreach (JsonElement entry in group.EnumerateArray())
+            {
+                string key = name + ":" + keyOf(entry);
+                Assert.True(seen.Add(key), "a duplicate " + name + " entry crossed pages: " + key);
+                if (into != null) into.Add(entry);
+            }
+            return 0;
+        }
+
+        private static string IdentityKey(JsonElement entry) { return entry.GetProperty("identity").GetString(); }
+        //◆ Role-qualified: index's three producers (VideoInput/AdmittedStill/VideoOutput) share no declared
+        //◆  cross-role identity uniqueness.
+        private static string IndexKey(JsonElement entry)
+        {
+            return entry.GetProperty("role").GetString() + ":" + entry.GetProperty("identity").GetString();
+        }
+        private static string JobIdKey(JsonElement entry)
+        {
+            return entry.GetProperty("job").GetProperty("jobId").GetString();
+        }
+        //◆ Position is published as a string (ReviewOutput's JI64), never a JSON number; read as one.
+        private static string TimelinePositionKey(JsonElement entry)
+        {
+            return entry.GetProperty("stream").GetString() + "#" + entry.GetProperty("position").GetString();
         }
 
         //◆ Walks the published series across however many admitted pages a real course produces, following
@@ -1048,101 +1261,105 @@ namespace Mega.Tests.ProductGoals
 
         private static void AssertVideoArm(ArmResult video)
         {
-            CommonRead read = ReadCommon(video);
-            JsonElement body = read.OverviewAnswer.GetProperty("overview");
-            JsonElement completeness = read.OverviewAnswer.GetProperty("readiness").GetProperty("completeness");
-            Assert.Equal("Complete", CompletenessItem(completeness, "ResourceSeries")
-                .GetProperty("standing").GetString());
-            JsonElement videoItem = CompletenessItem(completeness, "FailureVideo");
-            Assert.Equal("ContinuedFailure", videoItem.GetProperty("triggerClass").GetString());
-            //◆ The required footage was actually produced, never a weakened accept-zero-video expectation.
-            Assert.Equal("Complete", videoItem.GetProperty("standing").GetString());
-
-            JsonElement jobs = read.RowsAnswer.GetProperty("jobs");
-            Assert.Equal(1, jobs.GetArrayLength());
-            JsonElement entry = jobs[0];
-            string jobId = entry.GetProperty("job").GetProperty("jobId").GetString();
-            Assert.False(string.IsNullOrEmpty(jobId));
-            JsonElement progress = entry.GetProperty("progress");
-            Assert.NotEqual(JsonValueKind.Null, progress.ValueKind);
-            Assert.Equal("Completed", progress.GetProperty("standing").GetString());
-            JsonElement output = progress.GetProperty("output");
-            Assert.NotEqual(JsonValueKind.Null, output.ValueKind);
-            Assert.Equal(jobId, output.GetProperty("jobId").GetString());
-
-            //◆ Exactly one indexed video output, availability Unknown because a rows read never stats or
-            //◆  fetches a payload, and a worker-written artifact carries no command.
-            List<JsonElement> outputs = Roles(read.RowsAnswer, "VideoOutput");
-            Assert.Equal(1, outputs.Count);
-            JsonElement indexed = outputs[0];
-            Assert.Equal("Unknown", indexed.GetProperty("availability").GetString());
-            JsonElement artifact = indexed.GetProperty("artifact");
-            Assert.NotEqual(JsonValueKind.Null, artifact.ValueKind);
-            Assert.Equal(JsonValueKind.Null, artifact.GetProperty("command").ValueKind);
-            Assert.Equal(jobId, artifact.GetProperty("jobId").GetString());
-            Assert.Equal(RepresentationRules.Mp4V1RuleId, artifact.GetProperty("qualificationRule").GetString());
-            Assert.Equal(output.GetProperty("artifactId").GetString(), artifact.GetProperty("artifactId").GetString());
-            //◆ No stills were requested for this case's own obligations, so none may be presented.
-            Assert.Equal(0, Roles(read.RowsAnswer, "AdmittedStill").Count);
-
-            //◆ The source frame(s) this job actually names, by the record's own window membership rather
-            //◆  than by this case guessing a file: every VideoInput row's own windowIds must belong to this
-            //◆  accepted job, never an unrelated or unbound window.
-            JsonElement jobWindows = entry.GetProperty("job").GetProperty("windowIds");
-            Assert.NotEqual(JsonValueKind.Null, jobWindows.ValueKind);
-            var ownedWindows = new List<string>();
-            foreach (JsonElement windowId in jobWindows.EnumerateArray()) ownedWindows.Add(windowId.GetString());
-            List<JsonElement> inputs = Roles(read.RowsAnswer, "VideoInput");
-            Assert.True(inputs.Count > 0, "the accepted job named no source frame among the indexed inputs");
-            foreach (JsonElement input in inputs)
+            using (CommonRead read = ReadCommon(video))
             {
-                JsonElement windowIds = input.GetProperty("windowIds");
-                Assert.NotEqual(JsonValueKind.Null, windowIds.ValueKind);
-                Assert.Equal(1, windowIds.GetArrayLength());
-                Assert.Contains(windowIds[0].GetString(), ownedWindows);
+                JsonElement body = read.OverviewAnswer.GetProperty("overview");
+                JsonElement completeness = read.OverviewAnswer.GetProperty("readiness").GetProperty("completeness");
+                Assert.Equal("Complete", CompletenessItem(completeness, "ResourceSeries")
+                    .GetProperty("standing").GetString());
+                JsonElement videoItem = CompletenessItem(completeness, "FailureVideo");
+                Assert.Equal("ContinuedFailure", videoItem.GetProperty("triggerClass").GetString());
+                //◆ The required footage was actually produced, never a weakened accept-zero-video expectation.
+                Assert.Equal("Complete", videoItem.GetProperty("standing").GetString());
+
+                JsonElement jobs = read.RowGroups.GetProperty("jobs");
+                Assert.Equal(1, jobs.GetArrayLength());
+                JsonElement entry = jobs[0];
+                string jobId = entry.GetProperty("job").GetProperty("jobId").GetString();
+                Assert.False(string.IsNullOrEmpty(jobId));
+                JsonElement progress = entry.GetProperty("progress");
+                Assert.NotEqual(JsonValueKind.Null, progress.ValueKind);
+                Assert.Equal("Completed", progress.GetProperty("standing").GetString());
+                JsonElement output = progress.GetProperty("output");
+                Assert.NotEqual(JsonValueKind.Null, output.ValueKind);
+                Assert.Equal(jobId, output.GetProperty("jobId").GetString());
+
+                //◆ Exactly one indexed video output, availability Unknown because a rows read never stats or
+                //◆  fetches a payload, and a worker-written artifact carries no command.
+                List<JsonElement> outputs = Roles(read.RowGroups, "VideoOutput");
+                Assert.Equal(1, outputs.Count);
+                JsonElement indexed = outputs[0];
+                Assert.Equal("Unknown", indexed.GetProperty("availability").GetString());
+                JsonElement artifact = indexed.GetProperty("artifact");
+                Assert.NotEqual(JsonValueKind.Null, artifact.ValueKind);
+                Assert.Equal(JsonValueKind.Null, artifact.GetProperty("command").ValueKind);
+                Assert.Equal(jobId, artifact.GetProperty("jobId").GetString());
+                Assert.Equal(VideoRules.Mp4V1RuleId, artifact.GetProperty("qualificationRule").GetString());
+                Assert.Equal(output.GetProperty("artifactId").GetString(), artifact.GetProperty("artifactId").GetString());
+                //◆ No stills were requested for this case's own obligations, so none may be presented.
+                Assert.Equal(0, Roles(read.RowGroups, "AdmittedStill").Count);
+
+                //◆ The source frame(s) this job actually names, by the record's own window membership rather
+                //◆  than by this case guessing a file: every VideoInput row's own windowIds must belong to this
+                //◆  accepted job, never an unrelated or unbound window.
+                JsonElement jobWindows = entry.GetProperty("job").GetProperty("windowIds");
+                Assert.NotEqual(JsonValueKind.Null, jobWindows.ValueKind);
+                var ownedWindows = new List<string>();
+                foreach (JsonElement windowId in jobWindows.EnumerateArray()) ownedWindows.Add(windowId.GetString());
+                List<JsonElement> inputs = Roles(read.RowGroups, "VideoInput");
+                Assert.True(inputs.Count > 0, "the accepted job named no source frame among the indexed inputs");
+                foreach (JsonElement input in inputs)
+                {
+                    JsonElement windowIds = input.GetProperty("windowIds");
+                    Assert.NotEqual(JsonValueKind.Null, windowIds.ValueKind);
+                    Assert.Equal(1, windowIds.GetArrayLength());
+                    Assert.Contains(windowIds[0].GetString(), ownedWindows);
+                }
+
+                string relativePath = artifact.GetProperty("relativePath").GetString();
+                string length = artifact.GetProperty("content").GetProperty("length").GetString();
+                string sha256 = artifact.GetProperty("content").GetProperty("sha256").GetString();
+                string produced = Produced(video.Case.DataRoot, video.Execution, relativePath);
+                byte[] bytes = File.ReadAllBytes(produced);
+                Assert.Equal(bytes.Length.ToString(CultureInfo.InvariantCulture), length);
+                Assert.False(string.IsNullOrEmpty(sha256), produced);
+                //◆ A supported MediaFoundation output, by its own container signature rather than its name.
+                Assert.True(bytes.Length > 12, "the encoded output is too small to carry a container: " + produced);
+                Assert.Equal("ftyp", Encoding.ASCII.GetString(bytes, 4, 4));
+
+                //◆ Reclamation follows the verified completion and nothing else: this execution's own promised
+                //◆  frames, once present, are gone once that output stands.
+                string frames = Path.Combine(video.Case.DataRoot, video.Execution.ToLowerInvariant(), "frames");
+                Assert.Empty(Directory.Exists(frames) ? Directory.GetFiles(frames, "frame-*.jpg") : new string[0]);
+
+                video.Samples = read.Samples;
+                video.ArtifactBytes = bytes.Length;
+                video.JobCount = 1;
             }
-
-            string relativePath = artifact.GetProperty("relativePath").GetString();
-            string length = artifact.GetProperty("content").GetProperty("length").GetString();
-            string sha256 = artifact.GetProperty("content").GetProperty("sha256").GetString();
-            string produced = Produced(video.Case.DataRoot, video.Execution, relativePath);
-            byte[] bytes = File.ReadAllBytes(produced);
-            Assert.Equal(bytes.Length.ToString(CultureInfo.InvariantCulture), length);
-            Assert.False(string.IsNullOrEmpty(sha256), produced);
-            //◆ A supported MediaFoundation output, by its own container signature rather than its name.
-            Assert.True(bytes.Length > 12, "the encoded output is too small to carry a container: " + produced);
-            Assert.Equal("ftyp", Encoding.ASCII.GetString(bytes, 4, 4));
-
-            //◆ Reclamation follows the verified completion and nothing else: this execution's own promised
-            //◆  frames, once present, are gone once that output stands.
-            string frames = Path.Combine(video.Case.DataRoot, video.Execution.ToLowerInvariant(), "frames");
-            Assert.Empty(Directory.Exists(frames) ? Directory.GetFiles(frames, "frame-*.jpg") : new string[0]);
-
-            video.Samples = read.Samples;
-            video.ArtifactBytes = bytes.Length;
-            video.JobCount = 1;
         }
 
         private static void AssertNoVideoArm(ArmResult none)
         {
-            CommonRead read = ReadCommon(none);
-            JsonElement completeness = read.OverviewAnswer.GetProperty("readiness").GetProperty("completeness");
-            Assert.Equal("Complete", CompletenessItem(completeness, "ResourceSeries")
-                .GetProperty("standing").GetString());
+            using (CommonRead read = ReadCommon(none))
+            {
+                JsonElement completeness = read.OverviewAnswer.GetProperty("readiness").GetProperty("completeness");
+                Assert.Equal("Complete", CompletenessItem(completeness, "ResourceSeries")
+                    .GetProperty("standing").GetString());
 
-            Assert.Equal(0, read.RowsAnswer.GetProperty("jobs").GetArrayLength());
-            Assert.Equal(0, Roles(read.RowsAnswer, "VideoOutput").Count);
-            Assert.Equal(0, Roles(read.RowsAnswer, "VideoInput").Count);
-            Assert.Equal(0, Roles(read.RowsAnswer, "AdmittedStill").Count);
+                Assert.Equal(0, read.RowGroups.GetProperty("jobs").GetArrayLength());
+                Assert.Equal(0, Roles(read.RowGroups, "VideoOutput").Count);
+                Assert.Equal(0, Roles(read.RowGroups, "VideoInput").Count);
+                Assert.Equal(0, Roles(read.RowGroups, "AdmittedStill").Count);
 
-            //◆ No obligation of any kind means no frame buffer ever begins, so this execution's own frame
-            //◆  folder never exists at all.
-            string frames = Path.Combine(none.Case.DataRoot, none.Execution.ToLowerInvariant(), "frames");
-            Assert.False(Directory.Exists(frames), "a no-video arm produced a frames folder: " + frames);
+                //◆ No obligation of any kind means no frame buffer ever begins, so this execution's own frame
+                //◆  folder never exists at all.
+                string frames = Path.Combine(none.Case.DataRoot, none.Execution.ToLowerInvariant(), "frames");
+                Assert.False(Directory.Exists(frames), "a no-video arm produced a frames folder: " + frames);
 
-            none.Samples = read.Samples;
-            none.ArtifactBytes = 0;
-            none.JobCount = 0;
+                none.Samples = read.Samples;
+                none.ArtifactBytes = 0;
+                none.JobCount = 0;
+            }
         }
 
         //◆ The one named completeness item of this source; absent is a real failure, not a skip.
@@ -1385,12 +1602,402 @@ namespace Mega.Tests.ProductGoals
             writer.WriteEndObject();
         }
 
+        //◆ One arm of the cadence course: its own fresh case, the motion-then-still page, this arm's own
+        //◆  settings file (the only term that differs between arms) and its own wall time.
+        private static ArmResult RunCadenceArm(string label, bool framesOn)
+        {
+            var runnerCase = new StockRunnerCase();
+            PrepareMotionPage(runnerCase);
+            string digest = WriteCadenceSettings(runnerCase, framesOn);
+            Dictionary<string, string> live = runnerCase.CompleteEnvironment();
+            var budget = System.Diagnostics.Stopwatch.StartNew();
+            SlimRun run = runnerCase.Run(live, CadenceSteps(label, runnerCase.Page));
+            budget.Stop();
+            AssertCadenceRun(run);
+            Dictionary<string, string> read = runnerCase.CompleteEnvironment();
+            string execution = run.Answers[2];
+            return new ArmResult(label, runnerCase, read, execution, Activation(runnerCase, read, execution),
+                budget.ElapsedMilliseconds, digest);
+        }
+
+        //◆ The outcome and owned-cleanup witnesses every arm of this course must show, whatever its numbers:
+        //◆  a normally completed launch, the eight answered calls, the three authored rows in their known
+        //◆  states, this execution's own release, a zero runner exit and a true drain of its own release kick.
+        //◆ The immediate answer may lack the outcome. ReadCommon requires the durable Failed terminal.
+        private static void AssertCadenceRun(SlimRun run)
+        {
+            Assert.True(run.Launch.NormalCompletion, run.Describe());
+            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
+            Assert.Equal(8, run.Answers.Length);
+            Assert.False(string.IsNullOrEmpty(run.Answers[2]), run.Describe());
+            AuthoredResults(run);
+            Assert.Contains(run.Answers[6], new[] { "Released: Failed", "Released: outcome unknown" });
+            Assert.Equal("0", run.RunnerExit);
+            Assert.True(run.Drained, run.Describe());
+        }
+
+        //◆ The one workload every arm runs: establish the session on the motion page, then the real continued
+        //◆  failure this profile may film, which elapses its own budget while the page's motion ends and the
+        //◆  page goes still inside the very window the failure keeps; then end the session and release.
+        //◆  Identical in every arm, so only the frame obligation differs.
+        private static string[] CadenceSteps(string label, string page)
+        {
+            return new[]
+            {
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecution", "fc-" + label + "-attempt-1", "",
+                    "fc-" + label + "-invocation-1", "fc-" + label + "-runner-1", "fc-" + label + "-script-1",
+                    "", "", ""),
+                StockRunnerCase.Step("call", "ExecutionIdentity"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
+                    "EstablishSession", page),
+                //◆ A real continued failure on the same wrong expectation the cost arms use: it elapses its own
+                //◆  operation budget, which is where this course's still page lives.
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "2", CourseGroup,
+                    "VerifyProperty", "#greeting\ttext\tGoodbye Mega"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "3", CourseGroup,
+                    "EndSession", ""),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose")
+            };
+        }
+
+        //◆ This course's own changing-then-still page: the already reviewed footage-motion pattern with a
+        //◆  FIXED pass count, so the page really repaints for about six seconds from its own load and then
+        //◆  stops for good, with nothing left in the document that could drive a later paint. #greeting,
+        //◆  #field and #empty are untouched, so every authored row behaves exactly as on the stock page.
+        private static void PrepareMotionPage(StockRunnerCase runnerCase)
+        {
+            File.AppendAllText(new Uri(runnerCase.Page).LocalPath,
+                "<style>@keyframes capture-motion{from{transform:translateX(0)}to{transform:translateX(24px)}}"
+                + "#capture-motion{width:16px;height:16px;background:#a40;animation:capture-motion .5s linear "
+                + MotionPasses.ToString(CultureInfo.InvariantCulture)
+                + " alternate}</style><div id=\"capture-motion\"></div>",
+                new UTF8Encoding(false));
+        }
+
+        //◆ The arm's own deployed settings file: this case's default profile, plus for an ON arm the one
+        //◆  Required FailureVideo obligation for the ContinuedFailure this course really produces, which is
+        //◆  what starts the frame source at all. No other term moves, so no fidelity, frame bound, queue size
+        //◆  or timeout differs between arms. The returned digest freezes the exact bytes this arm resolved.
+        private static string WriteCadenceSettings(StockRunnerCase runnerCase, bool framesOn)
+        {
+            var lines = new List<string>(StockRunnerCase.EvidenceSettings);
+            if (framesOn) lines.Insert(lines.Count - 1, "obligation=FailureVideo,Required,ContinuedFailure");
+            var encoding = new UTF8Encoding(false);
+            string text = string.Join("\n", lines) + "\n";
+            File.WriteAllText(runnerCase.SettingsFile, text, encoding);
+            using (var sha = new System.Security.Cryptography.SHA256Managed())
+            {
+                byte[] hash = sha.ComputeHash(encoding.GetBytes(text));
+                var digest = new StringBuilder(hash.Length * 2);
+                foreach (byte value in hash) digest.Append(value.ToString("x2", CultureInfo.InvariantCulture));
+                return digest.ToString();
+            }
+        }
+
+        //◇ Read the campaign's shared data root with the same supported deployment environment.
+        private static Dictionary<string, string> SharedReviewEnvironment(StockRunnerCase runnerCase,
+            string sharedDataRoot)
+        {
+            Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
+            environment["MEGA_DATA_ROOT"] = sharedDataRoot;
+            return environment;
+        }
+
+        //◆ The arm's validity witness, which the comparison needs more than any number: the policy this run
+        //◆  DURABLY RESOLVED must be exactly the file this arm wrote. The record publishes that resolution at
+        //◆  overview.activation.policy, and PolicyTermsGrammar hashes the exact file bytes, BOM and line endings
+        //◆  included, as lowercase hex - the same bytes and the same form this arm's own digest covers - so the
+        //◆  comparison is exact rather than approximate. Only a Resolved policy carries terms at all, so an
+        //◆  absent, malformed, retired-format or unreadable settings file fails here instead of passing as an
+        //◆  arm that happened to produce no frames. That matters asymmetrically: an ON arm has an independent
+        //◆  positive witness in its FailureVideo item, while an OFF arm's whole oracle is absence, and absence
+        //◆  of frames alone never establishes that the OFF arm resolved the intended profile.
+        //◆ The resolved cadence comes back from the same place for the still-tail floor below, so the floor is
+        //◆  the term the run actually used and not a constant restated here.
+        private static long ResolvedCadenceTicks(CommonRead common, string settingsDigest)
+        {
+            JsonElement policy = common.OverviewAnswer.GetProperty("overview").GetProperty("activation")
+                .GetProperty("policy");
+            Assert.Equal("Resolved", policy.GetProperty("kind").GetString());
+            Assert.Equal(settingsDigest, policy.GetProperty("digest").GetString());
+            long cadence = Int64Of(policy.GetProperty("terms").GetProperty("capture")
+                .GetProperty("frameCadenceTicks"));
+            Assert.True(cadence > 0, "the resolved capture terms carry no positive frame cadence");
+            return cadence;
+        }
+
+        //◆ What this course measures, per arm, from the published record alone: how many frames the cadence
+        //◆  really selected, the achieved interval between their OWN receipts in one clock domain, how far the
+        //◆  last selected frame sits before the end of the window that owns it, and whether the still tail was
+        //◆  published as missing footage. An ON arm must select real decoded frames of real bytes, keep them
+        //◆  inside their own window's tick extent, and reach Complete; an OFF arm must have no frame source,
+        //◆  no frame row, no frame file and no closed job at all. Every quantity is recorded rather than
+        //◆  thresholded; the one bound asserted anywhere is the still tail's semantic floor of a single
+        //◆  resolved cadence, which a slow or loaded host lengthens and cannot breach.
+        //◆ Scope truth, so no reader can inflate these numbers: a step is the difference between two frames'
+        //◆  own receipts, so it is the achieved sampling interval and never a decode duration; the quiet tail
+        //◆  is window ticks, not a frame age; the resource rows carry process private bytes, which are the
+        //◆  process footprint including native and are neither managed retained bytes nor cumulative
+        //◆  allocations; and Discarded is never differenced against Losses to invent an oversampling count.
+        //◆ dataRoot is the root this execution's own record was actually written under - the case's own root for
+        //◆  one runner, the campaign's shared root under contention - so the OFF arm's frame-folder check looks
+        //◆  where frames would really have landed rather than at an unused folder that is empty by construction.
+        private static FrameSelection MeasureSelection(string label, int runners, bool framesOn,
+            string dataRoot, string execution, CommonRead common, long elapsedMs,
+            string settingsDigest)
+        {
+            long cadenceTicks = ResolvedCadenceTicks(common, settingsDigest);
+            List<JsonElement> inputs = Roles(common.RowGroups, "VideoInput");
+            JsonElement completeness = common.OverviewAnswer.GetProperty("readiness")
+                .GetProperty("completeness");
+            string frameFolder = Path.Combine(dataRoot, execution.ToLowerInvariant(), "frames");
+            if (!framesOn)
+            {
+                Assert.Empty(inputs);
+                Assert.DoesNotContain(completeness.GetProperty("items").EnumerateArray(),
+                    item => item.GetProperty("source").GetString() == "FailureVideo");
+                Assert.Empty(Directory.Exists(frameFolder)
+                    ? Directory.GetFiles(frameFolder, "frame-*.jpg") : new string[0]);
+                //◆ An arm with no frame obligation closes no encoding job at all, which is the same positive
+                //◆  witness the accepted no-video arm of this file uses; absence of rows alone is not it.
+                Assert.Equal(0, common.RowGroups.GetProperty("jobs").GetArrayLength());
+                return new FrameSelection(label, runners, false, elapsedMs, settingsDigest, execution,
+                    common.Samples, 0, 0, 0, 0, 0, null);
+            }
+
+            Assert.True(inputs.Count >= 2,
+                "the changing page selected fewer than two frames (" + inputs.Count + "): " + execution);
+            //◆ One continued failure films one window, so this arm closes exactly one encoding job - stated in
+            //◆  the same idiom as the accepted arms of this file, which assert 1 for one failure and 2 for two.
+            //◆  Asserting it is what makes the owning-job lookup below a complete oracle rather than a lucky one.
+            Assert.Equal(1, common.RowGroups.GetProperty("jobs").GetArrayLength());
+            JsonElement video = CompletenessItem(completeness, "FailureVideo");
+            Assert.Equal("ContinuedFailure", video.GetProperty("triggerClass").GetString());
+            //◆ The still tail must not be published as missing footage. A rule that charged a quiet page, or
+            //◆  a selection that dropped the last repaint, surfaces here as something other than Complete.
+            Assert.Equal("Complete", video.GetProperty("standing").GetString());
+
+            var frames = new List<SelectedFrame>();
+            string domain = null;
+            long totalBytes = 0;
+            foreach (JsonElement entry in inputs)
+            {
+                JsonElement raw = entry.GetProperty("rawFrame");
+                Assert.NotEqual(JsonValueKind.Null, raw.ValueKind);
+                //◆ A selected frame is a real decoded observation of real bytes, never a Held repeat of an
+                //◆  older image and never an empty row.
+                Assert.Equal("Observed", raw.GetProperty("representation").GetString());
+                long bytes = Int64Of(raw.GetProperty("content").GetProperty("length"));
+                Assert.True(bytes > 0, "a selected frame carried no bytes: " + raw.GetRawText());
+                totalBytes += bytes;
+                JsonElement source = raw.GetProperty("source");
+                string frameDomain = source.GetProperty("clockDomain").GetString();
+                Assert.False(string.IsNullOrEmpty(frameDomain), raw.GetRawText());
+                if (domain == null) domain = frameDomain;
+                //◆ One producing clock for every selected frame of one execution: ticks of two domains are
+                //◆  never compared, here or anywhere.
+                Assert.Equal(domain, frameDomain);
+                JsonElement windowIds = entry.GetProperty("windowIds");
+                Assert.NotEqual(JsonValueKind.Null, windowIds.ValueKind);
+                Assert.Equal(1, windowIds.GetArrayLength());
+                frames.Add(new SelectedFrame(Int64Of(raw.GetProperty("sequence")),
+                    Int64Of(source.GetProperty("receiptTick")), windowIds[0].GetString()));
+            }
+            frames.Sort((left, right) => left.Sequence.CompareTo(right.Sequence));
+
+            var steps = new List<long>();
+            for (int at = 1; at < frames.Count; at++)
+            {
+                Assert.True(frames[at].Sequence > frames[at - 1].Sequence, "two frames share one sequence");
+                long step = frames[at].ReceiptTick - frames[at - 1].ReceiptTick;
+                Assert.True(step >= 0, "a later admitted frame carries an earlier receipt than its predecessor");
+                steps.Add(step / TimeSpan.TicksPerMillisecond);
+            }
+
+            //◆ Each selected frame belongs to the tick extent of the window that names it, read from that
+            //◆  window's own job in the same clock domain: a frame outside it would be evidence attributed to
+            //◆  a span it never covered. Every frame's window must be named by some job, so a frame whose
+            //◆  window no job owns fails here instead of silently skipping its own range check.
+            var extents = new Dictionary<string, long[]>();
+            foreach (JsonElement entry in common.RowGroups.GetProperty("jobs").EnumerateArray())
+            {
+                JsonElement job = entry.GetProperty("job");
+                Assert.Equal(domain, job.GetProperty("clockDomain").GetString());
+                long[] extent =
+                {
+                    Int64Of(job.GetProperty("firstTick")), Int64Of(job.GetProperty("lastTick")),
+                };
+                foreach (JsonElement id in job.GetProperty("windowIds").EnumerateArray())
+                    extents[id.GetString()] = extent;
+            }
+            foreach (SelectedFrame frame in frames)
+            {
+                Assert.True(extents.ContainsKey(frame.WindowId),
+                    "a selected frame names window " + frame.WindowId + ", which no accepted job owns");
+                Assert.InRange(frame.ReceiptTick, extents[frame.WindowId][0], extents[frame.WindowId][1]);
+            }
+            //◆ The still tail really existed inside the kept window: the tail is measured against the end of
+            //◆  the job that owns the LAST selected frame's own window, never the latest end of any job, so it
+            //◆  cannot absorb whatever a later window took. It must exceed this arm's own resolved cadence:
+            //◆  below one cadence no selection opportunity passed unserved, so no stillness was observed at
+            //◆  all. That floor is the course's own configured term, not a performance bar and not a number
+            //◆  anyone chose - a slow or loaded host makes this tail longer, never shorter.
+            //◆ Both sides are durations in the same unit, so this is not a cross-domain comparison: a persisted
+            //◆  coordinate counts 100 ns units from its own domain's origin, so a difference of two coordinates
+            //◆  of THIS domain is a duration, and the resolved cadence is a TimeSpan's own ticks. No instant of
+            //◆  one clock is ever measured against another's.
+            SelectedFrame lastFrame = frames[frames.Count - 1];
+            long tailTicks = extents[lastFrame.WindowId][1] - lastFrame.ReceiptTick;
+            Assert.True(tailTicks > cadenceTicks, "the last selected frame sits within one resolved cadence ("
+                + cadenceTicks + " ticks) of the end of its own window, so no still tail was observed: "
+                + tailTicks + " ticks");
+
+            return new FrameSelection(label, runners, true, elapsedMs, settingsDigest, execution,
+                common.Samples, frames.Count, totalBytes, Smallest(steps), Largest(steps),
+                tailTicks / TimeSpan.TicksPerMillisecond, domain);
+        }
+
+        //◆ The record writes every integral quantity as text; a number is read either way rather than
+        //◆  assuming one encoding.
+        private static long Int64Of(JsonElement value)
+        {
+            return value.ValueKind == JsonValueKind.String
+                ? long.Parse(value.GetString(), CultureInfo.InvariantCulture) : value.GetInt64();
+        }
+
+        private static long Smallest(List<long> values)
+        {
+            long smallest = 0;
+            for (int at = 0; at < values.Count; at++)
+                if (at == 0 || values[at] < smallest) smallest = values[at];
+            return smallest;
+        }
+
+        private static long Largest(List<long> values)
+        {
+            long largest = 0;
+            for (int at = 0; at < values.Count; at++)
+                if (values[at] > largest) largest = values[at];
+            return largest;
+        }
+
+        //◆ One recorded line per arm, with each quantity's own scope in its name: lab evidence on this host
+        //◆  for the operator to read beside the run's own competing-load note, never an acceptance verdict and
+        //◆  never a company-VM claim. Nothing derived is invented here: there is no oversampling count, no
+        //◆  managed-allocation figure and no per-frame cost.
+        //◆ The CPU figures are MACHINE CPU, which is the scope the record's own sample-level cpuPercent carries
+        //◆  (unit percent-of-machine), so under this course's required competing load they contain that load,
+        //◆  Chrome and everything else on the host - they are not this process's share of it. The per-process
+        //◆  share own[].cpuPercentOfMachine is deliberately left unsummarised here rather than restated under a
+        //◆  friendlier name; it stays readable in the record itself. And Chrome is a separate process tree, so
+        //◆  no own-process figure anywhere in this record carries the browser-side cost of casting: that cost
+        //◆  is unmeasured by this course and must not be inferred from any number it writes.
+        //◆ concurrencyNote carries what the record can and cannot witness about overlap, in the caller's own
+        //◆  words, so a reader never has to infer contention from the arm label.
+        private static void WriteCadenceSummary(string path, List<FrameSelection> measured,
+            string concurrencyNote)
+        {
+            using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
+            using (var writer = new Utf8JsonWriter(stream))
+            {
+                writer.WriteStartObject();
+                writer.WriteString("courseLimit",
+                    "lab evidence on the host that ran it; the competing load is the operator's own and is"
+                    + " named with the run; no company-VM behaviour is measured or implied");
+                writer.WriteString("cpuScope",
+                    "machineCpuPercent* is machine-wide CPU (the record's own percent-of-machine sample"
+                    + " field): it includes the operator's competing load, Chrome and every other process."
+                    + " No own-process CPU figure is published here, and Chrome's own process tree cost is"
+                    + " unmeasured by this course");
+                writer.WriteString("concurrency", concurrencyNote);
+                writer.WriteStartArray("arms");
+                foreach (FrameSelection arm in measured)
+                {
+                    writer.WriteStartObject();
+                    writer.WriteString("arm", arm.Label);
+                    writer.WriteNumber("concurrentRunners", arm.Runners);
+                    writer.WriteBoolean("frameEvidence", arm.FramesOn);
+                    writer.WriteString("execution", arm.Execution);
+                    writer.WriteString("settingsSha256", arm.SettingsDigest);
+                    writer.WriteNumber("armWallMs", arm.ElapsedMs);
+                    writer.WriteNumber("selectedFrames", arm.FrameCount);
+                    writer.WriteNumber("selectedFrameBytesTotal", arm.FrameBytes);
+                    writer.WriteNumber("achievedSelectionStepMinMs", arm.SmallestStepMs);
+                    writer.WriteNumber("achievedSelectionStepMaxMs", arm.LargestStepMs);
+                    writer.WriteNumber("stillTailInsideWindowMs", arm.TailMs);
+                    writer.WriteString("frameClockDomain", arm.ClockDomain);
+                    writer.WriteNumber("resourceSamples", arm.Samples.SampleCount);
+                    writer.WriteNumber("machineCpuPercentMin", arm.Samples.MinCpuSharePercent);
+                    writer.WriteNumber("machineCpuPercentMax", arm.Samples.MaxCpuSharePercent);
+                    writer.WriteNumber("machineCpuPercentMean", arm.Samples.MeanCpuSharePercent);
+                    writer.WriteNumber("machineMemoryInUseBytesMin", arm.Samples.MinMemoryInUseBytes);
+                    writer.WriteNumber("machineMemoryInUseBytesMax", arm.Samples.MaxMemoryInUseBytes);
+                    writer.WriteNumber("resourceSampleGaps", arm.Samples.GapCount);
+                    writer.WriteEndObject();
+                }
+                writer.WriteEndArray();
+                writer.WriteEndObject();
+            }
+        }
+
+        //◆ One selected frame's own admission mark, its own receipt and the window that names it.
+        private sealed class SelectedFrame
+        {
+            internal SelectedFrame(long sequence, long receiptTick, string windowId)
+            {
+                Sequence = sequence;
+                ReceiptTick = receiptTick;
+                WindowId = windowId;
+            }
+            internal long Sequence { get; }
+            internal long ReceiptTick { get; }
+            internal string WindowId { get; }
+        }
+
+        //◆ One arm's recorded measurement. Zero frame quantities mean an OFF arm, never an unobserved ON one.
+        private sealed class FrameSelection
+        {
+            internal FrameSelection(string label, int runners, bool framesOn, long elapsedMs,
+                string settingsDigest, string execution, SampleSummary samples, int frameCount, long frameBytes,
+                long smallestStepMs, long largestStepMs, long tailMs, string clockDomain)
+            {
+                Label = label;
+                Runners = runners;
+                FramesOn = framesOn;
+                ElapsedMs = elapsedMs;
+                SettingsDigest = settingsDigest;
+                Execution = execution;
+                Samples = samples;
+                FrameCount = frameCount;
+                FrameBytes = frameBytes;
+                SmallestStepMs = smallestStepMs;
+                LargestStepMs = largestStepMs;
+                TailMs = tailMs;
+                ClockDomain = clockDomain;
+            }
+            internal string Label { get; }
+            internal int Runners { get; }
+            internal bool FramesOn { get; }
+            internal long ElapsedMs { get; }
+            internal string SettingsDigest { get; }
+            internal string Execution { get; }
+            internal SampleSummary Samples { get; }
+            internal int FrameCount { get; }
+            internal long FrameBytes { get; }
+            internal long SmallestStepMs { get; }
+            internal long LargestStepMs { get; }
+            internal long TailMs { get; }
+            internal string ClockDomain { get; }
+        }
+
         //◆ One run arm's own case, binding and timing; mutable only to carry the resource/artifact summary
         //◆  from its own assertion pass to the shared cost-summary writer.
         private sealed class ArmResult
         {
             internal ArmResult(string label, StockRunnerCase runnerCase, Dictionary<string, string> read,
-                string execution, string activation, long elapsedMs)
+                string execution, string activation, long elapsedMs, string settingsDigest = null)
             {
                 Label = label;
                 Case = runnerCase;
@@ -1398,6 +2005,7 @@ namespace Mega.Tests.ProductGoals
                 Execution = execution;
                 Activation = activation;
                 ElapsedMs = elapsedMs;
+                SettingsDigest = settingsDigest;
             }
             internal string Label { get; }
             internal StockRunnerCase Case { get; }
@@ -1405,33 +2013,38 @@ namespace Mega.Tests.ProductGoals
             internal string Execution { get; }
             internal string Activation { get; }
             internal long ElapsedMs { get; }
+            //◆ The exact settings bytes this arm resolved; null for an arm whose profile is not the subject.
+            internal string SettingsDigest { get; }
             internal SampleSummary Samples { get; set; }
             internal long ArtifactBytes { get; set; }
             internal int JobCount { get; set; }
         }
 
-        //◆ The documents and answers one shared common read produced, kept alive for the caller's own
-        //◆  further per-arm reads: a JsonElement points into its own document's pooled buffer, so
-        //◆  OverviewDocument/RowsDocument must outlive the OverviewAnswer/RowsAnswer the caller still reads.
-        //◆  xunit tears the process down and nothing in this short-lived case reads either one afterward,
-        //◆  so neither is explicitly disposed; every series page document has no such later reader and is
-        //◆  disposed inside ReadAllSamples, which ReadCommon calls directly, rather than being retained here.
-        private sealed class CommonRead
+        //◆ The two documents one shared read owns: a JsonElement points into its own document's buffer, so
+        //◆  OverviewDocument/RowGroupsDocument must outlive OverviewAnswer/RowGroups. RowGroups carries only
+        //◆  the materialized index/jobs groups, not a real page's answer. Series pages are disposed inside
+        //◆  ReadAllSamples itself and are never retained here. The caller disposes both, via using.
+        private sealed class CommonRead : IDisposable
         {
             internal CommonRead(JsonDocument overviewDocument, JsonElement overviewAnswer,
-                JsonDocument rowsDocument, JsonElement rowsAnswer, SampleSummary samples)
+                JsonDocument rowGroupsDocument, JsonElement rowGroups, SampleSummary samples)
             {
                 OverviewDocument = overviewDocument;
                 OverviewAnswer = overviewAnswer;
-                RowsDocument = rowsDocument;
-                RowsAnswer = rowsAnswer;
+                RowGroupsDocument = rowGroupsDocument;
+                RowGroups = rowGroups;
                 Samples = samples;
             }
             internal JsonDocument OverviewDocument { get; }
             internal JsonElement OverviewAnswer { get; }
-            internal JsonDocument RowsDocument { get; }
-            internal JsonElement RowsAnswer { get; }
+            internal JsonDocument RowGroupsDocument { get; }
+            internal JsonElement RowGroups { get; }
             internal SampleSummary Samples { get; }
+            public void Dispose()
+            {
+                OverviewDocument.Dispose();
+                RowGroupsDocument.Dispose();
+            }
         }
 
         private sealed class SampleSummary

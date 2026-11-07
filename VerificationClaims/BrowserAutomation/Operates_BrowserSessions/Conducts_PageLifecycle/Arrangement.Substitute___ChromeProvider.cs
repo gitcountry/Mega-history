@@ -268,6 +268,30 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return new ProviderObservation(status, ImmutableArray.Create(detail), ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.Observed, null);
         }
 
+        //◆ One settled detail with ONE cell the provider reports as positively Absent and holding no text: the
+        //◆  answer a real element whose named attribute is not set produces. Scripted, never inferred.
+        internal static ProviderObservation AbsentCell(string column)
+        {
+            var cell = new ComparisonCell(0, column, null,
+                Mega.SharedPrimitives.Derives_ObservationTiming.Disposition.Absent, null, null, false);
+            var detail = new CommandDetail("target", null, "attribute-absent",
+                Mega.SharedPrimitives.Derives_ObservationTiming.Disposition.Absent, null,
+                ImmutableArray.Create(cell));
+            return new ProviderObservation(ProviderOperationStatus.Completed, ImmutableArray.Create(detail),
+                ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.Observed, null);
+        }
+
+        //◆ One settled detail with NO cell at all, under the stage a real provider names for it: the answer a
+        //◆  target that is not there produces, which carries no observation of any value.
+        internal static ProviderObservation NoCell(string stage)
+        {
+            var detail = new CommandDetail("target", null, stage,
+                Mega.SharedPrimitives.Derives_ObservationTiming.Disposition.Absent, null,
+                ImmutableArray<ComparisonCell>.Empty);
+            return new ProviderObservation(ProviderOperationStatus.Completed, ImmutableArray.Create(detail),
+                ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.Observed, null);
+        }
+
         public ProviderOperationOutcome Execute(CommandIntent intent, string authoredTarget, string value, MonotonicCut cut, CancellationToken cancellation)
         {
             Log.Add(Name + ".Execute:" + intent);

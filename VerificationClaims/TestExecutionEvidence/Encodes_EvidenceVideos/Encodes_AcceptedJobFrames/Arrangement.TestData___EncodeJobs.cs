@@ -40,12 +40,23 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             string jobId, string attemptId, string scratchLocator, VideoSpecification specification,
             CaptureTerms capture, params WindowFact[] windows)
         {
+            return Job(sourceRoot, executionId, activationId, jobId, attemptId, scratchLocator, specification,
+                capture, ImmutableArray<MissingExtent>.Empty, windows);
+        }
+
+        //◆ The same frozen job with its own authored ProcessVideoRequest.Losses, for a case that addresses
+        //◆  that attempt-level loss array itself rather than a window's own Missing extents.
+        internal static EncodeJob Job(StorageRoot sourceRoot, string executionId, string activationId,
+            string jobId, string attemptId, string scratchLocator, VideoSpecification specification,
+            CaptureTerms capture, ImmutableArray<MissingExtent> losses, params WindowFact[] windows)
+        {
             var ids = new string[windows.Length];
             for (int i = 0; i < windows.Length; i++) ids[i] = windows[i].WindowId;
             return new EncodeJob(
                 new ExecutionBinding(sourceRoot, executionId, activationId),
                 new VideoJob(jobId, "profile-test", Domain, 0, 1000, ImmutableArray.Create(ids)),
-                ImmutableArray.Create(windows), specification, capture, attemptId, scratchLocator);
+                ImmutableArray.Create(windows), losses, specification, capture,
+                attemptId, scratchLocator);
         }
 
         //◆ One accepted window of the named execution; its command names that execution, which is what the
@@ -100,6 +111,15 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         internal static ObservationTime Point(long tick)
         {
             return new ObservationTime(Domain, true, tick + 33, tick, Disposition.Unavailable,
+                default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
+        }
+
+        //◆ A window's own From/To bound exactly as FailureWindows.Derived builds it (SourceKnown=false,
+        //◆  SourceTick literally 0, never a meaningful source time): the real shape a receipt-axis predicate
+        //◆  or the timeline's own splitting must compare on ReceiptTick alone.
+        internal static ObservationTime DerivedPoint(long tick)
+        {
+            return new ObservationTime(Domain, false, 0, tick, Disposition.Unavailable,
                 default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
         }
     }

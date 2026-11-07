@@ -23,8 +23,9 @@ binding policy. Unexpected assets fail closed.
 
 ## Commands and results
 
-Run a fresh child `powershell.exe -NoProfile -ExecutionPolicy Bypass -File` with
-the script's absolute path. All successful commands return one UTF8 JSON object:
+Run a fresh child `powershell.exe -NoProfile -File` with
+the script's absolute path under the host's approved execution policy. All
+successful commands return one UTF8 JSON object:
 
 ```json
 {"schema":"mega.jenkins-evidence.operation","schemaVersion":1,"operation":"Query","status":"Completed","result":{}}
@@ -69,6 +70,15 @@ the complete archived subtree. A known name also has bounded deterministic path
 original UTF16 code units, each low byte then high byte. No Unicode normalization
 or UTF8 replacement is used. Facts retain the original string/tag and unique
 campaign/controller/job/build/run/runner/iteration/attempt/execution identities.
+
+Two human-facing limits, stated once: the run index's Jenkins-result line is written
+before the triggering build finishes and is never rewritten, so it names Jenkins' own
+Build/API link as the current source rather than claiming a result itself. An
+`Available` MP4 item's SHA256/length (recorded reference in `Invoke-JenkinsEvidence.ps1`,
+computed once at archiving time in the Giga course's `giga-index.html`) and its
+download-and-open note never claim independent MP4 container/decode qualification;
+that remains the live producer's own separate fact
+(`Component.Mechanism___MediaFoundationEncoder.cs`), unobserved from either page.
 
 Archive **only** `mega-run.json`, `mega-index.html` and that build's exact
 `run/<runId>/**`, including failed builds. Use fresh owned workspaces and reject

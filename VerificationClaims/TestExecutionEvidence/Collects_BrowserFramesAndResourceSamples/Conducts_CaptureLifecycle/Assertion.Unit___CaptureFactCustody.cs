@@ -445,6 +445,56 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
+        //◆ A disclosure of a permanently refused gap still states WHICH source was degraded: its typed origin
+        //◆ and source/kind survive unchanged. Only the foreign command is dropped, and the disclosure is what
+        //◆ actually lands before retirement closes.
+        [Fact]
+        public void Retire_DisclosesTheRefusedGapsOwnSourceRatherThanDroppingOrRestatingIt()
+        {
+            var arrangement = new CaptureLifecycleArrangement("retire-gap-disclosure-origin");
+            arrangement.Run(() =>
+            {
+                ICaptureControl control = arrangement.Capture();
+                arrangement.Stream.AnswerAdmitted(42L);
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(arrangement.Activation(64,
+                    CaptureLifecycleArrangement.Video(TriggerClass.BlockingFailure,
+                        EvidenceRequirement.Required)), arrangement.Cut(), arrangement.Cut(),
+                    CancellationToken.None).Standing);
+                GapFact gap = arrangement.Gap("gap-series-origin", GapKind.Missing);
+                Assert.Equal(EvidenceSourceKind.ResourceSeries, gap.Origin);
+                arrangement.Series.AnswerRetireGap(gap);
+                //◆ The one honest permanent refusal this port actually answers for an existing row.
+                arrangement.Record.ConflictingGapId = gap.Identity;
+                var terminal = arrangement.Terminal(TerminalOutcome.Failed);
+                ObservationTime cutoff = arrangement.Sample(8000L);
+
+                CaptureAnswer retired = control.RetireCapture(terminal, cutoff, arrangement.Cut(),
+                    CancellationToken.None);
+
+                //◆ The refused attempt is positively witnessed before anything is read off the disclosure.
+                Assert.Equal(2, arrangement.Record.GapAttempts.Count);
+                Assert.Equal(gap.Identity, arrangement.Record.GapAttempts[0].Identity);
+                GapFact disclosure = arrangement.Record.GapAttempts[1];
+                Assert.NotEqual(gap.Identity, disclosure.Identity);
+
+                Assert.Equal(EvidenceSourceKind.ResourceSeries, disclosure.Origin);
+                Assert.Equal(gap.Source, disclosure.Source);
+                Assert.Equal(gap.Kind, disclosure.Kind);
+                Assert.Null(disclosure.Command);
+                //◆ The disclosure says why it exists instead of repeating the original's own reason.
+                Assert.NotEqual(gap.Reason, disclosure.Reason);
+
+                //◆ And the owner progresses on it: the disclosure is the row that actually lands, with its own
+                //◆ source still readable from the record, the closure names it, and this retirement completes
+                //◆ rather than owing the refused original for ever.
+                Assert.Equal(CaptureStanding.Retired, retired.Standing);
+                GapFact landed = Assert.Single(arrangement.Record.Gaps);
+                Assert.Equal(disclosure.Identity, landed.Identity);
+                Assert.Equal(EvidenceSourceKind.ResourceSeries, landed.Origin);
+                Assert.Equal(disclosure.Identity, Assert.Single(Assert.Single(arrangement.Record.Closures).GapIds));
+            });
+        }
+
         [Fact]
         public void Retire_KeepsClosureOwedWhenTheDisclosureItselfConflicts()
         {
@@ -1028,6 +1078,13 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Empty(saturated.Record.Gaps);
                 Assert.Equal(new ProtectionStanding[] { ProtectionStanding.Released },
                     saturated.Pool.Endings.ToArray());
+                //◆ The failed-Owe group: an Optional ask acquires exactly one temporary claim before the owed
+                //◆ bound is read full, and that claim -- never any other -- is what the refusal releases once.
+                //◆ A Required ask claims nothing here at all, so neither count moves for it.
+                Assert.Equal(requirement == EvidenceRequirement.Optional ? 1 : 0,
+                    saturated.Journal.Count("pool.claim-optional"));
+                Assert.Equal(requirement == EvidenceRequirement.Optional ? 1 : 0,
+                    saturated.Journal.Count("pool.release-optional"));
 
                 //◆ The owned original was not displaced to fund it: that exact sample instance, under its own
                 //◆  original cut, is what the next admission resubmits, and only once it settles does the
@@ -1118,6 +1175,163 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(ProtectionStanding.Selected, reused.Pool.Endings[2]);
                 Assert.Equal(requirement == EvidenceRequirement.Optional ? 1 : 0,
                     reused.Journal.Count("pool.release-optional"));
+            });
+        }
+
+        //◆ A refused still preserves the owed original and releases only its own acquired optional claim.
+        //◇ Window cases cover the shared admission guard; still custody has a separate typed release path.
+        [Fact]
+        public void StillPromise_SubmitsNothingItCannotOwnAndKeepsTheOwnedOriginal()
+        {
+            CheckStillAdmissionCustody(EvidenceRequirement.Required);
+        }
+
+        [Fact]
+        public void OptionalStill_DisclosesFullAdmissionAndReleasesItsOwnAcquiredClaim()
+        {
+            CheckStillAdmissionCustody(EvidenceRequirement.Optional);
+        }
+
+        private static void CheckStillAdmissionCustody(EvidenceRequirement requirement)
+        {
+            var saturated = new CaptureLifecycleArrangement("still-owed-bound-full");
+            saturated.Run(() =>
+            {
+                //◆ The frozen bound is one record, and one original unknown sample already holds it.
+                ICaptureControl control = saturated.Capture();
+                saturated.Rules.AnswerOnStart(saturated.Protection(1000L, 100000L));
+                saturated.Pool.AnswerSelect(Borrowed(saturated, 1L));
+                saturated.Record.ScriptSample(FactWriteStatus.Uncertain, FactWriteStatus.Uncertain,
+                    FactWriteStatus.Committed, FactWriteStatus.Committed);
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(saturated.Activation(1,
+                    CaptureLifecycleArrangement.Stills(requirement)), saturated.Cut(), saturated.Cut(),
+                    CancellationToken.None).Standing);
+                ResourceSample original = saturated.UnknownSample("tick-1", 1000L);
+                MonotonicCut originalCut = saturated.Cut();
+                Assert.Equal(SampleAdmissionStanding.Owed,
+                    saturated.Series.Admission.Admit(original, originalCut, CancellationToken.None).Standing);
+
+                //◆ A verification still is then asked for, with no slot left to own it.
+                CommandReference first = saturated.Command("adm-1", 1L);
+                Assert.Equal(CaptureStanding.Protected,
+                    Boundary(control, saturated, first, BoundaryPhase.Start, null, false, 1500L).Standing);
+                CaptureAnswer unowned = Boundary(control, saturated, first, BoundaryPhase.EndFailed, null,
+                    true, 5000L);
+                //◆ Known absence, not an unknown one: no record write for the value nothing could own, no
+                //◆  promised frame, and the extent ended ordinarily because nothing is owed for it.
+                Assert.Equal(CaptureStanding.Degraded, unowned.Standing);
+                Assert.Contains("was not submitted at all", unowned.Reason);
+                Assert.Empty(saturated.Record.Stills);
+                Assert.Empty(saturated.Pool.Promised);
+                Assert.Empty(saturated.Record.Gaps);
+                Assert.Equal(new ProtectionStanding[] { ProtectionStanding.Released },
+                    saturated.Pool.Endings.ToArray());
+                //◆ The failed-Owe group: an Optional ask acquires exactly one temporary claim before the owed
+                //◆  bound is read full, and that claim -- never any other -- is what the refusal releases
+                //◆  once, through PromiseStill's own overload. A Required ask claims nothing here at all, so
+                //◆  neither count moves for it.
+                Assert.Equal(requirement == EvidenceRequirement.Optional ? 1 : 0,
+                    saturated.Journal.Count("pool.claim-optional"));
+                Assert.Equal(requirement == EvidenceRequirement.Optional ? 1 : 0,
+                    saturated.Journal.Count("pool.release-optional"));
+
+                //◆ The owned original was not displaced to fund it: that exact sample instance, under its own
+                //◆  original cut, is what the next admission resubmits, and only once it settles does the
+                //◆  freed slot admit new work.
+                Assert.Equal(SampleAdmissionStanding.Written, saturated.Series.Admission.Admit(
+                    saturated.UnknownSample("tick-2", 2000L), saturated.Cut(),
+                    CancellationToken.None).Standing);
+                Assert.Same(original, saturated.Record.Samples[0]);
+                Assert.Same(original, saturated.Record.Samples[1]);
+                Assert.Same(original, saturated.Record.Samples[2]);
+                Assert.Equal(originalCut.EntryTimestamp, saturated.Record.SampleCuts[2].EntryTimestamp);
+                Assert.Equal(4, saturated.Record.Samples.Count);
+
+                //◆ Healthy progress after that existing duty settled: the next still is owned, submitted once
+                //◆  and promised.
+                CommandReference second = saturated.Command("adm-2", 2L);
+                Boundary(control, saturated, second, BoundaryPhase.Start, null, false, 2500L);
+                Assert.Equal(CaptureStanding.Recorded, Boundary(control, saturated, second,
+                    BoundaryPhase.EndFailed, null, true, 6000L).Standing);
+                Assert.Single(saturated.Record.Stills);
+                Assert.Single(saturated.Pool.Promised);
+                Assert.Equal(CaptureStanding.Retired, control.RetireCapture(
+                    saturated.Terminal(TerminalOutcome.Failed), saturated.Sample(9000L), saturated.Cut(),
+                    CancellationToken.None).Standing);
+                CaptureClosure closure = Assert.Single(saturated.Record.Closures);
+                if (requirement == EvidenceRequirement.Optional)
+                {
+                    GapFact gap = Assert.Single(saturated.Record.Gaps);
+                    Assert.Equal(GapKind.Missing, gap.Kind);
+                    Assert.Equal(EvidenceRequirement.Optional, gap.Obligation.Requirement);
+                    Assert.StartsWith("capture admission:", gap.Reason);
+                    Assert.Contains("owed bound is full", gap.Reason);
+                    Assert.Equal(gap.Identity, Assert.Single(closure.GapIds));
+                }
+                else
+                {
+                    Assert.Empty(saturated.Record.Gaps);
+                    Assert.Empty(closure.GapIds);
+                }
+            });
+        }
+
+        //◆ The companion to the refused-claim leg above: here the pool admits every claim, so a reused
+        //◆ identity's own newer claim is released because the identity is already owed, never because the
+        //◆ pool declined it. The original's own occurrence is the only one still holding until it settles,
+        //◆ and its own promise precedes its own final release.
+        //◇ Both claims succeed, so this exercises exactly the branch RefuseOptional short-circuits in the leg
+        //◇ above: ClaimOptionalFrames returning null (admitted) while OweWindow still refuses the duplicate.
+        [Fact]
+        public void OptionalWindow_SuccessfulReusedIdentityClaimIsReleasedAtOnce_AndTheOriginalSettlesLast()
+        {
+            var reused = new CaptureLifecycleArrangement("owed-identity-reused-claims");
+            reused.Run(() =>
+            {
+                ICaptureControl control = reused.Capture();
+                WindowDecision requested = reused.Window(1000L, 5000L, false);
+                reused.Rules.AnswerOnStart(reused.Protection(1000L, 100000L));
+                reused.Rules.AnswerOnEnd(requested);
+                reused.Pool.AnswerSelect(Borrowed(reused, 1L));
+                reused.Record.ScriptWindow(FactWriteStatus.Uncertain, FactWriteStatus.Uncertain,
+                    FactWriteStatus.Existing);
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(reused.Activation(64,
+                    CaptureLifecycleArrangement.Video(TriggerClass.BlockingFailure,
+                        EvidenceRequirement.Optional)), reused.Cut(), reused.Cut(),
+                    CancellationToken.None).Standing);
+                CommandReference command = reused.Command("adm-1", 1L);
+                Boundary(control, reused, command, BoundaryPhase.Start, null, false, 1500L);
+                MonotonicCut originalCut = reused.Cut();
+                Assert.Equal(CaptureStanding.Owed, Boundary(control, reused, command, BoundaryPhase.EndFailed,
+                    TriggerClass.BlockingFailure, false, 5000L, originalCut).Standing);
+                //◆ The original's own first, successful claim. Nothing is owed to release yet.
+                Assert.Equal(1, reused.Journal.Count("pool.claim-optional"));
+                Assert.Equal(0, reused.Journal.Count("pool.release-optional"));
+
+                //◆ The newer instance's own claim is admitted too -- the pool refuses nothing here -- and is
+                //◆ released at once because this window's identity is already owed, before the original ever
+                //◆ settles: 2 claims, 1 release, and the original's own occurrence is the one still standing.
+                CaptureAnswer again = Boundary(control, reused, command, BoundaryPhase.EndFailed,
+                    TriggerClass.BlockingFailure, false, 5000L, reused.Cut());
+                Assert.Equal(CaptureStanding.Owed, again.Standing);
+                Assert.Contains("identity is already owed", again.Reason);
+                Assert.Equal(2, reused.Journal.Count("pool.claim-optional"));
+                Assert.Equal(1, reused.Journal.Count("pool.release-optional"));
+                Assert.Empty(reused.Pool.Promised);
+
+                //◆ Healthy progress: the original settles, is promised once, and only then releases its own
+                //◆ occurrence -- the second and last release, with its own promise before it, never a third
+                //◆ claim and never a second promise.
+                Assert.Equal(SampleAdmissionStanding.Written, reused.Series.Admission.Admit(
+                    reused.UnknownSample("tick-1", 6000L), reused.Cut(), CancellationToken.None).Standing);
+                Assert.Single(reused.Pool.Promised);
+                Assert.Equal(2, reused.Journal.Count("pool.claim-optional"));
+                Assert.Equal(2, reused.Journal.Count("pool.release-optional"));
+                string[] entries = reused.Journal.Entries;
+                int firstPromise = Array.IndexOf(entries, "pool.promise");
+                int lastRelease = Array.LastIndexOf(entries, "pool.release-optional");
+                Assert.True(firstPromise >= 0 && firstPromise < lastRelease,
+                    "the original's own promise must precede its own final release");
             });
         }
 
@@ -1973,7 +2187,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         }
 
         [Fact]
-        public void OptionalSuccessStill_LeavesAdmissionToAnAlreadySelectingRunnerLossWindow()
+        public void OptionalSuccessStill_YieldsAdmission_WhenARunnerLossWindowIsRegistered()
         {
             var arrangement = new CaptureLifecycleArrangement("runner-loss-before-still");
             arrangement.Run(() =>
@@ -2027,6 +2241,54 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(EvidenceRequirement.Optional, gap.Obligation.Requirement);
                 Assert.StartsWith("capture admission:", gap.Reason);
                 Assert.Equal(gap.Identity, Assert.Single(Assert.Single(arrangement.Record.Closures).GapIds));
+            });
+        }
+
+        [Fact]
+        public void RequiredSuccessStill_IsRetained_WhenARunnerLossWindowIsRegistered()
+        {
+            var arrangement = new CaptureLifecycleArrangement("runner-loss-before-required-still");
+            arrangement.Run(() =>
+            {
+                ICaptureControl control = arrangement.Capture();
+                arrangement.Rules.AnswerOnStart(arrangement.Protection(1000L, 100000L));
+                arrangement.Rules.AnswerOnExecutionBoundary(arrangement.Window(1000L, 9000L, false));
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(arrangement.Activation(64,
+                    CaptureLifecycleArrangement.Video(TriggerClass.InterruptionOrBoundaryLoss,
+                        EvidenceRequirement.Optional),
+                    CaptureLifecycleArrangement.Stills(EvidenceRequirement.Required)),
+                    arrangement.Cut(), arrangement.Cut(), CancellationToken.None).Standing);
+
+                CommandReference command = arrangement.Command("adm-1", 1L);
+                Assert.Equal(CaptureStanding.Protected, Boundary(control, arrangement, command,
+                    BoundaryPhase.Start, null, false, 1500L).Standing);
+                arrangement.Rules.InterleaveBeforeExecutionBoundaryAnswer(() =>
+                {
+                    arrangement.Pool.AnswerSelect(Borrowed(arrangement, 2L));
+                    Assert.Equal(CaptureStanding.Recorded, Boundary(control, arrangement, command,
+                        BoundaryPhase.EndSucceeded, null, true, 5000L).Standing);
+                    arrangement.Pool.AnswerSelect(Borrowed(arrangement, 1L));
+                });
+
+                LifecycleFact loss = Cause(arrangement, "life-runner-loss", LifecycleFactKind.BoundaryObservation,
+                    BoundaryKind.Runner, BoundaryObservationKind.Disconnected, OwnClosureScope.None, 9000L);
+                Assert.Equal(CaptureStanding.Recorded, control.RecordExecutionBoundary(
+                    loss, arrangement.Cut(), CancellationToken.None).Standing);
+                WindowFact window = Assert.Single(arrangement.Record.Windows);
+                Assert.Equal(1L, Assert.Single(window.Frames).Sequence);
+                StillFact still = Assert.Single(arrangement.Record.Stills);
+                Assert.Equal(command, still.Command);
+                Assert.Equal(EvidenceRequirement.Required, still.Obligation.Requirement);
+                Assert.Equal(2L, still.Frame.Sequence);
+                Assert.Equal(1, arrangement.Journal.Count("pool.claim-optional"));
+
+                Assert.Equal(CaptureStanding.Retired, control.RetireCapture(
+                    arrangement.Terminal(TerminalOutcome.Failed), arrangement.Sample(10000L), arrangement.Cut(),
+                    CancellationToken.None).Standing);
+                CaptureClosure closure = Assert.Single(arrangement.Record.Closures);
+                Assert.Equal(window.WindowId, Assert.Single(closure.WindowIds));
+                Assert.Equal(still.StillId, Assert.Single(closure.StillIds));
+                Assert.Empty(closure.GapIds);
             });
         }
 

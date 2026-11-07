@@ -17,15 +17,26 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
     {
         private static readonly TimeSpan WaitBound = TimeSpan.FromSeconds(10);
         private readonly UndeliveredTimerClock _clock = new UndeliveredTimerClock();
-        private readonly FrameIngressQueue _queue = new FrameIngressQueue();
+        private readonly FrameIngressQueue _queue;
         private readonly ScriptedFrameDelivery _delivery;
         private readonly ScreencastFrameStream _stream;
         private readonly RecordingFrameSink _sink = new RecordingFrameSink();
 
         public ScreencastFrameStreamUnitTest()
         {
+            _queue = new FrameIngressQueue(_clock);
             _delivery = new ScriptedFrameDelivery(_queue);
             _stream = new ScreencastFrameStream(_queue, _delivery, _clock);
+        }
+
+        //◆ one selection point of the delivery activity, which the scripted delivery deliberately does not
+        //◆  own: claim the due candidate, decode it and admit it, so this case observes the protocol only.
+        private IngressAnswer Select()
+        {
+            FrameEvent due;
+            TimeSpan untilDue;
+            Assert.True(_queue.TryClaimDue(out due, out untilDue), "no candidate was due for selection");
+            return _queue.Admit(due, EncodedFrameSample.Decoded(due.Encoded));
         }
 
         public void Dispose()
@@ -92,7 +103,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         {
             foreach (int quality in new[] { 1, 100 })
             {
-                var queue = new FrameIngressQueue();
+                var queue = new FrameIngressQueue(_clock);
                 using (var delivery = new ScriptedFrameDelivery(queue))
                 using (var sink = new RecordingFrameSink())
                 {
@@ -134,6 +145,47 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.True(retired.Status == FrameSubscriptionStatus.Retired && retired.Bounds == null, retired.Status.ToString());
         }
 
+        //◆ The reachable partial start: this call binds before it opens ingress, so a delivery start that
+        //◆  fails operationally leaves a binding whose ingress was never opened. Read must then publish no active
+        //◆  configuration, because the one reader of that answer decides from it whether to hand those bounds to a
+        //◆  provider — and nothing here was ever able to admit a frame. The binding is deliberately kept, not
+        //◆  undone: retirement is what closes this state, and it closes it with no invented loss and no mark.
+        //◆ Proof limit: the failure is a scripted port throw. The production loop fails this way on an
+        //◆  operational thread-start failure, where it rolls its own state back to terminal Stopped and rethrows,
+        //◆  so this case establishes this stream's control flow and NOT that an OS thread start can fail. The
+        //◆  delivery contract enumerates the answers Start can give and forbids no throw, and both callers already
+        //◆  treat one as possible (the capture catches storage faults, its own caller catches every fault).
+        [Fact]
+        public void StartFrames_PublishesNoActiveConfiguration_WhenDeliveryStartFailsAfterBinding()
+        {
+            _delivery.ThrowOnStart = true;
+            Assert.Throws<InvalidOperationException>(
+                () => _stream.StartFrames(FrameSamples.Start(_clock), _sink, CancellationToken.None));
+            Assert.Empty(_delivery.Sinks);
+
+            FrameSubscriptionReading inactive = _stream.Read(FrameSamples.Execution);
+            Assert.Equal(FrameSubscriptionStatus.NotConfigured, inactive.Status);
+            Assert.Null(inactive.Bounds);
+            Assert.Equal(FrameSubscriptionStatus.OtherExecution, _stream.Read("execution-2").Status);
+            Assert.Equal(0, _stream.ReadAdmitted(FrameSamples.Binding()));
+            //◆ and nothing was sealed by the failure itself: admission is still open, so what ends this
+            //◆  state is the retirement below and not a close the failed start performed.
+            Assert.True(_stream.BeginSubscription(), "a failed delivery start must not close subscription admission");
+            _stream.EndSubscription();
+
+            //◆ the binding was retained, so the existing retirement closes exactly this state: Retired with
+            //◆  nothing delivered, nothing discarded, no summary at all, and no admitted mark invented for it.
+            FrameRetireAnswer retired = _stream.RetireFrames(FrameSamples.Retire(1000));
+            Assert.True(retired.Status == FrameRetireStatus.Retired && retired.Owed == FrameOwedStage.None,
+                retired.Status + " " + retired.Owed);
+            Assert.Equal(0, retired.Delivered);
+            Assert.Equal(0, retired.Discarded);
+            Assert.False(retired.Losses.IsDefault);
+            Assert.Empty(retired.Losses);
+            Assert.Equal(FrameSubscriptionStatus.Retired, _stream.Read(FrameSamples.Execution).Status);
+            Assert.Equal(0, _stream.ReadAdmitted(FrameSamples.Binding()));
+        }
+
         [Fact]
         public void RetireFrames_AnswersRetiredBeforeStart_AndALaterStartNeverOpens()
         {
@@ -154,8 +206,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         {
             Started();
             Assert.True(_stream.BeginSubscription());
-            Assert.Equal(IngressAnswer.Accepted, _stream.Enqueue(FrameSamples.Frame(100)));
+            Assert.Equal(IngressAnswer.Buffered, _stream.Enqueue(FrameSamples.Frame(100)));
             Assert.Equal(1, _delivery.Wakes);
+            Assert.Equal(IngressAnswer.Accepted, Select());
             Assert.Equal(IngressAnswer.Accepted, _stream.Enqueue(FrameSamples.Degradation(FrameSamples.Reported(2, 40, 60), 105, null)));
             Assert.Equal(IngressAnswer.Oversize, _stream.Enqueue(FrameSamples.Frame(FrameSamples.Execution, FrameEventKind.Frame, 110, null, 65, 100, 100)));
             Assert.Equal(1, _delivery.Wakes);
@@ -167,6 +220,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(FrameOwedStage.Callbacks, _stream.RetireFrames(FrameSamples.Retire(5000)).Owed);
             Assert.Equal(IngressAnswer.Closed, _stream.Enqueue(FrameSamples.Frame(2000)));
             Assert.Equal(0, _delivery.Stops);
+            Assert.Equal(3, _delivery.Wakes);
 
             _delivery.StopJoined = false;
             _delivery.StopDelivered = 1;
@@ -209,10 +263,17 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
                 _delivery.ReleaseWake();
             }
             Assert.True(callback.Wait(WaitBound), "the held callback never returned");
-            Assert.Equal(IngressAnswer.Accepted, callback.Result);
+            Assert.Equal(IngressAnswer.Buffered, callback.Result);
+            Assert.Equal(0, _delivery.Stops);
+
+            FrameRetireAnswer pending = _stream.RetireFrames(FrameSamples.Retire(1000));
+            Assert.True(pending.Status == FrameRetireStatus.Owed && pending.Owed == FrameOwedStage.Delivery,
+                "a pending selection with no provider work left is owed at the delivery stage: " + pending.Status + " " + pending.Owed);
+            Assert.Equal(IngressAnswer.Accepted, Select());
+            Assert.Equal(FrameRetireStatus.Retired, _stream.RetireFrames(FrameSamples.Retire(1000)).Status);
             Assert.Equal(1, _delivery.Stops);
             Assert.Equal(0, _delivery.StopsBeforeSeal);
-            Assert.Equal(FrameRetireStatus.Retired, _stream.RetireFrames(FrameSamples.Retire(1000)).Status);
+            Assert.Equal(1, _stream.ReadAdmitted(FrameSamples.Binding()));
         }
 
         [Fact]
@@ -229,7 +290,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.True(retired.Status == FrameRetireStatus.Retired && retired.Delivered == 0 && retired.Discarded == 1 && retired.Losses.IsEmpty, retired.Status + " " + retired.Discarded);
             Assert.Equal(0, _stream.ReadAdmitted(FrameSamples.Binding()));
 
-            var queue = new FrameIngressQueue();
+            var queue = new FrameIngressQueue(_clock);
             using (var delivery = new ScriptedFrameDelivery(queue))
             {
                 delivery.StartAnswer = FrameDeliveryStart.AlreadyStarted;

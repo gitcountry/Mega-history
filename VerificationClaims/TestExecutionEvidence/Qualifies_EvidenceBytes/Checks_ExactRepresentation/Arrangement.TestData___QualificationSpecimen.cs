@@ -1,6 +1,5 @@
 //◆ Supplies closed requests, reads and producer bindings; performs no read, decode or clock access.
 using System;
-using System.Collections.Immutable;
 using System.Security.Cryptography;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Binds_ContentBytes;
@@ -11,22 +10,11 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
 {
     internal static class QualificationSpecimen
     {
-        //◇ literal identities, independent of the unit's own constants, so a renamed rule is caught.
-        internal const string Version = "1";
-        internal const string JpegRule = "jpeg-decoded-facts-v1";
-        internal const string Mp4Rule = "mp4-mega-encoder-layout-v1";
-
         internal static readonly RepresentationBounds Roomy = new RepresentationBounds(1 << 20, 960, 600);
 
-        internal static string RuleOf(RepresentationKind kind)
-        {
-            switch (kind)
-            {
-                case RepresentationKind.Jpeg: return JpegRule;
-                case RepresentationKind.Mp4: return Mp4Rule;
-                default: return null;
-            }
-        }
+        //◆ A locator these closed cases never open: each judges a request's shape, its binding against bytes it
+        //◆  already holds, or decoder facts, so the name only has to be present and rooted.
+        internal const string UnreadLocator = @"C:\candidates\unread.jpg";
 
         //◆ the producer's binding for exactly these bytes: their length and lowercase-hex SHA-256.
         internal static ContentBinding BindingOf(byte[] bytes)
@@ -41,20 +29,19 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             return BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
         }
 
-        internal static QualificationRequest Request(RepresentationKind kind, byte[] bytes)
+        internal static QualificationRequest Request(byte[] bytes)
         {
-            return Request(kind, Version, RuleOf(kind), BindingOf(bytes), Roomy);
+            return Request(BindingOf(bytes), Roomy);
         }
 
-        internal static QualificationRequest Request(RepresentationKind kind, byte[] bytes, RepresentationBounds bounds)
+        internal static QualificationRequest Request(byte[] bytes, RepresentationBounds bounds)
         {
-            return Request(kind, Version, RuleOf(kind), BindingOf(bytes), bounds);
+            return Request(BindingOf(bytes), bounds);
         }
 
-        internal static QualificationRequest Request(RepresentationKind kind, string version, string ruleId, ContentBinding binding, RepresentationBounds bounds)
+        internal static QualificationRequest Request(ContentBinding binding, RepresentationBounds bounds)
         {
-            var source = new CandidateSource(CandidateSourceKind.InlineBytes, ImmutableArray<byte>.Empty, null);
-            return new QualificationRequest(source, kind, version, ruleId, binding, bounds, new MonotonicCut(0, TimeSpan.FromSeconds(5)));
+            return new QualificationRequest(UnreadLocator, binding, bounds, new MonotonicCut(0, TimeSpan.FromSeconds(5)));
         }
 
         internal static CandidateRead Read(byte[] bytes)
