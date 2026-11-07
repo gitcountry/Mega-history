@@ -1,4 +1,4 @@
-//◆ Declares owed typed authored meaning, timeout and classification rules.
+//◆ Checks authored meaning, timeout and classification before command admission.
 //◆ Best-known arts: equivalence partitions; independent literal digest oracle.
 //◇ Minimal sufficiency: One pure preparation step needs no runner, record files or browser.
 using System;
@@ -334,14 +334,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //◆ effective timeout, with its own line as the winning source -- the same provenance an authored setting
         //◆ gets -- and is judged by the same inclusive 100 ms to 90 s range, a value outside it staying in the
         //◆ frozen meaning while the preparation is refused.
-        //◆ Nothing else changes meaning: a neutral wait, and every other intent, keep the ambient setting and the
-        //◆ ambient source whatever their line carries, so no previously accepted input is refused now and no
-        //◆ previously ambient line moves onto its own number.
+        //◆ Neutral visibility waits and unrelated intents keep the ambient timeout and its source.
         //◇ Both halves matter. The source is what shows the value was admitted as THIS line's own rather than
         //◇ coincidentally equal to the ambient one, and the unchanged intents are what show the rule is narrow:
         //◇ a condition that admitted any present timeout, or any wait, fails one of them.
         [Fact]
-        public void Prepare_FreezesAVerificationWaitsOwnStatedTimeout_AndLeavesEveryOtherInputAmbient()
+        public void Prepare_FreezesTheVerificationWaitTimeout_AndKeepsAmbientForUnrelatedLines()
         {
             AuthoredLine waiting = Line(CommandIntent.WaitCondition, WaitIntent.Verification,
                 TimeSpan.FromSeconds(60), authoredId: "22", command: "WaitCondition", target: "#toolbar",
@@ -384,8 +382,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal("ambient-src", silent.Meaning.TimeoutSource);
             Assert.Equal(RefusalExplanation.None, silent.Refusal);
 
-            //◆ A neutral wait, and every other intent, keep the ambient setting even while carrying one -- the
-            //◆ retained meaning of every authored input that existed before this rule.
+            //◆ Neutral visibility waits and these other intents retain the ambient setting.
             foreach (AuthoredLine ambient in new[]
             {
                 Line(CommandIntent.WaitCondition, WaitIntent.Neutral, TimeSpan.FromSeconds(60),
@@ -611,16 +608,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 Meaning(match: MatchRule.Contains, negated: true)));
         }
 
-        //◆ The verification inputs are admitted on VerifyProperty alone. Every other operation accepts only their
-        //◆ defaults: a line carrying a requested single observation, another comparison rule or the negated
-        //◆ polarity elsewhere is refused, and its requested values still cross into the frozen meaning for the
-        //◆ record exactly as a refused timeout's number does.
+        //◆ Property verification inputs do not leak to unrelated lines. Refused requests retain their values.
         //◆ The frozen single-observation rule is the line's own request OR the execution's ambient point, so a
         //◆ converted check observes once with no point set, and the point keeps covering a collection.
         //◇ Each pair differs only in the intent or in the one input, so an admission that leaked to another
         //◆ operation, or a request that never reached the frozen meaning, shows here.
         [Fact]
-        public void Prepare_AdmitsTheVerificationInputsOnAPropertyVerificationAlone_AndRefusesThemElsewhere()
+        public void Prepare_AdmitsPropertyVerificationInputs_AndRefusesThemOnUnrelatedLines()
         {
             var text = new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
                 ImmutableArray<string>.Empty);

@@ -25,23 +25,23 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         private static readonly TimeSpan MinimumOperationTimeout = TimeSpan.FromMilliseconds(100);
         private static readonly TimeSpan MaximumOperationTimeout = TimeSpan.FromSeconds(90);
 
-        //◆ REQ-021's one accepted range, inclusive at both ends. Every authored timeout this owner admits -- the
-        //◆ ambient setting and a verification wait's own command-local one -- is judged by exactly this, so the
-        //◆ two cannot drift apart.
+        //◆ REQ-021: the same inclusive range applies to ambient settings and accepted line-local timeouts.
         private static bool InRange(TimeSpan setting)
         {
             return setting >= MinimumOperationTimeout && setting <= MaximumOperationTimeout;
         }
 
-        //◆ Which lines may state their own command-local operation timeout: a verification wait, and only where
-        //◆ it actually states one. Every other intent, and a neutral wait, keep the ambient setting whatever
-        //◆ their line happens to carry, so no existing authored input changes meaning and nothing here is
-        //◆ refused that was previously accepted.
         internal static bool Overriding(AuthoredLine line)
         {
+            return line.Intent == CommandIntent.WaitCondition && line.OperationTimeout.HasValue
+                && (line.WaitIntent == WaitIntent.Verification || IsSelectorCountWait(line));
+        }
+
+        private static bool IsSelectorCountWait(AuthoredLine line)
+        {
             return line.Intent == CommandIntent.WaitCondition
-                && line.WaitIntent == WaitIntent.Verification
-                && line.OperationTimeout.HasValue;
+                && (line.WaitIntent == WaitIntent.Neutral || line.WaitIntent == WaitIntent.Verification)
+                && line.ReadSelection != null && line.ReadSelection.Kind == BrowserReadKind.SelectorMatchCount;
         }
 
         //◆ Whether a refusal on this line is about its own stated timeout rather than a misplaced verification
@@ -77,14 +77,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             }
             else if (Overriding(line))
             {
-                //◆ A verification wait may state its own operation timeout, and it is admitted under exactly the
-                //◆ law and the provenance an authored setting gets: the stated value becomes THIS command's
-                //◆ frozen effective timeout with this line as its winning source, and a value outside the
-                //◆ accepted bounds is refused here, before any browser work, with the requested number still
-                //◆ frozen into the meaning for the record exactly as a refused setting's is.
-                //◆ It is command-local and nothing more. No ambient state is touched -- only an authored set or
-                //◆ reset does that -- so the next ordinary line still runs on the ambient setting, and the
-                //◆ execution cut keeps bounding this line's own budget.
+                //◆ Freeze the stated value even on refusal. The line's own budget never changes the ambient setting.
                 effectiveTimeout = line.OperationTimeout.Value;
                 effectiveTimeoutSource = line.AuthoredId;
                 if (!InRange(effectiveTimeout)) refusal = RefusalExplanation.Invalid;
@@ -94,12 +87,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 effectiveTimeout = currentTimeout;
                 effectiveTimeoutSource = timeoutSource;
             }
-            //◆ The verification inputs belong to a property verification alone. Any other operation carrying a
-            //◆ requested single observation, a comparison rule other than the ordinary one, or the negated
-            //◆ polarity is refused here: its requested number stays in the frozen meaning for the record, exactly
-            //◆ as a refused timeout's does, and no browser work is dispatched for it.
             if (line.Intent != CommandIntent.VerifyProperty
-                && (line.SingleObservationRequested || line.Match != MatchRule.OrdinalEquals || line.Negated))
+                && (line.SingleObservationRequested || line.Match != MatchRule.OrdinalEquals
+                    || (line.Negated && !IsSelectorCountWait(line))))
                 refusal = RefusalExplanation.Invalid;
             //◆ A pattern vector is aligned to the expected values, so a present one must have exactly as many
             //◆  entries and must mark at least one: an all-literal vector states nothing and is a shape this

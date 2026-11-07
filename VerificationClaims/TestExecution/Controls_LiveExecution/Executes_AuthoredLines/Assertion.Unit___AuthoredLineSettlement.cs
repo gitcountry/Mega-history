@@ -400,7 +400,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //◆ what remains, so no wait can outlive the original deadline by authoring a bigger number.
         //◇ The discriminating fact is the budget the scripted port actually received for each line, not the
         //◇ frozen meaning: an override that never reached the provider, one that leaked into ambient state, one
-        //◇ admitted on a neutral wait, and one allowed past the range each show as a different Cut.Bound or a
+        //◇ admitted on a neutral visibility wait, and one allowed past the range each show as a different Cut.Bound or a
         //◇ different request count here.
         [Fact]
         public void Run_GivesAVerificationWaitItsOwnStatedBudget_WithoutDisturbingTheAmbientOneOrTheDeadline()
@@ -436,7 +436,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(LineStatus.Passed, world.Run("r-after", verify).Status);
             Assert.Equal(TimeSpan.FromSeconds(5), world.Effects.Requests().Last().Cut.Bound);
 
-            //◆ A neutral wait keeps the ambient setting whatever it carries, so nothing existing changed meaning.
+            //◆ A neutral visibility wait keeps the ambient setting whatever it carries.
             world.Effects.Script(ConcludedRead(ObjectiveResultKind.Succeeded));
             Assert.Equal(LineStatus.Passed, world.Run("r-neutral",
                 Overriding(Line(CommandIntent.WaitCondition, authoredId: "23", command: "WaitCondition",

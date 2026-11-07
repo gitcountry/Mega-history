@@ -147,6 +147,8 @@ namespace Mega.TestExecution.Controls_LiveExecution
         public string Command { get; }
         public CommandIntent Intent { get; }
         public WaitIntent WaitIntent { get; }
+        //◆ Set changes the ambient timeout. Verification and selector-count waits may state a line-local timeout.
+        //◆ Other operations and neutral non-count waits keep the ambient budget.
         public TimeSpan? OperationTimeout { get; }
         public string Target { get; }
         public string ProtectedValue { get; }
@@ -156,9 +158,8 @@ namespace Mega.TestExecution.Controls_LiveExecution
         public ImmutableArray<string> OriginalFields { get; }
         public string CollectionRowKey { get; }
         public BrowserReadSelection ReadSelection { get; }
-        //◆ This line asks to be decided on one observation, and which comparison and polarity decide it. The
-        //◆  three are admitted on VerifyProperty alone: every other operation accepts only their defaults, and a
-        //◆  line that carries a nondefault one elsewhere is refused with nothing dispatched.
+        //◆ VerifyProperty may request a single observation, comparison or polarity. A selector-count wait may
+        //◆  also negate its ordinal count comparison. Other nondefault requests are refused before dispatch.
         //◆ Asking is not the frozen rule: the execution's own ambient verification point also makes a property or
         //◆  collection verification single, so the request is one of two inputs to the one frozen decision.
         public bool SingleObservationRequested { get; }
