@@ -99,6 +99,24 @@ namespace Mega.Automation.RunnerIntegration
             SubmitCompany(ImmutableArray.Create("Close"));
         }
 
+        //◆ These three cross as their exact spelling and one raw value. The fixture-serving vocabulary owns
+        //◆  arity/validation and the dropdown locator mapping; NoBuiltInPause shares ClickOnValue's own
+        //◆  mapping there. Index, multi-value and double-click spellings are not offered by this entry.
+        public void HDropDownClickOnValue(string value)
+        {
+            SubmitCompany(ImmutableArray.Create("HDropDownClickOnValue", value));
+        }
+
+        public void HDropDownClickOnPartialValue(string value)
+        {
+            SubmitCompany(ImmutableArray.Create("HDropDownClickOnPartialValue", value));
+        }
+
+        public void HDropDownClickOnValueNoBuiltInPause(string value)
+        {
+            SubmitCompany(ImmutableArray.Create("HDropDownClickOnValueNoBuiltInPause", value));
+        }
+
         private void SubmitCompany(ImmutableArray<string> cells)
         {
             if (_rowsRefused) throw new ArgumentException(RowsStopped);

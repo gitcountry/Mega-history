@@ -28,6 +28,25 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 + " or @id=" + literal + ") and " + NotHidden + "]";
         }
 
+        private const string AsciiUpper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        private const string AsciiLower = "abcdefghijklmnopqrstuvwxyz";
+        private const string DropDownScope = "//*[@role='menu' or @role='listbox']//li[descendant-or-self::*[";
+
+        //◆ Precondition: value is non-null and not XML-whitespace-only (Refusal). Reconstructs the company
+        //◆  dropdown predicate (CommonLocators.cs: role=menu|listbox, descendant-or-self text, ASCII fold)
+        //◆  minus its legacy outer [1]: strict live uniqueness decides this target, never a first match.
+        //◆  Both sides of the comparison are folded by the browser's own XPath translate(), not a host
+        //◆  lowercase step, so the authored value crosses unchanged except for safe XPathLiteral quoting --
+        //◆  a real quote or NBSP in it is preserved as data, never stripped or case-folded in C#.
+        //◆  No NotHidden guard here: the real PFBN locator carries none, and this slice does not add one.
+        internal static string BuildDropDownValueTarget(string value, bool partial)
+        {
+            string folded = "translate(normalize-space(.), '" + AsciiUpper + "', '" + AsciiLower + "')";
+            string wanted = "translate(" + XPathLiteral(value) + ", '" + AsciiUpper + "', '" + AsciiLower + "')";
+            string compare = partial ? "contains(" + folded + ", " + wanted + ")" : folded + " = " + wanted;
+            return DropDownScope + compare + "]]";
+        }
+
         //◆ One XPath 1.0 string literal for any text, including text that carries both quote characters: an
         //◆  authored id is never assumed free of either one, so this never reproduces the original's bug.
         private static string XPathLiteral(string text)

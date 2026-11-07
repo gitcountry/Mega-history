@@ -546,6 +546,63 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Contains("concat('O', \"'\", 'Br\"ien')", both);
         }
 
+        //◆ Independent expected XPath, typed out here rather than produced by calling the function under
+        //◆  test: the real CommonLocators.cs shape (role=menu|listbox, descendant-or-self, ASCII translate
+        //◆  on both sides) minus its legacy outer [1], which strict live uniqueness replaces.
+        [Fact]
+        public void CompanyTargetMapping_BuildsTheDropDownPredicate_FoldingBothSidesInXPath_WithNoFirstMatch()
+        {
+            const string scope = "//*[@role='menu' or @role='listbox']//li[descendant-or-self::*[";
+            const string fold = "translate(normalize-space(.), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')";
+            Assert.Equal(scope + fold + " = translate('ReGULar HOurs', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')]]",
+                CompanyTargetMapping.BuildDropDownValueTarget("ReGULar HOurs", partial: false));
+            Assert.Equal(scope + "contains(" + fold + ", translate('overtime-9', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'))]]",
+                CompanyTargetMapping.BuildDropDownValueTarget("overtime-9", partial: true));
+            Assert.DoesNotContain("[1]", CompanyTargetMapping.BuildDropDownValueTarget("anything", partial: false));
+            //◆ No NotHidden guard in this slice: the real PFBN locator carries none, and this is frozen here.
+            Assert.DoesNotContain("hidden", CompanyTargetMapping.BuildDropDownValueTarget("anything", partial: false));
+            //◆ Quote-safety reuses the existing XPathLiteral: a value carrying one quote switches delimiter,
+            //◆  preserved as real data, never stripped or separately case-folded in C#.
+            string quoted = CompanyTargetMapping.BuildDropDownValueTarget("O'Brien Rate", partial: false);
+            Assert.Contains("translate(\"O'Brien Rate\", ", quoted);
+            Assert.DoesNotContain("'O'Brien Rate'", quoted);
+        }
+
+        [Fact]
+        public void DropDownClickCommands_CrossToTheMappedPredicate_ShareTheNoPauseMapping_AndRefuseBlankValues()
+        {
+            AuthoredLine full = CrossesMapped("HDropDownClickOnValue", "ReGULar HOurs");
+            Assert.Equal(CommandIntent.ActivateTarget, full.Intent);
+            Assert.Equal(CompanyTargetMapping.BuildDropDownValueTarget("ReGULar HOurs", partial: false), full.Target);
+            Assert.Equal("", full.ProtectedValue);
+            Assert.Equal(new[] { "HDropDownClickOnValue", "ReGULar HOurs" }, full.OriginalFields.ToArray());
+
+            AuthoredLine noPause = CrossesMapped("HDropDownClickOnValueNoBuiltInPause", "ReGULar HOurs");
+            Assert.Equal(CommandIntent.ActivateTarget, noPause.Intent);
+            //◆ Shares the exact same mapping as the plain full-value command for the same raw value.
+            Assert.Equal(full.Target, noPause.Target);
+
+            AuthoredLine partial = CrossesMapped("HDropDownClickOnPartialValue", "overtime-9");
+            Assert.Equal(CommandIntent.ActivateTarget, partial.Intent);
+            Assert.Equal(CompanyTargetMapping.BuildDropDownValueTarget("overtime-9", partial: true), partial.Target);
+            Assert.NotEqual(full.Target, partial.Target);
+
+            //◆ NBSP (U+00A0) is real text, not XML whitespace: it crosses rather than being refused as blank.
+            AuthoredLine nbsp = CrossesMapped("HDropDownClickOnValue", " ");
+            Assert.Equal(CompanyTargetMapping.BuildDropDownValueTarget(" ", partial: false), nbsp.Target);
+
+            foreach (string command in new[]
+                { "HDropDownClickOnValue", "HDropDownClickOnPartialValue", "HDropDownClickOnValueNoBuiltInPause" })
+            {
+                Refused(command);
+                Refused(command, "");
+                Refused(command, " ");
+                Refused(command, "\t\r\n");
+                Refused(command, "value", "extra");
+                Refused(command.ToLowerInvariant(), "value");
+            }
+        }
+
         [Fact]
         public void LoginCourse_RequiresExactlyFiveCellsAndANonEmptyWebAddress()
         {

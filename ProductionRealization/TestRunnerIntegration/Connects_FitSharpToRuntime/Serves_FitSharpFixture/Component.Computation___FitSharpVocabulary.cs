@@ -80,6 +80,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private const string LoginCommand = "LoginWithWebAddressClientNameUserNamePassword";
         private const string HWidgetClickCommand = "HWidgetClickOnElementIdentifiedBy";
         private const string HWidgetSetTextCommand = "HWidgetElementIdentifiedBySetText";
+        //◆ The three I3 (choose a list option) spellings this first slice supports: full/partial value and
+        //◆  the no-built-in-pause variant, which shares the full spelling's exact locator (its own difference
+        //◆  is Selenium pacing, not target meaning). Index, multi-value and double-click spellings stay out.
+        private const string DropDownClickCommand = "HDropDownClickOnValue";
+        private const string DropDownClickPartialCommand = "HDropDownClickOnPartialValue";
+        private const string DropDownClickNoPauseCommand = "HDropDownClickOnValueNoBuiltInPause";
         private const string LoginCompanyIdTarget = "#txtCompanyId";
         private const string LoginUserNameTarget = "#txtNewUserName";
         private const string LoginPasswordTarget = "#txtNewUserPass";
@@ -115,6 +121,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 return Exactly(cells, 4, command) ?? CompanyIdRefusal(cells, command);
             if (Is(command, HWidgetSetTextCommand))
                 return Exactly(cells, 5, command) ?? CompanyIdRefusal(cells, command);
+            if (Is(command, DropDownClickCommand) || Is(command, DropDownClickPartialCommand)
+                || Is(command, DropDownClickNoPauseCommand))
+                return Exactly(cells, 2, command)
+                    ?? (XmlBlank(target) ? "missing value field for " + command : null);
             if (Is(command, "EndSession") || Is(command, "ResetOperationTimeout")
                 || Is(command, "SetVerificationPoint"))
                 return Unused(target, command) ?? Exactly(cells, 2, command);
@@ -242,6 +252,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (Is(command, HWidgetSetTextCommand))
                 return Line(row, authoredId, CommandIntent.ReplaceText, WaitIntent.NotAWait, null,
                     CompanyTargetMapping.BuildTestIdTarget(cells[1], cells[2], cells[3]), cells[4], none, null, Selection(BrowserReadKind.None));
+            if (Is(command, DropDownClickCommand) || Is(command, DropDownClickNoPauseCommand))
+                return Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null,
+                    CompanyTargetMapping.BuildDropDownValueTarget(target, partial: false), "", none, null, Selection(BrowserReadKind.None));
+            if (Is(command, DropDownClickPartialCommand))
+                return Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null,
+                    CompanyTargetMapping.BuildDropDownValueTarget(target, partial: true), "", none, null, Selection(BrowserReadKind.None));
             if (Is(command, "SelectOption"))
                 return Line(row, authoredId, CommandIntent.SelectOption, WaitIntent.NotAWait, null, target, cells[2], none, null, Selection(BrowserReadKind.None));
             if (Is(command, "Navigate"))
