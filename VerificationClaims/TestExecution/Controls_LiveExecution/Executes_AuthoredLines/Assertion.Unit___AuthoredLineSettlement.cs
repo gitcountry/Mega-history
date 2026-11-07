@@ -400,7 +400,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //◆ what remains, so no wait can outlive the original deadline by authoring a bigger number.
         //◇ The discriminating fact is the budget the scripted port actually received for each line, not the
         //◇ frozen meaning: an override that never reached the provider, one that leaked into ambient state, one
-        //◇ admitted on a neutral visibility wait, and one allowed past the range each show as a different Cut.Bound or a
+        //◇ admitted on neutral visibility or outside the range each show as a different Cut.Bound or a
         //◇ different request count here.
         [Fact]
         public void Run_GivesAVerificationWaitItsOwnStatedBudget_WithoutDisturbingTheAmbientOneOrTheDeadline()
