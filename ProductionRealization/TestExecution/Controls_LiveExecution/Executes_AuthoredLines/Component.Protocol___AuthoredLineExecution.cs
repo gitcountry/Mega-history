@@ -245,6 +245,12 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 work.Result = null;
                 work.Note = "the execution deadline ended this operation";
             }
+            //◆ A standalone wait's own expiry is neutral even when the condition remained undecided (REQ-023).
+            else if (work.BudgetExpired && work.Result == null && work.Performed && work.Observed != null
+                && work.LossSequence == 0 && prepared.Classification == EffectiveClassification.Neutral)
+            {
+                work.Result = new ObjectiveResult(ObjectiveResultKind.WaitExpired, work.Observations);
+            }
 
             //◆ The ending is observed on the received persistence cut, the one this command's own settling fact is
             //◆ submitted under: an operation that legitimately concluded AT its own provider expiry must still be

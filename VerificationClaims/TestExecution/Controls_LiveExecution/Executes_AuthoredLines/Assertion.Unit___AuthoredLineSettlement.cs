@@ -105,12 +105,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             BrowserReadSelection readSelection = null,
             bool singleObservationRequested = false,
             MatchRule match = MatchRule.OrdinalEquals,
-            bool negated = false)
+            bool negated = false,
+            ImmutableArray<bool> expectedPatternFlags = default(ImmutableArray<bool>))
         {
             return new AuthoredLine(authoredId, row, command, intent, wait, operationTimeout, target,
                 protectedValue, expectedValues ?? ImmutableArray<string>.Empty, group, page,
                 ImmutableArray<string>.Empty, collectionRowKey, readSelection ?? BrowserReadSelection.None,
-                singleObservationRequested, match, negated);
+                singleObservationRequested, match, negated, expectedPatternFlags);
         }
 
         //◆ The record's own issuance receipt, whose attempt id is deliberately NOT the id this owner derives for
@@ -1598,6 +1599,84 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 command: "Navigate", target: "https://next.example"));
             Assert.Equal(LineStatus.Passed, healthy.Status);
             Assert.Equal(3, world.Facts.Admissions().Length);
+        }
+
+        [Fact]
+        public void Run_RecordsOnlyAStandaloneUndecidedWaitAsNeutral_WhenItsOwnBudgetExpires()
+        {
+            World world = NewWorld();
+            GiveSession(world, "S1", 1);
+            var poll = new PollRecord(1, false, At(401));
+            var expiry = new EffectFacts(EffectStatus.CompletionUnknown, null, false, true,
+                "chrome/wait", ImmutableArray<CommandDetail>.Empty,
+                ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.Observed,
+                ImmutableArray.Create(poll), At(400), At(402), BrowserRefusal.None,
+                null, null, 0, budgetExpired: true);
+            var read = new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                ImmutableArray<string>.Empty);
+
+            world.Effects.ElapseOnPerform(world.Clock, TimeSpan.FromSeconds(10));
+            world.Effects.Script(expiry);
+            AuthoredLine neutralLine = Line(CommandIntent.WaitCondition, authoredId: "2", row: 2,
+                command: "WaitCondition", wait: WaitIntent.Neutral, target: "#name",
+                protectedValue: "text_equals/v1", expectedValues: ImmutableArray.Create("^Ada$"),
+                readSelection: read, expectedPatternFlags: ImmutableArray.Create(true));
+            LineAnswer standalone = world.Run("r-2", neutralLine);
+
+            Assert.Equal(LineStatus.Neutral, standalone.Status);
+            Assert.Equal(TimeSpan.FromSeconds(10), Assert.Single(world.Effects.Requests()).Cut.Bound);
+            RecordedResult result = world.Facts.Results()[1];
+            Assert.Equal(ObjectiveResultKind.WaitExpired, result.Result.Kind);
+            Assert.Same(poll.Observed, Assert.Single(result.Result.Observations.Polls).Observed);
+            Assert.True(result.Result.Observations.CompletionObserved);
+            Assert.Empty(world.Facts.Uncertainties());
+            Assert.Equal(BoundaryPhase.EndSucceeded, world.Capture.Boundaries()[3].Phase);
+            Assert.Null(world.Capture.Boundaries()[3].TriggerClass);
+            Assert.Empty(world.Capture.PromisedFailureWindows());
+
+            world.Effects.Script(Concluded(ObjectiveResultKind.Succeeded, true));
+            LineAnswer healthy = world.Run("r-3", Line(CommandIntent.Navigate, authoredId: "3", row: 3,
+                command: "Navigate", target: "https://next.example"));
+            Assert.Equal(LineStatus.Passed, healthy.Status);
+
+            world.Effects.Script(expiry);
+            LineAnswer verification = world.Run("r-4", Line(CommandIntent.WaitCondition, authoredId: "4", row: 4,
+                command: "WaitCondition", wait: WaitIntent.Verification, target: "#name",
+                protectedValue: "text_equals/v1", expectedValues: ImmutableArray.Create("^Ada$"),
+                readSelection: read, expectedPatternFlags: ImmutableArray.Create(true)));
+
+            Assert.Equal(LineStatus.Unestablished, verification.Status);
+            Assert.Equal(3, world.Facts.Results().Length);
+            RecordedUncertainty unknown = Assert.Single(world.Facts.Uncertainties());
+            Assert.Equal(UncertaintyKind.CompletionUnobserved, unknown.Uncertainty);
+            Assert.Same(poll.Observed, Assert.Single(unknown.Observations.Polls).Observed);
+            Assert.Equal(TriggerClass.ContinuedFailure, world.Capture.Boundaries()[7].TriggerClass);
+
+            World deadline = NewWorld(TimeSpan.FromSeconds(8));
+            GiveSession(deadline, "S1", 1);
+            deadline.Effects.ElapseOnPerform(deadline.Clock, TimeSpan.FromSeconds(8));
+            deadline.Effects.Script(expiry);
+            Assert.Equal(LineStatus.Unestablished, deadline.Run("r-2", neutralLine).Status);
+            var finishingCut = new MonotonicCut(deadline.Clock.GetTimestamp(), TimeSpan.FromSeconds(5));
+            Assert.Equal(OwedLineFacts.None,
+                deadline.Subject.SettleOwed(finishingCut, System.Threading.CancellationToken.None));
+            Assert.Single(deadline.Facts.Results());
+            Assert.All(deadline.Facts.Uncertainties(), fact =>
+                Assert.Equal(UncertaintyKind.CompletionUnobserved, fact.Uncertainty));
+            Assert.NotEmpty(deadline.Facts.Uncertainties());
+
+            World lost = NewWorld();
+            GiveSession(lost, "S1", 1);
+            lost.Sessions.BoundaryStatus = BoundaryReadingStatus.Unavailable;
+            lost.Effects.ElapseOnPerform(lost.Clock, TimeSpan.FromSeconds(10));
+            lost.Effects.Script(new EffectFacts(EffectStatus.CompletionUnknown, null, false, false,
+                expiry.ProviderCode, expiry.Details, expiry.Diagnostics, DiagnosticsCollection.Interrupted,
+                expiry.Polls, expiry.Started, expiry.Ended, BrowserRefusal.None, null, null, 11,
+                budgetExpired: true));
+            Assert.Equal(LineStatus.Unestablished, lost.Run("r-2", neutralLine).Status);
+            Assert.Single(lost.Facts.Results());
+            Assert.Equal(UncertaintyKind.ProviderLost, Assert.Single(lost.Facts.Uncertainties()).Uncertainty);
+            Assert.Equal(TriggerClass.InterruptionOrBoundaryLoss, lost.Capture.Boundaries()[3].TriggerClass);
         }
 
         //◆ A verification poll can settle while the original execution cut still owns the line's expiry.
