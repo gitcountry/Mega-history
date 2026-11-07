@@ -362,15 +362,13 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ Follow After exactly as RowsWithReads (same real continuation law): the token decides traversal
-        //◆  completeness, never the status string, and a healthy page's own fault must stay None. The bound
-        //◆  source pin is re-checked every page, so a changed identity mid-traversal is caught rather than
-        //◆  silently mixed into one series. Real samples/gaps only: no sleep, no synthesized sample ever joins
-        //◆  this list, and genuinely zero samples is returned exactly as read, not withheld or replaced.
+        //◆ Partial/Capacity is traversable only with a new continuation on the same source.
+        //◆ A complete traversal ends at Found/None without a continuation.
         internal static List<JsonElement> Series(StockRunnerCase runnerCase, string executionId, string activationId, string readsFolder, List<JenkinsCourseRead> reads)
         {
             Directory.CreateDirectory(readsFolder);
             var samples = new List<JsonElement>();
+            var seenContinuations = new HashSet<string>(StringComparer.Ordinal);
             string after = null;
             string bound = null;
             int page = 0;
@@ -391,13 +389,17 @@ namespace Mega.Tests.ProductGoals
                     JsonElement answer = document.RootElement.GetProperty("answer");
                     string status = answer.GetProperty("status").GetString();
                     string fault = answer.GetProperty("fault").GetString();
-                    if ((status != "Found" && status != "Partial") || fault != "None") throw new InvalidOperationException("series page " + page + " is not a healthy Found/Partial, fault-None page: " + run.Describe());
+                    JsonElement afterElement = answer.GetProperty("after");
+                    string next = afterElement.ValueKind == JsonValueKind.Null ? null : afterElement.GetString();
+                    bool found = status == "Found" && fault == "None";
+                    bool bounded = status == "Partial" && fault == "Capacity" && next != null;
+                    if ((!found && !bounded) || (next != null && (next.Length == 0 || !seenContinuations.Add(next))))
+                        throw new InvalidOperationException("series page " + page + " cannot complete or advance the traversal: " + run.Describe());
                     string pin = SourcePin(answer.GetProperty("source"));
                     if (bound == null) bound = pin;
                     else if (pin != bound) throw new InvalidOperationException("series page " + page + " source identity changed mid-traversal: " + run.Describe());
                     foreach (JsonElement sample in answer.GetProperty("samples").EnumerateArray()) samples.Add(sample.Clone());
-                    JsonElement afterElement = answer.GetProperty("after");
-                    after = afterElement.ValueKind == JsonValueKind.Null ? null : afterElement.GetString();
+                    after = next;
                 }
                 if (after == null) break;
             }
