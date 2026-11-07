@@ -45,7 +45,7 @@ namespace Mega.Tests.ProductGoals
         //◆ The rows-view page bound for this course's own cardinality-sensitive reads: this deployment's own
         //◆  max-execution-frames=4096 ceiling (RequiredContinuedFailureVideo), plus headroom for every
         //◆  command/trigger/job row one execution can also carry. Chosen to make truncation unlikely, never to
-        //◆  excuse the after-null assert VideoRows still makes: that assert is the actual proof.
+        //◆  replace the completed Evidence page required by VideoRows.
         private const string RowPageItems = "4608";
 
         //◆ The held-deletion case's own authored labels, distinct from the case above so each selects its own
@@ -89,6 +89,7 @@ namespace Mega.Tests.ProductGoals
         public void AcceptedVideoCompletes_WhileTheSuccessorExecutionsOwnAuthoredCommandIsOutstanding_ThenThatCommandPassesAndReleases()
         {
             var runnerCase = StockRunnerCase.OwnStage();
+            AnimateOriginalPage(runnerCase);
             Dictionary<string, string> live = runnerCase.CompleteEnvironment();
             Assert.True(File.Exists(RequiredContinuedFailureVideo(runnerCase)), "the owned stage policy was not written");
 
@@ -410,6 +411,7 @@ namespace Mega.Tests.ProductGoals
         public void AcceptedVideosFinalization_StaysOwedWhileItsOwnPromisedInputCannotBeDeleted_ThenOneNamedRecoverySettlesItUnchanged()
         {
             var runnerCase = StockRunnerCase.OwnStage();
+            AnimateOriginalPage(runnerCase);
             Dictionary<string, string> live = runnerCase.CompleteEnvironment();
             Assert.True(File.Exists(RequiredContinuedFailureVideo(runnerCase)), "the owned stage policy was not written");
 
@@ -810,23 +812,49 @@ namespace Mega.Tests.ProductGoals
             return path;
         }
 
-        //◆ One bounded rows read of this execution's own media rows in one artifact role, which must complete
-        //◆  normally in its own single process and fold the whole page: a read that refuses, pages out or
-        //◆  truncates is that failure, never an answer this case's own cardinality asserts can trust.
+        //◆ A Commands-only prefix may spend the read budget before Evidence. Keep following its
+        //◆  exact cursor until one complete Evidence page can support the job and artifact counts.
         private static CommandRun VideoRows(StockRunnerCase runnerCase, Dictionary<string, string> read,
             string execution, string activation, string role)
         {
-            CommandRun rows = runnerCase.Command(read, "--mega-review", "rows", "--execution", execution,
+            var arguments = new List<string> { "--mega-review", "rows", "--execution", execution,
                 "--activation", activation, "--role", role, "--max-items", RowPageItems,
-                "--max-bytes", "1048576", "--format", "json");
-            Assert.True(rows.Launch.NormalCompletion && rows.Launch.SingleProcess, rows.Describe());
-            Assert.Equal(0, rows.Launch.ExitCode);
-            //◆ Found alone is not a complete fold: a truncated evidence page still reports Found with a
-            //◆  non-null continuation, which would let a second job or artifact past this page vanish silently.
-            using (JsonDocument document = JsonDocument.Parse(rows.Output))
-                Assert.Equal(JsonValueKind.Null, document.RootElement.GetProperty("answer")
-                    .GetProperty("after").ValueKind);
-            return rows;
+                "--max-bytes", "1048576", "--format", "json" };
+            var cursors = new HashSet<string>(StringComparer.Ordinal);
+            for (int page = 0; page < 8; page++)
+            {
+                CommandRun rows = runnerCase.Command(read, arguments.ToArray());
+                Assert.True(rows.Launch.NormalCompletion && rows.Launch.SingleProcess, rows.Describe());
+                Assert.Equal(0, rows.Launch.ExitCode);
+                using (JsonDocument document = JsonDocument.Parse(rows.Output))
+                {
+                    JsonElement answer = document.RootElement.GetProperty("answer");
+                    Assert.Equal("None", answer.GetProperty("fault").GetString());
+                    string after = answer.GetProperty("after").GetString();
+                    if (after == null)
+                    {
+                        Assert.Equal("Found", answer.GetProperty("status").GetString());
+                        return rows;
+                    }
+                    Assert.Equal("Partial", answer.GetProperty("status").GetString());
+                    Assert.Equal(JsonValueKind.Null, answer.GetProperty("index").ValueKind);
+                    Assert.Equal(JsonValueKind.Null, answer.GetProperty("jobs").ValueKind);
+                    Assert.Equal(JsonValueKind.Null, answer.GetProperty("gaps").ValueKind);
+                    Assert.True(cursors.Add(after), "the command prefix repeated its cursor");
+                    if (page == 0) { arguments.Add("--after"); arguments.Add(after); }
+                    else arguments[arguments.Count - 1] = after;
+                }
+            }
+            throw new InvalidOperationException("No complete Evidence page for " + role + " within eight rows pages.");
+        }
+
+        //◆ These courses need a new physical frame during the original verification call.
+        private static void AnimateOriginalPage(StockRunnerCase runnerCase)
+        {
+            File.AppendAllText(new Uri(runnerCase.Page).LocalPath,
+                "<style>@keyframes capture-motion{from{transform:translateX(0)}to{transform:translateX(24px)}}"
+                + "#capture-motion{width:16px;height:16px;background:#a40;animation:capture-motion .5s linear infinite alternate}"
+                + "</style><div id=\"capture-motion\"></div>", new UTF8Encoding(false));
         }
 
         //◆ The text values of one JSON array, so a named reason is read from the array itself.
