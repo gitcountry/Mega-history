@@ -550,51 +550,67 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         [Fact]
-        public void LoginCourse_ExpandsToTheFixedSubstepsWithTheSameRawRowOnEveryLine_AndThe60sResetPair()
+        public void LoginCourse_ExpandsToTheFixedSubsteps_WithTheSameRawRowOnEveryLine_AndThe60sOnlyOnTheWait()
         {
             ScriptRowRequest row = Row("LoginWithWebAddressClientNameUserNamePassword", "https://login.example/", "acme", "ada", "s3cr3t");
-            LoginCourse course = FitSharpVocabulary.TranslateLoginCourse(row);
-            Assert.Equal(9, course.Steps.Length);
+            ImmutableArray<LoginCourseStep> steps = FitSharpVocabulary.TranslateLoginCourse(row);
+            Assert.Equal(8, steps.Length);
             string[] rawCells = { "LoginWithWebAddressClientNameUserNamePassword", "https://login.example/", "acme", "ada", "s3cr3t" };
-            foreach (LoginCourseStep step in course.Steps)
+            foreach (LoginCourseStep step in steps)
             {
                 Assert.Equal("LoginWithWebAddressClientNameUserNamePassword", step.Line.Command);
                 Assert.Equal(rawCells, step.Line.OriginalFields.ToArray());
                 Assert.Equal(row.Row, step.Line.Row);
             }
-            Assert.Equal(rawCells, course.Reset.Line.OriginalFields.ToArray());
-            AuthoredLine establish = course.Steps[0].Line;
+            AuthoredLine establish = steps[0].Line;
             Assert.Equal(CommandIntent.EstablishSession, establish.Intent);
             Assert.Equal("https://login.example/", establish.Target);
-            AuthoredLine client = course.Steps[1].Line;
+            Assert.Null(establish.OperationTimeout);
+            AuthoredLine client = steps[1].Line;
             Assert.Equal(CommandIntent.ReplaceText, client.Intent);
             Assert.Equal("#txtCompanyId", client.Target);
             Assert.Equal("acme", client.ProtectedValue);
-            Assert.Equal(CommandIntent.ActivateTarget, course.Steps[2].Line.Intent);
-            Assert.Equal("#MainContent_loginUI_cmdLogin", course.Steps[2].Line.Target);
-            AuthoredLine user = course.Steps[3].Line;
+            Assert.Equal(CommandIntent.ActivateTarget, steps[2].Line.Intent);
+            Assert.Equal("#MainContent_loginUI_cmdLogin", steps[2].Line.Target);
+            AuthoredLine user = steps[3].Line;
             Assert.Equal(CommandIntent.ReplaceText, user.Intent);
             Assert.Equal("#txtNewUserName", user.Target);
             Assert.Equal("ada", user.ProtectedValue);
-            Assert.Equal(CommandIntent.ActivateTarget, course.Steps[4].Line.Intent);
-            AuthoredLine password = course.Steps[5].Line;
+            Assert.Equal(CommandIntent.ActivateTarget, steps[4].Line.Intent);
+            AuthoredLine password = steps[5].Line;
             Assert.Equal(CommandIntent.ReplaceText, password.Intent);
             Assert.Equal("#txtNewUserPass", password.Target);
             //◆ Mike's explicit fake-data authorization (round25) is what keeps this verbatim: no null slot.
             Assert.Equal("s3cr3t", password.ProtectedValue);
-            Assert.Equal(CommandIntent.ActivateTarget, course.Steps[6].Line.Intent);
-            AuthoredLine setTimeout = course.Steps[7].Line;
-            Assert.Equal(CommandIntent.SetOperationTimeout, setTimeout.Intent);
-            Assert.Equal(TimeSpan.FromSeconds(60), setTimeout.OperationTimeout);
-            AuthoredLine wait = course.Steps[8].Line;
+            Assert.Equal(CommandIntent.ActivateTarget, steps[6].Line.Intent);
+            //◆ One-wait-budget disposition (Nov 7): no SetOperationTimeout/ResetOperationTimeout step at all --
+            //◆  only the wait itself carries a timeout, and no other step in this course does.
+            Assert.DoesNotContain(steps, step => step.Line.Intent == CommandIntent.SetOperationTimeout);
+            Assert.DoesNotContain(steps, step => step.Line.Intent == CommandIntent.ResetOperationTimeout);
+            for (int at = 0; at < steps.Length - 1; at++) Assert.Null(steps[at].Line.OperationTimeout);
+            AuthoredLine wait = steps[7].Line;
             Assert.Equal(CommandIntent.WaitCondition, wait.Intent);
             Assert.Equal(WaitIntent.Verification, wait.WaitIntent);
+            Assert.Equal(TimeSpan.FromSeconds(60), wait.OperationTimeout);
             Assert.Equal(BrowserReadKind.Visibility, wait.ReadSelection.Kind);
-            Assert.Contains("Client_FeatureToolbar_0", wait.Target);
-            Assert.Contains("DAYFORCE_GLOBAL_HEADER", wait.Target);
+            //◆ The pinned Playwright CSS :visible union, chained to its own first match: a positive
+            //◆  first-visible witness for this read only, never reused to hide a duplicate action target.
+            Assert.Equal("css=[id*='Client_FeatureToolbar_0']:visible, #DAYFORCE_GLOBAL_HEADER:visible >> nth=0", wait.Target);
             Assert.Empty(wait.ExpectedValues);
-            Assert.Equal(CommandIntent.ResetOperationTimeout, course.Reset.Line.Intent);
-            Assert.Null(course.Reset.Line.OperationTimeout);
+        }
+
+        [Fact]
+        public void Close_CrossesAsTypedEndSession_PreservingItsOwnOneCellOriginalRow()
+        {
+            ScriptRowRequest row = Row("Close");
+            Assert.Null(FitSharpVocabulary.Refusal(row));
+            AuthoredLine close = FitSharpVocabulary.Translate(row);
+            NoValues(close, CommandIntent.EndSession);
+            Assert.Equal("Close", close.Command);
+            Assert.Equal("", close.Target);
+            Assert.Equal(new[] { "Close" }, close.OriginalFields.ToArray());
+            Refused("Close", "extra");
+            Refused("Close", "");
         }
     }
 }

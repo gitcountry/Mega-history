@@ -1420,34 +1420,39 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         [Fact]
-        public void ExecuteLoginCourse_SendsTheNineFixedSubstepsThenTheReset_AndReturnsTheToolbarWaitsOwnPassedAnswer()
+        public void ExecuteLoginCourse_SendsTheEightFixedSubsteps_WithThe60sBudgetOnlyOnTheWaitFrame()
         {
             var c = new Case();
             c.Activated();
-            PassLines(c, 10);
+            PassLines(c, 8);
             ScriptRowAnswer answer = c.Subject.Execute(LoginRow(), CancellationToken.None);
             Assert.True(answer.Passed);
             Assert.True(answer.ContinueScript);
             Assert.Equal("Passed: ok", answer.Message);
             ChannelFrame[] sent = c.Channel.Sent.Where(frame => frame.Kind == ChannelFrameKind.Execute).ToArray();
-            Assert.Equal(10, sent.Length);
-            CommandIntent[] intents = sent.Select(frame => c.Codec.DecodeExecute(frame.Payload, frame.RequestId).Line.Intent).ToArray();
+            Assert.Equal(8, sent.Length);
+            AuthoredLine[] lines = sent.Select(frame => c.Codec.DecodeExecute(frame.Payload, frame.RequestId).Line).ToArray();
             Assert.Equal(new[]
             {
                 CommandIntent.EstablishSession, CommandIntent.ReplaceText, CommandIntent.ActivateTarget,
                 CommandIntent.ReplaceText, CommandIntent.ActivateTarget, CommandIntent.ReplaceText,
-                CommandIntent.ActivateTarget, CommandIntent.SetOperationTimeout, CommandIntent.WaitCondition,
-                CommandIntent.ResetOperationTimeout
-            }, intents);
+                CommandIntent.ActivateTarget, CommandIntent.WaitCondition
+            }, lines.Select(line => line.Intent).ToArray());
+            //◆ One-wait-budget disposition (Nov 7): no global SetOperationTimeout/ResetOperationTimeout frame
+            //◆  anywhere in this course, and the 60 s budget travels only on the wait's own line.
+            Assert.DoesNotContain(lines, line => line.Intent == CommandIntent.SetOperationTimeout);
+            Assert.DoesNotContain(lines, line => line.Intent == CommandIntent.ResetOperationTimeout);
+            for (int at = 0; at < lines.Length - 1; at++) Assert.Null(lines[at].OperationTimeout);
+            Assert.Equal(TimeSpan.FromSeconds(60), lines[7].OperationTimeout);
             //◆ Every distinct frame has its own request id: no replay, and the per-admission ids distinguish
             //◆  otherwise-identical derived lines, per round24.
-            Assert.Equal(10, sent.Select(frame => frame.RequestId).Distinct().Count());
+            Assert.Equal(8, sent.Select(frame => frame.RequestId).Distinct().Count());
             foreach (ChannelFrame frame in sent)
                 Assert.DoesNotContain("s3cr3t", c.Codec.DecodeExecute(frame.Payload, frame.RequestId).Line.Command ?? "");
         }
 
         [Fact]
-        public void ExecuteLoginCourse_StopsAtTheFirstFailingSubstepBeforeTheWait_NamesThatStep_AndNeverSendsTheWaitOrReset()
+        public void ExecuteLoginCourse_StopsAtTheFirstFailingSubstepBeforeTheWait_NamesThatStep_AndNeverSendsTheWait()
         {
             var c = new Case();
             c.Activated();
@@ -1462,48 +1467,39 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(4, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
         }
 
+        //◆ Zero extra frames after a stop: the channel's own Cancelled reply for an EARLY substep (before the
+        //◆  wait) is itself the first non-Passed answer, so the course stops there -- no later ReplaceText/
+        //◆  ActivateTarget, and no wait, is ever sent.
         [Fact]
-        public void ExecuteLoginCourse_WhenTheToolbarWaitExpires_StillSendsTheResetCleanup_AndReturnsTheWaitsOwnExpiredAnswer()
+        public void ExecuteLoginCourse_WhenAnEarlySubstepIsCancelled_StopsImmediately_WithZeroExtraFrames()
         {
             var c = new Case();
             c.Activated();
-            PassLines(c, 8);
-            c.Answer(new LineAnswer(LineStatus.Expired, "wrong credentials: no toolbar", ContinuationKind.Stop, null, TerminalPersistence.NotApplicable));
             PassLines(c, 1);
+            c.Answer(new LineAnswer(LineStatus.Cancelled, "the caller withdrew this line", ContinuationKind.Stop, null, TerminalPersistence.NotApplicable));
+            ScriptRowAnswer answer = c.Subject.Execute(LoginRow(), CancellationToken.None);
+            Assert.Equal(ScriptRowStatus.Cancelled, answer.Status);
+            Assert.Equal("ReplaceText(txtCompanyId): Cancelled: the caller withdrew this line", answer.Message);
+            Assert.Equal(2, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
+        }
+
+        //◆ The wait itself is the last step, so a non-Passed answer there stops the course the same way as
+        //◆ any earlier step, with no reset and no ninth frame -- the only frame left after it is this End.
+        [Fact]
+        public void ExecuteLoginCourse_WhenTheToolbarWaitFails_StopsWithExactlyEightFrames_AndNoGlobalSettingFrame()
+        {
+            var c = new Case();
+            c.Activated();
+            PassLines(c, 7);
+            c.Answer(new LineAnswer(LineStatus.Expired, "wrong credentials: no toolbar", ContinuationKind.Stop, null, TerminalPersistence.NotApplicable));
             ScriptRowAnswer answer = c.Subject.Execute(LoginRow(), CancellationToken.None);
             Assert.Equal(ScriptRowStatus.Expired, answer.Status);
             Assert.False(answer.Passed);
             Assert.False(answer.ContinueScript);
             Assert.Equal("WaitCondition(feature toolbar visible): Expired: wrong credentials: no toolbar", answer.Message);
             ChannelFrame[] sent = c.Channel.Sent.Where(frame => frame.Kind == ChannelFrameKind.Execute).ToArray();
-            Assert.Equal(10, sent.Length);
-            Assert.Equal(CommandIntent.ResetOperationTimeout, c.Codec.DecodeExecute(sent[9].Payload, sent[9].RequestId).Line.Intent);
-        }
-
-        [Fact]
-        public void ExecuteLoginCourse_WhenTheToolbarWaitIsUnestablished_SkipsTheResetCleanup_AndReturnsUnestablished()
-        {
-            var c = new Case();
-            c.Activated();
-            PassLines(c, 8);
-            c.Answer(new LineAnswer(LineStatus.Unestablished, "the fact owner gave no answer", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
-            ScriptRowAnswer answer = c.Subject.Execute(LoginRow(), CancellationToken.None);
-            Assert.Equal(ScriptRowStatus.Unestablished, answer.Status);
-            Assert.False(answer.ContinueScript);
-            Assert.Equal("WaitCondition(feature toolbar visible): Unestablished: the fact owner gave no answer", answer.Message);
-            Assert.Equal(9, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
-        }
-
-        [Fact]
-        public void ExecuteLoginCourse_WhenTheToolbarWaitIsCancelled_SkipsTheResetCleanup_AndReturnsCancelled()
-        {
-            var c = new Case();
-            c.Activated();
-            PassLines(c, 8);
-            c.Answer(new LineAnswer(LineStatus.Cancelled, "the caller withdrew this line", ContinuationKind.Stop, null, TerminalPersistence.NotApplicable));
-            ScriptRowAnswer answer = c.Subject.Execute(LoginRow(), CancellationToken.None);
-            Assert.Equal(ScriptRowStatus.Cancelled, answer.Status);
-            Assert.Equal(9, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
+            Assert.Equal(8, sent.Length);
+            Assert.DoesNotContain(sent, frame => c.Codec.DecodeExecute(frame.Payload, frame.RequestId).Line.Intent == CommandIntent.ResetOperationTimeout);
         }
     }
 }

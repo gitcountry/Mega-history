@@ -230,34 +230,28 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         }
 
         //◆ One source row -> a fixed, finite course of frames, each under its own cut from the row's existing
-        //◆  budget (never one 120 s cut for the whole course). The first non-Passed step stops it and returns
-        //◆  that exact answer and continuation, its message renamed to the step's own fixed label -- never
-        //◆  parsed from the opaque reply and never a typed cell. The one exception is the course's own last
-        //◆  step (the toolbar WaitCondition): Root/owner steering sends the paired ResetOperationTimeout after
-        //◆  it whenever that answer is settled (not Unestablished, not Cancelled/withdrawn), win or lose, and
-        //◆  the primary answer returned is always the WaitCondition's own, never the reset's.
+        //◆  budget (never one 120 s cut for the whole course), and each line's own OperationTimeout travels
+        //◆  with it unchanged (the toolbar WaitCondition carries its fixed 60 s; every other step carries
+        //◆  none). Before every frame the latch this endpoint already keeps (_rowsStopped, set only by a
+        //◆  settled non-Passed SendLine answer) and the caller's own cancellation stay the sole stop/cancel
+        //◆  authorities, exactly as the ordinary single-line fast path already relies on them -- no second
+        //◆  latch. The first non-Passed step (the channel's own Cancelled/Expired/Refused/FailedStop/
+        //◆  Unestablished included) stops this course and returns that exact answer and continuation, its
+        //◆  message renamed to the step's own fixed label, never parsed from the opaque reply and never a
+        //◆  typed cell. One-wait-budget disposition (Nov 7): no global SetOperationTimeout/
+        //◆  ResetOperationTimeout frame and no paired cleanup effect.
         private ScriptRowAnswer ExecuteLoginCourse(ScriptRowRequest request, CancellationToken cancellation)
         {
-            LoginCourse course = FitSharpVocabulary.TranslateLoginCourse(request);
+            ImmutableArray<LoginCourseStep> steps = FitSharpVocabulary.TranslateLoginCourse(request);
             ScriptRowAnswer result = null;
-            for (int at = 0; at < course.Steps.Length; at++)
+            for (int at = 0; at < steps.Length; at++)
             {
-                LoginCourseStep step = course.Steps[at];
+                LoginCourseStep step = steps[at];
                 ScriptRowAnswer answer = SendLine(step.Line, Stamp(request.Budget), cancellation);
-                bool last = at == course.Steps.Length - 1;
-                if (last && Settled(answer.Status)) SendLine(course.Reset.Line, Stamp(request.Budget), cancellation);
                 result = NameStep(answer, step.Label);
-                if (last || !answer.Passed) break;
+                if (at == steps.Length - 1 || !answer.Passed) break;
             }
             return result;
-        }
-
-        //◆ Known/settled, as the Reset-after-wait steering means it: not Unestablished (the channel never
-        //◆  established what happened) and not Cancelled (the caller withdrew), so a cleanup effect is safe.
-        //◆  Every other status, including a genuine Expired/Refused/FailedStop, is a real known answer.
-        private static bool Settled(ScriptRowStatus status)
-        {
-            return status != ScriptRowStatus.Unestablished && status != ScriptRowStatus.Cancelled;
         }
 
         //◆ A Passed answer is returned unchanged. Any other status is renamed with the step's own fixed

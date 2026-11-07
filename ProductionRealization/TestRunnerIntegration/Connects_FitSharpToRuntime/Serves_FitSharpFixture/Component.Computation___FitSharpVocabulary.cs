@@ -84,12 +84,17 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private const string LoginUserNameTarget = "#txtNewUserName";
         private const string LoginPasswordTarget = "#txtNewUserPass";
         private const string LoginNextTarget = "#MainContent_loginUI_cmdLogin";
-        //◆ Legacy's own success predicate (Navigation.cs/PayrollFeatureToolbar.cs), read only: this boundary
-        //◆  asks the one fixed WaitCondition it already supports, never a new query shape.
-        private const string LoginToolbarTarget = "//*[contains(@id,'Client_FeatureToolbar_0')] | //*[@id='DAYFORCE_GLOBAL_HEADER']";
-        //◆ Owner steering (Nov 7): a fixed 60 s ceiling for this one wait, by the existing
-        //◆  SetOperationTimeout/WaitCondition/ResetOperationTimeout course -- not a new timeout field, and
-        //◆  not derived from any Login argument (the legacy timeOut argument is dropped, not read).
+        //◆ Legacy's own success predicate (Navigation.cs/PayrollFeatureToolbar.cs), read only, narrowed to one
+        //◆  positive first-VISIBLE witness: the pinned Playwright 1.63.0 CSS :visible union of both candidate
+        //◆  ids, chained to its own first match (`>> nth=0`) -- supported engine grammar, not a new query shape.
+        //◆  Effects keep their own separate strict locators; this narrowing is for this one read only.
+        private const string LoginToolbarTarget =
+            "css=[id*='Client_FeatureToolbar_0']:visible, #DAYFORCE_GLOBAL_HEADER:visible >> nth=0";
+        //◆ Owner steering (Nov 7, one-wait-budget): a fixed 60 s ceiling supplied directly as this one
+        //◆  WaitCondition line's own OperationTimeout -- no SetOperationTimeout/ResetOperationTimeout frame,
+        //◆  no ambient mutation, not derived from any Login argument (the legacy timeOut argument is dropped,
+        //◆  not read). Core's own admission of a present OperationTimeout for WaitCondition/Verification is
+        //◆  a separate P27 change; this unit only supplies the typed line.
         private static readonly TimeSpan LoginToolbarTimeout = TimeSpan.FromSeconds(60);
 
         //◆ null when the row crosses; otherwise why it is refused, naming the command or field.
@@ -99,6 +104,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             ImmutableArray<string> cells = row.Cells;
             for (int at = 0; at < cells.Length; at++) if (cells[at] == null) return "a missing field";
             string command = cells[0];
+            //◆ Company Close is the one supported command with no Target cell at all (A06): its own single
+            //◆  raw cell, mapped to the existing generic EndSession, which the Target-bearing check below
+            //◆  still requires and keeps unchanged.
+            if (Is(command, "Close")) return Exactly(cells, 1, command);
             if (cells.Length < 2) return "missing Target field for " + command;
             string target = cells[1];
             if (Is(command, LoginCommand))
@@ -181,9 +190,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         {
             ImmutableArray<string> cells = row.Cells;
             string command = cells[0];
-            string target = cells[1];
             string authoredId = row.Row.ToString(System.Globalization.CultureInfo.InvariantCulture);
             ImmutableArray<string> none = ImmutableArray<string>.Empty;
+            //◆ Close has no Target cell to read (Refusal), so it is translated before any cells[1] access.
+            if (Is(command, "Close"))
+                return Line(row, authoredId, CommandIntent.EndSession, WaitIntent.NotAWait, null, "", "", none, null, Selection(BrowserReadKind.None));
+            string target = cells[1];
             if (Is(command, "SetOperationTimeout"))
             {
                 TimeSpan setting = new TimeSpan(Milliseconds(cells[2]) * TimeSpan.TicksPerMillisecond);
@@ -256,11 +268,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆  on every line, from the existing Line(...) helper -- the row they each actually came from);
         //◆  intent/target/value alone identify the honest physical substep. Mike's explicit fake-data
         //◆  authorization is what keeps the password cell verbatim here rather than a closed null slot.
-        //◆ The owner-steered Nov 7 shape: navigate; three ReplaceText+ActivateTarget pairs on the new-login
-        //◆  control ids; then a 60 s SetOperationTimeout/WaitCondition(Verification, toolbar visible) pair,
-        //◆  whose paired Reset the caller sends only when that wait's own answer is settled (FixtureEndpoint
-        //◆  owns that choice; this method only supplies the fixed steps and the fixed Reset line).
-        internal static LoginCourse TranslateLoginCourse(ScriptRowRequest row)
+        //◆ The owner-steered Nov 7 shape (one-wait-budget disposition): navigate; three ReplaceText+
+        //◆  ActivateTarget pairs on the new-login control ids; then one WaitCondition(Verification, toolbar
+        //◆  visible) carrying its own 60 s OperationTimeout directly -- no SetOperationTimeout/
+        //◆  ResetOperationTimeout frame and no global setting mutation anywhere in this course.
+        internal static ImmutableArray<LoginCourseStep> TranslateLoginCourse(ScriptRowRequest row)
         {
             ImmutableArray<string> cells = row.Cells;
             string authoredId = row.Row.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -292,15 +304,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                     Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null, LoginNextTarget, "", none, null, Selection(BrowserReadKind.None)),
                     "ActivateTarget(cmdLogin after password)"),
                 new LoginCourseStep(
-                    Line(row, authoredId, CommandIntent.SetOperationTimeout, WaitIntent.NotAWait, LoginToolbarTimeout, "", "", none, null, Selection(BrowserReadKind.None)),
-                    "SetOperationTimeout(60s login wait)"),
-                new LoginCourseStep(
-                    Line(row, authoredId, CommandIntent.WaitCondition, WaitIntent.Verification, null, LoginToolbarTarget, "visible/v1", none, null, Selection(BrowserReadKind.Visibility)),
+                    Line(row, authoredId, CommandIntent.WaitCondition, WaitIntent.Verification, LoginToolbarTimeout, LoginToolbarTarget, "visible/v1", none, null, Selection(BrowserReadKind.Visibility)),
                     "WaitCondition(feature toolbar visible)"));
-            LoginCourseStep reset = new LoginCourseStep(
-                Line(row, authoredId, CommandIntent.ResetOperationTimeout, WaitIntent.NotAWait, null, "", "", none, null, Selection(BrowserReadKind.None)),
-                "ResetOperationTimeout(after login wait)");
-            return new LoginCourse(steps, reset);
+            return steps;
         }
 
         //◆ The company LocatorBuilder's own precondition, mirrored here as a pre-dispatch refusal: nothing is
