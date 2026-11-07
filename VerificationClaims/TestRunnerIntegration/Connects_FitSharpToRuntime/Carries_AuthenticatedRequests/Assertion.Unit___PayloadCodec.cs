@@ -347,7 +347,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(plainBytes.Length + 2, flaggedBytes.Length);
             AuthoredLine flaggedBack = Codec.DecodeExecute(flaggedBytes, "id").Line;
             Assert.Equal(new[] { true, false }, flaggedBack.ExpectedPatternFlags);
-            Assert.Equal(twoValues, flaggedBack.ExpectedValues);
+            Assert.Equal<string>(twoValues, flaggedBack.ExpectedValues);
             //◆ A line stating no pattern reads back all-literal, and its own last byte is the absent presence
             //◆ flag: nothing of a pattern is sought in it.
             Assert.True(Codec.DecodeExecute(plainBytes, "id").Line.ExpectedPatternFlags.IsDefault);
