@@ -297,6 +297,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (row.Status == ScriptRowStatus.FailedContinue || row.Status == ScriptRowStatus.FailedStop
                 || row.Status == ScriptRowStatus.Unestablished)
                 _supportedCompletionFailed = true;
+            //◆ RequireVisibleWithin is this one authored login prerequisite: its own classification is the
+            //◆  ordinary continuation-permitted Verification wait, so an expired or otherwise non-Passed reply
+            //◆  would otherwise let the script continue. Status and Message stay the runtime's own; only
+            //◆  ContinueScript is forced here, at the row latch both authoring routes already share.
+            if (row.ContinueScript && row.Status != ScriptRowStatus.Passed
+                && FitSharpVocabulary.IsRequireVisibleCommand(line.Command))
+                row = new ScriptRowAnswer(row.Status, false, row.Message, row.ObservedValue);
             if (!row.ContinueScript) _rowsStopped = true;
             return row;
         }
