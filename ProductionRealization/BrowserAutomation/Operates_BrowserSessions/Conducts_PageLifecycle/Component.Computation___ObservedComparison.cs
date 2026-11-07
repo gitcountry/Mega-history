@@ -120,7 +120,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 {
                     ComparisonCell cell = detail.Cells[c];
                     string wanted = paired < expected.Length ? expected[paired] : null;
-                    bool read = paired < expected.Length && cell != null
+                    bool read = paired < expected.Length && wanted != null && cell != null
                         && cell.Observation == Disposition.Observed && cell.ProtectedObserved != null;
                     bool matched = read && Matches(rule, cell.ProtectedObserved, wanted) != negated;
                     cells[c] = cell == null ? null : new ComparisonCell(cell.Row, cell.Column, wanted, cell.Observation, cell.ProtectedObserved, MatcherOf(rule, negated), matched);
