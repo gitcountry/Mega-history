@@ -87,32 +87,32 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             ImmutableArray<string> expected = ImmutableArray.Create("Payroll.QuickEntry");
 
             ImmutableArray<CommandDetail> positive = ObservedComparison.Compare(
-                One(Disposition.Observed, "Payroll.QuickEntry"), expected, MatchRule.Contains, false);
+                One(Disposition.Observed, "Payroll.QuickEntry"), expected, null, MatchRule.Contains, false);
             Assert.True(Cell(positive).Matched);
             Assert.Equal(ObservedComparison.ContainsMatcher, Cell(positive).Matcher);
             Assert.Equal("contains", ObservedComparison.ContainsMatcher);
             Assert.True(ObservedComparison.Satisfied(positive, expected));
 
             ImmutableArray<CommandDetail> negatedHit = ObservedComparison.Compare(
-                One(Disposition.Observed, "Payroll.QuickEntry"), expected, MatchRule.Contains, true);
+                One(Disposition.Observed, "Payroll.QuickEntry"), expected, null, MatchRule.Contains, true);
             Assert.False(Cell(negatedHit).Matched);
             Assert.Equal(ObservedComparison.NotContainsMatcher, Cell(negatedHit).Matcher);
             Assert.Equal("not-contains", ObservedComparison.NotContainsMatcher);
             Assert.False(ObservedComparison.Satisfied(negatedHit, expected));
 
             ImmutableArray<CommandDetail> negatedMiss = ObservedComparison.Compare(
-                One(Disposition.Observed, "Something else"), expected, MatchRule.Contains, true);
+                One(Disposition.Observed, "Something else"), expected, null, MatchRule.Contains, true);
             Assert.True(Cell(negatedMiss).Matched);
             Assert.True(ObservedComparison.Satisfied(negatedMiss, expected));
 
             //◆ An observed empty value is a value: it does not contain the expected text, so the negative holds.
-            Assert.True(Cell(ObservedComparison.Compare(One(Disposition.Observed, ""), expected,
+            Assert.True(Cell(ObservedComparison.Compare(One(Disposition.Observed, ""), expected, null,
                 MatchRule.Contains, true)).Matched);
 
             foreach (Disposition unread in new[] { Disposition.Absent, Disposition.Unavailable })
                 foreach (bool negated in new[] { false, true })
                 {
-                    ImmutableArray<CommandDetail> none = ObservedComparison.Compare(One(unread, null), expected,
+                    ImmutableArray<CommandDetail> none = ObservedComparison.Compare(One(unread, null), expected, null,
                         MatchRule.Contains, negated);
                     Assert.False(Cell(none).Matched);
                     Assert.False(ObservedComparison.Satisfied(none, expected));
@@ -122,7 +122,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             foreach (bool negated in new[] { false, true })
             {
                 ImmutableArray<CommandDetail> malformed = ObservedComparison.Compare(
-                    One(Disposition.Observed, null), expected, MatchRule.Contains, negated);
+                    One(Disposition.Observed, null), expected, null, MatchRule.Contains, negated);
                 Assert.False(Cell(malformed).Matched);
                 Assert.False(ObservedComparison.Satisfied(malformed, expected));
                 Assert.Null(Cell(malformed).ProtectedObserved);
@@ -133,7 +133,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             {
                 ImmutableArray<string> absentExpected = ImmutableArray.Create((string)null);
                 ImmutableArray<CommandDetail> unpaired = ObservedComparison.Compare(
-                    One(Disposition.Observed, "Something else"), absentExpected, MatchRule.Contains, negated);
+                    One(Disposition.Observed, "Something else"), absentExpected, null, MatchRule.Contains, negated);
                 Assert.False(Cell(unpaired).Matched);
                 Assert.False(ObservedComparison.Satisfied(unpaired, absentExpected));
             }
@@ -141,7 +141,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             //◆ A missing target carries no cell at all, so neither polarity has anything to satisfy.
             ImmutableArray<CommandDetail> noCell = ObservedComparison.Compare(
                 ImmutableArray.Create(new CommandDetail("#t", null, "target-missing", Disposition.Absent, null,
-                    ImmutableArray<ComparisonCell>.Empty)), expected, MatchRule.Contains, true);
+                    ImmutableArray<ComparisonCell>.Empty)), expected, null, MatchRule.Contains, true);
             Assert.False(ObservedComparison.Satisfied(noCell, expected));
 
             //◆ A second cell this row never asked about is unpaired, so it is matched under neither polarity and
@@ -153,7 +153,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     new ComparisonCell(0, "extra", null, Disposition.Observed, "Something else", null, false));
                 ImmutableArray<CommandDetail> two = ObservedComparison.Compare(
                     ImmutableArray.Create(new CommandDetail("#t", null, "observe", Disposition.Observed, null,
-                        cells)), expected, MatchRule.Contains, negated);
+                        cells)), expected, null, MatchRule.Contains, negated);
                 Assert.False(two[0].Cells[1].Matched);
                 Assert.False(ObservedComparison.Satisfied(two, expected));
             }
@@ -182,7 +182,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 {
                     ImmutableArray<string> expected = ImmutableArray.Create("Payroll.QuickEntry");
                     ImmutableArray<CommandDetail> compared = ObservedComparison.Compare(
-                        One(Disposition.Observed, "Payroll.QuickEntry"), expected, undeclared, negated);
+                        One(Disposition.Observed, "Payroll.QuickEntry"), expected, null, undeclared, negated);
                     Assert.Equal(negated, Cell(compared).Matched);
                     Assert.Equal(negated, ObservedComparison.Satisfied(compared, expected));
                 }
@@ -196,12 +196,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         {
             ImmutableArray<string> expected = ImmutableArray.Create("ready");
             ImmutableArray<CommandDetail> compared = ObservedComparison.Compare(
-                One(Disposition.Observed, "ready"), expected);
+                One(Disposition.Observed, "ready"), expected, null);
             Assert.True(Cell(compared).Matched);
             Assert.Equal(ObservedComparison.Matcher, Cell(compared).Matcher);
             Assert.Equal("ordinal-equals", ObservedComparison.Matcher);
             Assert.Equal("ready", Cell(compared).ProtectedExpected);
-            Assert.False(Cell(ObservedComparison.Compare(One(Disposition.Observed, "loading"), expected)).Matched);
+            Assert.False(Cell(ObservedComparison.Compare(One(Disposition.Observed, "loading"), expected, null)).Matched);
         }
 
         //◆ Both text probes take the fixed true this owner states, exactly as a visibility read does, and every
@@ -221,12 +221,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     ImmutableArray<string>.Empty)));
                 ImmutableArray<string> fixedTrue = ObservedComparison.Expected(probe,
                     ImmutableArray<string>.Empty);
-                Assert.True(Cell(ObservedComparison.Compare(One(Disposition.Observed, "true"), fixedTrue)).Matched);
-                Assert.False(Cell(ObservedComparison.Compare(One(Disposition.Observed, "false"), fixedTrue)).Matched);
+                Assert.True(Cell(ObservedComparison.Compare(One(Disposition.Observed, "true"), fixedTrue, null)).Matched);
+                Assert.False(Cell(ObservedComparison.Compare(One(Disposition.Observed, "false"), fixedTrue, null)).Matched);
                 //◆ An unread cell satisfies the fixed value under no polarity either: a probe that never ran is
                 //◆ not a probe that answered false.
-                Assert.False(Cell(ObservedComparison.Compare(One(Disposition.Absent, null), fixedTrue)).Matched);
-                Assert.False(Cell(ObservedComparison.Compare(One(Disposition.Unavailable, null), fixedTrue)).Matched);
+                Assert.False(Cell(ObservedComparison.Compare(One(Disposition.Absent, null), fixedTrue, null)).Matched);
+                Assert.False(Cell(ObservedComparison.Compare(One(Disposition.Unavailable, null), fixedTrue, null)).Matched);
             }
             var visibility = new BrowserReadSelection(BrowserReadKind.Visibility, null, null,
                 ImmutableArray<string>.Empty);
@@ -251,7 +251,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void Compare_KeepsABlankPartialCellAsEquality_BesideLiteralAndPatternCellsInOneRow()
         {
-            ImmutableArray<string> expected = ImmutableArray.Create("", "ice Hop", "^[0-9]{2}$", "unread");
+            ImmutableArray<string> expected = ImmutableArray.Create("", "ace Hop", "^[0-9]{2}$", "unread");
             ImmutableArray<bool> flags = ImmutableArray.Create(false, false, true, false);
             ImmutableArray<TextPatternDecision> decisions = ImmutableArray.Create(
                 TextPatternDecision.Undecided, TextPatternDecision.Undecided,
@@ -261,8 +261,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             //◆ Contains would have got wrong.
             ImmutableArray<CommandDetail> row = Row(new[] { "", "Grace Hopper", "88", null },
                 new[] { Disposition.Observed, Disposition.Observed, Disposition.Observed, Disposition.Absent });
-            ImmutableArray<CommandDetail> compared = ObservedComparison.Compare(row, expected,
-                MatchRule.Contains, false, flags, decisions, Table);
+            ImmutableArray<CommandDetail> compared = ObservedComparison.Compare(row, expected, Table,
+                MatchRule.Contains, false, flags, decisions);
             ImmutableArray<ComparisonCell> cells = Assert.Single(compared).Cells;
             Assert.True(cells[0].Matched);
             Assert.Equal(ObservedComparison.Matcher, cells[0].Matcher);
@@ -278,7 +278,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.False(Assert.Single(ObservedComparison.Compare(
                 Row(new[] { "x", "Grace Hopper", "88", "unread" },
                     new[] { Disposition.Observed, Disposition.Observed, Disposition.Observed, Disposition.Observed }),
-                expected, MatchRule.Contains, false, flags, decisions, Table)).Cells[0].Matched);
+                expected, Table, MatchRule.Contains, false, flags, decisions)).Cells[0].Matched);
 
             //◆ And an undecided pattern cell is not a mismatch: it matches under neither polarity, so a negated
             //◆ pattern can never pass on it.
@@ -286,18 +286,18 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.False(Assert.Single(ObservedComparison.Compare(
                     Row(new[] { "", "Grace Hopper", "88", "unread" },
                         new[] { Disposition.Observed, Disposition.Observed, Disposition.Observed, Disposition.Observed }),
-                    expected, MatchRule.Contains, negated, flags,
+                    expected, Table, MatchRule.Contains, negated, flags,
                     ImmutableArray.Create(TextPatternDecision.Undecided, TextPatternDecision.Undecided,
-                        TextPatternDecision.Undecided, TextPatternDecision.Undecided), Table)).Cells[2].Matched);
+                        TextPatternDecision.Undecided, TextPatternDecision.Undecided))).Cells[2].Matched);
 
             //◆ A scalar row is untouched: its blank expected value still compares by whatever rule it states,
             //◆ and with no flags at all the whole comparison is exactly what it was before patterns existed.
             ImmutableArray<CommandDetail> scalar = ObservedComparison.Compare(
-                One(Disposition.Observed, ""), ImmutableArray.Create(""));
+                One(Disposition.Observed, ""), ImmutableArray.Create(""), Scalar);
             Assert.True(Cell(scalar).Matched);
             Assert.Equal(ObservedComparison.Matcher, Cell(scalar).Matcher);
             Assert.False(Cell(ObservedComparison.Compare(One(Disposition.Observed, "x"),
-                ImmutableArray.Create(""))).Matched);
+                ImmutableArray.Create(""), Scalar)).Matched);
 
             //◆ And a scalar row's blank Contains keeps the documented literal meaning: it holds of ANY value,
             //◆ including a nonempty one, and records the rule it actually applied rather than equality. This is
@@ -305,22 +305,22 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             foreach (string observedText in new[] { "", "x" })
             {
                 ImmutableArray<CommandDetail> blank = ObservedComparison.Compare(
-                    One(Disposition.Observed, observedText), ImmutableArray.Create(""), MatchRule.Contains,
-                    false, default(ImmutableArray<bool>), default(ImmutableArray<TextPatternDecision>), Scalar);
+                    One(Disposition.Observed, observedText), ImmutableArray.Create(""), Scalar,
+                    MatchRule.Contains);
                 Assert.True(Cell(blank).Matched);
                 Assert.Equal(ObservedComparison.ContainsMatcher, Cell(blank).Matcher);
                 //◆ Under the negated polarity it therefore holds of nothing, which is the same rule read back.
                 ImmutableArray<CommandDetail> negatedBlank = ObservedComparison.Compare(
-                    One(Disposition.Observed, observedText), ImmutableArray.Create(""), MatchRule.Contains,
-                    true, default(ImmutableArray<bool>), default(ImmutableArray<TextPatternDecision>), Scalar);
+                    One(Disposition.Observed, observedText), ImmutableArray.Create(""), Scalar,
+                    MatchRule.Contains, true);
                 Assert.False(Cell(negatedBlank).Matched);
                 Assert.Equal(ObservedComparison.NotContainsMatcher, Cell(negatedBlank).Matcher);
             }
 
-            //◆ No selection at all narrows nothing either, so every caller written before this distinction
-            //◆ existed keeps the rule it stated.
+            //◆ A comparison describing no read at all states its selection as null, deliberately, and narrows
+            //◆ nothing. The parameter carries no default, so no caller can lose the table rule by omitting it.
             Assert.True(Cell(ObservedComparison.Compare(One(Disposition.Observed, "x"),
-                ImmutableArray.Create(""), MatchRule.Contains)).Matched);
+                ImmutableArray.Create(""), null, MatchRule.Contains)).Matched);
         }
 
         //◆ The two selections this comparison distinguishes, each stating only its kind, which is all the

@@ -1216,9 +1216,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◆ the engine about a position and had nothing established there concludes NOTHING when its cut expires:
         //◆ the page was read and the value observed, but what the row asked of it was never settled, so a
         //◆ mismatch at expiry would be a claim no evaluation supports.
+        //◆ A WAIT is no exception. WaitExpired is not neutral on its own: what an expiry means is the authored
+        //◆ line's own policy, and under every WaitIntent but Neutral that policy reduces WaitExpired to a
+        //◆ definite failure -- so an engine that answered nothing would arrive there as a proven negative.
         //◆ The literal expiry law beside it is untouched, which is the behaviour real runs depend on: a literal
         //◆ verification that expired is Failed whether its value mismatched OR would have matched, and a
-        //◆ standalone wait that expired is still WaitExpired. Every leg still states the expired budget itself,
+        //◆ literal wait that expired is still WaitExpired. Every leg still states the expired budget itself,
         //◆ because the caller's own execution-deadline rule reads that fact.
         //◇ The clock is advanced INSIDE the observe call, so the budget ends after the page was read and before
         //◇ the comparison -- the one ordering in which the old rule turned an unestablished reading into a
@@ -1268,20 +1271,40 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.True(literal.BudgetExpired);
             }
 
-            //◆ And a standalone wait keeps WaitExpired even with an undecided pattern: that conclusion already
-            //◆ claims only that the wait expired, so it asserts nothing about the comparison.
+            //◆ A WAIT whose pattern was never asked concludes nothing either. Its own flags make it a typed
+            //◆ regex wait, which this box's accepted layout admits on TextContent, and WaitExpired there is not
+            //◆ a neutral statement: the authored line reduces it to a definite failure under every WaitIntent
+            //◆ but Neutral, so an engine that answered nothing must not reach that reduction.
             page.OnObserve = call =>
             {
                 world.Clock.Advance(Budget + TimeSpan.FromSeconds(1));
                 return ScriptedPage.Observation(ProviderOperationStatus.Completed, "ready");
             };
-            EffectFacts waited = world.Pages.Perform(new PerformRequest(session, CommandIntent.WaitCondition,
-                "#status", null, ImmutableArray.Create("^ready$"), null, TimeSpan.FromMilliseconds(10),
-                world.Cut(Budget), text, false, MatchRule.OrdinalEquals, false,
-                ImmutableArray.Create(true)), CancellationToken.None);
-            Assert.Equal(EffectStatus.Concluded, waited.Status);
-            Assert.Equal(ObjectiveResultKind.WaitExpired, waited.Conclusion);
+            EffectFacts waited = world.Pages.Perform(PatternWait(world, session, text,
+                ImmutableArray.Create("^ready$"), ImmutableArray.Create(true), TimeSpan.FromMilliseconds(10),
+                Budget), CancellationToken.None);
+            Assert.Equal(EffectStatus.CompletionUnknown, waited.Status);
+            Assert.Null(waited.Conclusion);
             Assert.True(waited.BudgetExpired);
+
+            //◆ The same wait with no flags at all is a LITERAL wait, and it keeps WaitExpired exactly as it
+            //◆ always had. One variable differs between this leg and the one above -- whether the row's value is
+            //◆ read as a pattern -- so the change above cannot be reaching ordinary waits.
+            EffectFacts literalWait = world.Pages.Perform(PatternWait(world, session, text,
+                ImmutableArray.Create("^ready$"), default(ImmutableArray<bool>), TimeSpan.FromMilliseconds(10),
+                Budget), CancellationToken.None);
+            Assert.Equal(EffectStatus.Concluded, literalWait.Status);
+            Assert.Equal(ObjectiveResultKind.WaitExpired, literalWait.Conclusion);
+            Assert.True(literalWait.BudgetExpired);
+        }
+
+        //◆ One polling wait on a text read, with or without a pattern vector.
+        private static PerformRequest PatternWait(PageLifecycleWorld world, SessionRef session,
+            BrowserReadSelection selection, ImmutableArray<string> expected, ImmutableArray<bool> flags,
+            TimeSpan interval, TimeSpan bound)
+        {
+            return new PerformRequest(session, CommandIntent.WaitCondition, "#status", null, expected, null,
+                interval, world.Cut(bound), selection, false, MatchRule.OrdinalEquals, false, flags);
         }
 
         //◆ The reading that closes a pattern evaluation is taken AFTER the engine, and if it cannot be taken
@@ -1324,6 +1347,99 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "ready");
             Assert.Equal(ObjectiveResultKind.Succeeded, world.Pages.Perform(Patterned(world, session, text,
                 ImmutableArray.Create("^ready$"), false), CancellationToken.None).Conclusion);
+        }
+
+        //◆ A polling regex wait whose engine ACTUALLY timed out concludes nothing when the budget then ends, and
+        //◆ the same wait whose engine answered concludes WaitExpired. That is the whole distinction: not whether
+        //◆ a wait expired, but whether the thing it was waiting on was ever decided. A wait reduced to a
+        //◆ definite failure on an answer the engine never gave is the hole this closes.
+        //◆ A LATER settled read governs, because the answer is the last read's: a poll whose pattern timed out
+        //◆ followed by a poll that settled a real mismatch is a known negative and stays WaitExpired. Nothing
+        //◆ accumulates, so one slow poll cannot make a decided wait unestablished.
+        //◇ Three legs over one arrangement, each ending by the cut and differing in ONE thing. The timeout is a
+        //◇ real catastrophic backtracker against a real non-matching value under the engine's own ceiling, with
+        //◇ the operation cut still wide open -- so it is the engine that failed to answer, not the budget that
+        //◇ ran out before it was asked, which is the other case and has its own Fact above. The budget then ends
+        //◇ while the operation waits between polls, so the provider use is refused rather than re-read, and the
+        //◇ answer rests on the last poll that actually happened. No sleep and no clock ordinal is used.
+        [Fact]
+        public void PageLifecycle_ConcludesNothingForATimedOutRegexWait_AndStillExpiresOneThatWasAnswered()
+        {
+            var text = new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                ImmutableArray<string>.Empty);
+            const string Catastrophic = "^(a+)+$";
+            string undecidable = new string('a', 40) + "!";
+            TimeSpan interval = TimeSpan.FromMilliseconds(100);
+            TimeSpan bound = TimeSpan.FromSeconds(1);
+
+            //◆ Every poll's engine times out, and the budget ends between polls: unestablished, with the expired
+            //◆ budget still stated and no conclusion of any kind.
+            {
+                var world = World();
+                var page = new ScriptedPage(world.Log, "page1");
+                page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, undecidable);
+                world.Chrome.Prepare(page);
+                SessionRef session = world.Established();
+                var run = new Background<EffectFacts>(() => world.Pages.Perform(PatternWait(world, session, text,
+                    ImmutableArray.Create(Catastrophic), ImmutableArray.Create(true), interval, bound),
+                    CancellationToken.None));
+                world.Clock.AwaitArmed(interval, 1);
+                world.Clock.Advance(bound);
+                EffectFacts timedOut = run.Result();
+                Assert.Equal(EffectStatus.CompletionUnknown, timedOut.Status);
+                Assert.Null(timedOut.Conclusion);
+                Assert.True(timedOut.BudgetExpired);
+                //◆ The page was read and the value observed; what the row asked about it was never decided.
+                Assert.True(timedOut.CompletionObserved);
+                Assert.False(Assert.Single(Assert.Single(timedOut.Details).Cells).Matched);
+                Assert.Equal(undecidable, Assert.Single(Assert.Single(timedOut.Details).Cells).ProtectedObserved);
+            }
+
+            //◆ One variable changed: a LATER poll settles a real mismatch. The wait expires as it always did,
+            //◆ because a settled read followed by the budget ending is a known negative.
+            {
+                var world = World();
+                var page = new ScriptedPage(world.Log, "page1");
+                page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed,
+                    call.Index == 1 ? undecidable : "b");
+                world.Chrome.Prepare(page);
+                SessionRef session = world.Established();
+                var run = new Background<EffectFacts>(() => world.Pages.Perform(PatternWait(world, session, text,
+                    ImmutableArray.Create(Catastrophic), ImmutableArray.Create(true), interval, bound),
+                    CancellationToken.None));
+                //◆ The first advance leaves the cut open, so a second poll really happens; the second ends it.
+                world.Clock.AwaitArmed(interval, 1);
+                world.Clock.Advance(interval);
+                world.Clock.AwaitArmed(interval, 2);
+                world.Clock.Advance(bound);
+                EffectFacts settled = run.Result();
+                Assert.Equal(EffectStatus.Concluded, settled.Status);
+                Assert.Equal(ObjectiveResultKind.WaitExpired, settled.Conclusion);
+                Assert.True(settled.BudgetExpired);
+                //◆ Two real polls, neither satisfied, and the last one's own observed value is the recorded one.
+                Assert.Equal(2, settled.Polls.Length);
+                Assert.All(settled.Polls, poll => Assert.False(poll.Satisfied));
+                Assert.Equal("b", Assert.Single(Assert.Single(settled.Details).Cells).ProtectedObserved);
+            }
+
+            //◆ And the literal wait this change must not reach: the same spelling, read as text rather than as a
+            //◆ pattern, never matching, ending the same way. WaitExpired, exactly as before.
+            {
+                var world = World();
+                var page = new ScriptedPage(world.Log, "page1");
+                page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, undecidable);
+                world.Chrome.Prepare(page);
+                SessionRef session = world.Established();
+                var run = new Background<EffectFacts>(() => world.Pages.Perform(PatternWait(world, session, text,
+                    ImmutableArray.Create(Catastrophic), default(ImmutableArray<bool>), interval, bound),
+                    CancellationToken.None));
+                world.Clock.AwaitArmed(interval, 1);
+                world.Clock.Advance(bound);
+                EffectFacts literal = run.Result();
+                Assert.Equal(EffectStatus.Concluded, literal.Status);
+                Assert.Equal(ObjectiveResultKind.WaitExpired, literal.Conclusion);
+                Assert.True(literal.BudgetExpired);
+            }
         }
 
         //◆ A multi-cell row one of whose positions was never decided is unestablished as a whole, however well

@@ -330,8 +330,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     //◆ The read's own typed selection goes with them, because one narrowing of a stated rule is
                     //◆  a collection row's alone and the comparison owner has no other way to know which it is.
                     ImmutableArray<CommandDetail> details = ObservedComparison.Compare(observed.Details, expected,
-                        request.Match, request.Negated, request.ExpectedPatternFlags, decisions,
-                        request.ReadSelection);
+                        request.ReadSelection, request.Match, request.Negated, request.ExpectedPatternFlags,
+                        decisions);
                     //◆ A pure read has no expectation to satisfy, so it qualifies on the observation's own shape
                     //◆  instead; every comparing read keeps the one matcher rule.
                     satisfied = status == ProviderOperationStatus.Completed
@@ -530,17 +530,22 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp, closing.Timestamp), cancellation.IsCancellationRequested);
             //◆ An expired cut concludes this operation, and for a verification that conclusion is Failed: the
             //◆  budget ran out without the comparison holding, which is the established law and is exactly what
-            //◆  an unread, unreachable or mismatching page gives. A standalone wait says so as WaitExpired.
+            //◆  an unread, unreachable or mismatching page gives. A wait says so as WaitExpired.
             //◆ The ONE exception is an operation whose last read asked the engine about a position and got
             //◆  nothing back. There the budget ending says nothing about the row: the page was read and the
             //◆  value observed, but what was asked of it was never decided, under either polarity. Concluding
             //◆  Failed would record a mismatch that was never established, so it stays this box's own existing
             //◆  uncertainty -- still carrying the observation, the polls and the expired budget itself.
-            //◆ A wait is NOT excepted: WaitExpired already claims only that the wait expired.
+            //◆ The exception covers a WAIT too, and must. WaitExpired is not neutral on its own: what an expiry
+            //◆  MEANS is the authored line's own policy, and under every WaitIntent but Neutral that policy
+            //◆  reduces WaitExpired to a definite continuation-permitted failure. So an engine that answered
+            //◆  nothing would arrive there as a proven negative. This box states no policy and takes none away;
+            //◆  it declines to conclude what was never decided, and the authored owner keeps its own reduction.
             //◇ Literal reading is untouched by construction: Undecided is set only where an engine was asked,
-            //◇  and a literal row asks none, so an ordinary verification's own expiry law is the one above.
+            //◇  and a literal row asks none, so an ordinary verification's and an ordinary wait's expiry law
+            //◇  are both exactly the one above.
             if (end == CutEnd.Expired)
-                return course.Undecided && !course.Wait
+                return course.Undecided
                     ? Effect(course, EffectStatus.CompletionUnknown, closing.Observed, budgetExpired: true)
                     : Effect(course, EffectStatus.Concluded, closing.Observed, course.Wait ? ObjectiveResultKind.WaitExpired : ObjectiveResultKind.Failed, budgetExpired: true);
             if (!course.ProviderWork)

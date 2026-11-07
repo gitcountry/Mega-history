@@ -4090,18 +4090,26 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 int lastCharAt = 9 + (RecordFactPayloads.FormatId.Length - 1) * 2;
                 byte[] older = new byte[current.Length];
                 for (int i = 0; i < current.Length; i++) older[i] = current[i];
-                Assert.Equal((byte)'6', older[lastCharAt]);
+                //◆ The head the writer just wrote states the WRITE format, so that is what this byte must be.
+                //◇ Taken from the constant rather than written out, because a hard-coded character here is a
+                //◇ claim about which version is current and it goes stale silently on the next bump -- which is
+                //◇ exactly what happened: it said '6' after the write format became v7.
+                Assert.Equal((byte)RecordFactPayloads.FormatId[RecordFactPayloads.FormatId.Length - 1],
+                    older[lastCharAt]);
                 //◆ Each retained version is read, and is read AS that version: these are the heads older builds
-                //◆ wrote, so each establishes its stream rather than refusing it.
-                older[lastCharAt] = (byte)'5';
-                Assert.True(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(older)).Valid);
-                Assert.False(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(older)).UnsupportedFormat);
-                older[lastCharAt] = (byte)'4';
-                Assert.True(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(older)).Valid);
-                Assert.False(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(older)).UnsupportedFormat);
-                older[lastCharAt] = (byte)'3';
-                Assert.True(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(older)).Valid);
-                Assert.False(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(older)).UnsupportedFormat);
+                //◆ wrote, so each establishes its stream rather than refusing it. The set comes from this unit's
+                //◆ own retained constants, so a version that becomes retained joins this leg instead of being
+                //◆ left untested -- V6 was left untested that way.
+                foreach (string retained in new[] { RecordFactPayloads.RetainedFormatId,
+                    RecordFactPayloads.PriorRetainedFormatId, RecordFactPayloads.EarlierRetainedFormatId,
+                    RecordFactPayloads.EarliestFormatId })
+                {
+                    Assert.Equal(RecordFactPayloads.FormatId.Length, retained.Length);
+                    older[lastCharAt] = (byte)retained[retained.Length - 1];
+                    Assert.True(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(older)).Valid);
+                    Assert.False(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(older))
+                        .UnsupportedFormat);
+                }
                 older[lastCharAt] = (byte)'2';
                 //◆ Fail closed on the stated version alone: no field is defaulted, and a version this cut does not
                 //◆ establish is never read as the nearer of the two it does.

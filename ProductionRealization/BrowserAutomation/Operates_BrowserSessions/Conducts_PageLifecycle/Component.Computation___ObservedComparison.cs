@@ -116,13 +116,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  Protocol's to call: this owner keeps the one pairing law and reads a decision rather than making it.
         //◆  An Undecided position is not a mismatch, so it matches under NEITHER polarity -- the same rule an
         //◆  unread cell already has, which is what stops an unestablished reading becoming a negated pass.
-        //◆ selection is the read's own typed selection, supplied so Literal can tell a collection row from a
-        //◆  scalar one. Absent it, no rule is narrowed, which is the behaviour every read had before patterns.
+        //◆ selection is the read's own typed selection, which Literal needs to tell a collection row from a
+        //◆  scalar one. It is REQUIRED and takes no default: a caller that omitted it would silently lose the
+        //◆  collection row's blank-cell rule, and losing a rule by omission is the one mistake this signature
+        //◆  can prevent. A null states, deliberately, that no read is being described and nothing is narrowed.
         internal static ImmutableArray<CommandDetail> Compare(ImmutableArray<CommandDetail> observed,
-            ImmutableArray<string> expected, MatchRule rule = MatchRule.OrdinalEquals, bool negated = false,
+            ImmutableArray<string> expected, BrowserReadSelection selection,
+            MatchRule rule = MatchRule.OrdinalEquals, bool negated = false,
             ImmutableArray<bool> patternFlags = default(ImmutableArray<bool>),
-            ImmutableArray<TextPatternDecision> patternDecisions = default(ImmutableArray<TextPatternDecision>),
-            BrowserReadSelection selection = null)
+            ImmutableArray<TextPatternDecision> patternDecisions = default(ImmutableArray<TextPatternDecision>))
         {
             if (observed.IsDefault) return ImmutableArray<CommandDetail>.Empty;
             if (expected.IsDefault || expected.Length == 0) return observed;
