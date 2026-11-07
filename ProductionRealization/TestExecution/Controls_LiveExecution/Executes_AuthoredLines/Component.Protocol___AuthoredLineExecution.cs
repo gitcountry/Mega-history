@@ -562,7 +562,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 new SessionRef(reference.ExecutionId, current.SessionId, current.Occurrence), line.Intent,
                 line.Target, line.ProtectedValue, ExpectedValuesOf(line), attempt,
                 singleObservation ? TimeSpan.Zero : VerificationPollInterval,
-                lineCut, line.ReadSelection, singleObservation, meaning.Match, meaning.Negated), cancellation);
+                lineCut, line.ReadSelection, singleObservation, meaning.Match, meaning.Negated,
+                meaning.ExpectedPatternFlags), cancellation);
             if (answer == null) return Unanswered(!readOnly, arrival);
             CommandObservations observations = new CommandObservations(answer.ProviderCode,
                 Details(answer.Details), Diagnostics(answer.Diagnostics), answer.DiagnosticsCollection,

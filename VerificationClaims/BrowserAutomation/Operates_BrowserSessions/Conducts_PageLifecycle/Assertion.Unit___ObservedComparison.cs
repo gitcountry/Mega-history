@@ -239,6 +239,94 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
+        //◆ A collection row may ask for partial literal matching, and in that mode an EMPTY authored cell still
+        //◆ compares by equality: "contains nothing" holds of every value, so a blank cell would otherwise assert
+        //◆ nothing at all. A nonempty cell in the same row is a real substring test, and a flagged cell is the
+        //◆ pattern. A scalar row's blank cell is untouched by any of this.
+        //◇ One row carries all four cases at once -- blank, nonempty literal, pattern, and an unread cell --
+        //◇ because the whole point is that they coexist in one row and that one of them failing fails the row.
+        [Fact]
+        public void Compare_KeepsABlankPartialCellAsEquality_BesideLiteralAndPatternCellsInOneRow()
+        {
+            ImmutableArray<string> expected = ImmutableArray.Create("", "ice Hop", "^[0-9]{2}$", "unread");
+            ImmutableArray<bool> flags = ImmutableArray.Create(false, false, true, false);
+            ImmutableArray<TextPatternDecision> decisions = ImmutableArray.Create(
+                TextPatternDecision.Undecided, TextPatternDecision.Undecided,
+                TextPatternDecision.Matched, TextPatternDecision.Undecided);
+
+            //◆ An empty observed cell satisfies the blank one; a different value does not, which is exactly what
+            //◆ Contains would have got wrong.
+            ImmutableArray<CommandDetail> row = Row(new[] { "", "Grace Hopper", "88", null },
+                new[] { Disposition.Observed, Disposition.Observed, Disposition.Observed, Disposition.Absent });
+            ImmutableArray<CommandDetail> compared = ObservedComparison.Compare(row, expected,
+                MatchRule.Contains, false, flags, decisions);
+            ImmutableArray<ComparisonCell> cells = Assert.Single(compared).Cells;
+            Assert.True(cells[0].Matched);
+            Assert.Equal(ObservedComparison.Matcher, cells[0].Matcher);
+            Assert.True(cells[1].Matched);
+            Assert.Equal(ObservedComparison.ContainsMatcher, cells[1].Matcher);
+            Assert.True(cells[2].Matched);
+            Assert.Equal(ObservedComparison.PatternMatcher, cells[2].Matcher);
+            //◆ The unread cell matches under neither rule, so the row as a whole is not satisfied.
+            Assert.False(cells[3].Matched);
+            Assert.False(ObservedComparison.Satisfied(compared, expected));
+
+            //◆ A nonempty observed value does NOT satisfy a blank partial cell.
+            Assert.False(Assert.Single(ObservedComparison.Compare(
+                Row(new[] { "x", "Grace Hopper", "88", "unread" },
+                    new[] { Disposition.Observed, Disposition.Observed, Disposition.Observed, Disposition.Observed }),
+                expected, MatchRule.Contains, false, flags, decisions)).Cells[0].Matched);
+
+            //◆ And an undecided pattern cell is not a mismatch: it matches under neither polarity, so a negated
+            //◆ pattern can never pass on it.
+            foreach (bool negated in new[] { false, true })
+                Assert.False(Assert.Single(ObservedComparison.Compare(
+                    Row(new[] { "", "Grace Hopper", "88", "unread" },
+                        new[] { Disposition.Observed, Disposition.Observed, Disposition.Observed, Disposition.Observed }),
+                    expected, MatchRule.Contains, negated, flags,
+                    ImmutableArray.Create(TextPatternDecision.Undecided, TextPatternDecision.Undecided,
+                        TextPatternDecision.Undecided, TextPatternDecision.Undecided))).Cells[2].Matched);
+
+            //◆ A scalar row is untouched: its blank expected value still compares by whatever rule it states,
+            //◆ and with no flags at all the whole comparison is exactly what it was before patterns existed.
+            ImmutableArray<CommandDetail> scalar = ObservedComparison.Compare(
+                One(Disposition.Observed, ""), ImmutableArray.Create(""));
+            Assert.True(Cell(scalar).Matched);
+            Assert.Equal(ObservedComparison.Matcher, Cell(scalar).Matcher);
+            Assert.False(Cell(ObservedComparison.Compare(One(Disposition.Observed, "x"),
+                ImmutableArray.Create(""))).Matched);
+        }
+
+        //◆ The paired observed values this owner's one pairing rule produces, which is what lets the Protocol
+        //◆ evaluate only the pattern positions without a second pairing rule of its own.
+        [Fact]
+        public void PairedValues_AnswersTheObservedTextPerExpectedPosition_AndNullWhereNothingWasRead()
+        {
+            ImmutableArray<string> expected = ImmutableArray.Create("a", "b", "c");
+            ImmutableArray<string> paired = ObservedComparison.PairedValues(
+                Row(new[] { "one", null, "three" },
+                    new[] { Disposition.Observed, Disposition.Absent, Disposition.Observed }), expected);
+            Assert.Equal(3, paired.Length);
+            Assert.Equal("one", paired[0]);
+            Assert.Null(paired[1]);
+            Assert.Equal("three", paired[2]);
+            //◆ A position no cell reached is null, not an empty string, so the engine is never asked about it.
+            Assert.Null(ObservedComparison.PairedValues(One(Disposition.Observed, "only"), expected)[1]);
+            //◆ No expectation at all pairs nothing.
+            Assert.Empty(ObservedComparison.PairedValues(One(Disposition.Observed, "only"),
+                ImmutableArray<string>.Empty));
+        }
+
+        //◆ One detail carrying these cells in order, each with its own observation.
+        private static ImmutableArray<CommandDetail> Row(string[] observed, Disposition[] observations)
+        {
+            var cells = new ComparisonCell[observed.Length];
+            for (int at = 0; at < observed.Length; at++)
+                cells[at] = new ComparisonCell(0, "c" + at, null, observations[at], observed[at], null, false);
+            return ImmutableArray.Create(new CommandDetail("r1", null, "observe", Disposition.Observed, null,
+                ImmutableArray.Create(cells)));
+        }
+
         private static ImmutableArray<CommandDetail> One(Disposition observation, string observed)
         {
             var cell = new ComparisonCell(0, "value", null, observation, observed, null, false);

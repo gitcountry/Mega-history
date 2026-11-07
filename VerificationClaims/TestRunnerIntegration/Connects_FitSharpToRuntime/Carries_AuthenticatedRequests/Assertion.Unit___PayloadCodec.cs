@@ -81,6 +81,15 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             return ImmutableArray.Create(bytes);
         }
 
+        //◆ One property verification carrying these expected values and this pattern vector.
+        private static AuthoredLine Flagged(ImmutableArray<string> expected, ImmutableArray<bool> flags)
+        {
+            return new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t",
+                "p", expected, null, null, default(ImmutableArray<string>), null,
+                new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty),
+                true, MatchRule.OrdinalEquals, false, flags);
+        }
+
         private static ImmutableArray<byte> Changed(byte[] bytes, int at, byte value)
         {
             byte[] copy = (byte[])bytes.Clone();
@@ -323,6 +332,48 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(BrowserReadKind.Attribute, older.Kind);
             Assert.Null(older.ProbeValue);
             Assert.Null(older.ProbeText);
+
+            //◆ The pattern vector crosses this version as one presence flag and then exactly one flag per
+            //◆ expected value, with no count beside them: the expected values already carry the one count, so a
+            //◆ two-value line's present vector is exactly two bytes longer than its absent one.
+            var twoValues = ImmutableArray.Create("^a$", "b");
+            AuthoredLine flagged = Flagged(twoValues, ImmutableArray.Create(true, false));
+            AuthoredLine plain = Flagged(twoValues, default(ImmutableArray<bool>));
+            ImmutableArray<byte> flaggedBytes = Codec.EncodeExecute(new ExecuteRequest(null, "id", flagged));
+            ImmutableArray<byte> plainBytes = Codec.EncodeExecute(new ExecuteRequest(null, "id", plain));
+            Assert.False(flaggedBytes.IsDefault);
+            Assert.Equal(plainBytes.Length + 2, flaggedBytes.Length);
+            AuthoredLine flaggedBack = Codec.DecodeExecute(flaggedBytes, "id").Line;
+            Assert.Equal(new[] { true, false }, flaggedBack.ExpectedPatternFlags);
+            Assert.Equal(twoValues, flaggedBack.ExpectedValues);
+            //◆ A line stating no pattern reads back all-literal, and its own last byte is the absent presence
+            //◆ flag: nothing of a pattern is sought in it.
+            Assert.True(Codec.DecodeExecute(plainBytes, "id").Line.ExpectedPatternFlags.IsDefault);
+            Assert.Equal(0, plainBytes[plainBytes.Length - 1]);
+
+            //◆ A noncanonical flag byte is no request, and so is a vector truncated inside itself.
+            byte[] corrupt = flaggedBytes.ToArray();
+            corrupt[corrupt.Length - 1] = 2;
+            Assert.Null(Codec.DecodeExecute(Of(corrupt), "id"));
+            corrupt = flaggedBytes.ToArray();
+            corrupt[corrupt.Length - 3] = 2;
+            Assert.Null(Codec.DecodeExecute(Of(corrupt), "id"));
+            for (int length = flaggedBytes.Length - 3; length < flaggedBytes.Length; length++)
+                Assert.Null(Codec.DecodeExecute(Cut(flaggedBytes.ToArray(), length), "id"));
+            //◆ Claiming a vector where none follows is a truncated request, not an empty vector.
+            byte[] claimed = plainBytes.ToArray();
+            claimed[claimed.Length - 1] = 1;
+            Assert.Null(Codec.DecodeExecute(Of(claimed), "id"));
+
+            //◆ The writer refuses a vector whose length disagrees with the expected values rather than writing
+            //◆ a shape its own reader would have to reject.
+            foreach (ImmutableArray<bool> wrong in new[]
+            {
+                ImmutableArray.Create(true), ImmutableArray.Create(true, false, true),
+                ImmutableArray<bool>.Empty
+            })
+                Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id",
+                    Flagged(twoValues, wrong))).IsDefault);
 
             //◆ The appended selector-count kind crosses this version and adds no field: a counting selection
             //◆ carries not one byte more than any other non-probe kind, so it encodes to the same length as the

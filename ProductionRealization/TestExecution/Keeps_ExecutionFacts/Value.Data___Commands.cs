@@ -80,7 +80,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             BrowserReadSelection readSelection,
             bool singleObservation = false,
             MatchRule match = MatchRule.OrdinalEquals,
-            bool negated = false)
+            bool negated = false,
+            ImmutableArray<bool> expectedPatternFlags = default(ImmutableArray<bool>))
         {
             AuthoredId = authoredId;
             Row = row;
@@ -100,6 +101,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             SingleObservation = singleObservation;
             Match = match;
             Negated = negated;
+            ExpectedPatternFlags = expectedPatternFlags;
         }
         public string AuthoredId { get; }
         public int Row { get; }
@@ -129,6 +131,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         //◆  polarity. A row carrying no comparison at all leaves both at their defaults.
         public MatchRule Match { get; }
         public bool Negated { get; }
+        //◆ Which of this row's expected values are patterns rather than literals, aligned by position and frozen
+        //◆  with the rest of its meaning. The pattern text stays in the expected value itself, so what a recorded
+        //◆  row asked for is readable from the row: the same spelling read as a literal and read as a pattern are
+        //◆  two different requests, and the raw authored cells are still in OriginalFields either way.
+        //◆ Default means every value is a literal, which is what every row written before this format carried.
+        public ImmutableArray<bool> ExpectedPatternFlags { get; }
     }
 
     public sealed class ObservedSession

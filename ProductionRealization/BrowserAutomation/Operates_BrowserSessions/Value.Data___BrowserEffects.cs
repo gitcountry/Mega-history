@@ -23,8 +23,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 
     public sealed class PerformRequest
     {
-        public PerformRequest(SessionRef session, CommandIntent intent, string authoredTarget, string value, ImmutableArray<string> expectedValues, EffectAttempt attempt, TimeSpan pollInterval, MonotonicCut cut, BrowserReadSelection readSelection, bool singleObservation = false, MatchRule match = MatchRule.OrdinalEquals, bool negated = false)
-        { Session = session; Intent = intent; AuthoredTarget = authoredTarget; Value = value; ExpectedValues = expectedValues; Attempt = attempt; PollInterval = pollInterval; Cut = cut; ReadSelection = readSelection; SingleObservation = singleObservation; Match = match; Negated = negated; }
+        public PerformRequest(SessionRef session, CommandIntent intent, string authoredTarget, string value, ImmutableArray<string> expectedValues, EffectAttempt attempt, TimeSpan pollInterval, MonotonicCut cut, BrowserReadSelection readSelection, bool singleObservation = false, MatchRule match = MatchRule.OrdinalEquals, bool negated = false, ImmutableArray<bool> expectedPatternFlags = default(ImmutableArray<bool>))
+        { Session = session; Intent = intent; AuthoredTarget = authoredTarget; Value = value; ExpectedValues = expectedValues; Attempt = attempt; PollInterval = pollInterval; Cut = cut; ReadSelection = readSelection; SingleObservation = singleObservation; Match = match; Negated = negated; ExpectedPatternFlags = expectedPatternFlags; }
         public SessionRef Session { get; }
         public CommandIntent Intent { get; }
         public string AuthoredTarget { get; }
@@ -42,6 +42,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆  supplies their defaults and is refused if it does not.
         public MatchRule Match { get; }
         public bool Negated { get; }
+        //◆ Which expected values this operation carries as patterns rather than literals, aligned by position.
+        //◆  The pattern text is in the expected value itself; nothing of it reaches the page provider, which
+        //◆  receives no expected value at all. Default means every value is a literal.
+        public ImmutableArray<bool> ExpectedPatternFlags { get; }
         public TimeSpan PollInterval { get; }
         //◆ the line's one original cut, stamped from its arrival: Bound is the operation's whole budget,
         //◆  never restarted, extended or recomputed by this box.

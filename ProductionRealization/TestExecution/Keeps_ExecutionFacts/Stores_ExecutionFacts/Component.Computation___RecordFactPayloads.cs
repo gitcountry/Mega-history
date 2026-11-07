@@ -23,11 +23,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆ The exact version text of each RecordFormat, as stated in a stream's own authenticated head, and the
         //◆  format a new head is written with. Compatibility is RecordFormat's rule; these are only its wire names.
         private const string FormatFamily = "mega-record-frames/v";
-        internal const string FormatId = FormatFamily + "6";
-        internal const string RetainedFormatId = FormatFamily + "5";
-        internal const string PriorRetainedFormatId = FormatFamily + "4";
+        internal const string FormatId = FormatFamily + "7";
+        internal const string RetainedFormatId = FormatFamily + "6";
+        internal const string PriorRetainedFormatId = FormatFamily + "5";
+        internal const string EarlierRetainedFormatId = FormatFamily + "4";
         internal const string EarliestFormatId = FormatFamily + "3";
-        internal const RecordFormat WriteFormat = RecordFormat.V6;
+        internal const RecordFormat WriteFormat = RecordFormat.V7;
         //◆ Evidence families carry their own code band, so a Commands payload can never decode as an Evidence fact
         //◆  nor the reverse, even though the two streams share one frame format and one digest chain rule.
         private const int EvidenceCodeBase = 1000;
@@ -622,9 +623,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆  and ordinally.
         private static RecordFormat? Established(string stated)
         {
-            if (string.Equals(stated, FormatId, StringComparison.Ordinal)) return RecordFormat.V6;
-            if (string.Equals(stated, RetainedFormatId, StringComparison.Ordinal)) return RecordFormat.V5;
-            if (string.Equals(stated, PriorRetainedFormatId, StringComparison.Ordinal)) return RecordFormat.V4;
+            if (string.Equals(stated, FormatId, StringComparison.Ordinal)) return RecordFormat.V7;
+            if (string.Equals(stated, RetainedFormatId, StringComparison.Ordinal)) return RecordFormat.V6;
+            if (string.Equals(stated, PriorRetainedFormatId, StringComparison.Ordinal)) return RecordFormat.V5;
+            if (string.Equals(stated, EarlierRetainedFormatId, StringComparison.Ordinal)) return RecordFormat.V4;
             if (string.Equals(stated, EarliestFormatId, StringComparison.Ordinal)) return RecordFormat.V3;
             return null;
         }
@@ -842,7 +844,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         private static BrowserReadSelection TakeSelection(BinaryReader reader, int cap, RecordFormat format)
         {
             if (!reader.ReadBoolean()) return null;
-            var kind = (BrowserReadKind)TakeCode(reader, format == RecordFormat.V6
+            var kind = (BrowserReadKind)TakeCode(reader, format == RecordFormat.V6 || format == RecordFormat.V7
                 ? (int)BrowserReadKind.SelectorMatchCount
                 : format == RecordFormat.V5 ? (int)BrowserReadKind.ChildElementCount : (int)BrowserReadKind.TableRow);
             string keyColumn = TakeText(reader, cap);
@@ -850,7 +852,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             ImmutableArray<string> columns = TakeTexts(reader, cap);
             string attributeName = format == RecordFormat.V3 || format == RecordFormat.V4
                 ? null : TakeText(reader, cap);
-            if (format != RecordFormat.V6 || !Probe(kind))
+            if (format == RecordFormat.V3 || format == RecordFormat.V4 || format == RecordFormat.V5 || !Probe(kind))
                 return new BrowserReadSelection(kind, keyColumn, rowKey, columns, attributeName);
             //◆ A probe row states both sides, so an absent one here is damage rather than a half predicate: the
             //◆  writer refuses to write one, and reading one back would be reading some other row's bytes.
@@ -889,14 +891,44 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             writer.Write(value.SingleObservation);
             writer.Write((int)value.Match);
             writer.Write(value.Negated);
+            //◆ One presence flag, then exactly one flag per original field this row records as its expected
+            //◆  values. The fields already carry the one count, so none is written beside the flags, and a
+            //◆  vector of any other length is refused rather than recorded in a shape its reader must reject.
+            PutPatternFlags(writer, value.OriginalFields, value.ExpectedPatternFlags);
         }
 
-        //◆ The intents, the single-observation rule and the comparison a stream's own stated format establishes:
-        //◆  V3 and V4 reach WaitCondition and carry none of the three, so a retained row derives exactly the
-        //◆  defaults it was written under -- ordinary ordinal equality, not negated, not single -- and an appended
-        //◆  intent code there is damage rather than a reinterpreted older row. V5 and V6 each carry all three;
-        //◆  V5 reaches SetVerificationPoint and only V6 reaches ReplaceText, so a replacement recorded in a V5
-        //◆  stream would be damage there too. No older byte is re-read as a newer field, and nothing is migrated.
+        //◆ One presence flag, then exactly as many canonical flag bytes as there are recorded fields.
+        private static void PutPatternFlags(BinaryWriter writer, ImmutableArray<string> fields,
+            ImmutableArray<bool> flags)
+        {
+            if (flags.IsDefault) { writer.Write(false); return; }
+            int count = fields.IsDefault ? 0 : fields.Length;
+            if (flags.Length != count)
+                throw new InvalidDataException("A recorded pattern vector states the wrong number of flags.");
+            writer.Write(true);
+            for (int at = 0; at < flags.Length; at++) writer.Write(flags[at]);
+        }
+
+        //◆ The exact mirror. The count is this row's own already-read fields, never a serialized number, so the
+        //◆  two sides cannot disagree about how many flags there are; a truncated tail is damage, not a short
+        //◆  vector, and a row recording no fields can carry no present vector at all.
+        private static ImmutableArray<bool> TakePatternFlags(BinaryReader reader, ImmutableArray<string> fields)
+        {
+            if (!reader.ReadBoolean()) return default(ImmutableArray<bool>);
+            int count = fields.IsDefault ? 0 : fields.Length;
+            if (count == 0)
+                throw new InvalidDataException("A framed pattern vector states flags for no recorded field.");
+            bool[] flags = new bool[count];
+            for (int at = 0; at < count; at++) flags[at] = reader.ReadBoolean();
+            return ImmutableArray.Create(flags);
+        }
+
+        //◆ The intents, the single-observation rule, the comparison and the pattern vector a stream's own stated
+        //◆  format establishes: V3 and V4 reach WaitCondition and carry none of them, so a retained row derives
+        //◆  exactly the defaults it was written under -- ordinary ordinal equality, not negated, not single, all
+        //◆  literal -- and an appended code there is damage rather than a reinterpreted older row. V5, V6 and V7
+        //◆  carry the first three; V5 reaches SetVerificationPoint while V6 and V7 reach ReplaceText; and only V7
+        //◆  carries the pattern vector. No older byte is re-read as a newer field, and nothing is migrated.
         private static ProtectedCommandMeaning TakeMeaning(BinaryReader reader, int cap, RecordFormat format)
         {
             if (!reader.ReadBoolean()) return null;
@@ -922,9 +954,15 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     effectiveTimeout, timeoutSource, selection);
             bool singleObservation = reader.ReadBoolean();
             var match = (MatchRule)TakeCode(reader, (int)MatchRule.EqualsAsciiIgnoreCase);
+            bool negated = reader.ReadBoolean();
+            //◆ The pattern vector is V7's own addition: one presence flag, then exactly one flag per original
+            //◆  field this row recorded as an expected value. A V6 or earlier row states none, so it reads back
+            //◆  all-literal from its own bytes and nothing of a newer field is sought in it.
+            ImmutableArray<bool> patternFlags = format == RecordFormat.V7
+                ? TakePatternFlags(reader, originalFields) : default(ImmutableArray<bool>);
             return new ProtectedCommandMeaning(authoredId, row, intent, originalCommand, originalTarget, group,
                 sessionId, protectedInputDigest, waitIntent, page, originalFields, collectionRowKey, effectiveTimeout,
-                timeoutSource, selection, singleObservation, match, reader.ReadBoolean());
+                timeoutSource, selection, singleObservation, match, negated, patternFlags);
         }
 
         private static void PutReference(BinaryWriter writer, CommandReference value)

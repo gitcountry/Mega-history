@@ -3263,6 +3263,36 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
         };
 
+        //◆ The first 72 bytes of a real deployed pre-change commands record, copied exactly from a passed M2
+        //◆  login run's retained artifact:
+        //◆  C:/MW/t/q05-m2-login-native2/5e84fc2f/440cf0c31111051c6724b84228d6b7be718a3f3
+        //◆  00ef1a8879ab1f2619023ace1/commands.mrf
+        //◆  267967 bytes, sha256 b71161a87aa45643ef877053e7cddd4a5d4ff409bce0046553bb962109141c8a.
+        //◆  Its stream-head payload begins at offset 16 with the int32 head code, then the stated version as a
+        //◆  present length-framed UTF-16LE text. Only that text is read here.
+        private static readonly byte[] RetainedV6StreamHead =
+        {
+            0x4d, 0x52, 0x46, 0x31, 0xda, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x15, 0x00, 0x00,
+            0x00, 0x6d, 0x00, 0x65, 0x00, 0x67, 0x00, 0x61, 0x00, 0x2d, 0x00, 0x72,
+            0x00, 0x65, 0x00, 0x63, 0x00, 0x6f, 0x00, 0x72, 0x00, 0x64, 0x00, 0x2d,
+            0x00, 0x66, 0x00, 0x72, 0x00, 0x61, 0x00, 0x6d, 0x00, 0x65, 0x00, 0x73,
+            0x00, 0x2f, 0x00, 0x76, 0x00, 0x36, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
+        };
+
+        //◆ The stated version text of that head, read by this format's own stated layout: the int32 head code at
+        //◆  offset 16, then a presence byte, an int32 code-unit count and that many UTF-16LE units.
+        private static string StatedFormat(byte[] head)
+        {
+            Assert.Equal(0, BitConverter.ToInt32(head, 16));
+            Assert.Equal(1, head[20]);
+            int units = BitConverter.ToInt32(head, 21);
+            var text = new char[units];
+            for (int at = 0; at < units; at++)
+                text[at] = (char)(head[25 + 2 * at] | (head[26 + 2 * at] << 8));
+            return new string(text);
+        }
+
         //◆ The selection kind int32's offset in that payload, so a control may put a code the V5 layout cannot
         //◆  hold where its kind is and watch the read refuse it instead of inventing a probe.
         private const int RetainedV5SelectionKindOffset = 110;
@@ -3384,6 +3414,36 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             //◆ whatever the next fields happened to hold.
             Assert.False(RecordFactPayloads.DecodeCommand(ImmutableArray.Create(probeCoded), 1L,
                 RecordFormat.V6).Valid);
+
+            //◆ The retained V6 layout, proved from bytes this cut did not write under a newer head. For a
+            //◆ non-probe selection V6 adds nothing a V5 row does not already carry, so these exact hand-written
+            //◆ bytes ARE a genuine V6 admission row: read as V6 they are a valid row that states no pattern,
+            //◆ and read as V7 they are no row at all, because V7's own pattern presence flag is not there.
+            //◇ Corroborated against a real deployed stream below, whose own head states v6; nothing here is this
+            //◇ writer's own output read back under an older name.
+            RecordedCommandDecode asSix = RecordFactPayloads.DecodeCommand(fiveBytes, 1L, RecordFormat.V6);
+            Assert.True(asSix.Valid);
+            ProtectedCommandMeaning six = asSix.Fact.Command.Admission.Meaning;
+            Assert.Equal(BrowserReadKind.Attribute, six.ReadSelection.Kind);
+            Assert.Equal("v", six.ReadSelection.AttributeName);
+            Assert.True(six.SingleObservation);
+            Assert.Equal(MatchRule.Contains, six.Match);
+            Assert.True(six.Negated);
+            //◆ All literal, because that layout has no place to say otherwise -- not defaulted silently, but
+            //◆ derived from a format that never carried the field.
+            Assert.True(six.ExpectedPatternFlags.IsDefault);
+            Assert.False(RecordFactPayloads.DecodeCommand(fiveBytes, 1L, RecordFormat.V7).Valid);
+
+            //◆ A real deployed pre-change stream's own head states exactly that retained version, and this cut
+            //◆ establishes it as V6 rather than refusing or reinterpreting it.
+            //◇ These are the first 72 bytes of a passed M2 login run's retained commands record, copied exactly:
+            //◇   C:/MW/t/q05-m2-login-native2/5e84fc2f/440cf0c31111051c6724b84228d6b7be718a3f3
+            //◇   00ef1a8879ab1f2619023ace1/commands.mrf
+            //◇   267967 bytes, sha256 b71161a87aa45643ef877053e7cddd4a5d4ff409bce0046553bb962109141c8a
+            //◇ Only the head's own stated-format text is taken, which is all that can be read from a prefix
+            //◇ without assuming this format's frame geometry; the artifact itself stays where it is.
+            Assert.Equal("mega-record-frames/v6", StatedFormat(RetainedV6StreamHead));
+            Assert.Equal(RecordFactPayloads.RetainedFormatId, StatedFormat(RetainedV6StreamHead));
 
             //◆ The appended selector-count kind is bounded the same way: its code is a V6 row's own, and the
             //◆ same code in a V5 stream is damage rather than a counted read, so a count is never derived from a

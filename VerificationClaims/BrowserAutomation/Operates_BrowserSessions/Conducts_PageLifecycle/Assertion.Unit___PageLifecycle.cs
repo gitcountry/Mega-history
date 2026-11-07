@@ -977,6 +977,185 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(1, world.Log.Count("page1.Execute:ReplaceText"));
         }
 
+        //◆ A flagged expected value is decided by the real engine against the value that was actually read, and
+        //◆ an unflagged one is still the literal it always was. The engine is never asked about a literal, so a
+        //◆ literal-only verification makes zero engine calls, and an invalid pattern is this request's own
+        //◆ refusal taken BEFORE any page is used rather than a mismatch discovered after one.
+        //◇ The real local mechanism runs here, not a substitute: a pattern that cannot compile, one that matches
+        //◇ and one that does not are the engine's own answers. The scripted page counts what the browser was
+        //◇ asked, which is how "no engine call for a literal" and "no provider call for an invalid pattern" are
+        //◇ told apart from each other.
+        [Fact]
+        public void PageLifecycle_DecidesAFlaggedValueByTheEngine_RefusingAnInvalidPatternBeforeAnyProviderCall()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            var text = new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                ImmutableArray<string>.Empty);
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "Order 10423");
+
+            //◆ A pattern that holds of the read value passes, and the recorded cell says a pattern decided it.
+            EffectFacts held = world.Pages.Perform(Patterned(world, session, text,
+                ImmutableArray.Create("^Order [0-9]+$"), false), CancellationToken.None);
+            Assert.Equal(ObjectiveResultKind.Succeeded, held.Conclusion);
+            ComparisonCell cell = Assert.Single(Assert.Single(held.Details).Cells);
+            Assert.Equal("Order 10423", cell.ProtectedObserved);
+            Assert.Equal("^Order [0-9]+$", cell.ProtectedExpected);
+            Assert.Equal(ObservedComparison.PatternMatcher, cell.Matcher);
+            Assert.True(cell.Matched);
+
+            //◆ One that does not hold is a settled mismatch, and the negated polarity of the same pattern passes.
+            Assert.Equal(ObjectiveResultKind.Failed, world.Pages.Perform(Patterned(world, session, text,
+                ImmutableArray.Create("^Invoice"), false), CancellationToken.None).Conclusion);
+            EffectFacts denied = world.Pages.Perform(Patterned(world, session, text,
+                ImmutableArray.Create("^Invoice"), true), CancellationToken.None);
+            Assert.Equal(ObjectiveResultKind.Succeeded, denied.Conclusion);
+            Assert.Equal(ObservedComparison.NotPatternMatcher,
+                Assert.Single(Assert.Single(denied.Details).Cells).Matcher);
+
+            //◆ The same spelling as a LITERAL does not hold of that value, so the flag is what decided it.
+            Assert.Equal(ObjectiveResultKind.Failed, world.Pages.Perform(world.SingleVerification(session,
+                "#status", ImmutableArray.Create("^Order [0-9]+$"), Budget, selection: text),
+                CancellationToken.None).Conclusion);
+            int dispatched = world.Log.Count("page1.Observe:TextContent");
+
+            //◆ An invalid pattern is refused with NO provider call at all: the engine was asked whether it
+            //◆ compiles before the page was taken into use.
+            foreach (string invalid in new[] { "(", "[a-", "a{2,1}", "(?<", "\\" })
+                Assert.Equal(EffectStatus.Refused, world.Pages.Perform(Patterned(world, session, text,
+                    ImmutableArray.Create(invalid), false), CancellationToken.None).Status);
+            Assert.Equal(dispatched, world.Log.Count("page1.Observe:TextContent"));
+
+            //◆ And a wrong vector shape is refused rather than read as all-literal: a length that disagrees with
+            //◆ the expected values, and a present vector marking nothing.
+            foreach (ImmutableArray<bool> shape in new[]
+            {
+                ImmutableArray.Create(true, false), ImmutableArray<bool>.Empty, ImmutableArray.Create(false)
+            })
+                Assert.Equal(EffectStatus.Refused, world.Pages.Perform(new PerformRequest(session,
+                    CommandIntent.VerifyProperty, "#status", null, ImmutableArray.Create("^Order"), null,
+                    TimeSpan.Zero, world.Cut(Budget), text, true, MatchRule.OrdinalEquals, false, shape),
+                    CancellationToken.None).Status);
+            //◆ A flagged value that is empty names no pattern and is refused before the engine.
+            Assert.Equal(EffectStatus.Refused, world.Pages.Perform(Patterned(world, session, text,
+                ImmutableArray.Create(""), false), CancellationToken.None).Status);
+            Assert.Equal(dispatched, world.Log.Count("page1.Observe:TextContent"));
+
+            //◆ A pattern reaches text, a control value and a named attribute, and nothing that is not text: a
+            //◆ count, either fixed boolean probe and a visibility answer each refuse one.
+            foreach (BrowserReadKind carried in new[] { BrowserReadKind.ControlValue, BrowserReadKind.Attribute })
+            {
+                var reading = new BrowserReadSelection(carried, null, null, ImmutableArray<string>.Empty,
+                    carried == BrowserReadKind.Attribute ? "data-x" : null);
+                Assert.Equal(ObjectiveResultKind.Succeeded, world.Pages.Perform(Patterned(world, session,
+                    reading, ImmutableArray.Create("^Order [0-9]+$"), false),
+                    CancellationToken.None).Conclusion);
+            }
+            foreach (BrowserReadSelection refused in new[]
+            {
+                new BrowserReadSelection(BrowserReadKind.SelectorMatchCount, null, null, ImmutableArray<string>.Empty),
+                new BrowserReadSelection(BrowserReadKind.Visibility, null, null, ImmutableArray<string>.Empty),
+                new BrowserReadSelection(BrowserReadKind.TextProbeFull, null, null, ImmutableArray<string>.Empty, null, "a", "b")
+            })
+                Assert.Equal(EffectStatus.Refused, world.Pages.Perform(Patterned(world, session, refused,
+                    ImmutableArray.Create("^Order"), false), CancellationToken.None).Status);
+
+            //◆ A searching literal rule cannot carry a pattern on a scalar verification: the pattern already
+            //◆ occupies the match slot.
+            foreach (MatchRule rule in new[] { MatchRule.Contains, MatchRule.StartsWith,
+                MatchRule.EqualsAsciiIgnoreCase })
+                Assert.Equal(EffectStatus.Refused, world.Pages.Perform(new PerformRequest(session,
+                    CommandIntent.VerifyProperty, "#status", null, ImmutableArray.Create("^Order"), null,
+                    TimeSpan.Zero, world.Cut(Budget), text, true, rule, false,
+                    ImmutableArray.Create(true)), CancellationToken.None).Status);
+        }
+
+        //◆ An unread value is never handed to the engine, and an engine answer that never settled is not a
+        //◆ mismatch: a missing target, an unreadable page and an absent cell each keep their own answer under
+        //◆ BOTH polarities, so a negated pattern can never pass on a page nothing was read from.
+        [Fact]
+        public void PageLifecycle_LeavesAPatternUndecidedOnAnUnreadValue_NeverFalseAndNeverANegatedPass()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            var text = new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                ImmutableArray<string>.Empty);
+
+            page.OnObserve = call => ScriptedPage.NoCell("target-missing");
+            foreach (bool negated in new[] { false, true })
+                Assert.Equal(ObjectiveResultKind.Failed, world.Pages.Perform(Patterned(world, session, text,
+                    ImmutableArray.Create(".*"), negated), CancellationToken.None).Conclusion);
+
+            page.OnObserve = call => ScriptedPage.AbsentCell("text");
+            foreach (bool negated in new[] { false, true })
+                Assert.Equal(ObjectiveResultKind.Failed, world.Pages.Perform(Patterned(world, session, text,
+                    ImmutableArray.Create(".*"), negated), CancellationToken.None).Conclusion);
+
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.CompletionUnknown, "x");
+            foreach (bool negated in new[] { false, true })
+            {
+                EffectFacts unknown = world.Pages.Perform(Patterned(world, session, text,
+                    ImmutableArray.Create(".*"), negated), CancellationToken.None);
+                Assert.Equal(EffectStatus.CompletionUnknown, unknown.Status);
+                Assert.Null(unknown.Conclusion);
+            }
+
+            //◆ `.*` holds of every string, so each leg above would have passed had an unread value been handed
+            //◆ to the engine or read as the empty one -- and under negation it would have passed as a false.
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "anything");
+            Assert.Equal(ObjectiveResultKind.Succeeded, world.Pages.Perform(Patterned(world, session, text,
+                ImmutableArray.Create(".*"), false), CancellationToken.None).Conclusion);
+        }
+
+        //◆ A pattern that cannot be decided inside the operation's own budget is undecided, not a mismatch, and
+        //◆ it cannot be turned into a negated pass. The operation still concludes, and the page is healthy after
+        //◆ it: the next ordinary verification runs and passes.
+        //◇ The pattern is a real catastrophic backtracker against a real non-matching value, so the engine's own
+        //◇ ceiling is what ends it. No sleep and no clock ordinal is used, and the assertion is on the OUTCOME
+        //◇ class rather than on a wall-clock number, because the exact elapsed time is not this case's claim.
+        [Fact]
+        public void PageLifecycle_LeavesASlowPatternUndecided_WithoutAFalsePositiveAndWithAHealthyFollowUp()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            var text = new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                ImmutableArray<string>.Empty);
+            const string Catastrophic = "^(a+)+$";
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed,
+                new string('a', 40) + "!");
+
+            foreach (bool negated in new[] { false, true })
+            {
+                EffectFacts slow = world.Pages.Perform(Patterned(world, session, text,
+                    ImmutableArray.Create(Catastrophic), negated), CancellationToken.None);
+                //◆ Whatever the engine did with its ceiling, the one thing that must never happen is a pass:
+                //◆ not under the positive polarity, where nothing matched, and not under the negated one,
+                //◆ where an unestablished reading is not a proven mismatch.
+                Assert.NotEqual(ObjectiveResultKind.Succeeded, slow.Conclusion);
+            }
+
+            //◆ Healthy afterwards: the same page answers an ordinary literal verification.
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "ready");
+            Assert.Equal(ObjectiveResultKind.Succeeded, world.Pages.Perform(world.SingleVerification(session,
+                "#status", ImmutableArray.Create("ready"), Budget, selection: text),
+                CancellationToken.None).Conclusion);
+        }
+
+        //◆ One single-observation property verification whose one expected value is a pattern.
+        private static PerformRequest Patterned(PageLifecycleWorld world, SessionRef session,
+            BrowserReadSelection selection, ImmutableArray<string> expected, bool negated)
+        {
+            return new PerformRequest(session, CommandIntent.VerifyProperty, "#status", null, expected, null,
+                TimeSpan.Zero, world.Cut(Budget), selection, true, MatchRule.OrdinalEquals, negated,
+                ImmutableArray.Create(true));
+        }
+
         //◆ A selector count is admitted on the three reading intents and nowhere else, with the authored count
         //◆ each of them does or does not carry, and only ever compared by exact equality. The negated polarity
         //◆ belongs to its comparing intents alone: a pure read compares nothing, so a negated one is refused.

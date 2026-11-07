@@ -101,6 +101,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             if (line.Intent != CommandIntent.VerifyProperty
                 && (line.SingleObservationRequested || line.Match != MatchRule.OrdinalEquals || line.Negated))
                 refusal = RefusalExplanation.Invalid;
+            //◆ A pattern vector is aligned to the expected values, so a present one must have exactly as many
+            //◆  entries and must mark at least one: an all-literal vector states nothing and is a shape this
+            //◆  owner refuses rather than freezes as absent. The vector still reaches the frozen meaning for the
+            //◆  record, exactly as a refused timeout's requested number does, and no browser work is dispatched.
+            if (!Shaped(line)) refusal = RefusalExplanation.Invalid;
 
             ProtectedCommandMeaning meaning = new ProtectedCommandMeaning(
                 line.AuthoredId,
@@ -120,7 +125,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 line.ReadSelection,
                 SingleObservation(line.Intent, currentPoint, line.SingleObservationRequested),
                 line.Match,
-                line.Negated);
+                line.Negated,
+                line.ExpectedPatternFlags);
 
             return new CommandPreparation(meaning, Classify(line.Intent, line.WaitIntent), refusal);
         }
@@ -144,6 +150,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 && accepted.SingleObservation == proposed.SingleObservation
                 && accepted.Match == proposed.Match
                 && accepted.Negated == proposed.Negated
+                //◆ How a value is to be read is frozen meaning too: the same spelling asked for as a literal
+                //◆  and asked for as a pattern are two different requests, and the digest cannot tell them
+                //◆  apart because it covers the consumed text and not its interpretation.
+                && SameFlags(accepted.ExpectedPatternFlags, proposed.ExpectedPatternFlags)
                 && SameSelection(accepted.ReadSelection, proposed.ReadSelection);
         }
 
@@ -219,6 +229,28 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             for (int at = 0; at < accepted.Length; at++)
                 if (accepted[at] != proposed[at])
                     return false;
+            return true;
+        }
+
+        //◆ Whether this line's pattern vector, if it states one at all, is the shape a pattern vector may have:
+        //◆  one entry per expected value, and at least one of them true.
+        private static bool Shaped(AuthoredLine line)
+        {
+            ImmutableArray<bool> flags = line.ExpectedPatternFlags;
+            if (flags.IsDefault) return true;
+            int expected = line.ExpectedValues.IsDefault ? 0 : line.ExpectedValues.Length;
+            if (flags.Length != expected) return false;
+            for (int at = 0; at < flags.Length; at++) if (flags[at]) return true;
+            return false;
+        }
+
+        private static bool SameFlags(ImmutableArray<bool> accepted, ImmutableArray<bool> proposed)
+        {
+            if (accepted.IsDefault != proposed.IsDefault) return false;
+            if (accepted.IsDefault) return true;
+            if (accepted.Length != proposed.Length) return false;
+            for (int at = 0; at < accepted.Length; at++)
+                if (accepted[at] != proposed[at]) return false;
             return true;
         }
 

@@ -27,6 +27,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         internal const string NotContainsMatcher = "not-contains";
         internal const string NotStartsWithMatcher = "not-starts-with";
         internal const string NotAsciiEqualsMatcher = "not-equals-ascii-ignore-case";
+        //◆ A pattern cell records that a pattern decided it, not which literal rule it would have used: the
+        //◆  authored spelling alone cannot say whether it was read as a pattern, so the recorded matcher does.
+        internal const string PatternMatcher = "pattern-matches";
+        internal const string NotPatternMatcher = "not-pattern-matches";
         private static readonly ImmutableArray<string> Visible = ImmutableArray.Create("true");
 
         //◆ The one applied comparison. Neither argument is a pattern and neither is normalized, trimmed or
@@ -84,6 +88,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         //◆ The two text probes supply the same fixed true a visibility read does: each answers one boolean
         //◆  cell, so the authored row carries no expected value and this owner states the only one there is.
+        private static string MatcherOfPattern(bool negated)
+        {
+            return negated ? NotPatternMatcher : PatternMatcher;
+        }
+
         internal static ImmutableArray<string> Expected(BrowserReadSelection selection, ImmutableArray<string> authored)
         {
             return selection.Kind == BrowserReadKind.Visibility
@@ -100,8 +109,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  the absence of one.
         //◆ A read the author gave no expectation for is not compared at all: its cells keep the provider's own
         //◆  observation with no matcher and no match claim, so a pure getter never carries a comparison it never made.
+        //◆ patternFlags, when supplied, marks by position which expected values are patterns; patternDecisions
+        //◆  carries this operation's already-taken decision for each of those positions. The engine is the
+        //◆  Protocol's to call: this owner keeps the one pairing law and reads a decision rather than making it.
+        //◆  An Undecided position is not a mismatch, so it matches under NEITHER polarity -- the same rule an
+        //◆  unread cell already has, which is what stops an unestablished reading becoming a negated pass.
         internal static ImmutableArray<CommandDetail> Compare(ImmutableArray<CommandDetail> observed,
-            ImmutableArray<string> expected, MatchRule rule = MatchRule.OrdinalEquals, bool negated = false)
+            ImmutableArray<string> expected, MatchRule rule = MatchRule.OrdinalEquals, bool negated = false,
+            ImmutableArray<bool> patternFlags = default(ImmutableArray<bool>),
+            ImmutableArray<TextPatternDecision> patternDecisions = default(ImmutableArray<TextPatternDecision>))
         {
             if (observed.IsDefault) return ImmutableArray<CommandDetail>.Empty;
             if (expected.IsDefault || expected.Length == 0) return observed;
@@ -122,13 +138,73 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     string wanted = paired < expected.Length ? expected[paired] : null;
                     bool read = paired < expected.Length && wanted != null && cell != null
                         && cell.Observation == Disposition.Observed && cell.ProtectedObserved != null;
-                    bool matched = read && Matches(rule, cell.ProtectedObserved, wanted) != negated;
-                    cells[c] = cell == null ? null : new ComparisonCell(cell.Row, cell.Column, wanted, cell.Observation, cell.ProtectedObserved, MatcherOf(rule, negated), matched);
+                    bool pattern = Patterned(patternFlags, paired);
+                    bool held = pattern
+                        ? Decided(patternDecisions, paired)
+                        : read && Matches(Literal(rule, wanted), cell.ProtectedObserved, wanted);
+                    bool matched = read && (!pattern || Settled(patternDecisions, paired)) && held != negated;
+                    cells[c] = cell == null ? null : new ComparisonCell(cell.Row, cell.Column, wanted, cell.Observation, cell.ProtectedObserved, pattern ? MatcherOfPattern(negated) : MatcherOf(Literal(rule, wanted), negated), matched);
                     paired++;
                 }
                 details[d] = new CommandDetail(detail.Identity, detail.ParentIdentity, detail.Stage, detail.Observation, detail.Observed, ImmutableArray.Create(cells));
             }
             return ImmutableArray.Create(details);
+        }
+
+        //◆ The observed text paired to each expected value by this owner's one pairing rule -- cells in the
+        //◆  provider's detail-then-cell order -- or null where that position is unpaired or carries no read
+        //◆  text. The Protocol asks for this so it can evaluate only the pattern positions, without a second
+        //◆  pairing rule anywhere and without copying any observed text.
+        internal static ImmutableArray<string> PairedValues(ImmutableArray<CommandDetail> observed,
+            ImmutableArray<string> expected)
+        {
+            if (expected.IsDefault || expected.Length == 0) return ImmutableArray<string>.Empty;
+            var values = new string[expected.Length];
+            if (observed.IsDefault) return ImmutableArray.Create(values);
+            int paired = 0;
+            for (int d = 0; d < observed.Length && paired < expected.Length; d++)
+            {
+                CommandDetail detail = observed[d];
+                if (detail == null || detail.Cells.IsDefault) continue;
+                for (int c = 0; c < detail.Cells.Length && paired < expected.Length; c++)
+                {
+                    ComparisonCell cell = detail.Cells[c];
+                    values[paired] = cell != null && cell.Observation == Disposition.Observed
+                        ? cell.ProtectedObserved : null;
+                    paired++;
+                }
+            }
+            return ImmutableArray.Create(values);
+        }
+
+        //◆ Whether this expected position was authored as a pattern. A default or short vector marks nothing,
+        //◆  which is every row written before patterns existed.
+        private static bool Patterned(ImmutableArray<bool> flags, int at)
+        {
+            return !flags.IsDefault && at < flags.Length && flags[at];
+        }
+
+        //◆ Whether this pattern position's own decision was settled at all, and whether it held. An absent
+        //◆  decision is Undecided by construction, so a missing vector can never read as a match.
+        private static bool Settled(ImmutableArray<TextPatternDecision> decisions, int at)
+        {
+            return !decisions.IsDefault && at < decisions.Length
+                && decisions[at] != TextPatternDecision.Undecided;
+        }
+
+        private static bool Decided(ImmutableArray<TextPatternDecision> decisions, int at)
+        {
+            return !decisions.IsDefault && at < decisions.Length
+                && decisions[at] == TextPatternDecision.Matched;
+        }
+
+        //◆ A partial collection row still compares an EMPTY authored cell by equality: "contains nothing" holds
+        //◆  of every value, so a blank cell in a partial row would otherwise assert nothing at all. This is the
+        //◆  one place the row's stated rule is narrowed, and only for a value that is itself empty.
+        private static MatchRule Literal(MatchRule rule, string wanted)
+        {
+            return rule == MatchRule.Contains && wanted != null && wanted.Length == 0
+                ? MatchRule.OrdinalEquals : rule;
         }
 
         //◆ Whether a pure read actually observed the one value it asked for. It has no authored expectation, so

@@ -38,11 +38,15 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             var table = new PageTable();
             var losses = new BoundaryLosses();
             Cleanup = new BrowserRetirement(Processes, Chrome, Operations, table, losses, Host, Clock);
-            Pages = new PageLifecycle(Host, Frames, Chrome, Record, Operations, Cleanup, table, losses, Launch, Clock);
+            //◆ The real pattern mechanism, not a substitute: it is this unit's own stateless local type with no
+            //◆  external technology behind it, so a case asking about pattern meaning asks the actual engine.
+            Patterns = new TextPatternMatch();
+            Pages = new PageLifecycle(Host, Frames, Chrome, Patterns, Record, Operations, Cleanup, table, losses, Launch, Clock);
         }
 
         internal ArmedTimerClock Clock { get; }
         internal CallLog Log { get; }
+        internal TextPatternMatch Patterns { get; }
         internal ScriptedChromeProvider Chrome { get; }
         internal ScriptedHostObservation Host { get; }
         internal ScriptedEffectAuthorization Record { get; }

@@ -19,7 +19,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
     //◆  probing row there is damage -- and any other stated version establishes no format and is refused.
     //◇ Per stream, not per record, and internal: the two streams of one execution may differ, the shape decides how
     //◇ the rows it precedes are decoded, and no consumer outside this unit has any use for the number.
-    internal enum RecordFormat { V3, V4, V5, V6 }
+    internal enum RecordFormat { V3, V4, V5, V6, V7 }
 
     internal sealed class FrameHeadScan
     {
