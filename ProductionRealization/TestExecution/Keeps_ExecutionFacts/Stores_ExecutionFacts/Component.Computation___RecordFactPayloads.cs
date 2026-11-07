@@ -23,10 +23,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆ The exact version text of each RecordFormat, as stated in a stream's own authenticated head, and the
         //◆  format a new head is written with. Compatibility is RecordFormat's rule; these are only its wire names.
         private const string FormatFamily = "mega-record-frames/v";
-        internal const string FormatId = FormatFamily + "5";
-        internal const string RetainedFormatId = FormatFamily + "4";
+        internal const string FormatId = FormatFamily + "6";
+        internal const string RetainedFormatId = FormatFamily + "5";
+        internal const string PriorRetainedFormatId = FormatFamily + "4";
         internal const string EarliestFormatId = FormatFamily + "3";
-        internal const RecordFormat WriteFormat = RecordFormat.V5;
+        internal const RecordFormat WriteFormat = RecordFormat.V6;
         //◆ Evidence families carry their own code band, so a Commands payload can never decode as an Evidence fact
         //◆  nor the reverse, even though the two streams share one frame format and one digest chain rule.
         private const int EvidenceCodeBase = 1000;
@@ -621,8 +622,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆  and ordinally.
         private static RecordFormat? Established(string stated)
         {
-            if (string.Equals(stated, FormatId, StringComparison.Ordinal)) return RecordFormat.V5;
-            if (string.Equals(stated, RetainedFormatId, StringComparison.Ordinal)) return RecordFormat.V4;
+            if (string.Equals(stated, FormatId, StringComparison.Ordinal)) return RecordFormat.V6;
+            if (string.Equals(stated, RetainedFormatId, StringComparison.Ordinal)) return RecordFormat.V5;
+            if (string.Equals(stated, PriorRetainedFormatId, StringComparison.Ordinal)) return RecordFormat.V4;
             if (string.Equals(stated, EarliestFormatId, StringComparison.Ordinal)) return RecordFormat.V3;
             return null;
         }
@@ -820,21 +822,48 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             Put(writer, value.RowKey);
             PutTexts(writer, value.Columns);
             Put(writer, value.AttributeName);
+            //◆ The two probe texts are written only where this selection's own kind asks the predicate, so a row
+            //◆  of any older kind carries not one added byte and the kind already read states their presence. A
+            //◆  probe missing a side is no predicate, so it is refused rather than recorded as half of one.
+            if (!Probe(value.Kind)) return;
+            if (value.ProbeValue == null || value.ProbeText == null)
+                throw new InvalidDataException("A recorded text probe states only one side.");
+            Put(writer, value.ProbeValue);
+            Put(writer, value.ProbeText);
         }
 
-        //◆ The read kinds and the attribute-name field a stream's own stated format establishes: V3 and V4 reach
-        //◆  TableRow and hold no attribute name at all, so their retained bytes are read exactly as they were
-        //◆  written and a code above their own set is damage, not a new kind.
+        //◆ The read kinds, the attribute-name field and the two probe texts a stream's own stated format
+        //◆  establishes: V3 and V4 reach TableRow and hold no attribute name at all, V5 reaches
+        //◆  ChildElementCount and holds the name but no probe, and only V6 reaches the two probe kinds and holds
+        //◆  their texts. Each format's retained bytes are therefore read exactly as they were written, a code
+        //◆  above its own set is damage rather than a new kind, and a probe text is never sought where the
+        //◆  format or the row's own kind says there is none.
         private static BrowserReadSelection TakeSelection(BinaryReader reader, int cap, RecordFormat format)
         {
             if (!reader.ReadBoolean()) return null;
-            var kind = (BrowserReadKind)TakeCode(reader, format == RecordFormat.V5
-                ? (int)BrowserReadKind.ChildElementCount : (int)BrowserReadKind.TableRow);
+            var kind = (BrowserReadKind)TakeCode(reader, format == RecordFormat.V6
+                ? (int)BrowserReadKind.TextProbePartial
+                : format == RecordFormat.V5 ? (int)BrowserReadKind.ChildElementCount : (int)BrowserReadKind.TableRow);
             string keyColumn = TakeText(reader, cap);
             string rowKey = TakeText(reader, cap);
             ImmutableArray<string> columns = TakeTexts(reader, cap);
-            return new BrowserReadSelection(kind, keyColumn, rowKey, columns,
-                format == RecordFormat.V5 ? TakeText(reader, cap) : null);
+            string attributeName = format == RecordFormat.V3 || format == RecordFormat.V4
+                ? null : TakeText(reader, cap);
+            if (format != RecordFormat.V6 || !Probe(kind))
+                return new BrowserReadSelection(kind, keyColumn, rowKey, columns, attributeName);
+            //◆ A probe row states both sides, so an absent one here is damage rather than a half predicate: the
+            //◆  writer refuses to write one, and reading one back would be reading some other row's bytes.
+            string probeValue = TakeText(reader, cap);
+            string probeText = TakeText(reader, cap);
+            if (probeValue == null || probeText == null)
+                throw new InvalidDataException("A framed text probe states only one side.");
+            return new BrowserReadSelection(kind, keyColumn, rowKey, columns, attributeName, probeValue,
+                probeText);
+        }
+
+        private static bool Probe(BrowserReadKind kind)
+        {
+            return kind == BrowserReadKind.TextProbeFull || kind == BrowserReadKind.TextProbePartial;
         }
 
         private static void PutMeaning(BinaryWriter writer, ProtectedCommandMeaning value)
@@ -864,15 +893,16 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆ The intents, the single-observation rule and the comparison a stream's own stated format establishes:
         //◆  V3 and V4 reach WaitCondition and carry none of the three, so a retained row derives exactly the
         //◆  defaults it was written under -- ordinary ordinal equality, not negated, not single -- and an appended
-        //◆  intent code there is damage rather than a reinterpreted older row. No older byte is re-read as a
-        //◆  newer field, and no old record is migrated.
+        //◆  intent code there is damage rather than a reinterpreted older row. V5 and V6 each carry all three;
+        //◆  V5 reaches SetVerificationPoint and only V6 reaches ReplaceText, so a replacement recorded in a V5
+        //◆  stream would be damage there too. No older byte is re-read as a newer field, and nothing is migrated.
         private static ProtectedCommandMeaning TakeMeaning(BinaryReader reader, int cap, RecordFormat format)
         {
             if (!reader.ReadBoolean()) return null;
             string authoredId = TakeText(reader, cap);
             int row = reader.ReadInt32();
-            var intent = (CommandIntent)TakeCode(reader, format == RecordFormat.V5
-                ? (int)CommandIntent.SetVerificationPoint : (int)CommandIntent.WaitCondition);
+            var intent = (CommandIntent)TakeCode(reader, format == RecordFormat.V3 || format == RecordFormat.V4
+                ? (int)CommandIntent.WaitCondition : format == RecordFormat.V5 ? (int)CommandIntent.SetVerificationPoint : (int)CommandIntent.ReplaceText);
             string originalCommand = TakeText(reader, cap);
             string originalTarget = TakeText(reader, cap);
             string group = TakeText(reader, cap);
@@ -885,7 +915,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             var effectiveTimeout = new TimeSpan(reader.ReadInt64());
             string timeoutSource = TakeText(reader, cap);
             BrowserReadSelection selection = TakeSelection(reader, cap, format);
-            if (format != RecordFormat.V5)
+            if (format == RecordFormat.V3 || format == RecordFormat.V4)
                 return new ProtectedCommandMeaning(authoredId, row, intent, originalCommand, originalTarget, group,
                     sessionId, protectedInputDigest, waitIntent, page, originalFields, collectionRowKey,
                     effectiveTimeout, timeoutSource, selection);

@@ -106,6 +106,23 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Refused("ConfigureViewport", "");
             Refused("ConfigureViewport", "#unused", "1280x720");
             Refused("ConfigureViewport", "", "1280x720", "extra");
+            //◆ A replacement is its own intent on the same three cells, and it does NOT change what EnterText
+            //◆ means: the two spellings cross as two different intents over identical authored input, which is
+            //◆ exactly the distinction the browser box then acts on.
+            AuthoredLine replaced = Crosses("ReplaceText", "#name", "Ada");
+            Assert.Equal(CommandIntent.ReplaceText, replaced.Intent);
+            Assert.Equal("Ada", replaced.ProtectedValue);
+            Assert.Empty(replaced.ExpectedValues);
+            Assert.Equal(BrowserReadKind.None, replaced.ReadSelection.Kind);
+            Assert.Null(replaced.CollectionRowKey);
+            Assert.Null(replaced.OperationTimeout);
+            Assert.False(replaced.SingleObservationRequested);
+            //◆ An empty replacement value is legitimate: it means an emptied field, not a missing cell.
+            Assert.Equal("", Crosses("ReplaceText", "#name", "").ProtectedValue);
+            Refused("ReplaceText", "#name");
+            Refused("ReplaceText", "", "Ada");
+            Refused("ReplaceText", "#name", "Ada", "extra");
+            Refused("replaceText", "#name", "Ada");
         }
 
         [Fact]
@@ -314,6 +331,68 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 Crosses("VerifyProperty", "#field", "value", "actual").ReadSelection.Kind);
             Refused("VerifyProperty", "#field", "textContent", "actual value");
             Refused("VerifyProperty", "#field", "text");
+        }
+
+        //◆ The text-probe shape: also five cells, told from the comparing shape by its Property cell alone, with
+        //◆ the last two cells the predicate's two sides rather than a Rule and an Expected value. Each side is
+        //◆ carried verbatim, the row consumes no expected value, states no comparison and asks for no single
+        //◆ observation, and the two aliases are the only spellings that select it.
+        //◇ The /v1 suffix is what keeps these from being read as attribute names: the same two words without it
+        //◇ must still reach the attribute fallback, which is checked here rather than assumed.
+        [Fact]
+        public void TextProbe_SelectsItsKindFromTwoClosedAliases_CarriesBothSidesVerbatim_AndCompareNothing()
+        {
+            AuthoredLine full = Crosses("VerifyProperty", "xpath=//*[@id='t']",
+                "selfOrChildValueOrTextFull/v1", "Submit", "Submit");
+            Assert.Equal(CommandIntent.VerifyProperty, full.Intent);
+            Assert.Equal(BrowserReadKind.TextProbeFull, full.ReadSelection.Kind);
+            Assert.Equal("Submit", full.ReadSelection.ProbeValue);
+            Assert.Equal("Submit", full.ReadSelection.ProbeText);
+            Assert.Null(full.ReadSelection.AttributeName);
+            Assert.Equal("selfOrChildValueOrTextFull/v1", full.ProtectedValue);
+            Assert.Empty(full.ExpectedValues);
+            Assert.False(full.SingleObservationRequested);
+            Assert.Equal(MatchRule.OrdinalEquals, full.Match);
+            Assert.False(full.Negated);
+            Assert.Null(full.CollectionRowKey);
+            //◆ The row's own authored cells are retained whole, so the company row keeps its original identity.
+            Assert.Equal(new[] { "VerifyProperty", "xpath=//*[@id='t']", "selfOrChildValueOrTextFull/v1",
+                "Submit", "Submit" }, full.OriginalFields);
+
+            //◆ The two sides are independent and verbatim: A::B's halves do not become one another, and nothing
+            //◆ here trims, folds, quotes or normalizes either.
+            AuthoredLine partial = Crosses("VerifyProperty", "#t", "selfOrChildValueOrTextPartial/v1",
+                " It's  A ", "b");
+            Assert.Equal(BrowserReadKind.TextProbePartial, partial.ReadSelection.Kind);
+            Assert.Equal(" It's  A ", partial.ReadSelection.ProbeValue);
+            Assert.Equal("b", partial.ReadSelection.ProbeText);
+
+            //◆ Only these two spellings select the shape; without the suffix they are attribute names, which is
+            //◆ what keeps the existing closed Property set and its fallback intact.
+            AuthoredLine named = Crosses("VerifyProperty", "#t", "selfOrChildValueOrTextFull", "Equals", "x");
+            Assert.Equal(BrowserReadKind.Attribute, named.ReadSelection.Kind);
+            Assert.Equal("selfOrChildValueOrTextFull", named.ReadSelection.AttributeName);
+            Assert.Null(named.ReadSelection.ProbeValue);
+
+            //◆ A side with nothing the predicate can ask for is refused, and XML whitespace is what counts as
+            //◆ nothing: a non-breaking space is real text and crosses.
+            foreach (string blank in new[] { "", " ", "\t", "\r\n", "  \t  " })
+            {
+                Refused("VerifyProperty", "#t", "selfOrChildValueOrTextFull/v1", blank, "b");
+                Refused("VerifyProperty", "#t", "selfOrChildValueOrTextPartial/v1", "a", blank);
+            }
+            Assert.Equal(" ", Crosses("VerifyProperty", "#t", "selfOrChildValueOrTextFull/v1", " ",
+                " ").ReadSelection.ProbeValue);
+
+            //◆ Neither alias is a Rule, a case-variant spelling or a shape of another arity, and no other
+            //◆ command admits it: nothing is trimmed or padded into this shape.
+            Refused("VerifyProperty", "#t", "selfOrChildValueOrTextFull/v1", "a");
+            Refused("VerifyProperty", "#t", "selfOrChildValueOrTextFull/v1", "a", "b", "c");
+            Refused("VerifyProperty", "#t", "selfOrChildValueOrTextFull/V1", "a", "b");
+            Refused("VerifyProperty", "#t", "selforchildvalueortextfull/v1", "a", "b");
+            Refused("VerifyProperty", "", "selfOrChildValueOrTextFull/v1", "a", "b");
+            Refused("ObserveValue", "#t", "selfOrChildValueOrTextFull/v1", "a", "b");
+            Refused("WaitCondition", "#t", "Verification", "selfOrChildValueOrTextFull/v1", "a");
         }
 
         //◆ The verification point is a two-cell setting row with no target and no value of its own, and it carries

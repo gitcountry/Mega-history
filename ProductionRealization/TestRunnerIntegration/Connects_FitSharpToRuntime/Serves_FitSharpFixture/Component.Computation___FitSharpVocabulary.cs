@@ -26,13 +26,25 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //◆  EndSession, ResetOperationTimeout: Command, Target(empty).
     //◆  SetOperationTimeout: Command, Target(empty), Milliseconds (whole, invariant decimal digits only).
     //◆  ConfigureViewport: Command, Target(empty), Value.
-    //◆  EnterText, SelectOption: Command, Target, Value.
+    //◆  EnterText, SelectOption, ReplaceText: Command, Target, Value. EnterText types the value into the target
+    //◆   as it is; ReplaceText makes the target's whole contents that value, by the browser box's own bounded
+    //◆   focus/select-all/delete/type course. The same three cells, because a replacement needs no other input.
     //◆  VerifyProperty: Command, Target, text|value, Expected -- the existing four-cell shape, unchanged.
     //◆  VerifyProperty: Command, Target, Property, Rule, Expected -- the five-cell shape, which selects the same
     //◆   closed Property alias set the pure read uses and names its own comparison. Its cell count alone
     //◆   distinguishes it, exactly as WaitCondition's condition distinguishes that command's two shapes.
     //◆   This shape asks to be decided on ONE observation, so a converted check neither polls nor needs the
     //◆   execution's ambient verification point, under either polarity.
+    //◆  VerifyProperty: Command, Target, selfOrChildValueOrTextFull/v1 | selfOrChildValueOrTextPartial/v1,
+    //◆   ProbeValue, ProbeText -- the text-probe shape, also five cells and distinguished by its Property cell
+    //◆   alone, as WaitCondition's condition cell distinguishes that command's two shapes. Its last two cells are
+    //◆   the two sides of one fixed DOM predicate, not a Rule and an Expected value: the browser box asks whether
+    //◆   any node of the target's descendant-or-self carries ProbeValue as its normalized @value or ProbeText as
+    //◆   its normalized text, by equality or by containment, and compares the one boolean against its own fixed
+    //◆   true. A source row naming one text supplies it as both cells; this boundary performs no splitting,
+    //◆   defaulting or duplication of its own. Each side must be text the predicate can ask for, so an empty or
+    //◆   XML-whitespace-only side is refused. Neither a Rule nor an Expected cell is carried, and this shape
+    //◆   polls like the retry it replaces rather than asking for one observation.
     //◆ The Rule aliases, closed and exact: "Equals", "Contains", "StartsWith" and "EqualsIgnoreCase" assert that
     //◆  comparison holds; "NotEquals" and "NotContains" assert the same comparison does not hold. Each maps to one
     //◆  MatchRule and one polarity and nothing else: no spelling is a pattern, and an expected cell is literal
@@ -84,7 +96,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 return Milliseconds(cells[2]) < 0 ? "malformed Milliseconds field for SetOperationTimeout" : null;
             }
             if (Is(command, "ConfigureViewport")) return Unused(target, command) ?? Exactly(cells, 3, command);
-            if (Is(command, "EnterText") || Is(command, "SelectOption"))
+            if (Is(command, "EnterText") || Is(command, "SelectOption") || Is(command, "ReplaceText"))
                 return Required(target, command) ?? Exactly(cells, 3, command);
             if (Is(command, "VerifyProperty"))
             {
@@ -95,6 +107,14 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 if (cells.Length == 5)
                 {
                     if (string.IsNullOrEmpty(cells[2])) return "missing Property field for VerifyProperty";
+                    //◆ A probe alias in the Property cell selects the probe shape, whose last two cells are the
+                    //◆  predicate's two sides rather than a Rule and an Expected value. Each side must be text
+                    //◆  the predicate can ask for: XML-whitespace-only normalizes away to nothing, so it is
+                    //◆  refused here rather than sent to settle as a negative. A non-breaking space is not XML
+                    //◆  whitespace and is a real side.
+                    if (ProbeKind(cells[2]).HasValue)
+                        return XmlBlank(cells[3]) || XmlBlank(cells[4])
+                            ? "blank probe field for VerifyProperty" : null;
                     return RuleOf(cells[3]).HasValue ? null : "unsupported Rule field";
                 }
                 string shape = Exactly(cells, 4, command);
@@ -152,6 +172,14 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 BrowserReadKind kind = Is(cells[3], "visible/v1") ? BrowserReadKind.Visibility : BrowserReadKind.TextContent;
                 return Line(row, authoredId, CommandIntent.WaitCondition, wait, null, target, cells[3], Tail(cells, 4), null, Selection(kind));
             }
+            //◆ The probe shape polls like the legacy retry it replaces, so it asks for no single observation of
+            //◆  its own; the execution's ambient verification point still makes it one read. It supplies no
+            //◆  expected value and no rule: its expected result is the fixed true the browser box states.
+            if (Is(command, "VerifyProperty") && cells.Length == 5 && ProbeKind(cells[2]).HasValue)
+                return Line(row, authoredId, CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, target,
+                    cells[2], ImmutableArray<string>.Empty, null,
+                    new BrowserReadSelection(ProbeKind(cells[2]).Value, null, null,
+                        ImmutableArray<string>.Empty, null, cells[3], cells[4]));
             if (Is(command, "VerifyProperty") && cells.Length == 5)
                 return new AuthoredLine(authoredId, row.Row, command, CommandIntent.VerifyProperty,
                     WaitIntent.NotAWait, null, target, cells[2], Tail(cells, 4), row.Group, row.Page, row.Cells,
@@ -172,6 +200,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 return Line(row, authoredId, CommandIntent.ConfigureViewport, WaitIntent.NotAWait, null, target, cells[2], none, null, Selection(BrowserReadKind.None));
             if (Is(command, "EnterText"))
                 return Line(row, authoredId, CommandIntent.EnterText, WaitIntent.NotAWait, null, target, cells[2], none, null, Selection(BrowserReadKind.None));
+            if (Is(command, "ReplaceText"))
+                return Line(row, authoredId, CommandIntent.ReplaceText, WaitIntent.NotAWait, null, target, cells[2], none, null, Selection(BrowserReadKind.None));
             if (Is(command, "SelectOption"))
                 return Line(row, authoredId, CommandIntent.SelectOption, WaitIntent.NotAWait, null, target, cells[2], none, null, Selection(BrowserReadKind.None));
             if (Is(command, "Navigate"))
@@ -241,6 +271,29 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆ The closed alias set of the Property field: the three named reads select their own kind
         //◆ and carry no attribute name, and every other spelling is the DOM attribute of that exact name.
         //◆ Precondition: the field is non-empty (Refusal).
+        //◆ The two probe aliases, closed and exact, or null for a spelling that is not one. Each names the actual
+        //◆  predicate -- the node's own @value OR its text -- and carries the /v1 suffix every condition spelling
+        //◆  at this boundary carries, which also makes it impossible to confuse with a DOM attribute name, since
+        //◆  no attribute name may contain a solidus.
+        private static BrowserReadKind? ProbeKind(string field)
+        {
+            if (Is(field, "selfOrChildValueOrTextFull/v1")) return BrowserReadKind.TextProbeFull;
+            if (Is(field, "selfOrChildValueOrTextPartial/v1")) return BrowserReadKind.TextProbePartial;
+            return null;
+        }
+
+        //◆ Nothing the predicate can ask for: empty, or only the four characters XML whitespace normalization
+        //◆  collapses. Every other space, U+00A0 included, is real text here.
+        private static bool XmlBlank(string field)
+        {
+            for (int at = 0; at < field.Length; at++)
+            {
+                char unit = field[at];
+                if (unit != ' ' && unit != '\t' && unit != '\r' && unit != '\n') return false;
+            }
+            return true;
+        }
+
         private static BrowserReadSelection ObservedProperty(string property)
         {
             if (Is(property, "textContent")) return Selection(BrowserReadKind.TextContent);

@@ -581,7 +581,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         private static bool StateChanging(CommandIntent intent)
         {
-            return intent == CommandIntent.Navigate || intent == CommandIntent.ConfigureViewport || intent == CommandIntent.ActivateTarget || intent == CommandIntent.EnterText || intent == CommandIntent.SelectOption;
+            return intent == CommandIntent.Navigate || intent == CommandIntent.ConfigureViewport || intent == CommandIntent.ActivateTarget || intent == CommandIntent.EnterText || intent == CommandIntent.SelectOption || intent == CommandIntent.ReplaceText;
         }
         //◆ Spans cover the operation's pre-first-call and inter-poll time; idle HTTP keeps its own marked context.
         private static void FinishDiagnostics(Course course)
@@ -603,6 +603,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆  verification alone. Every other operation supplies their defaults, and one carrying either is
             //◆  refused here with nothing dispatched rather than performed with the input ignored.
             if (request.Intent != CommandIntent.VerifyProperty
+                && (request.Match != MatchRule.OrdinalEquals || request.Negated)) return false;
+            //◆ A text probe answers one fixed boolean, so no rule and no polarity attach to it either: its own
+            //◆  verdict is that the predicate held, and a negated one would read an unobserved page as a pass.
+            if (Probe(request.ReadSelection)
                 && (request.Match != MatchRule.OrdinalEquals || request.Negated)) return false;
             if (StateChanging(request.Intent)) return Valid(request.Attempt);
             bool readOnly = request.Intent == CommandIntent.VerifyProperty || request.Intent == CommandIntent.VerifyCollection || request.Intent == CommandIntent.WaitCondition || request.Intent == CommandIntent.ObserveValue;
@@ -633,7 +637,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 //◆ A property verification compares one observed value with one authored value, over the same
                 //◆  closed selection set a pure read observes: the raw text, the native control value, one named
                 //◆  DOM attribute or the immediate element-children count.
-                if (request.Intent == CommandIntent.VerifyProperty)
+                //◆ A text probe verifies the same way but supplies no authored value at all: its expected result
+                //◆  is the fixed true this box's own comparison owner states, so a supplied value is refused
+                //◆  rather than ignored, exactly as a visibility wait's is.
+                if (request.Intent == CommandIntent.VerifyProperty && Probe(read))
+                {
+                    if (request.ExpectedValues.Length != 0) return false;
+                }
+                else if (request.Intent == CommandIntent.VerifyProperty)
                 {
                     if (read.Kind != BrowserReadKind.TextContent && read.Kind != BrowserReadKind.ControlValue
                         && read.Kind != BrowserReadKind.Attribute && read.Kind != BrowserReadKind.ChildElementCount
@@ -658,9 +669,37 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆  other kind refuses a supplied one, so a misplaced name is never carried as an unread field.
             if (read.Kind == BrowserReadKind.Attribute
                 ? string.IsNullOrEmpty(read.AttributeName) : read.AttributeName != null) return false;
+            //◆ Both probe sides belong to the two probe kinds alone, and each must carry text the predicate can
+            //◆  actually ask for: a side that is empty or only XML whitespace normalizes away to nothing and
+            //◆  would make the predicate hold of any empty node, so it is refused here rather than polled to a
+            //◆  settled negative. A non-breaking space is NOT XML whitespace and is a real one-character side.
+            if (Probe(read)
+                ? Blank(read.ProbeValue) || Blank(read.ProbeText)
+                : read.ProbeValue != null || read.ProbeText != null) return false;
             if (request.Intent != CommandIntent.ConfigureViewport && string.IsNullOrEmpty(request.AuthoredTarget)) return false;
             if (read.Kind != BrowserReadKind.None)
                 for (int at = 0; at < request.ExpectedValues.Length; at++) if (request.ExpectedValues[at] == null) return false;
+            return true;
+        }
+
+        //◆ Whether this selection asks the fixed text predicate rather than selecting a value.
+        private static bool Probe(BrowserReadSelection read)
+        {
+            return read != null && (read.Kind == BrowserReadKind.TextProbeFull
+                || read.Kind == BrowserReadKind.TextProbePartial);
+        }
+
+        //◆ Nothing for the predicate to ask for: absent, empty, or only the four characters XML whitespace
+        //◆  normalization itself collapses. Char.IsWhiteSpace is deliberately not used, because it would also
+        //◆  swallow U+00A0 and every other Unicode space the predicate must keep as real text.
+        private static bool Blank(string probe)
+        {
+            if (probe == null) return true;
+            for (int at = 0; at < probe.Length; at++)
+            {
+                char unit = probe[at];
+                if (unit != ' ' && unit != '\t' && unit != '\r' && unit != '\n') return false;
+            }
             return true;
         }
 

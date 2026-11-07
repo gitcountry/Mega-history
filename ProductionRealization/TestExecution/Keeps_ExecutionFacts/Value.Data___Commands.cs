@@ -22,7 +22,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             VerifyCollection,
             WaitCondition,
             ObserveValue,
-            SetVerificationPoint }
+            SetVerificationPoint,
+            //◆ Replace an editable target's whole contents with the authored text, as one bounded course of
+            //◆  real key events: focus, select all, delete, then type. It is NOT EnterText with a clearing
+            //◆  step bolted on -- EnterText keeps its own caret-and-insertion meaning untouched -- and it is not
+            //◆  a value assignment, so a page that only reacts to key events sees the same events a person makes.
+            ReplaceText }
 
     public enum WaitIntent { NotAWait, Neutral, Verification }
 

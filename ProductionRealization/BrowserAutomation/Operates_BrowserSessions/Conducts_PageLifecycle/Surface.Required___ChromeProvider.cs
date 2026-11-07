@@ -127,6 +127,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  this call's own cut and answers Expired there (never absence); two or more is Failed with nothing
         //◆  dispatched; exactly one allows one strict act, dispatched once and never replayed. A count pins no
         //◆  DOM, so a fault after dispatch stays unknown and is never read as "no effect".
+        //◆ ReplaceText is the one intent whose act is a course rather than a single dispatch: after that same
+        //◆  one resolution it clicks, selects all, deletes and types, in that order and each once, rechecking
+        //◆  loss, the original cut and the token and recomputing the remaining budget before every later step and
+        //◆  stopping at the first that does not complete. EnterText is unchanged and still types into the target
+        //◆  as it is. DeliveryObserved then reports whether ANY step of that course positively completed, the
+        //◆  same meaning it already has for a completed ActivateTarget on the identical click: each step is a
+        //◆  real interaction the page may react to. A course whose first step lapsed or was withdrawn observed
+        //◆  nothing and says so beside its unsettled status, which is never an affirmative no-effect.
         ProviderOperationOutcome Execute(CommandIntent intent, string authoredTarget, string value, MonotonicCut cut, CancellationToken cancellation);
         //◆ Observe only the received typed selection. Expected values and comparison remain with B.
         //◆  Visibility is one Observed cell "visibility" with actual "true"/"false"; absent and unknown are distinct.
@@ -137,6 +145,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  A ChildElementCount selection answers one Observed cell "childElementCount" holding the target's own
         //◆  immediate element children as invariant decimal text: no text node and no deeper descendant is counted,
         //◆  and an element with none observes "0" rather than an absence.
+        //◆  A TextProbeFull or TextProbePartial selection names both probe sides and refuses an absent one. It
+        //◆  answers one Observed cell, "selfOrChildValueOrTextFull" or "selfOrChildValueOrTextPartial", holding
+        //◆  "true" or "false": whether any node of the target's descendant-or-self carries ProbeValue as its
+        //◆  normalized @value or ProbeText as its normalized text, by equality or by containment. "false" is
+        //◆  established only by an evaluation that completed; a missing target carries no cell, a duplicate is
+        //◆  refused and an engine that could not evaluate the predicate is unknown. No matched node, no candidate
+        //◆  text and no count is reported, so the one cell is the whole answer.
         ProviderObservation Observe(BrowserReadSelection selection, string authoredTarget, MonotonicCut cut, CancellationToken cancellation);
         //◆ BeginSubscription must succeed before callback registration begins. Keep that reservation
         //◆  through partial registration, every callback and disposal; EndSubscription only after all actually joined,

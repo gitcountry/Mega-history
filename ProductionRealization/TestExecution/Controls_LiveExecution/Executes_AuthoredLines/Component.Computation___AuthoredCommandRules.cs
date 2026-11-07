@@ -131,6 +131,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             if (intent == CommandIntent.VerifyProperty || intent == CommandIntent.VerifyCollection
                 || intent == CommandIntent.ObserveValue)
                 return EffectiveClassification.ContinuationPermitted;
+            //◆ A replacement is a state change like the typing it is built from, so it keeps the Blocking
+            //◆ default every acting intent has: a page whose field could not be replaced does not go on.
             return EffectiveClassification.Blocking;
         }
 
@@ -188,6 +190,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 && accepted.KeyColumn == proposed.KeyColumn
                 && accepted.RowKey == proposed.RowKey
                 && accepted.AttributeName == proposed.AttributeName
+                //◆ Both probe sides are part of the frozen meaning: they are the predicate this row asked for,
+                //◆  and the digest above covers only the consumed value and expected values, so a row differing
+                //◆  in either side would otherwise pass as the same operation.
+                && accepted.ProbeValue == proposed.ProbeValue
+                && accepted.ProbeText == proposed.ProbeText
                 && SameFields(accepted.Columns, proposed.Columns);
         }
     }

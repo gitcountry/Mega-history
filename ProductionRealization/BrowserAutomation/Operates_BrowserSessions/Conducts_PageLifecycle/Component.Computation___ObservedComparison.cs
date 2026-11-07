@@ -82,9 +82,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return negated ? NotMatcher : Matcher;
         }
 
+        //◆ The two text probes supply the same fixed true a visibility read does: each answers one boolean
+        //◆  cell, so the authored row carries no expected value and this owner states the only one there is.
         internal static ImmutableArray<string> Expected(BrowserReadSelection selection, ImmutableArray<string> authored)
         {
-            return selection.Kind == BrowserReadKind.Visibility ? Visible : authored;
+            return selection.Kind == BrowserReadKind.Visibility
+                || selection.Kind == BrowserReadKind.TextProbeFull
+                || selection.Kind == BrowserReadKind.TextProbePartial ? Visible : authored;
         }
 
         //◆ each cell keeps the provider's row, column, observation and observed text and gains its paired

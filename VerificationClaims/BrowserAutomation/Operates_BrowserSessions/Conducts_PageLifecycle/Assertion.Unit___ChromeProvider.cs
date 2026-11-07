@@ -81,6 +81,154 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return Assert.Single(observation.Details[0].Cells).ProtectedObserved;
         }
 
+        private static ProviderObservation Probe(IProviderPage page, BrowserReadKind kind, string target,
+            string probeValue, string probeText)
+        {
+            return page.Observe(new BrowserReadSelection(kind, null, null, ImmutableArray<string>.Empty, null,
+                probeValue, probeText), target, Cut(Budget), CancellationToken.None);
+        }
+
+        //◆ The text probe asks the browser's own XPath engine one fixed predicate over the target's own
+        //◆ descendant-or-self and answers one boolean cell. This case fixes every part of that meaning against a
+        //◆ real DOM: the value side is asked of @value and the text side of the node's text, the two are an OR and
+        //◆ never a concatenation, XML whitespace is collapsed by normalize-space while a non-breaking space is
+        //◆ not, case folding is ASCII A-Z only, an apostrophe is quoted data rather than broken syntax, and
+        //◆ Partial asks containment where Full asks equality.
+        //◆ A completed false is the only false: a target that is not there carries no cell, an ambiguous target is
+        //◆ refused, and a page whose own text cannot be read is unknown.
+        //◇ The expected values here are the predicate's own truth on this fixed markup, worked out from the
+        //◇ legacy predicate rather than from Mega's implementation, so an implementation that folded non-ASCII
+        //◇ letters, trimmed U+00A0, matched across the OR, scoped to self only or concatenated the two sides
+        //◇ would each fail a named assertion rather than all of them passing together.
+        [Fact]
+        public void ChromeProvider_TextProbeAsksValueOrTextOverDescendantOrSelf_FoldingAsciiOnlyAndQuotingSafely()
+        {
+            WithReadPage("<div id=host>  Hello   Mega \n </div>"
+                + "<div id=control><input id=inner value=' Pay  Code '></div>"
+                + "<div id=split><input value='alpha'><span>beta</span></div>"
+                + "<div id=nbsp>a b</div>"
+                + "<div id=turkish>ıstanbul KELVINK Ä</div>"
+                + "<div id=quoted>it's \"fine\"</div>"
+                + "<p class=twin>dup</p><p class=twin>dup</p>"
+                + "<div id=unreadable>x</div>"
+                //◆ The page makes the ONE evaluation this case needs to be unreadable fail, and only that one:
+                //◆  an own property on the document object itself shadows the real evaluate, throws when the
+                //◆  context node is #unreadable, and delegates to the captured real implementation for every
+                //◆  other node. #unreadable's own text would otherwise satisfy the probe below, so the arm
+                //◆  distinguishes "the query could not be run" from both answers it could have given.
+                //◇ Overriding the document INSTANCE rather than Document.prototype is what makes this
+                //◇ realm-independent: the own property belongs to the one shared document object, so the
+                //◇ provider's in-page function sees it whichever JavaScript realm that function is compiled in,
+                //◇ while a prototype patch would only be visible in the realm it was applied to. The earlier
+                //◇ shape of this arm overrode a JS textContent getter, which XPath never calls -- it reads the
+                //◇ node's string value from the tree -- so the real provider correctly answered Completed and
+                //◇ the arm was asserting a premise the production path does not have.
+                + "<script>(function(){var real=document.evaluate.bind(document);"
+                + "Object.defineProperty(document,'evaluate',{configurable:true,writable:true,"
+                + "value:function(expression,node){"
+                + "if(node&&node.id==='unreadable'){throw new Error('selected evaluate failure');}"
+                + "return real.apply(null,arguments);}});})();</script>", page =>
+            {
+                //◆ normalize-space collapses interior runs and strips the XML whitespace at both ends, so the
+                //◆ probe is the collapsed form and the raw form does not match.
+                Assert.Equal("true", Actual(Probe(page, BrowserReadKind.TextProbeFull, "#host", "Hello Mega",
+                    "Hello Mega")));
+                Assert.Equal("false", Actual(Probe(page, BrowserReadKind.TextProbeFull, "#host",
+                    "  Hello   Mega \n ", "  Hello   Mega \n ")));
+                Assert.Equal("selfOrChildValueOrTextFull",
+                    Probe(page, BrowserReadKind.TextProbeFull, "#host", "Hello Mega", "Hello Mega")
+                        .Details[0].Cells[0].Column);
+
+                //◆ ASCII case folds both ways, on both sides of the comparison.
+                Assert.Equal("true", Actual(Probe(page, BrowserReadKind.TextProbeFull, "#host", "HELLO MEGA",
+                    "hello mega")));
+
+                //◆ Descendant-or-self, not self alone: the value side is satisfied by a descendant's @value, and
+                //◆ the collapsed text of an input is empty, so the host's own text does not supply it.
+                Assert.Equal("true", Actual(Probe(page, BrowserReadKind.TextProbeFull, "#control", "Pay Code",
+                    "no-such-text")));
+                Assert.Equal("false", Actual(Probe(page, BrowserReadKind.TextProbeFull, "#control",
+                    "no-such-value", "Pay Code")));
+
+                //◆ An OR, and per node: one node's @value and another node's text do not combine, and neither
+                //◆ side is ever concatenated with the other.
+                Assert.Equal("true", Actual(Probe(page, BrowserReadKind.TextProbeFull, "#split", "alpha",
+                    "no-such-text")));
+                Assert.Equal("true", Actual(Probe(page, BrowserReadKind.TextProbeFull, "#split",
+                    "no-such-value", "beta")));
+                Assert.Equal("false", Actual(Probe(page, BrowserReadKind.TextProbeFull, "#split", "alphabeta",
+                    "alphabeta")));
+
+                //◆ U+00A0 is not XML whitespace: it is neither collapsed nor equal to a plain space.
+                Assert.Equal("true", Actual(Probe(page, BrowserReadKind.TextProbeFull, "#nbsp", "a b",
+                    "a b")));
+                Assert.Equal("false", Actual(Probe(page, BrowserReadKind.TextProbeFull, "#nbsp", "a b", "a b")));
+
+                //◆ The fold is A-Z only: a dotless i, the Kelvin sign and a diaeresis are not folded to their
+                //◆ ASCII or lowercase neighbours.
+                Assert.Equal("false", Actual(Probe(page, BrowserReadKind.TextProbePartial, "#turkish",
+                    "istanbul", "istanbul")));
+                Assert.Equal("true", Actual(Probe(page, BrowserReadKind.TextProbePartial, "#turkish",
+                    "ıstanbul", "ıstanbul")));
+                Assert.Equal("false", Actual(Probe(page, BrowserReadKind.TextProbePartial, "#turkish",
+                    "kelvink", "kelvink")));
+                Assert.Equal("true", Actual(Probe(page, BrowserReadKind.TextProbePartial, "#turkish",
+                    "kelvinK", "kelvinK")));
+                Assert.Equal("false", Actual(Probe(page, BrowserReadKind.TextProbePartial, "#turkish",
+                    "ä", "ä")));
+                Assert.Equal("true", Actual(Probe(page, BrowserReadKind.TextProbePartial, "#turkish",
+                    "Ä", "Ä")));
+
+                //◆ An apostrophe and a double quote are quoted data: the predicate is evaluated and answers
+                //◆ honestly rather than failing to parse, which is the one legacy behaviour not inherited.
+                Assert.Equal("true", Actual(Probe(page, BrowserReadKind.TextProbePartial, "#quoted", "it's",
+                    "it's")));
+                Assert.Equal("true", Actual(Probe(page, BrowserReadKind.TextProbePartial, "#quoted", "\"fine\"",
+                    "\"fine\"")));
+                Assert.Equal("true", Actual(Probe(page, BrowserReadKind.TextProbeFull, "#quoted",
+                    "it's \"fine\"", "it's \"fine\"")));
+                Assert.Equal("false", Actual(Probe(page, BrowserReadKind.TextProbePartial, "#quoted", "it'x",
+                    "it'x")));
+
+                //◆ Partial asks containment where Full asks equality, so a strict substring tells them apart.
+                Assert.Equal("true", Actual(Probe(page, BrowserReadKind.TextProbePartial, "#host", "llo Me",
+                    "llo Me")));
+                Assert.Equal("false", Actual(Probe(page, BrowserReadKind.TextProbeFull, "#host", "llo Me",
+                    "llo Me")));
+
+                //◆ No match is a completed false, and the three unread answers stay their own.
+                Assert.Equal("false", Actual(Probe(page, BrowserReadKind.TextProbeFull, "#host", "absent",
+                    "absent")));
+                ProviderObservation missing = Probe(page, BrowserReadKind.TextProbeFull, "#nowhere", "a", "b");
+                Assert.Equal(ProviderOperationStatus.Completed, missing.Status);
+                Assert.Equal("read:target-missing", missing.ProviderCode);
+                Assert.Empty(Assert.Single(missing.Details).Cells);
+                ProviderObservation ambiguous = Probe(page, BrowserReadKind.TextProbeFull, ".twin", "dup", "dup");
+                Assert.Equal(ProviderOperationStatus.Failed, ambiguous.Status);
+                Assert.Equal("read:target-duplicate", ambiguous.ProviderCode);
+                //◆ An evaluation that could not be run is unknown, and says so in the same shape every other
+                //◆ unreadable query in this provider does: one Unavailable detail carrying no cell at all. The
+                //◆ probe asks for this element's own text, which the predicate would have matched, so neither
+                //◆ "true" nor a completed "false" could be mistaken for this answer.
+                ProviderObservation unreadable = Probe(page, BrowserReadKind.TextProbeFull, "#unreadable", "x",
+                    "x");
+                Assert.Equal(ProviderOperationStatus.CompletionUnknown, unreadable.Status);
+                Assert.Equal("read:query-unreadable", unreadable.ProviderCode);
+                Assert.Equal(Disposition.Unavailable, Assert.Single(unreadable.Details).Observation);
+                Assert.Empty(unreadable.Details[0].Cells);
+                //◆ And the override is confined to that one node: the same predicate over a different element
+                //◆ still evaluates, so nothing above was answered by a globally broken engine.
+                Assert.Equal("true", Actual(Probe(page, BrowserReadKind.TextProbeFull, "#host", "Hello Mega",
+                    "Hello Mega")));
+
+                //◆ A probe missing either side names no predicate and is refused before any evaluation.
+                Assert.Equal(ProviderOperationStatus.Failed,
+                    Probe(page, BrowserReadKind.TextProbeFull, "#host", null, "b").Status);
+                Assert.Equal("read:unsupported-selection",
+                    Probe(page, BrowserReadKind.TextProbePartial, "#host", "a", null).ProviderCode);
+            });
+        }
+
         //◆ The attribute read observes the named DOM attribute of exactly one element and keeps three answers
         //◆ apart: a set attribute's exact text, a set attribute whose text is empty, and an attribute this element
         //◆ does not set -- which is one settled observation of a real element, with its own cell and no text. An
@@ -272,6 +420,94 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal("seedMXYZ", Actual(Read(page, BrowserReadKind.ControlValue, "#field")));
 
                 Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget, "#field", null, Cut(Budget), CancellationToken.None).Status);
+            });
+        }
+
+        //◆ A click that reaches the page counts as delivered even when the replacement cannot finish.
+        //◇ The click moves the field out of the original selector before the next interaction.
+        [Fact]
+        public void ChromeProvider_ReportsADeliveredReplacement_WhenItsClickCompletedAndTheNextStepNeverCould()
+        {
+            const string html = "<input id=field value='seed'><div id=log></div><script>"
+                + "var log=document.getElementById('log'),f=document.getElementById('field');"
+                + "f.addEventListener('click',function(){f.value='handler';f.id='moved';log.textContent+='clicked;';});"
+                + "</script>";
+            WithReadPage(html, page =>
+            {
+                Assert.Equal("seed", Actual(Read(page, BrowserReadKind.ControlValue, "#field")));
+
+                ProviderOperationOutcome partial = page.Execute(CommandIntent.ReplaceText, "#field", "AB",
+                    Cut(NeverActionableBudget), CancellationToken.None);
+
+                Assert.Equal("clicked;", Actual(Read(page, BrowserReadKind.TextContent, "#log")));
+                Assert.Equal("handler", Actual(Read(page, BrowserReadKind.ControlValue, "#moved")));
+                Assert.NotEqual(ProviderOperationStatus.Completed, partial.Status);
+                Assert.True(partial.DeliveryObserved);
+            });
+        }
+
+        //◆ ReplaceText makes the target's whole contents the authored text, and does it as real key events: the
+        //◆ page sees the selection and the deletion and then one keydown/input/keyup per typed character, with no
+        //◆ value assignment anywhere. EnterText's own meaning is untouched by it, which the same case checks by
+        //◆ typing into the replaced field afterwards and watching the insertion continue rather than replace.
+        //◆ The replacement does not depend on where the caret was: the case moves it into the middle first, so a
+        //◆ course that merely typed, or that deleted only from the caret backwards, would leave the old text.
+        //◇ Written to fail three distinct wrong implementations: a Fill would raise one input and no key events;
+        //◇ a plain typing course would leave the seed in place; and a Backspace-without-select-all course would
+        //◇ delete one character. The emptying leg then fixes that an empty authored value is an emptied field and
+        //◇ not a skipped step, which a course short-circuiting on empty text would fail.
+        [Fact]
+        public void ChromeProvider_ReplaceTextClearsAndRetypesAsKeyEvents_LeavingEnterTextsOwnMeaningIntact()
+        {
+            const string html = "<input id=field value='seed'><button id=midcaret type=button>mid</button><div id=log></div><script>"
+                + "var log=document.getElementById('log'),f=document.getElementById('field'),m=document.getElementById('midcaret');"
+                + "['keydown','keyup','input'].forEach(function(n){f.addEventListener(n,function(e){log.textContent+=n+(e.key?':'+e.key:'')+';';});});"
+                + "m.addEventListener('click',function(){f.focus();f.setSelectionRange(2,2);});"
+                + "</script>";
+            WithReadPage(html, page =>
+            {
+                Assert.Equal("seed", Actual(Read(page, BrowserReadKind.ControlValue, "#field")));
+                //◆ The caret starts in the middle of the existing value, so nothing below can succeed by
+                //◆ appending or by deleting backwards from the end.
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget, "#midcaret", null, Cut(Budget), CancellationToken.None).Status);
+
+                ProviderOperationOutcome replaced = page.Execute(CommandIntent.ReplaceText, "#field", "AB", Cut(Budget), CancellationToken.None);
+                Assert.Equal(ProviderOperationStatus.Completed, replaced.Status);
+                Assert.True(replaced.DeliveryObserved);
+                Assert.Equal("AB", Actual(Read(page, BrowserReadKind.ControlValue, "#field")));
+
+                //◆ The page saw the deletion and each typed character as key events, and exactly one input per
+                //◆ mutating step: a value-setting fill raises one input and no keydown at all.
+                string events = Actual(Read(page, BrowserReadKind.TextContent, "#log"));
+                Assert.Contains("keydown:Backspace;", events, StringComparison.Ordinal);
+                Assert.Contains("keydown:A;input;keyup:A;keydown:B;input;keyup:B;", events, StringComparison.Ordinal);
+                Assert.Equal(3, events.Split(';').Count(entry => entry == "input"));
+                Assert.Equal(2, events.Split(';').Count(entry => entry == "keydown:A" || entry == "keydown:B"));
+                //◆ One Backspace, not one per existing character: the selection is what the deletion removes.
+                Assert.Equal(1, events.Split(';').Count(entry => entry == "keydown:Backspace"));
+
+                //◆ EnterText still means insertion, immediately after a replacement on the same field: the
+                //◆ replacement left a real caret after what it typed, and the next typing continues there.
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.EnterText, "#field", "C", Cut(Budget), CancellationToken.None).Status);
+                Assert.Equal("ABC", Actual(Read(page, BrowserReadKind.ControlValue, "#field")));
+
+                //◆ An empty authored value empties the field: the deletion still happens and the typing step
+                //◆ types nothing, which is a replacement by an empty text and not a skipped course.
+                ProviderOperationOutcome emptied = page.Execute(CommandIntent.ReplaceText, "#field", "", Cut(Budget), CancellationToken.None);
+                Assert.Equal(ProviderOperationStatus.Completed, emptied.Status);
+                Assert.True(emptied.DeliveryObserved);
+                Assert.Equal("", Actual(Read(page, BrowserReadKind.ControlValue, "#field")));
+
+                //◆ An ambiguous target is refused by the one resolution this course makes, with nothing
+                //◆ dispatched, and a target that is not there is waited for inside the cut and then Expired --
+                //◆ never reported as a delivered replacement.
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ReplaceText, "#field", "ok", Cut(Budget), CancellationToken.None).Status);
+                Assert.Equal("ok", Actual(Read(page, BrowserReadKind.ControlValue, "#field")));
+                ProviderOperationOutcome nowhere = page.Execute(CommandIntent.ReplaceText, "#absent", "x", Cut(TimeSpan.FromMilliseconds(400)), CancellationToken.None);
+                Assert.Equal(ProviderOperationStatus.Expired, nowhere.Status);
+                Assert.False(nowhere.DeliveryObserved);
+                //◆ And the page is healthy afterwards: the field the course did reach still holds its text.
+                Assert.Equal("ok", Actual(Read(page, BrowserReadKind.ControlValue, "#field")));
             });
         }
 

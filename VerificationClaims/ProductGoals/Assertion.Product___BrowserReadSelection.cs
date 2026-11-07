@@ -1,4 +1,4 @@
-//◆ Verifies a Neutral WaitCondition's real expiry and a real named-row/field table read over one local page.
+//◆ Verifies a Neutral wait's real expiry, a real named-row/field table read and a real company-shaped text probe.
 //◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
 //◇ Minimal sufficiency: One local page needs no external application-server dependency.
 using System;
@@ -15,6 +15,7 @@ namespace Mega.Tests.ProductGoals
         //◇ The fixture retains the status separator even when its detail message is empty.
         private const string PassedRow = "Passed: ";
         private const string Void = "/__VOID__/";
+        private const string SlimException = "__EXCEPTION__:";
 
         [Fact]
         public void StockRunner_NeutralWaitExpiresNormally_AndLaterProgressEndsSucceeded()
@@ -170,6 +171,210 @@ namespace Mega.Tests.ProductGoals
             AssertPublished(runnerCase, environment, executionId, activationId);
         }
 
+        //◆ The first real company-shaped text-probe course, driven as authored rows through the real runner,
+        //◆ browser and record. Its target is a company-shaped base XPath over this case's own local page --
+        //◆ several identifier attributes OR'd, with the legacy not-hidden class guard -- named explicitly with
+        //◆ the xpath= prefix of the pinned locator grammar, so this course's own success is what establishes that
+        //◆ route rather than any documented claim about it.
+        //◆ Three rows carry the slice: a passing Full probe, a passing Partial probe whose text only a
+        //◆ DESCENDANT of the base carries, and one real mismatch that must settle Failed. The replacement row
+        //◆ after them is this course's healthy-progress witness and the first real use of that intent end to end.
+        //◆ The public record is then read for what P23 added: the recorded selection names the kind and BOTH
+        //◆ probe sides, the fixed true is the compared expected value, and the failing row's own observed value
+        //◆ is "false" rather than any candidate text.
+        //◇ Expected values here are this page's own authored literals and the legacy predicate's truth over them,
+        //◇ worked out in this file. The mismatch row probes text no node on the page carries, so it cannot be
+        //◇ satisfied by a scoping or folding defect, and the Partial row's text is absent from the base element's
+        //◇ own first child, so a self-only implementation fails it.
+        [Fact]
+        public void StockRunner_ProbesACompanyShapedTargetThroughRealRows_ThenSettlesOneMismatchAndGoesOn()
+        {
+            var runnerCase = new StockRunnerCase();
+            string page = WriteCompanyPage(runnerCase);
+            const string coursePage = "TextProbe";
+            const string courseGroup = "Session";
+            //◆ The company base shape: testId/data-testid/data-automation-id/id, any one of which may match,
+            //◆  with the not-hidden guard, exactly as the source locator builder composes it.
+            const string baseTarget = "xpath=//*[@testId='payCode' or @data-testid='payCode'"
+                + " or @data-automation-id='payCode' or @id='payCode']"
+                + "[not(contains(@class,'hidden'))]";
+
+            SlimRun run = runnerCase.Run(
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecution", "tp-attempt-1", "", "tp-invocation-1",
+                    "tp-runner-1", "tp-script-1", "", "", ""),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "1", courseGroup,
+                    "EstablishSession", page),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "2", courseGroup,
+                    "SetOperationTimeout", "\t4000"),
+                //◆ Full, against the base element's own normalized text.
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "3", courseGroup,
+                    "VerifyProperty", baseTarget + "\tselfOrChildValueOrTextFull/v1\tREGULAR hours\tREGULAR hours"),
+                //◆ Partial, against a descendant's own @value, which the base element's text does not contain.
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "4", courseGroup,
+                    "VerifyProperty", baseTarget + "\tselfOrChildValueOrTextPartial/v1\tOT-2\tOT-2"),
+                //◆ The one real mismatch: no node under this base carries that text on either side.
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "5", courseGroup,
+                    "VerifyProperty", baseTarget + "\tselfOrChildValueOrTextFull/v1\tnot on this page"
+                        + "\tnot on this page"),
+                //◆ Healthy progress after a settled failure, and the replacement intent's first real use.
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "6", courseGroup,
+                    "ReplaceText", "#entry\tOT-3"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "7", courseGroup,
+                    "VerifyProperty", "#entry\tvalue\tEquals\tOT-3"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "8", courseGroup,
+                    "EndSession", ""),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"));
+
+            Assert.True(run.Launch.NormalCompletion, run.Describe());
+            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
+            //◆ make, BeginExecution, eight authored rows, EndExecution, Dispose.
+            Assert.Equal(12, run.Answers.Length);
+            Assert.Equal(PassedRow, run.Answers[2]);
+            Assert.Equal(PassedRow, run.Answers[3]);
+            Assert.Equal(PassedRow, run.Answers[4]);
+            Assert.Equal(PassedRow, run.Answers[5]);
+            //◆ The mismatch row actually failed, and it failed as a continued failure rather than stopping the
+            //◆  page: the rows after it ran and passed, which is this course's healthy-progress witness.
+            //◆ A supported failure is reported by this fixture as a thrown ArgumentException carrying the row's
+            //◆  own message, so the stock Slim answer for it is an exception cell rather than a status cell. The
+            //◆  assertion is on that message EXACTLY -- the mapped status name, then ": " and the runtime's own
+            //◆  (here empty) message -- so a different status, or a failure arriving as anything but this
+            //◆  fixture's own supported throw, fails here.
+            Assert.Equal("FailedContinue: ", Thrown(run.Answers[6]));
+            Assert.Equal(PassedRow, run.Answers[7]);
+            Assert.Equal(PassedRow, run.Answers[8]);
+            Assert.Equal(PassedRow, run.Answers[9]);
+            //◆ One row of this course really failed, so its execution's own release outcome is Failed. That is
+            //◆  this course's terminal, not a degradation: the release itself answered, and the rows after the
+            //◆  failure passed.
+            Assert.Equal("Released: Failed", run.Answers[10]);
+            Assert.Equal(Void, run.Answers[11]);
+            Assert.Equal("0", run.RunnerExit);
+            Assert.True(run.Drained, run.Describe());
+
+            Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
+            string executionId, activationId;
+            Locate(runnerCase, environment, "tp-runner-1", "tp-script-1", "tp-attempt-1",
+                out executionId, out activationId);
+            FinalWait(runnerCase, environment, "text-probe", executionId, activationId);
+
+            List<JsonElement> timeline = ReadTimeline(runnerCase, environment, executionId, activationId);
+
+            //◆ The passing Full row: the recorded selection names the kind and BOTH probe sides, the comparison
+            //◆  was against the fixed true, and the observed value is the predicate's own boolean.
+            JsonElement full = FindCommand(timeline, coursePage, courseGroup, "3");
+            JsonElement fullSelection = full.GetProperty("admission").GetProperty("meaning")
+                .GetProperty("readSelection");
+            Assert.Equal("TextProbeFull", fullSelection.GetProperty("kind").GetString());
+            Assert.Equal("REGULAR hours", fullSelection.GetProperty("probeValue").GetString());
+            Assert.Equal("REGULAR hours", fullSelection.GetProperty("probeText").GetString());
+            Assert.Equal(JsonValueKind.Null, fullSelection.GetProperty("attributeName").ValueKind);
+            Assert.Equal("ContinuationPermitted",
+                full.GetProperty("admission").GetProperty("classification").GetString());
+            //◆ The three comparison inputs this step also made public: a probe asks for no single observation
+            //◆  and attaches no rule or polarity.
+            JsonElement fullMeaning = full.GetProperty("admission").GetProperty("meaning");
+            Assert.False(fullMeaning.GetProperty("singleObservation").GetBoolean());
+            Assert.Equal("OrdinalEquals", fullMeaning.GetProperty("match").GetString());
+            Assert.False(fullMeaning.GetProperty("negated").GetBoolean());
+            Assert.Equal("Succeeded", full.GetProperty("result").GetProperty("kind").GetString());
+            JsonElement passedCell = Cell(full);
+            Assert.Equal("selfOrChildValueOrTextFull", passedCell.GetProperty("column").GetString());
+            Assert.Equal("true", passedCell.GetProperty("protectedObserved").GetString());
+            Assert.Equal("true", passedCell.GetProperty("protectedExpected").GetString());
+            Assert.True(passedCell.GetProperty("matched").GetBoolean());
+
+            //◆ The passing Partial row, satisfied by a descendant's own @value.
+            JsonElement partial = FindCommand(timeline, coursePage, courseGroup, "4");
+            Assert.Equal("TextProbePartial", partial.GetProperty("admission").GetProperty("meaning")
+                .GetProperty("readSelection").GetProperty("kind").GetString());
+            Assert.Equal("Succeeded", partial.GetProperty("result").GetProperty("kind").GetString());
+            Assert.Equal("selfOrChildValueOrTextPartial", Cell(partial).GetProperty("column").GetString());
+            Assert.Equal("true", Cell(partial).GetProperty("protectedObserved").GetString());
+
+            //◆ The mismatch row: a settled Failed with NO uncertainty, whose observed value is the predicate's
+            //◆  own false and not any candidate text the page happened to hold.
+            JsonElement mismatch = FindCommand(timeline, coursePage, courseGroup, "5");
+            Assert.Equal("Failed", mismatch.GetProperty("result").GetProperty("kind").GetString());
+            Assert.Equal("None", mismatch.GetProperty("uncertainty").GetString());
+            Assert.Equal("not on this page", mismatch.GetProperty("admission").GetProperty("meaning")
+                .GetProperty("readSelection").GetProperty("probeText").GetString());
+            JsonElement failedCell = Cell(mismatch);
+            Assert.Equal("false", failedCell.GetProperty("protectedObserved").GetString());
+            Assert.Equal("true", failedCell.GetProperty("protectedExpected").GetString());
+            Assert.False(failedCell.GetProperty("matched").GetBoolean());
+            Assert.Equal("Observed", failedCell.GetProperty("observation").GetString());
+
+            //◆ The replacement row: its own intent, a Blocking classification like every act, and no read
+            //◆  selection -- and it really did replace, which the row after it verifies through the browser.
+            JsonElement replaced = FindCommand(timeline, coursePage, courseGroup, "6");
+            JsonElement replacedMeaning = replaced.GetProperty("admission").GetProperty("meaning");
+            Assert.Equal("ReplaceText", replacedMeaning.GetProperty("intent").GetString());
+            Assert.Equal("None", replacedMeaning.GetProperty("readSelection").GetProperty("kind").GetString());
+            Assert.Equal("Blocking", replaced.GetProperty("admission").GetProperty("classification").GetString());
+            Assert.Equal("Succeeded", replaced.GetProperty("result").GetProperty("kind").GetString());
+            Assert.Equal("Succeeded", FindCommand(timeline, coursePage, courseGroup, "7")
+                .GetProperty("result").GetProperty("kind").GetString());
+
+            //◆ Published and verified like any other course, with this one's own Failed terminal: the failed row
+            //◆  is a recorded verdict, and publication, the final wait and cleanup are unaffected by it.
+            AssertPublished(runnerCase, environment, executionId, activationId, "Failed");
+        }
+
+        //◆ The whole message of the ArgumentException a Slim exception answer carries, or null for any other
+        //◆  answer. FitSharp reports a thrown row as "__EXCEPTION__:" then the exception's own text, and the
+        //◆  fixture member is reached by reflection, so the supported throw arrives wrapped and its own type and
+        //◆  message appear inside that text; the message ends at the first line break before the stack.
+        //◇ The same accessor shape Assertion.Product___FixtureEntry.cs already uses for this exact
+        //◇ representation, kept local to this file rather than shared: it reads one known answer format and is
+        //◇ not a parser for anything else.
+        private static string Thrown(string answer)
+        {
+            const string Marker = "System.ArgumentException: ";
+            int at = answer != null && answer.StartsWith(SlimException, StringComparison.Ordinal)
+                ? answer.IndexOf(Marker, StringComparison.Ordinal) : -1;
+            if (at < 0) return null;
+            string text = answer.Substring(at + Marker.Length);
+            int end = text.IndexOf("\r\n", StringComparison.Ordinal);
+            return end < 0 ? text : text.Substring(0, end);
+        }
+
+        //◆ The one compared cell of one observation detail of a recorded command row.
+        private static JsonElement Cell(JsonElement command)
+        {
+            JsonElement details = command.GetProperty("result").GetProperty("observations")
+                .GetProperty("details");
+            Assert.Equal(1, details.GetArrayLength());
+            JsonElement cells = details[0].GetProperty("cells");
+            Assert.Equal(1, cells.GetArrayLength());
+            return cells[0];
+        }
+
+        //◆ One owned local page shaped like a company field: the base element carries the company identifier
+        //◆  attribute and the not-hidden class, its own text is "REGULAR   hours" with an interior whitespace run
+        //◆  normalize-space collapses, and it holds a descendant input whose @value is "OT-2" -- a value NOT in
+        //◆  the base element's text, so a probe satisfied by it was satisfied over descendant-or-self. The decoy
+        //◆  carries the same identifier and IS hidden, so the base's own not-hidden guard is what keeps the target
+        //◆  unambiguous. #entry is a separate plain control for the replacement row.
+        //◇ Every expected value this course asserts is one of these authored literals or the legacy predicate's
+        //◇ truth over them; none is read back from the subject to form its own expectation.
+        private static string WriteCompanyPage(StockRunnerCase runnerCase)
+        {
+            string path = runnerCase.NewFile("browser-text-probe.html");
+            File.WriteAllText(path,
+                "<!doctype html><html><head><meta charset=\"utf-8\"><title>Mega text probe</title></head><body>"
+                + "<div data-automation-id=\"payCode\" class=\"field live\">REGULAR   hours"
+                + "<input data-automation-id=\"payCodeInner\" value=\"OT-2\">"
+                + "</div>"
+                + "<div data-automation-id=\"payCode\" class=\"field hidden\">REGULAR hours</div>"
+                + "<input id=\"entry\" value=\"seed\">"
+                + "</body></html>",
+                new UTF8Encoding(false));
+            return new Uri(path).AbsoluteUri;
+        }
+
         //◆ One owned local page for both cases: #status is a plain-text field, #neverVisible is permanently
         //◆  display:none, and #roster is a real HTML table whose header row names id/name/score and whose three
         //◆  data rows hold r1/r2/r3's own stable literal cell text — the independently authored expected values
@@ -319,8 +524,11 @@ namespace Mega.Tests.ProductGoals
         //◆ No FailureVideo/VerificationStills obligation is declared for this case's settings, so a completed
         //◆  publication never claims an MP4 here; readiness alone names the selected profile's actual expected
         //◆  output as ready, and Verified binds this exact execution/activation, not merely a path.
+        //◆ outcome is the execution's own terminal outcome, which a course containing a real failed row reports
+        //◆  as Failed rather than Succeeded. Readiness and the verified local publication are the same either
+        //◆  way: a failed row is a recorded verdict, not a publication fault.
         private static void AssertPublished(StockRunnerCase runnerCase, Dictionary<string, string> environment,
-            string executionId, string activationId)
+            string executionId, string activationId, string outcome = "Succeeded")
         {
             CommandRun overview = runnerCase.Command(environment, "--mega-review", "overview", "--execution",
                 executionId, "--activation", activationId, "--format", "json");
@@ -332,7 +540,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal("Found", answer.GetProperty("status").GetString());
                 Assert.Equal("Published", answer.GetProperty("readiness").GetProperty("kind").GetString());
                 JsonElement overviewBody = answer.GetProperty("overview");
-                Assert.Equal("Succeeded", overviewBody.GetProperty("terminal").GetProperty("outcome").GetString());
+                Assert.Equal(outcome, overviewBody.GetProperty("terminal").GetProperty("outcome").GetString());
                 JsonElement local = overviewBody.GetProperty("localPublication");
                 Assert.NotEqual(JsonValueKind.Null, local.ValueKind);
                 Assert.Equal("Verified", local.GetProperty("standing").GetString());

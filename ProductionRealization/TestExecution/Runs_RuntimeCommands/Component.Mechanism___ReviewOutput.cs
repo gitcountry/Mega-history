@@ -890,6 +890,11 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Emit(",\"occurrence\":"); JI32(value.Occurrence);
             Emit("}");
         }
+        //◆ Every field this selection actually carries, in its own declared order. The attribute name and the two
+        //◆  probe texts are additive passive fields written always, null included, by this document's
+        //◆  retained-null rule: a read that names one DOM attribute, or asks one text predicate, is only
+        //◆  attributable in a public answer if the answer says WHICH, so omitting them would leave a recorded
+        //◆  failure naming no query. Null here is this row's own absence of that field, not a suppressed one.
         private void JBrowserReadSelection(BrowserReadSelection value)
         {
             if (value == null) { Emit("null"); return; }
@@ -897,6 +902,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Emit(",\"keyColumn\":"); JStr(value.KeyColumn);
             Emit(",\"rowKey\":"); JStr(value.RowKey);
             Emit(",\"columns\":"); JStringArray(value.Columns);
+            Emit(",\"attributeName\":"); JStr(value.AttributeName);
+            Emit(",\"probeValue\":"); JStr(value.ProbeValue);
+            Emit(",\"probeText\":"); JStr(value.ProbeText);
             Emit("}");
         }
         private void JStringArray(ImmutableArray<string> items)
@@ -924,6 +932,13 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Emit(",\"effectiveTimeoutTicks\":"); JI64(value.EffectiveTimeout.Ticks);
             Emit(",\"timeoutSource\":"); JStr(value.TimeoutSource);
             Emit(",\"readSelection\":"); JBrowserReadSelection(value.ReadSelection);
+            //◆ The three comparison inputs this meaning already froze, in declared order: whether the row asked
+            //◆  to be decided on one observation, which rule decided it and under which polarity. Written always,
+            //◆  by the same retained-null rule, so a reviewed verdict states the comparison it was reached under
+            //◆  rather than leaving a reader to assume the default.
+            Emit(",\"singleObservation\":"); JBool(value.SingleObservation);
+            Emit(",\"match\":"); JStr(value.Match.ToString());
+            Emit(",\"negated\":"); JBool(value.Negated);
             Emit("}");
         }
         private void JCommandAdmission(CommandAdmission value)

@@ -865,6 +865,244 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(0, world.Log.Count("page1.Observe:TextContent"));
         }
 
+        //◆ A text probe's own fields are checked the same way and before any dispatch: both sides are required
+        //◆ for the two probe kinds and refused for every other, a side with nothing the predicate can ask for is
+        //◆ refused rather than polled to a settled negative, the probe carries no authored expected value, and no
+        //◆ comparison rule or polarity attaches to it. Each refusal reaches no provider at all.
+        //◇ The blank set is XML whitespace, which is what normalize-space collapses; U+00A0 and U+2003 are
+        //◇ separately admitted in the same case, so a member using Char.IsWhiteSpace would fail here rather than
+        //◇ silently refuse a real one-character probe.
+        [Fact]
+        public void PageLifecycle_RefusesAHalfBlankOrComparedTextProbe_AndAdmitsANonBreakingSpaceAsRealText()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+
+            foreach (BrowserReadKind kind in new[] { BrowserReadKind.TextProbeFull, BrowserReadKind.TextProbePartial })
+            {
+                //◆ Required there: neither side may be absent, empty or XML whitespace alone.
+                foreach (string[] sides in new[]
+                {
+                    new[] { (string)null, "t" }, new[] { "v", (string)null }, new[] { null, (string)null },
+                    new[] { "", "t" }, new[] { "v", "" }, new[] { " ", "t" }, new[] { "v", "\t" },
+                    new[] { "v", "\r\n" }, new[] { "  \t ", "t" }
+                })
+                    Assert.Equal(EffectStatus.Refused, world.Pages.Perform(Probing(world, session, kind,
+                        sides[0], sides[1], ImmutableArray<string>.Empty), CancellationToken.None).Status);
+
+                //◆ An authored expected value is refused rather than ignored: the fixed true is this box's own.
+                Assert.Equal(EffectStatus.Refused, world.Pages.Perform(Probing(world, session, kind, "v", "t",
+                    ImmutableArray.Create("true")), CancellationToken.None).Status);
+
+                //◆ No rule and no polarity attach to a probe.
+                Assert.Equal(EffectStatus.Refused, world.Pages.Perform(new PerformRequest(session,
+                    CommandIntent.VerifyProperty, "#cell", null, ImmutableArray<string>.Empty, null,
+                    TimeSpan.FromMilliseconds(50), world.Cut(Budget),
+                    new BrowserReadSelection(kind, null, null, ImmutableArray<string>.Empty, null, "v", "t"),
+                    false, MatchRule.Contains), CancellationToken.None).Status);
+                Assert.Equal(EffectStatus.Refused, world.Pages.Perform(new PerformRequest(session,
+                    CommandIntent.VerifyProperty, "#cell", null, ImmutableArray<string>.Empty, null,
+                    TimeSpan.FromMilliseconds(50), world.Cut(Budget),
+                    new BrowserReadSelection(kind, null, null, ImmutableArray<string>.Empty, null, "v", "t"),
+                    false, MatchRule.OrdinalEquals, true), CancellationToken.None).Status);
+
+                //◆ And a probe is a property verification alone: no pure read and no wait admits one.
+                foreach (CommandIntent intent in new[] { CommandIntent.ObserveValue, CommandIntent.WaitCondition,
+                    CommandIntent.VerifyCollection })
+                    Assert.Equal(EffectStatus.Refused, world.Pages.Perform(new PerformRequest(session,
+                        intent, "#cell", null, ImmutableArray<string>.Empty, null,
+                        TimeSpan.FromMilliseconds(50), world.Cut(Budget),
+                        new BrowserReadSelection(kind, null, null, ImmutableArray<string>.Empty, null, "v", "t")),
+                        CancellationToken.None).Status);
+            }
+
+            //◆ Refused elsewhere: a probe side on any other kind is never carried as an unread field.
+            foreach (BrowserReadKind kind in new[] { BrowserReadKind.TextContent, BrowserReadKind.ControlValue,
+                BrowserReadKind.ChildElementCount })
+            {
+                Assert.Equal(EffectStatus.Refused, world.Pages.Perform(world.Getter(session, "#cell",
+                    new BrowserReadSelection(kind, null, null, ImmutableArray<string>.Empty, null, "v", null),
+                    Budget), CancellationToken.None).Status);
+                Assert.Equal(EffectStatus.Refused, world.Pages.Perform(world.Getter(session, "#cell",
+                    new BrowserReadSelection(kind, null, null, ImmutableArray<string>.Empty, null, null, "t"),
+                    Budget), CancellationToken.None).Status);
+            }
+
+            //◆ Nothing above reached the provider.
+            Assert.Equal(0, world.Log.Count("page1.Observe:TextProbeFull"));
+            Assert.Equal(0, world.Log.Count("page1.Observe:TextProbePartial"));
+        }
+
+        //◆ One polling text-probe request of the kind the authored probe shape produces.
+        private static PerformRequest Probing(PageLifecycleWorld world, SessionRef session, BrowserReadKind kind,
+            string probeValue, string probeText, ImmutableArray<string> expected)
+        {
+            return new PerformRequest(session, CommandIntent.VerifyProperty, "#cell", null, expected, null,
+                TimeSpan.FromMilliseconds(50), world.Cut(Budget),
+                new BrowserReadSelection(kind, null, null, ImmutableArray<string>.Empty, null, probeValue,
+                    probeText));
+        }
+
+        //◆ A replacement is an acting line at this boundary, so it takes the same shape every act does: it needs
+        //◆ its own effect attempt, it carries no read selection, and it reaches the provider as its own intent.
+        //◆ EnterText is unchanged beside it, so the two are different acts over identical authored input.
+        [Fact]
+        public void PageLifecycle_IssuesAReplacementAsItsOwnActingIntent_RequiringAnAttemptAndNoReadSelection()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+
+            EffectFacts replaced = world.Pages.Perform(world.Action(session, CommandIntent.ReplaceText, "#field",
+                "Ada", "replace-1", Budget), CancellationToken.None);
+            Assert.Equal(EffectStatus.Concluded, replaced.Status);
+            Assert.Equal(ObjectiveResultKind.Succeeded, replaced.Conclusion);
+            Assert.Equal(1, world.Log.Count("page1.Execute:ReplaceText"));
+            Assert.Equal(0, world.Log.Count("page1.Execute:EnterText"));
+
+            //◆ An acting line with no attempt of its own is refused with nothing dispatched.
+            Assert.Equal(EffectStatus.Refused, world.Pages.Perform(new PerformRequest(session,
+                CommandIntent.ReplaceText, "#field", "Ada", ImmutableArray<string>.Empty, null,
+                TimeSpan.FromMilliseconds(100), world.Cut(Budget), BrowserReadSelection.None),
+                CancellationToken.None).Status);
+            //◆ And a replacement selects nothing to read: a supplied selection is refused, not ignored.
+            Assert.Equal(EffectStatus.Refused, world.Pages.Perform(new PerformRequest(session,
+                CommandIntent.ReplaceText, "#field", "Ada", ImmutableArray<string>.Empty,
+                world.Attempt("replace-2"), TimeSpan.FromMilliseconds(100), world.Cut(Budget),
+                new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty)),
+                CancellationToken.None).Status);
+            Assert.Equal(1, world.Log.Count("page1.Execute:ReplaceText"));
+        }
+
+        //◆ A text probe is decided against the fixed true this box states, and only a COMPLETED observation of
+        //◆ "false" is a settled negative. A target that is not there, a cell with no text and an unreadable page
+        //◆ each keep their own answer: none of them becomes false, which is the whole reason the predicate is a
+        //◆ boolean rather than a comparison over candidate text.
+        //◇ Frozen single here, which is how the ambient verification point issues this row, so each outcome is one
+        //◇ observation's own and no clock choreography is needed to attribute it. The sides are a non-breaking
+        //◇ space and an em space, which are real text to this boundary, so a member refusing them as blank would
+        //◇ fail here rather than quietly refusing a legitimate probe.
+        [Fact]
+        public void PageLifecycle_SettlesATextProbeOnlyOnACompletedFalse_KeepingMissingAbsentAndUnknownDistinct()
+        {
+            foreach (BrowserReadKind kind in new[] { BrowserReadKind.TextProbeFull, BrowserReadKind.TextProbePartial })
+            {
+                var world = World();
+                var page = new ScriptedPage(world.Log, "page1");
+                world.Chrome.Prepare(page);
+                SessionRef session = world.Established();
+                var probe = new BrowserReadSelection(kind, null, null, ImmutableArray<string>.Empty, null,
+                    " ", " ");
+
+                page.OnObserve = call =>
+                {
+                    //◆ The provider receives this selection whole, including both sides: the predicate it is
+                    //◆ asked for is the one the row authored, not a kind alone.
+                    Assert.Equal(kind, call.ReadSelection.Kind);
+                    Assert.Equal(" ", call.ReadSelection.ProbeValue);
+                    Assert.Equal(" ", call.ReadSelection.ProbeText);
+                    //◆ And no expected value crosses: comparison is this box's.
+                    return ScriptedPage.Observation(ProviderOperationStatus.Completed, "true");
+                };
+                EffectFacts held = world.Pages.Perform(world.SingleVerification(session, "#cell",
+                    ImmutableArray<string>.Empty, Budget, selection: probe), CancellationToken.None);
+                Assert.Equal(EffectStatus.Concluded, held.Status);
+                Assert.Equal(ObjectiveResultKind.Succeeded, held.Conclusion);
+                ComparisonCell passed = Assert.Single(Assert.Single(held.Details).Cells);
+                Assert.Equal("true", passed.ProtectedExpected);
+                Assert.Equal("true", passed.ProtectedObserved);
+                Assert.True(passed.Matched);
+
+                //◆ A completed false is the settled negative, and it is settled rather than expired.
+                page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "false");
+                EffectFacts denied = world.Pages.Perform(world.SingleVerification(session, "#cell",
+                    ImmutableArray<string>.Empty, Budget, selection: probe), CancellationToken.None);
+                Assert.Equal(EffectStatus.Concluded, denied.Status);
+                Assert.Equal(ObjectiveResultKind.Failed, denied.Conclusion);
+                Assert.False(denied.BudgetExpired);
+                ComparisonCell refused = Assert.Single(Assert.Single(denied.Details).Cells);
+                Assert.Equal("false", refused.ProtectedObserved);
+                Assert.False(refused.Matched);
+
+                //◆ A target that is not there carries no cell, and is Failed WITHOUT an observed false.
+                page.OnObserve = call => ScriptedPage.NoCell("target-missing");
+                EffectFacts missing = world.Pages.Perform(world.SingleVerification(session, "#cell",
+                    ImmutableArray<string>.Empty, Budget, selection: probe), CancellationToken.None);
+                Assert.Equal(ObjectiveResultKind.Failed, missing.Conclusion);
+                Assert.Empty(Assert.Single(missing.Details).Cells);
+
+                //◆ A cell with no text establishes no boolean, so it matches nothing and is never read as false.
+                page.OnObserve = call => ScriptedPage.AbsentCell(kind.ToString());
+                EffectFacts absent = world.Pages.Perform(world.SingleVerification(session, "#cell",
+                    ImmutableArray<string>.Empty, Budget, selection: probe), CancellationToken.None);
+                Assert.Equal(ObjectiveResultKind.Failed, absent.Conclusion);
+                Assert.Null(Assert.Single(Assert.Single(absent.Details).Cells).ProtectedObserved);
+
+                //◆ A provider refusal -- an ambiguous target -- stays its own Failed, with no boolean claimed.
+                page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Failed, "false");
+                Assert.Equal(ObjectiveResultKind.Failed, world.Pages.Perform(world.SingleVerification(session,
+                    "#cell", ImmutableArray<string>.Empty, Budget, selection: probe),
+                    CancellationToken.None).Conclusion);
+
+                //◆ An unreadable page established nothing: unknown, never a false, however the query failed.
+                page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.CompletionUnknown, "false");
+                EffectFacts unknown = world.Pages.Perform(world.SingleVerification(session, "#cell",
+                    ImmutableArray<string>.Empty, Budget, selection: probe), CancellationToken.None);
+                Assert.Equal(EffectStatus.CompletionUnknown, unknown.Status);
+                Assert.Null(unknown.Conclusion);
+            }
+        }
+
+        //◆ A polling text probe keeps the engine's existing law: one original cut, one poll entry per observation,
+        //◆ an unsatisfied first read waiting the authored interval rather than settling, and the fixed true
+        //◆ compared on each. This is the shape the authored probe row issues, which asks for no single observation
+        //◆ of its own because the retry it replaces polled.
+        //◇ Copied choreography from the visibility case on purpose: the clock is advanced exactly once, so a
+        //◇ member that settled on the first false, or that re-cut per poll, would fail here.
+        [Fact]
+        public void PageLifecycle_PollsATextProbeUnderOneOriginalCut_ThenPassesOnTheSatisfyingRead()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            PerformRequest request = Probing(world, session, BrowserReadKind.TextProbeFull, "Submit", "Submit",
+                ImmutableArray<string>.Empty);
+            page.OnObserve = call =>
+            {
+                Assert.Same(request.ReadSelection, call.ReadSelection);
+                Assert.Equal(request.Cut, call.Cut);
+                return ScriptedPage.Observation(ProviderOperationStatus.Completed,
+                    call.Index == 1 ? "false" : "true");
+            };
+            using (var stop = new CancellationTokenSource())
+            {
+                Background<EffectFacts> run = null;
+                Exception failure = null;
+                try
+                {
+                    run = new Background<EffectFacts>(() => world.Pages.Perform(request, stop.Token));
+                    world.Clock.AwaitArmed(request.PollInterval, 1);
+                    world.Clock.Advance(request.PollInterval);
+                    EffectFacts facts = run.Result();
+                    Assert.Equal(ObjectiveResultKind.Succeeded, facts.Conclusion);
+                    Assert.Equal(2, facts.Polls.Length);
+                    Assert.False(facts.Polls[0].Satisfied);
+                    Assert.True(facts.Polls[1].Satisfied);
+                    ComparisonCell compared = Assert.Single(Assert.Single(facts.Details).Cells);
+                    Assert.Equal("true", compared.ProtectedExpected);
+                    Assert.Equal("true", compared.ProtectedObserved);
+                    Assert.True(compared.Matched);
+                }
+                catch (Exception primary) { failure = primary; }
+                finally { failure = StopAndJoinVisibility(stop, run, failure); }
+                if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+            }
+        }
+
         [Fact]
         public void PageLifecycle_PublishesAndNamesTheDisconnect_WhenItsOwnCallLosesTheConnection()
         {
