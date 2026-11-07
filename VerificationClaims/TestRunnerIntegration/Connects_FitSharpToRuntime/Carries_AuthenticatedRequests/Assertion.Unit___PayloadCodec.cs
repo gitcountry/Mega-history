@@ -64,8 +64,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             //◇ presence byte, which are the payload's last seven bytes.
             int selection = vector.Length - 28;
             Assert.Null(Codec.DecodeExecute(Changed(vector, selection, 2), "id"));
-            //◆ The kind bound widened to ChildElementCount exactly, so 7 is still no read kind at all.
-            Assert.Null(Codec.DecodeExecute(Changed(vector, selection + 1, 7), "id"));
+            //◆ The kind bound reaches SelectorMatchCount (9). Code 10 is outside the wire.
+            Assert.Null(Codec.DecodeExecute(Changed(vector, selection + 1, 10), "id"));
             byte[] oversizedColumns = (byte[])vector.Clone();
             Array.Copy(BitConverter.GetBytes(int.MaxValue), 0, oversizedColumns, oversizedColumns.Length - 15, 4);
             Assert.Null(Codec.DecodeExecute(Of(oversizedColumns), "id"));
@@ -161,10 +161,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x01), ReceiverCut));
             Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x02), ReceiverCut));
             //◆ The version immediately before this one is refused at the head like any other: this channel
-            //◆ retains no older grammar, so a peer stating 4 is not read with its own layout and not reinterpreted
+            //◆ retains no older grammar, so a peer stating 5 is not read with its own layout and not reinterpreted
             //◆ under this one. One above is refused for the same reason.
             Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x04), ReceiverCut));
-            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x06), ReceiverCut));
+            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x05), ReceiverCut));
+            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x07), ReceiverCut));
             Assert.Null(Codec.DecodeExecute(Changed(PayloadVectors.ExecuteProbeFull, 0, 0x04), "r"));
             Assert.Null(Codec.DecodeActivate(Of(PayloadVectors.ExecuteTimeout), ReceiverCut));
             Assert.Null(Codec.DecodeExecute(Of(PayloadVectors.ActivateAcknowledged), "r"));
