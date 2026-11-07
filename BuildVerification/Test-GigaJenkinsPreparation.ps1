@@ -1,8 +1,8 @@
 # Exercises the actual Initialize-GigaJenkinsDemo.ps1 preparation functions -- the real $allowedHosts
-# assignment plus Sha/Fetch/Resolve-DeclaredPackages/Resolve-PlaywrightPackageRoot/Resolve-Browsers -- in
-# process, without ever invoking the whole script (-GigaRoot, -PrepareDependencies full run, Jenkins,
-# controller or any browser/media execution). Each extracted actual-source AST is run against synthetic
-# repos/env, plus one -ArchivePath real archive (already independently verified and copied into this
+# assignment plus Sha/Fetch/Install-PinnedSdk/Resolve-DeclaredPackages/Resolve-PlaywrightPackageRoot/
+# Resolve-Browsers -- in process, without ever invoking the whole script (-GigaRoot, -PrepareDependencies
+# full run, Jenkins, controller or any browser/media execution). Each extracted actual-source AST is run
+# against synthetic repos/env, plus one -ArchivePath real archive (already independently verified and copied into this
 # control's own owned Workspace, never the existing browser location) for the one positive real-archive
 # publish case. No existing NuGet/USERPROFILE cache, C:\MegaTools\ms-playwright or network state is touched.
 #   -Workspace <fresh folder> -ArchivePath <verified real chrome-win64-149.0.7827.55.zip> [-EvidencePath <json>]
@@ -20,7 +20,7 @@ $subject = Join-Path $PSScriptRoot 'Initialize-GigaJenkinsDemo.ps1'
 $tokens = $null; $parseErrors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile($subject, [ref]$tokens, [ref]$parseErrors)
 if (@($parseErrors).Count) { throw 'preparation source does not parse' }
-foreach ($name in 'Sha', 'Fetch', 'Resolve-DeclaredPackages', 'Resolve-PlaywrightPackageRoot', 'Resolve-Browsers') {
+foreach ($name in 'Sha', 'Fetch', 'Install-PinnedSdk', 'Resolve-DeclaredPackages', 'Resolve-PlaywrightPackageRoot', 'Resolve-Browsers') {
   $functions = @($ast.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true))
   if ($functions.Count -ne 1) { throw "expected exactly one actual preparation function $name" }
   . ([scriptblock]::Create($functions[0].Extent.Text))
@@ -133,6 +133,52 @@ try {
   } finally { Remove-Item Function:\Invoke-WebRequest -ErrorAction SilentlyContinue }
   $onlyNewPartialRemoved = -not (Test-Path -LiteralPath $partialDownload) -and (Get-FileHash -LiteralPath $wrongCached -Algorithm SHA256).Hash -ceq $wrongCachedBefore
   Record 'NewDownloadFailureRemovesOnlyItsNewPartialFile' $onlyNewPartialRemoved $true $onlyNewPartialRemoved
+
+  # Group D: Install-PinnedSdk's own metadata download+first-parse, extended with the same
+  # new-destination-only cleanup pattern as Fetch -- synthetic owned paths/failure stimuli only, no real
+  # network/SDK install/execution.
+  $metaWork = Join-Path $Workspace 'metadata-cases'
+  New-Item -ItemType Directory -Path $metaWork | Out-Null
+  $ToolsRoot = $metaWork
+  $SdkChannel = 'test-channel'
+  $SdkVersion = '99.9.9'
+  $metaPath = Join-Path $metaWork ('dotnet-releases-' + $SdkChannel + '.json')
+
+  # Fresh metadata, downloader throws mid-write: original error propagates, the newly-created file is gone.
+  function Invoke-WebRequest {
+    param($Uri, $OutFile, [switch]$UseBasicParsing)
+    [IO.File]::WriteAllText($OutFile, 'an incomplete metadata download')
+    throw 'synthetic test-local metadata download failure'
+  }
+  try {
+    CheckThrows 'FreshMetadataDownloadFailurePreservesItsOriginalError' {
+      Install-PinnedSdk (Join-Path $metaWork 'cand-a')
+    } 'synthetic test-local metadata download failure'
+  } finally { Remove-Item Function:\Invoke-WebRequest -ErrorAction SilentlyContinue }
+  Record 'FreshMetadataDownloadFailureRemovesItsOwnPartialFile' (-not (Test-Path -LiteralPath $metaPath)) $true (-not (Test-Path -LiteralPath $metaPath))
+
+  # Fresh metadata, downloader "succeeds" but writes invalid JSON: parse failure, newly-created file gone.
+  function Invoke-WebRequest {
+    param($Uri, $OutFile, [switch]$UseBasicParsing)
+    [IO.File]::WriteAllText($OutFile, 'this is not valid json {{{')
+  }
+  $invalidJsonThrown = ''
+  try { Install-PinnedSdk (Join-Path $metaWork 'cand-b') } catch { $invalidJsonThrown = $_.Exception.Message } finally { Remove-Item Function:\Invoke-WebRequest -ErrorAction SilentlyContinue }
+  Record 'FreshInvalidJsonParseFailureThrows' ($invalidJsonThrown -ne '') 'a parse error' $invalidJsonThrown
+  Record 'FreshInvalidJsonParseFailureRemovesItsOwnFile' (-not (Test-Path -LiteralPath $metaPath)) $true (-not (Test-Path -LiteralPath $metaPath))
+
+  # A pre-existing invalid-JSON cache is refused untouched; the downloader is never called at all.
+  [IO.File]::WriteAllText($metaPath, 'pre-existing bad cache, not valid json [[[')
+  $preexistingBefore = (Get-FileHash -LiteralPath $metaPath -Algorithm SHA256).Hash
+  function Invoke-WebRequest {
+    param($Uri, $OutFile, [switch]$UseBasicParsing)
+    throw 'Invoke-WebRequest must never be called for a pre-existing metadata cache'
+  }
+  $preexistingThrown = ''
+  try { Install-PinnedSdk (Join-Path $metaWork 'cand-c') } catch { $preexistingThrown = $_.Exception.Message } finally { Remove-Item Function:\Invoke-WebRequest -ErrorAction SilentlyContinue }
+  $preexistingAfter = (Get-FileHash -LiteralPath $metaPath -Algorithm SHA256).Hash
+  Record 'PreexistingInvalidJsonNeverCallsTheDownloaderAndThrowsItsOwnParseError' ($preexistingThrown -ne '' -and $preexistingThrown -notlike '*must never be called*') 'a parse error, not the downloader sentinel' $preexistingThrown
+  Record 'PreexistingInvalidJsonCacheIsLeftByteForByteUnchanged' ($preexistingAfter -ceq $preexistingBefore) $preexistingBefore $preexistingAfter
 
   # Group C: Resolve-Browsers, against the one pre-verified real archive copied into this control's own
   # owned Workspace (never the archive's original location, never the existing browser cache).

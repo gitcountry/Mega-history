@@ -54,12 +54,23 @@ function Fetch([string]$url,[string]$dest,[string]$expectedHex,[string]$algo){
 }
 function Install-PinnedSdk([string]$cand){
  $metaPath=Join-Path $ToolsRoot ('dotnet-releases-'+$SdkChannel+'.json')
+ # A fresh metadata file does not exist yet: its download and first parse are one setup operation, so either
+ # a network failure (partial file) or a parse failure on malformed content cleans up only this call's own
+ # newly-created file, never a pre-existing cache -- the same pattern Fetch already uses for a new download.
  if(-not(Test-Path -LiteralPath $metaPath)){
   $u=[Uri]('https://builds.dotnet.microsoft.com/dotnet/release-metadata/'+$SdkChannel+'/releases.json')
   if($allowedHosts -notcontains $u.Host){throw 'refusing non-official metadata host'}
-  [IO.Directory]::CreateDirectory($ToolsRoot)|Out-Null; Invoke-WebRequest -Uri $u -OutFile $metaPath -UseBasicParsing
+  [IO.Directory]::CreateDirectory($ToolsRoot)|Out-Null
+  try{
+   Invoke-WebRequest -Uri $u -OutFile $metaPath -UseBasicParsing
+   $meta=Get-Content -LiteralPath $metaPath -Raw|ConvertFrom-Json
+  } catch {
+   if(Test-Path -LiteralPath $metaPath -PathType Leaf){Remove-Item -LiteralPath $metaPath -Force}
+   throw
+  }
+ } else {
+  $meta=Get-Content -LiteralPath $metaPath -Raw|ConvertFrom-Json
  }
- $meta=Get-Content -LiteralPath $metaPath -Raw|ConvertFrom-Json
  $release=$meta.releases|Where-Object{$_.sdk.version -eq $SdkVersion}|Select-Object -First 1
  if(-not $release){throw ('SDK '+$SdkVersion+' not present in the official release metadata')}
  $file=$release.sdk.files|Where-Object{$_.rid -eq 'win-x64' -and $_.name -like '*.zip'}|Select-Object -First 1
