@@ -58,7 +58,6 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings
         public long EvidenceByteBound { get; }
         //◆ zero is a deliberate choice of no additional reserve, not an omitted setting.
         public long RequiredReserveBytes { get; }
-        //◆ Only omitted sample cadence uses the policy default; other configured terms are never invented.
         public TimeSpan SampleCadence { get; }
         //◆ Shared bound for owed stills/gaps and the single frozen uncertain sample; no batch or second sample queue.
         public int MaxOwedRecords { get; }

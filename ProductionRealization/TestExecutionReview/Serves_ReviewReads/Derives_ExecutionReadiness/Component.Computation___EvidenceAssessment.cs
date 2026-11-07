@@ -26,8 +26,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             EvidenceObligation stillsObligation = FindPerRunObligation(obligations, EvidenceSourceKind.VerificationStills);
             EvidenceObligation diagnosticsObligation = FindPerRunObligation(obligations, EvidenceSourceKind.BrowserDiagnostics);
             EvidenceObligation lifecycleObligation = FindPerRunObligation(obligations, EvidenceSourceKind.LifecycleObservations);
-            //◆ The frozen per-run soft-failure allowance this run actually carries; null stays unknown rather
-            //◆ than an invented default threshold.
             int? frozenMaximum = facts.FrozenSoftFailureMaximum;
             //◆ A ContinuationPermitted failure whose soft count or whose frozen maximum is unestablished names
             //◆ neither ContinuedFailure nor ContinuationThreshold: it is disclosed, never defaulted into one.

@@ -91,9 +91,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         }
 
         //◆ Where the keyset position starts in a continuation bound to exactly this source pair and filter, or a
-        //◆ negative answer: a changed or unavailable original never floats forward onto newer data. A pure body
-        //◆ writes no out parameter, so each answer travels in its own value and the costly binding text is built
-        //◆ once per read.
+        //◆ negative answer. A pure body writes no out parameter, so each answer travels in its own value and the
+        //◆ costly binding text is built once per read.
         public static int CursorStart(string after, int view, ReviewSource source, ReviewFilter filter)
         {
             if (string.IsNullOrEmpty(after) || source == null || view < 0) return -1;
