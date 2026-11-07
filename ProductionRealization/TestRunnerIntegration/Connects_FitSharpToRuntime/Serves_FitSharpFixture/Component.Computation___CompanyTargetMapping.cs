@@ -1,6 +1,6 @@
-//◆ Builds the one company-shaped locator the first vertical's fixed id aliases resolve to.
+//◆ Maps authored company widget identities and option text to literal-safe browser targets.
 //◆ Best-known arts: anti-corruption boundary; literal-safe query construction.
-//◇ Minimal sufficiency: the one id-attribute predicate needed now; partial-match/Grid/raw-prefix stay out.
+//◇ Minimal sufficiency: fixed ID and option predicates; Browser owns strict effect selection.
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpFixture
 {
     //◆ Computation: BuildTestIdTarget reconstructs the company LocatorBuilder's own id (pageName, then

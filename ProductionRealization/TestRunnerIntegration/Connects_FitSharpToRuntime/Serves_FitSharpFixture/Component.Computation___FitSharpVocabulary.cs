@@ -80,9 +80,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private const string LoginCommand = "LoginWithWebAddressClientNameUserNamePassword";
         private const string HWidgetClickCommand = "HWidgetClickOnElementIdentifiedBy";
         private const string HWidgetSetTextCommand = "HWidgetElementIdentifiedBySetText";
-        //◆ The three I3 (choose a list option) spellings this first slice supports: full/partial value and
-        //◆  the no-built-in-pause variant, which shares the full spelling's exact locator (its own difference
-        //◆  is Selenium pacing, not target meaning). Index, multi-value and double-click spellings stay out.
+        //◇ The no-pause spelling shares the full-value target; Browser owns the action budget.
         private const string DropDownClickCommand = "HDropDownClickOnValue";
         private const string DropDownClickPartialCommand = "HDropDownClickOnPartialValue";
         private const string DropDownClickNoPauseCommand = "HDropDownClickOnValueNoBuiltInPause";
