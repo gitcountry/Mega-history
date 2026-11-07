@@ -794,10 +794,22 @@ namespace Mega.Tests.ProductGoals
                 JsonElement answer = document.RootElement.GetProperty("answer");
                 Assert.Equal("Found", answer.GetProperty("status").GetString());
                 Assert.Equal(JsonValueKind.Null, answer.GetProperty("after").ValueKind);
-                JsonElement terminal = Assert.Single(answer.GetProperty("timeline").EnumerateArray(),
-                    row => row.GetProperty("terminal").ValueKind != JsonValueKind.Null);
-                Assert.Equal("NormalEnd", terminal.GetProperty("lifecycle").GetProperty("kind").GetString());
-                Assert.Equal(outcome, terminal.GetProperty("terminal").GetProperty("outcome").GetString());
+                JsonElement timeline = answer.GetProperty("timeline");
+                JsonElement normalEnd = Assert.Single(timeline.EnumerateArray(), row =>
+                    row.GetProperty("lifecycle").ValueKind != JsonValueKind.Null
+                    && row.GetProperty("lifecycle").GetProperty("kind").GetString() == "NormalEnd");
+                JsonElement terminal = normalEnd.GetProperty("terminal");
+                string identity = terminal.GetProperty("identity").GetString();
+                Assert.False(string.IsNullOrEmpty(identity));
+                Assert.Equal(outcome, terminal.GetProperty("outcome").GetString());
+                //◆ Later lifecycle observations may carry the same terminal fact.
+                foreach (JsonElement row in timeline.EnumerateArray())
+                {
+                    JsonElement repeated = row.GetProperty("terminal");
+                    if (repeated.ValueKind == JsonValueKind.Null) continue;
+                    Assert.Equal(identity, repeated.GetProperty("identity").GetString());
+                    Assert.Equal(outcome, repeated.GetProperty("outcome").GetString());
+                }
             }
         }
 
