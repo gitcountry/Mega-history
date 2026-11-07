@@ -186,9 +186,9 @@ namespace Mega.Automation.RunnerIntegration
         //◆  assert their comparison holds; NotEquals and NotContains assert the same comparison does not hold.
         //◆  The expected value is literal text, so a caller supplies the text itself and this fixture reads no
         //◆  pattern syntax; a runtime symbol the runner has already substituted arrives as that text.
-        //◆ Each returns true for a settled Passed row and false for a settled continuing failure: a
-        //◆  stopped, Refused, Expired or unestablished row throws with that row's own message, so an answer Mega could not
-        //◆  establish is NEVER returned as false. EqualsIgnoreCase folds A-Z against a-z only, on every host.
+        //◆ Each returns true for Passed and false for a settled continuing failure.
+        //◆  A stopped, Refused, Expired or unestablished row throws with its own message.
+        //◆  EqualsIgnoreCase folds A-Z against a-z only.
         //◆ Unlike the raw read above, these are Mega's own assertions: the mismatch is Mega's own settled failure
         //◆  fact, which is what its failure-footage obligation is attached to. Use one of these where that capture
         //◆  is required, and the raw read for reading a symbol or datum.
@@ -238,8 +238,6 @@ namespace Mega.Automation.RunnerIntegration
             if (expected == null) throw StopRowsAndRefuse("expected is absent");
             ScriptRowAnswer answer = Submit(VerifyPropertyCommand, cssSelector, attributeName, rule, expected);
             if (answer.Status == ScriptRowStatus.Passed) return true;
-            //◆ Only a settled continuing failure is false. Every other status is an answer this fixture may not reduce to
-            //◆  one, so it throws the row's own message and asserts nothing.
             if (answer.Status == ScriptRowStatus.FailedContinue && answer.ContinueScript)
                 return false;
             throw new ArgumentException(answer.Message);
