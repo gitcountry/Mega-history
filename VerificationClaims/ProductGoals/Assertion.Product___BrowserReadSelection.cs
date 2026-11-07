@@ -139,6 +139,7 @@ namespace Mega.Tests.ProductGoals
                     "count-runner", "count-script", "", "", ""),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", "CompanyCount", "1", "Verification",
                     "EstablishSession", new Uri(page).AbsoluteUri),
+                StockRunnerCase.Step("call", "HSetPollingTimeout", "1"),
                 StockRunnerCase.Step("call", presence, "Roster", "Row", "present"),
                 StockRunnerCase.Step("call", absence, "Roster", "Row", "hidden"),
                 StockRunnerCase.Step("call", absence, "Roster", "Row", "present"),
@@ -150,14 +151,14 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
             Assert.Equal("0", run.RunnerExit);
             Assert.True(run.Drained, run.Describe());
-            Assert.Equal(9, run.Answers.Length);
+            Assert.Equal(10, run.Answers.Length);
             Assert.Equal(PassedRow, run.Answers[2]);
-            Assert.Equal("true", run.Answers[3], ignoreCase: true);
             Assert.Equal("true", run.Answers[4], ignoreCase: true);
-            Assert.Equal("false", run.Answers[5], ignoreCase: true);
-            Assert.Equal("true", run.Answers[6], ignoreCase: true);
-            Assert.Equal("Released: Failed", run.Answers[7]);
-            Assert.Equal(Void, run.Answers[8]);
+            Assert.Equal("true", run.Answers[5], ignoreCase: true);
+            Assert.Equal("false", run.Answers[6], ignoreCase: true);
+            Assert.Equal("true", run.Answers[7], ignoreCase: true);
+            Assert.Equal("Released: Failed", run.Answers[8]);
+            Assert.Equal(Void, run.Answers[9]);
 
             Dictionary<string, string> environment = fixture.CompleteEnvironment();
             Locate(fixture, environment, "count-runner", "count-script", "count-attempt",
@@ -175,7 +176,7 @@ namespace Mega.Tests.ProductGoals
                 string name = meaning.GetProperty("originalCommand").GetString();
                 if (name != presence && name != absence) continue;
                 string id = meaning.GetProperty("originalFields")[3].GetString();
-                Assert.Equal(name == absence, meaning.GetProperty("singleObservation").GetBoolean());
+                Assert.False(meaning.GetProperty("singleObservation").GetBoolean());
                 Assert.Equal(name == presence, meaning.GetProperty("negated").GetBoolean());
                 Assert.Equal(counts[id], Cell(command).GetProperty("protectedObserved").GetString());
                 settled.Add(name + "/" + id + "/" + command.GetProperty("result").GetProperty("kind").GetString());

@@ -602,7 +602,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         [Fact]
-        public void CompanyPresenceAliases_CrossAsOppositeCountChecks_AndOnlyAbsenceRequestsOneObservation()
+        public void CompanyPresenceAliases_CrossAsOppositeCountChecks_UsingTheCurrentVerificationMode()
         {
             AssertCompanyCount("HWidgetElementIsDisplayingByIdentifiers", presence: true);
             AssertCompanyCount("HWidgetElementIsNotDisplayingByIdentifiers", presence: false);
@@ -616,7 +616,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(BrowserReadKind.SelectorMatchCount, line.ReadSelection.Kind);
             Assert.Equal(MatchRule.OrdinalEquals, line.Match);
             Assert.Equal(presence, line.Negated);
-            Assert.Equal(!presence, line.SingleObservationRequested);
+            Assert.False(line.SingleObservationRequested);
             Assert.Equal(new[] { "0" }, line.ExpectedValues.ToArray());
             Assert.Equal(new[] { command, "Roster", "Row", "save" }, line.OriginalFields.ToArray());
             Assert.Equal(CrossesMapped("HWidgetClickOnElementIdentifiedBy", "Roster", "Row", "save").Target,
