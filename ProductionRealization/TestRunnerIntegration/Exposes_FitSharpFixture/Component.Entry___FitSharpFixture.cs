@@ -194,11 +194,19 @@ namespace Mega.Automation.RunnerIntegration
         //◆ One End of this fixture's execution, its observed text, and whether it released: the one place that
         //◆  text is composed, so the thrown member and a table's End row report the same end from the same
         //◆  typed answer rather than one reading the other's exception.
+        //◆ A local entry refusal never entered the execution, so its disclosure is added here.
         private string Ended(out bool released)
         {
             ScriptEndAnswer end = Execution.EndExecution(new ScriptEndRequest(_budgets.Release), CancellationToken.None);
             released = end.Status == ScriptEndStatus.Released;
-            return end.Status + ": " + (end.OutcomeKnown ? end.Outcome.ToString() : "outcome unknown") + (string.IsNullOrEmpty(end.Message) ? "" : ": " + end.Message);
+            string message = end.Message;
+            if (_rowsRefused && released && end.OutcomeKnown && end.Outcome == TerminalOutcome.Succeeded)
+            {
+                const string refusal = "entry refused an authored row before dispatch";
+                message = string.IsNullOrEmpty(message) ? refusal : message + ". " + refusal;
+            }
+            return end.Status + ": " + (end.OutcomeKnown ? end.Outcome.ToString() : "outcome unknown")
+                + (string.IsNullOrEmpty(message) ? "" : ": " + message);
         }
 
         //◆ Unsupported: this fixture does not offer the legacy finalization lookup and always throws

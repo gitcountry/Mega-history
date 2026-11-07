@@ -314,10 +314,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆ Other exits send Retire then Close; blockers remain visible without changing the primary exit.
         //◆ Unknown/Undelivered/malformed answers never establish terminal or release; disconnect is RuntimeGone.
         //◆ OutcomeKnown requires End's terminal. Busy/Timeout/refusal/loss are not Owed and never trigger re-ask.
+        //◆ A successful runtime release after an earlier fixture stop discloses the separate script stop.
         public ScriptEndAnswer EndExecution(ScriptEndRequest request, CancellationToken cancellation)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
             MonotonicCut cut = Stamp(request.Budget);
+            bool stoppedBeforeEnd = _rowsStopped;
             _rowsStopped = true;
             ScriptEndAnswer answer = _activated == null
                 ? new ScriptEndAnswer(ScriptEndStatus.ReleaseOwed, default(TerminalOutcome), false, "no activated execution to end")
@@ -325,6 +327,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (answer.Status != ScriptEndStatus.Released) SendRetireFrame(cut, cancellation);
             _channel.Close(cut, cancellation);
             _launch.Retire(cut, cancellation);
+            if (stoppedBeforeEnd && answer.Status == ScriptEndStatus.Released
+                && answer.OutcomeKnown && answer.Outcome == TerminalOutcome.Succeeded)
+                return new ScriptEndAnswer(answer.Status, answer.Outcome, answer.OutcomeKnown,
+                    "fixture rows stopped before End");
             return answer;
         }
 
