@@ -34,6 +34,44 @@ namespace Mega.Automation.RunnerIntegration
         //◆  results and an exact re-ask of one request id stays the idempotent re-ask it already is. No row
         //◆  counter, call ordinal or other locator is kept here.
         private const int UnnumberedRow = 0;
+        private const string SupportedConstructionBrowser = "chromenogui";
+        private const string UnsupportedConstructionBrowser = "Mega construction refused: only " + SupportedConstructionBrowser + " is supported, not ";
+        private const string EmptyConstructionTestName = "Mega construction refused: testName is empty.";
+
+        //◆ A second, eager-activation constructor on the same partial class: browser and testName are checked
+        //◆  here, before anything reaches Execution, and an unsupported browser or an empty testName throws with
+        //◆  nothing sent. browser accepts exactly "chromenogui"; headed chrome and any other spelling are refused
+        //◆  visibly, never coerced toward the supported one. This chains to the existing no-arg constructor for
+        //◆  the one root/budgets/secrets/Execution acquisition, so there is still one private bootstrap.
+        //◆ Disclosed delta from a literal System.Guid: MEGA012 refuses Entry's own System.Guid.NewGuid()/
+        //◆  ToString() (confirmed by a scoped build, not assumed), and no Mechanism exists in this writable
+        //◆  scope to mint one for Entry to receive. This reuses the one already-received fresh-per-call
+        //◆  Mechanism Entry has, ILaunchSecrets.Draw, through an independent call never shared with Began's own
+        //◆  bootstrap credential draw: BindInvocation derives ExecutionIdentity from invocationId alone, so two
+        //◆  constructions sharing testName still bind distinct storage. testName crosses unchanged as
+        //◆  scriptIdentity, which Terms carries into ExternalReferences.Test; requestIdentity/runnerIdentity stay
+        //◆  empty so Run/Attempt stay absent. No new identity field, type, registry or lookup is added.
+        //◆ Begin runs eagerly, before any script row, reusing the existing Began/Terms. A refusal before
+        //◆  Execution.StartOwnedRuntime was ever called (validation above, or a Terms refusal) throws that
+        //◆  refusal alone. Once a native start was sent (_started true) and the begin still failed, the existing
+        //◆  Retire runs once, exactly DoTable's own pattern: the primary failure is preserved and an owed or
+        //◆  failed retirement is appended rather than replacing it, because no caller ever receives this object
+        //◆  to retire it itself.
+        public Mega(string browser, string testName) : this()
+        {
+            if (browser != SupportedConstructionBrowser) throw new ArgumentException(UnsupportedConstructionBrowser + browser);
+            if (string.IsNullOrEmpty(testName)) throw new ArgumentException(EmptyConstructionTestName);
+            string invocationId = _secrets.Draw();
+            string refusal = Began(Terms("", "", invocationId, "", testName, "", "", ""), null);
+            if (refusal == null) return;
+            string owed = null;
+            if (_started)
+            {
+                ScriptRetireAnswer retired = Execution.Retire(new ScriptRetireRequest(_budgets.Retire), CancellationToken.None);
+                if (retired != ScriptRetireAnswer.Retired) owed = RetirementOwed + retired;
+            }
+            throw new ArgumentException(owed == null ? refusal : refusal + "; " + owed);
+        }
 
         //◆ Reads one named property of the one element the CSS selector resolves, and returns that read's own
         //◆  value from its accepted fact: the exact observed text, the empty string when that is what was there,
