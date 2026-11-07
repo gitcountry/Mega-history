@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Immutable;
 using System.Threading;
+using System.Globalization;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
 
 namespace Mega.Automation.RunnerIntegration
@@ -115,6 +116,13 @@ namespace Mega.Automation.RunnerIntegration
         public void HDropDownClickOnValueNoBuiltInPause(string value)
         {
             SubmitCompany(ImmutableArray.Create("HDropDownClickOnValueNoBuiltInPause", value));
+        }
+
+        public void HWidgetGridClickCellByRowNumberColumnNumber(string pageName, string gridName, int rowNumber,
+            int columnNumber)
+        {
+            SubmitCompany(ImmutableArray.Create("HWidgetGridClickCellByRowNumberColumnNumber", pageName, gridName,
+                rowNumber.ToString(CultureInfo.InvariantCulture), columnNumber.ToString(CultureInfo.InvariantCulture)));
         }
 
         private void SubmitCompany(ImmutableArray<string> cells)

@@ -678,5 +678,63 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Refused("Close", "extra");
             Refused("Close", "");
         }
+
+        //◆ Independent expected value: the full composed target, re-typed from CommonLocators.cs' own
+        //◆  Grid.row/Grid.column/Waits["LoadingCell"]/Grid.cellGetClickable literals (minus cellGetClickable's
+        //◆  trailing [1]) rather than produced by calling the function under test. Root's final ruling: one
+        //◆  supported table relation (self::table | table, positively unique), direct (not descendant)
+        //◆  tbody/tr/td coordinates, and a whole-cell [not(.//table)] gate -- a cell carrying any nested
+        //◆  table dispatches no click and offers no bare-cell fallback, rather than a per-candidate
+        //◆  nearest-ancestor ownership count.
+        [Fact]
+        public void CompanyTargetMapping_BuildsTheGridCellClickTarget_AsTheUnionOfOneClickableOrTheBareCell()
+        {
+            const string notHidden = "not(ancestor-or-self::*[@hidden or (contains(@class, 'idden') and " +
+                "(not(contains(@class, 'scrollbar-hidden')) or " +
+                "contains(substring-before(@class, 'scrollbar-hidden'), 'idden') or " +
+                "contains(substring-after(@class, 'scrollbar-hidden'), 'idden')))])";
+            const string grid = "//*[(@testId='Page-Grid-Grid1' or @data-testid='Page-Grid-Grid1' or " +
+                "@data-automation-id='Page-Grid-Grid1' or @id='Page-Grid-Grid1') and " + notHidden + "]";
+            const string table = "(" + grid + "/self::table | " + grid + "/table)";
+            const string cell = table +
+                "/tbody/tr[not(contains(@class,'placeholder'))][2]" +
+                "/td[not(contains(@class,'show-in-sm-cell'))][3]" +
+                "[count(" + grid + ")=1]" +
+                "[count(" + table + ")=1]" +
+                "[not(" + grid + "//*[@*[contains(.,'loading-cell')]])]" +
+                "[not(.//table)]";
+            const string clickable = cell + "/descendant-or-self::*[@*[contains(.,'lickable') or " +
+                "contains(.,'moreVert') or contains(.,'LinkButton') or contains(.,'input') or " +
+                "contains(.,'checkbox-base-module__evrCheckbox')] or self::button or @type='button']";
+            const string expected = "(" + clickable + "[count(" + clickable + ")=1]) | (" +
+                cell + "[count(" + clickable + ")=0])";
+            Assert.Equal(expected, CompanyTargetMapping.BuildGridCellClickTarget("Page", "Grid1", "2", "3"));
+            //◆ No trailing [1] anywhere: a genuine tie must be able to resolve to zero, never a guessed first.
+            Assert.DoesNotContain("'][1]", CompanyTargetMapping.BuildGridCellClickTarget("Page", "Grid1", "2", "3"));
+        }
+
+        [Fact]
+        public void GridClickByCoordCommand_CrossesToTheMappedTarget_AndRefusesNonPositiveOrMalformedIndices()
+        {
+            AuthoredLine click = CrossesMapped("HWidgetGridClickCellByRowNumberColumnNumber", "Page", "Grid1", "2", "3");
+            Assert.Equal(CommandIntent.ActivateTarget, click.Intent);
+            Assert.Equal(CompanyTargetMapping.BuildGridCellClickTarget("Page", "Grid1", "2", "3"), click.Target);
+            Assert.Equal("", click.ProtectedValue);
+            Assert.Equal(new[] { "HWidgetGridClickCellByRowNumberColumnNumber", "Page", "Grid1", "2", "3" },
+                click.OriginalFields.ToArray());
+
+            const string command = "HWidgetGridClickCellByRowNumberColumnNumber";
+            Refused(command, "", "Grid1", "2", "3");
+            Refused(command, "Page", "", "2", "3");
+            Refused(command, "Page", "Grid1", "0", "3");
+            Refused(command, "Page", "Grid1", "2", "0");
+            Refused(command, "Page", "Grid1", "-1", "3");
+            Refused(command, "Page", "Grid1", "01", "3");
+            Refused(command, "Page", "Grid1", "1.5", "3");
+            Refused(command, "Page", "Grid1", "", "3");
+            Refused(command, "Page", "Grid1", "2");
+            Refused(command, "Page", "Grid1", "2", "3", "extra");
+        }
     }
+
 }

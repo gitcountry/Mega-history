@@ -84,6 +84,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private const string DropDownClickCommand = "HDropDownClickOnValue";
         private const string DropDownClickPartialCommand = "HDropDownClickOnPartialValue";
         private const string DropDownClickNoPauseCommand = "HDropDownClickOnValueNoBuiltInPause";
+        private const string GridClickByCoordCommand = "HWidgetGridClickCellByRowNumberColumnNumber";
         private const string LoginCompanyIdTarget = "#txtCompanyId";
         private const string LoginUserNameTarget = "#txtNewUserName";
         private const string LoginPasswordTarget = "#txtNewUserPass";
@@ -123,6 +124,16 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 || Is(command, DropDownClickNoPauseCommand))
                 return Exactly(cells, 2, command)
                     ?? (XmlBlank(target) ? "missing value field for " + command : null);
+            if (Is(command, GridClickByCoordCommand))
+            {
+                string gridShape = Exactly(cells, 5, command);
+                if (gridShape != null) return gridShape;
+                if (string.IsNullOrEmpty(cells[1])) return "missing pageName field for " + command;
+                if (string.IsNullOrEmpty(cells[2])) return "missing gridName field for " + command;
+                if (PositiveOneBasedIndex(cells[3]) < 1) return "malformed rowNumber field for " + command;
+                if (PositiveOneBasedIndex(cells[4]) < 1) return "malformed columnNumber field for " + command;
+                return null;
+            }
             if (Is(command, "EndSession") || Is(command, "ResetOperationTimeout")
                 || Is(command, "SetVerificationPoint"))
                 return Unused(target, command) ?? Exactly(cells, 2, command);
@@ -256,6 +267,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (Is(command, DropDownClickPartialCommand))
                 return Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null,
                     CompanyTargetMapping.BuildDropDownValueTarget(target, partial: true), "", none, null, Selection(BrowserReadKind.None));
+            if (Is(command, GridClickByCoordCommand))
+                return Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null,
+                    CompanyTargetMapping.BuildGridCellClickTarget(cells[1], cells[2], cells[3], cells[4]), "", none, null, Selection(BrowserReadKind.None));
             if (Is(command, "SelectOption"))
                 return Line(row, authoredId, CommandIntent.SelectOption, WaitIntent.NotAWait, null, target, cells[2], none, null, Selection(BrowserReadKind.None));
             if (Is(command, "Navigate"))
@@ -461,6 +475,25 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private static long Milliseconds(string field)
         {
             if (string.IsNullOrEmpty(field)) return -1;
+            long value = 0;
+            for (int at = 0; at < field.Length; at++)
+            {
+                char digit = field[at];
+                if (digit < '0' || digit > '9') return -1;
+                long next = digit - '0';
+                if (value > (MaximumMilliseconds - next) / 10) return -1;
+                value = value * 10 + next;
+            }
+            return value;
+        }
+
+        //◆ A strict positive one-based index: the first digit must be '1'-'9' (no sign, no leading
+        //◆  zero, no fraction, not empty); -1 for anything else, same discipline as Milliseconds/
+        //◆  PageLifecycle.CanonicalCount -- never a silently-clamped or truncated row/column number.
+        private static long PositiveOneBasedIndex(string field)
+        {
+            if (string.IsNullOrEmpty(field)) return -1;
+            if (field[0] < '1' || field[0] > '9') return -1;
             long value = 0;
             for (int at = 0; at < field.Length; at++)
             {

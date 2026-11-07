@@ -47,6 +47,39 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return DropDownScope + compare + "]]";
         }
 
+        private const string GridRowAxis = "/tbody/tr[not(contains(@class,'placeholder'))]";
+        private const string GridColumnAxis = "/td[not(contains(@class,'show-in-sm-cell'))]";
+        private const string LoadingMarker = "//*[@*[contains(.,'loading-cell')]]";
+        private const string NoNestedTable = "[not(.//table)]";
+        private const string ClickableDescendant =
+            "/descendant-or-self::*[@*[contains(.,'lickable') or contains(.,'moreVert') or " +
+            "contains(.,'LinkButton') or contains(.,'input') or " +
+            "contains(.,'checkbox-base-module__evrCheckbox')] or self::button or @type='button']";
+
+        //◆ Precondition: pageName, gridName, row and column are already Refusal-validated (non-empty
+        //◆  pageName/gridName; strict positive one-based row/column). One supported table relation: the
+        //◆  matched grid itself (self::table) or its one direct table child, positively unique -- an
+        //◆  unsupported/ambiguous shape never silently resolves into or past it. Direct tbody/tr/td axes
+        //◆  (not descendant) resolve the coordinate past any nested table's own rows/cells. A cell that
+        //◆  carries ANY nested table (not(.//table)) never dispatches a click and never falls back to the
+        //◆  bare cell -- a physical click on the containing cell could still land on nested content -- so
+        //◆  it reaches the strict core's own zero-target refusal instead, same as a genuine tie among the
+        //◆  cell's own non-nested candidates (count(clickable)=1 decides that directly, no second/ownership
+        //◆  count). The legacy plain-cell fallback applies only when the cell has no nested table and no
+        //◆  qualifying clickable descendant.
+        internal static string BuildGridCellClickTarget(string pageName, string gridName, string row, string column)
+        {
+            string grid = BuildTestIdTarget(pageName, "Grid", gridName);
+            string table = "(" + grid + "/self::table | " + grid + "/table)";
+            string cell = table + GridRowAxis + "[" + row + "]" + GridColumnAxis + "[" + column + "]"
+                + "[count(" + grid + ")=1]"
+                + "[count(" + table + ")=1]"
+                + "[not(" + grid + LoadingMarker + ")]"
+                + NoNestedTable;
+            string clickable = cell + ClickableDescendant;
+            return "(" + clickable + "[count(" + clickable + ")=1]) | (" + cell + "[count(" + clickable + ")=0])";
+        }
+
         //◆ One XPath 1.0 string literal for any text, including text that carries both quote characters: an
         //◆  authored id is never assumed free of either one, so this never reproduces the original's bug.
         private static string XPathLiteral(string text)
