@@ -205,6 +205,21 @@ sibling `Capacity` and is never retried wider, so a row the Record legally admit
 would otherwise be unreadable. The internal profile expresses that as a
 dependency, not as two independently chosen numbers.
 
+### Changing Mega versions
+
+Change builds between executions, after the old run has stopped and its
+writers have drained. The [Record format contract](../Keeps_ExecutionFacts/Stores_ExecutionFacts/Value.Data___RecordFraming.cs)
+names the new-stream format and which older streams this build can read.
+
+For an incomplete execution in a supported older format, use the newer build's
+recovery route with the original execution and activation IDs. Use final wait
+on that same binding for readiness. Live refuses to reopen an older stream for
+writing. Recovery appends in the stream's existing format.
+
+To roll back, give the older build a fresh compatible data root and retain the
+newer root for the build that can read it. Keep both roots separate for review
+and recovery.
+
 ## Root and exit ownership
 
 Live receives Host run control and the authenticated script server; native
