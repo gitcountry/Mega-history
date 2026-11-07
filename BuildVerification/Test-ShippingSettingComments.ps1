@@ -337,7 +337,7 @@ $missingOutcomeFile = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().To
 Record 'CaseOutcomeMissingReportFileFails' (-not (Test-CaseOutcome (OutcomeCase @(0) @() $missingOutcomeFile) (OutcomeJob 0) '')) $false $null
 Record 'CaseOutcomeWrongNonzeroExitFailsARefusal' (-not (Test-CaseOutcome (OutcomeCase @(2)) (OutcomeJob 3) '')) $false $null
 Record 'CaseOutcomeForcedCleanupNeverCountsAsEnded' (-not (Test-CaseOutcome (OutcomeCase @(2)) (OutcomeJob 2 @{ ForcedCleanup = $true }) '')) $false $null
-Record 'CaseOutcomeRefusalNeverChecksText' (Test-CaseOutcome (OutcomeCase @(2) @('never printed')) (OutcomeJob 2) '') $true $null
+Record 'CaseOutcomeRefusalRejectsMissingDiagnostic' (-not (Test-CaseOutcome (OutcomeCase @(2) @('deployment refused: MEGA_DATA_ROOT is missing')) (OutcomeJob 2) '' '')) $false $null
 
 # Final wait publishes its verified result to the requested file, not stdout. Use a private temporary file;
 # console text cannot rescue a wrong report, and an existing empty report cannot satisfy the content claim.
