@@ -3,12 +3,9 @@
 //◇ Minimal sufficiency: fixed ID and option predicates; Browser owns strict effect selection.
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpFixture
 {
-    //◆ Computation: BuildTestIdTarget reconstructs the company LocatorBuilder's own id (pageName, then
-    //◆  "-"+type if type is non-empty, then "-"+identifier if identifier is non-empty) and returns the fixed
-    //◆  testId/data-testid/data-automation-id/id predicate, carved by the real NotHidden guard
-    //◆  (ancestor-or-self, with the scrollbar-hidden carve-out), exactly as the company source resolves it --
-    //◆  except the id is quoted safely for XPath, a disclosed fix for the original's unescaped string
-    //◆  interpolation, never a silent truncation or a different element.
+    //◆ Company IDs compose page, type and identifier. A leading * selects its literal suffix.
+    //◆ A Grid with no identifier uses pageName alone. EVR aliases are refused before mapping.
+    //◆ The existing NotHidden guard applies to all supported ID forms, including literal IDs.
     internal static class CompanyTargetMapping
     {
         private const string NotHidden =
@@ -21,8 +18,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         internal static string BuildTestIdTarget(string pageName, string type, string identifier)
         {
             string id = pageName;
-            if (!string.IsNullOrEmpty(type)) id = id + "-" + type;
-            if (!string.IsNullOrEmpty(identifier)) id = id + "-" + identifier;
+            if (pageName[0] == '*') id = pageName.Substring(1);
+            else if (type != "Grid" || !string.IsNullOrEmpty(identifier))
+            {
+                if (!string.IsNullOrEmpty(type)) id += "-" + type;
+                if (!string.IsNullOrEmpty(identifier)) id += "-" + identifier;
+            }
             string literal = XPathLiteral(id);
             return "//*[(@testId=" + literal + " or @data-testid=" + literal + " or @data-automation-id=" + literal
                 + " or @id=" + literal + ") and " + NotHidden + "]";
@@ -70,14 +71,30 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         internal static string BuildGridCellClickTarget(string pageName, string gridName, string row, string column)
         {
             string grid = BuildTestIdTarget(pageName, "Grid", gridName);
-            string table = "(" + grid + "/self::table | " + grid + "/table)";
+            string table = GridTable(grid);
             string cell = table + GridRowAxis + "[" + row + "]" + GridColumnAxis + "[" + column + "]"
-                + "[count(" + grid + ")=1]"
-                + "[count(" + table + ")=1]"
-                + "[not(" + grid + LoadingMarker + ")]"
-                + NoNestedTable;
+                + GridReadyConditions(grid, table) + NoNestedTable;
             string clickable = cell + ClickableDescendant;
             return "(" + clickable + "[count(" + clickable + ")=1]) | (" + cell + "[count(" + clickable + ")=0])";
+        }
+
+        //◆ Selects the unique ready table only when its own direct non-placeholder rows meet the requested count.
+        //◇ A missing, loading or ambiguous grid has no qualifying table, even for an expected count of zero.
+        internal static string BuildGridRowCountTarget(string pageName, string gridName, string expectedCount)
+        {
+            string grid = BuildTestIdTarget(pageName, "Grid", gridName);
+            string table = GridTable(grid);
+            return table + GridReadyConditions(grid, table) + "[count(." + GridRowAxis + ")=" + expectedCount + "]";
+        }
+
+        private static string GridTable(string grid)
+        {
+            return "(" + grid + "/self::table | " + grid + "/table)";
+        }
+
+        private static string GridReadyConditions(string grid, string table)
+        {
+            return "[count(" + grid + ")=1][count(" + table + ")=1][not(" + grid + LoadingMarker + ")]";
         }
 
         //◆ One XPath 1.0 string literal for any text, including text that carries both quote characters: an

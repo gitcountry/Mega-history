@@ -566,6 +566,42 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         [Fact]
+        public void CompanyIdAliases_ResolveLiteralAndBlankGridIds_AndRefuseUnsupportedAliases()
+        {
+            const string click = "HWidgetClickOnElementIdentifiedBy";
+            AuthoredLine literal = CrossesMapped(click, "*raw/save", "Button", "save");
+            Assert.Equal(CrossesMapped(click, "raw/save", "", "").Target, literal.Target);
+            Assert.Equal(new[] { click, "*raw/save", "Button", "save" }, literal.OriginalFields.ToArray());
+
+            const string presence = "HWidgetElementIsDisplayingByIdentifiers";
+            AuthoredLine grid = CrossesMapped(presence, "PayrollGrid", "Grid", "");
+            Assert.Equal(CrossesMapped(click, "PayrollGrid", "", "").Target, grid.Target);
+            Assert.Equal(new[] { presence, "PayrollGrid", "Grid", "" }, grid.OriginalFields.ToArray());
+            Refused(click, "*", "Button", "save");
+            Refused(presence, "EVRPayroll", "Button", "save");
+            Refused("HWidgetGridClickCellByRowNumberColumnNumber", "EVRPayroll", "Grid", "1", "1");
+        }
+
+        [Fact]
+        public void GridRowCount_CrossesAsAQualifiedTableCheck_AndRefusesMalformedCounts()
+        {
+            const string command = "HWidgetGridRowCountIs";
+            AuthoredLine line = CrossesMapped(command, "Payroll", "History", "0");
+            Assert.Equal(CommandIntent.VerifyProperty, line.Intent);
+            Assert.Equal(BrowserReadKind.SelectorMatchCount, line.ReadSelection.Kind);
+            Assert.True(line.Negated);
+            Assert.False(line.SingleObservationRequested);
+            Assert.Equal(new[] { "0" }, line.ExpectedValues.ToArray());
+            Assert.Equal(new[] { command, "Payroll", "History", "0" }, line.OriginalFields.ToArray());
+            Assert.Contains("[count(./tbody/tr[not(contains(@class,'placeholder'))])=0]", line.Target);
+            foreach (string invalid in new[] { "", "-1", "+1", "00", "01", " 1", "1.0", "2147483648" })
+                Refused(command, "Payroll", "History", invalid);
+            Refused(command, "", "History", "0");
+            Refused(command, "Payroll", "History");
+            Refused(command, "Payroll", "History", "0", "extra");
+        }
+
+        [Fact]
         public void CompanyPresenceAliases_CrossAsOppositeCountChecks_AndOnlyAbsenceRequestsOneObservation()
         {
             AssertCompanyCount("HWidgetElementIsDisplayingByIdentifiers", presence: true);

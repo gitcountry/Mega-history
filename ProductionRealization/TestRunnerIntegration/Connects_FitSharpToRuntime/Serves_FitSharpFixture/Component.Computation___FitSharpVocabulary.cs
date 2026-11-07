@@ -93,6 +93,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private const string DropDownClickPartialCommand = "HDropDownClickOnPartialValue";
         private const string DropDownClickNoPauseCommand = "HDropDownClickOnValueNoBuiltInPause";
         private const string GridClickByCoordCommand = "HWidgetGridClickCellByRowNumberColumnNumber";
+        private const string GridRowCountCommand = "HWidgetGridRowCountIs";
         private const string LoginCompanyIdTarget = "#txtCompanyId";
         private const string LoginUserNameTarget = "#txtNewUserName";
         private const string LoginPasswordTarget = "#txtNewUserPass";
@@ -133,11 +134,17 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 || Is(command, DropDownClickNoPauseCommand))
                 return Exactly(cells, 2, command)
                     ?? (XmlBlank(target) ? "missing value field for " + command : null);
+            if (Is(command, GridRowCountCommand))
+            {
+                string refusal = Exactly(cells, 4, command) ?? CompanyPageRefusal(cells[1], command);
+                if (refusal != null) return refusal;
+                long count = cells[3] == "0" ? 0 : PositiveOneBasedIndex(cells[3]);
+                return count < 0 || count > int.MaxValue ? "malformed expRowCount field for " + command : null;
+            }
             if (Is(command, GridClickByCoordCommand))
             {
-                string gridShape = Exactly(cells, 5, command);
+                string gridShape = Exactly(cells, 5, command) ?? CompanyPageRefusal(cells[1], command);
                 if (gridShape != null) return gridShape;
-                if (string.IsNullOrEmpty(cells[1])) return "missing pageName field for " + command;
                 if (string.IsNullOrEmpty(cells[2])) return "missing gridName field for " + command;
                 if (PositiveOneBasedIndex(cells[3]) < 1) return "malformed rowNumber field for " + command;
                 if (PositiveOneBasedIndex(cells[4]) < 1) return "malformed columnNumber field for " + command;
@@ -309,16 +316,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 return Line(row, authoredId, CommandIntent.EnterText, WaitIntent.NotAWait, null, target, cells[2], none, null, Selection(BrowserReadKind.None));
             if (Is(command, "ReplaceText"))
                 return Line(row, authoredId, CommandIntent.ReplaceText, WaitIntent.NotAWait, null, target, cells[2], none, null, Selection(BrowserReadKind.None));
-            //◆ Presence uses the current polling setting. Absence always takes one count observation.
             if (Is(command, HWidgetPresenceCommand) || Is(command, HWidgetAbsenceCommand))
-            {
-                bool presence = Is(command, HWidgetPresenceCommand);
-                return new AuthoredLine(authoredId, row.Row, command, CommandIntent.VerifyProperty,
-                    WaitIntent.NotAWait, null, CompanyTargetMapping.BuildTestIdTarget(cells[1], cells[2], cells[3]),
-                    "", ImmutableArray.Create("0"), row.Group, row.Page, cells, null,
-                    Selection(BrowserReadKind.SelectorMatchCount), singleObservationRequested: !presence,
-                    negated: presence);
-            }
+                return CompanyTargetCheck(row, authoredId,
+                    CompanyTargetMapping.BuildTestIdTarget(cells[1], cells[2], cells[3]),
+                    expectMatch: Is(command, HWidgetPresenceCommand));
+            if (Is(command, GridRowCountCommand))
+                return CompanyTargetCheck(row, authoredId,
+                    CompanyTargetMapping.BuildGridRowCountTarget(cells[1], cells[2], cells[3]), expectMatch: true);
             if (Is(command, HWidgetClickCommand))
                 return Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null,
                     CompanyTargetMapping.BuildTestIdTarget(cells[1], cells[2], cells[3]), "", none, null, Selection(BrowserReadKind.None));
@@ -405,10 +409,29 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆  detected") never reaches that element.
         private static string CompanyIdRefusal(ImmutableArray<string> cells, string command)
         {
-            if (string.IsNullOrEmpty(cells[1])) return "missing pageName field for " + command;
+            string refusal = CompanyPageRefusal(cells[1], command);
+            if (refusal != null) return refusal;
             if (!string.IsNullOrEmpty(cells[3]) && string.IsNullOrEmpty(cells[2]))
                 return "invalid id usage for " + command + " (identifier without type)";
             return null;
+        }
+
+        private static string CompanyPageRefusal(string pageName, string command)
+        {
+            if (string.IsNullOrEmpty(pageName)) return "missing pageName field for " + command;
+            if (pageName == "*") return "missing literal id for " + command;
+            if (pageName.StartsWith("EVR", StringComparison.Ordinal)) return "unsupported EVR alias for " + command;
+            return null;
+        }
+
+        //◆ Presence uses current polling. Absence requests one observation.
+        private static AuthoredLine CompanyTargetCheck(ScriptRowRequest row, string authoredId, string target,
+            bool expectMatch)
+        {
+            return new AuthoredLine(authoredId, row.Row, row.Cells[0], CommandIntent.VerifyProperty,
+                WaitIntent.NotAWait, null, target, "", ImmutableArray.Create("0"), row.Group, row.Page, row.Cells,
+                null, Selection(BrowserReadKind.SelectorMatchCount), singleObservationRequested: !expectMatch,
+                negated: expectMatch);
         }
 
         internal static ScriptRowAnswer Answer(LineAnswer answer)

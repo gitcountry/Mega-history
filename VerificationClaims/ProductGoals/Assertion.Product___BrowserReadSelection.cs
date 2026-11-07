@@ -18,6 +18,111 @@ namespace Mega.Tests.ProductGoals
         private const string SlimException = "__EXCEPTION__:";
 
         [Fact]
+        public void StockRunner_UsesTheLiteralCompanyIdAndTheGridPageIdForABlankIdentifier()
+        {
+            var fixture = new StockRunnerCase();
+            string page = fixture.NewFile("company-identifiers.html");
+            File.WriteAllText(page, "<!doctype html><div id='clicked'>none</div>"
+                + "<button id='raw/save' onclick=\"document.querySelector('#clicked').textContent='literal'\">Save</button>"
+                + "<button id='*raw/save-Button-save' onclick=\"document.querySelector('#clicked').textContent='decoy'\">Wrong</button>"
+                + "<table id='PayrollGrid'><tbody><tr><td>Payroll</td></tr></tbody></table>",
+                new UTF8Encoding(false));
+            SlimRun run = fixture.Run(
+                StockRunnerCase.Step("make", "chromenogui", "company-identifiers"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", "CompanyIdentifiers", "1", "Session",
+                    "EstablishSession", new Uri(page).AbsoluteUri),
+                StockRunnerCase.Step("call", "HWidgetClickOnElementIdentifiedBy", "*raw/save", "Button", "save"),
+                StockRunnerCase.Step("call", "HGetElementAttributeAndAttributeName", "#clicked", "textContent"),
+                StockRunnerCase.Step("call", "HWidgetElementIsDisplayingByIdentifiers", "PayrollGrid", "Grid", ""),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"));
+
+            Assert.True(run.Launch.NormalCompletion, run.Describe());
+            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
+            Assert.Equal("0", run.RunnerExit);
+            Assert.True(run.Drained, run.Describe());
+            Assert.Equal(7, run.Answers.Length);
+            Assert.Equal(PassedRow, run.Answers[1]);
+            Assert.Equal(Void, run.Answers[2]);
+            Assert.Equal("literal", run.Answers[3]);
+            Assert.Equal("true", run.Answers[4], ignoreCase: true);
+            Assert.Equal("Released: Succeeded", run.Answers[5]);
+            Assert.Equal(Void, run.Answers[6]);
+        }
+
+        [Fact]
+        public void StockRunner_RequiresAUniqueReadyGridBeforeItsRowCountCanPass()
+        {
+            var fixture = new StockRunnerCase();
+            string page = fixture.NewFile("ready-grid-count.html");
+            File.WriteAllText(page, "<!doctype html><table id='Empty-Grid-Rows'><tbody></tbody></table>"
+                + "<table id='Rows-Grid-Data'><tbody><tr class='placeholder'><td></td></tr>"
+                + "<tr><td><table><tbody><tr><td>nested</td></tr></tbody></table></td></tr>"
+                + "<tr><td>second</td></tr></tbody></table>"
+                + "<table id='Loading-Grid-Rows'><tbody><tr class='placeholder'><td class='loading-cell'>Wait</td></tr></tbody></table>"
+                + "<table id='Tie-Grid-Rows'><tbody></tbody></table><table data-testid='Tie-Grid-Rows'><tbody></tbody></table>"
+                + "<button id='prepare' onclick=\"setTimeout(()=>document.querySelector('#marker').remove(),1200)\">Load</button>"
+                + "<table id='Later-Grid-Rows'><tbody><tr id='marker' class='placeholder'><td class='loading-cell'>Wait</td></tr>"
+                + "<tr><td>one</td></tr></tbody></table>", new UTF8Encoding(false));
+            const string count = "HWidgetGridRowCountIs";
+            SlimRun run = fixture.Run(
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecution", "grid-attempt", "", "grid-invocation",
+                    "grid-runner", "grid-script", "", "", ""),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", "GridCount", "1", "Session",
+                    "EstablishSession", new Uri(page).AbsoluteUri),
+                StockRunnerCase.Step("call", "HSetPollingTimeout", "1"),
+                StockRunnerCase.Step("call", count, "Empty", "Rows", "0"),
+                StockRunnerCase.Step("call", count, "Rows", "Data", "2"),
+                StockRunnerCase.Step("call", count, "Rows", "Data", "3"),
+                StockRunnerCase.Step("call", count, "Missing", "Rows", "0"),
+                StockRunnerCase.Step("call", count, "Loading", "Rows", "0"),
+                StockRunnerCase.Step("call", count, "Tie", "Rows", "0"),
+                StockRunnerCase.Step("call", "HSetPollingTimeout", "3"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", "GridCount", "2", "Session",
+                    "ActivateTarget", "#prepare"),
+                StockRunnerCase.Step("call", count, "Later", "Rows", "1"),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"));
+
+            Assert.True(run.Launch.NormalCompletion, run.Describe());
+            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
+            Assert.Equal("0", run.RunnerExit);
+            Assert.True(run.Drained, run.Describe());
+            Assert.Equal(15, run.Answers.Length);
+            Assert.Equal(PassedRow, run.Answers[2]);
+            Assert.Equal("true", run.Answers[4], ignoreCase: true);
+            Assert.Equal("true", run.Answers[5], ignoreCase: true);
+            for (int at = 6; at <= 9; at++) Assert.Equal("false", run.Answers[at], ignoreCase: true);
+            Assert.Equal(PassedRow, run.Answers[11]);
+            Assert.Equal("true", run.Answers[12], ignoreCase: true);
+            Assert.Equal("Released: Failed", run.Answers[13]);
+            Assert.Equal(Void, run.Answers[14]);
+
+            Dictionary<string, string> environment = fixture.CompleteEnvironment();
+            Locate(fixture, environment, "grid-runner", "grid-script", "grid-attempt",
+                out string executionId, out string activationId);
+            FinalWait(fixture, environment, "grid-count", executionId, activationId);
+            var observed = new List<string>();
+            foreach (JsonElement entry in ReadTimeline(fixture, environment, executionId, activationId))
+            {
+                if (!entry.TryGetProperty("command", out JsonElement command) || command.ValueKind == JsonValueKind.Null
+                    || command.GetProperty("result").ValueKind == JsonValueKind.Null) continue;
+                JsonElement meaning = command.GetProperty("admission").GetProperty("meaning");
+                if (meaning.GetProperty("originalCommand").GetString() != count) continue;
+                JsonElement fields = meaning.GetProperty("originalFields");
+                JsonElement result = command.GetProperty("result");
+                JsonElement cell = Cell(command);
+                Assert.Equal("selectorMatchCount", cell.GetProperty("column").GetString());
+                observed.Add(fields[1].GetString() + "/" + fields[3].GetString() + "/"
+                    + result.GetProperty("kind").GetString() + "/" + cell.GetProperty("protectedObserved").GetString());
+            }
+            Assert.Equal(new[] { "Empty/0/Succeeded/1", "Rows/2/Succeeded/1", "Rows/3/Failed/0",
+                "Missing/0/Failed/0", "Loading/0/Failed/0", "Tie/0/Failed/0", "Later/1/Succeeded/1" }, observed);
+            AssertPublished(fixture, environment, executionId, activationId, "Failed");
+        }
+
+        [Fact]
         public void StockRunner_AnswersCompanyPresenceAndAbsenceFromTheObservedMatchCount()
         {
             var fixture = new StockRunnerCase();

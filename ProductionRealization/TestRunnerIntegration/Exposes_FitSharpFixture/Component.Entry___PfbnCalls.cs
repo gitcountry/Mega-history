@@ -136,6 +136,12 @@ namespace Mega.Automation.RunnerIntegration
                 "HWidgetElementIsNotDisplayingByIdentifiers", pageName, type, identifier)));
         }
 
+        public bool HWidgetGridRowCountIs(string pageName, string gridName, int expRowCount)
+        {
+            return VerificationPassed(SubmitRawRow(ImmutableArray.Create(
+                "HWidgetGridRowCountIs", pageName, gridName, expRowCount.ToString(CultureInfo.InvariantCulture))));
+        }
+
         private void SubmitCompany(ImmutableArray<string> cells)
         {
             ScriptRowAnswer answer = SubmitRawRow(cells);
