@@ -1679,6 +1679,33 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(TriggerClass.InterruptionOrBoundaryLoss, lost.Capture.Boundaries()[3].TriggerClass);
         }
 
+        [Fact]
+        public void Run_DoesNotOfferAComparisonAnswer_WhenTheCountCheckHasNoSessionOrTheProviderRefuses()
+        {
+            var countCheck = Line(CommandIntent.VerifyProperty, authoredId: "2", row: 2,
+                command: "VerifyProperty", target: "#target", expectedValues: ImmutableArray.Create("0"),
+                readSelection: new BrowserReadSelection(BrowserReadKind.SelectorMatchCount, null, null,
+                    ImmutableArray<string>.Empty), singleObservationRequested: true);
+
+            World unstarted = NewWorld();
+            LineAnswer noSession = unstarted.Run("r-2", countCheck);
+            Assert.Equal(LineStatus.Unestablished, noSession.Status);
+            Assert.Equal(ObjectiveResultKind.Unobservable, Assert.Single(unstarted.Facts.Results()).Result.Kind);
+            Assert.Empty(unstarted.Effects.Requests());
+
+            World refused = NewWorld();
+            GiveSession(refused, "S1", 1);
+            refused.Effects.Script(new EffectFacts(EffectStatus.Refused, null, false, false, "chrome/refused",
+                ImmutableArray<CommandDetail>.Empty, ImmutableArray<DiagnosticEntry>.Empty,
+                DiagnosticsCollection.Observed, ImmutableArray<PollRecord>.Empty, null, null,
+                BrowserRefusal.SessionClosed, null, null, 0));
+            LineAnswer closed = refused.Run("r-2", countCheck);
+            Assert.Equal(LineStatus.Unestablished, closed.Status);
+            Assert.Equal(ObjectiveResultKind.Unobservable, refused.Facts.Results()[1].Result.Kind);
+            Assert.Empty(refused.Facts.Uncertainties());
+            Assert.Single(refused.Effects.Requests());
+        }
+
         //◆ A verification poll can settle while the original execution cut still owns the line's expiry.
         [Fact]
         public void Run_RetainsTheSettledPollWithoutAFailureWindow_WhenTheExecutionCutExpires()
