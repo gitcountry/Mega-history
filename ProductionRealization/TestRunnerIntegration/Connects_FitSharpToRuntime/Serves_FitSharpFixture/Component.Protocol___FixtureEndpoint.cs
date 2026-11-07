@@ -214,20 +214,66 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆ After activation: vocabulary refusal, translation, one frame under row budget, strict answer decoding.
         //◆ Unknown/malformed/Undelivered/lost means Unestablished/Stop; local or OverBound refusal is Refused/Stop.
         //◆ Timeout is Expired/Stop. Once Stop is answered, later rows are refused locally; no uncertain effect replays.
+        //◆ The one closed Login spelling is the sole bounded-course branch (FitSharpVocabulary.IsLoginCourse);
+        //◆  every other row keeps this exact single-line fast path, with no list allocated for it.
         public ScriptRowAnswer Execute(ScriptRowRequest request, CancellationToken cancellation)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
-            MonotonicCut cut = Stamp(request.Budget);
             if (_activated == null) return Stop(LineStatus.Refused, "no activated execution");
             if (_rowsStopped) return Stop(LineStatus.Refused, "an earlier row stopped the script; nothing was sent");
             string refusal = FitSharpVocabulary.Refusal(request);
             if (refusal != null) return Stop(LineStatus.Refused, refusal);
+            if (FitSharpVocabulary.IsLoginCourse(request)) return ExecuteLoginCourse(request, cancellation);
+            MonotonicCut cut = Stamp(request.Budget);
             AuthoredLine line = FitSharpVocabulary.Translate(request);
+            return SendLine(line, cut, cancellation);
+        }
+
+        //◆ One source row -> a fixed, finite course of frames, each under its own cut from the row's existing
+        //◆  budget (never one 120 s cut for the whole course), and each line's own OperationTimeout travels
+        //◆  with it unchanged (the toolbar WaitCondition carries its fixed 60 s; every other step carries
+        //◆  none; no SetOperationTimeout/ResetOperationTimeout frame and no paired cleanup effect). Before
+        //◆  every frame, SendLine's own pre-dispatch check is the stop/cancel authority, the same one the
+        //◆  ordinary single-line fast path already relies on -- no second latch. The first non-Passed step
+        //◆  (a pre-dispatch Cancelled/Expired included, same as the channel's own Refused/FailedStop/
+        //◆  Unestablished) stops this course and returns that exact answer and continuation, its message
+        //◆  renamed to the step's own fixed label, never parsed from the opaque reply and never a typed cell.
+        private ScriptRowAnswer ExecuteLoginCourse(ScriptRowRequest request, CancellationToken cancellation)
+        {
+            ImmutableArray<LoginCourseStep> steps = FitSharpVocabulary.TranslateLoginCourse(request);
+            ScriptRowAnswer result = null;
+            for (int at = 0; at < steps.Length; at++)
+            {
+                LoginCourseStep step = steps[at];
+                ScriptRowAnswer answer = SendLine(step.Line, Stamp(request.Budget), cancellation);
+                result = NameStep(answer, step.Label);
+                if (at == steps.Length - 1 || !answer.Passed) break;
+            }
+            return result;
+        }
+
+        //◆ A Passed answer is returned unchanged. Any other status is renamed with the step's own fixed
+        //◆  label, so the course's visible failure names the known failed substep rather than the row index.
+        private static ScriptRowAnswer NameStep(ScriptRowAnswer answer, string label)
+        {
+            if (answer.Passed) return answer;
+            return new ScriptRowAnswer(answer.Status, answer.ContinueScript, label + ": " + answer.Message, answer.ObservedValue);
+        }
+
+        //◆ One line, one frame, one cut: this execution's own supported operation, so an answer that
+        //◆  establishes no completion for it is a supported-completion failure, as EndRequest.SupportedCompletionFailed
+        //◆  states. An answer that states the runtime's OWN deadline or withdrawal is not, whether it arrives
+        //◆  as the typed deadline notice or as a decoded line answer: those carry their own cause.
+        //◆ Checked before every dispatch, ordinary single row or one Login course step alike: a cut already
+        //◆  lapsed or a caller already withdrawn sends nothing. Expired/Cancelled here carry their own cause
+        //◆  exactly as the runtime's own deadline/withdrawal answers do, so neither is a supported-completion
+        //◆  failure; this is the existing cut/time/Stop machinery (Before's own pattern), not a second latch.
+        private ScriptRowAnswer SendLine(AuthoredLine line, MonotonicCut cut, CancellationToken cancellation)
+        {
+            CutEnd before = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+            if (before == CutEnd.Expired) return Stop(LineStatus.Expired, "the row budget ended before this line was sent");
+            if (before == CutEnd.Withdrawn) return Stop(LineStatus.Cancelled, "withdrawn before this line was sent");
             string id = NextId();
-            //◆ From here the row is this execution's own supported operation, so an answer that establishes no
-            //◆  completion for it is a supported-completion failure, as EndRequest.SupportedCompletionFailed
-            //◆  states. An answer that states the runtime's OWN deadline or withdrawal is not, whether it arrives
-            //◆  as the typed deadline notice or as a decoded line answer: those carry their own cause.
             ImmutableArray<byte> payload = _codec.EncodeExecute(new ExecuteRequest(_activated, id, line));
             if (payload.IsDefault) return StopAsCompletionFailure(LineStatus.Refused, "the line cannot be encoded within the frame bound");
             ChannelReply reply = _channel.Send(new ChannelFrame(ChannelFrameKind.Execute, id, payload), cut, cancellation);
@@ -293,6 +339,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆ No known own binding, or PredecessorUnsettled, attempts only Retire; an unsettled exit also sends Retire.
         //◆ Retire reports delivery abandonment; it never means release. Close follows, then bounded launch retirement.
         //◆ Never kill, stop or relaunch the host; its lifecycle settles it, or exact operator recovery remains owed.
+        //◆ A later caller Retire re-observes this same cleanup under its own budget; it sends no second frame
+        //◆  and opens no second release here.
         private void StartupFailureExit(ExecutionBinding named, TimeSpan releaseBudget, CancellationToken cancellation)
         {
             MonotonicCut cut = Stamp(releaseBudget);
