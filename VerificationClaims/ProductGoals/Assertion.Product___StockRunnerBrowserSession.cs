@@ -24,6 +24,56 @@ namespace Mega.Tests.ProductGoals
         private const string SlimException = "__EXCEPTION__:";
         private const string NotStarted = "Mega runtime did not start: ";
 
+        //◆ A verification before any session has no observed predicate to return to Slim.
+        [Fact]
+        public void StockRunnerScript_ThrowsForAnAttributeCheckBeforeSession_AndReleasesTheFailedExecution()
+        {
+            var fixture = new StockRunnerCase();
+            SlimRun run = fixture.Run(
+                StockRunnerCase.Step("make", "chromenogui", "attribute-verification-before-session"),
+                StockRunnerCase.Step("call", "HVerifyElementAttributeEquals", "#greeting", "textContent", "Hello Mega"),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"));
+
+            Assert.True(run.Launch.NormalCompletion, run.Describe());
+            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
+            Assert.Equal("0", run.RunnerExit);
+            Assert.True(run.Drained, run.Describe());
+            Assert.Equal(4, run.Answers.Length);
+            Assert.StartsWith(SlimException, run.Answers[1], StringComparison.Ordinal);
+            Assert.Contains("Unestablished", run.Answers[1]);
+            Assert.Equal("Released: Failed", run.Answers[2]);
+            Assert.Equal(Void, run.Answers[3]);
+        }
+
+        //◆ A settled negative may return false while the script continues. The stopping negative must throw.
+        [Fact]
+        public void StockRunnerScript_ReturnsContinuingNegatives_AndThrowsOnTheFailureThatStopsTheScript()
+        {
+            var fixture = new StockRunnerCase();
+            string mismatch = StockRunnerCase.Step("call", "HVerifyElementAttributeEquals", "#greeting", "textContent", "Not the page text");
+            SlimRun run = fixture.Run(
+                StockRunnerCase.Step("make", "chromenogui", "attribute-verification-stop"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup, "EstablishSession", fixture.Page),
+                mismatch, mismatch, mismatch, mismatch, mismatch,
+                StockRunnerCase.Step("call", "HGetElementAttributeAndAttributeName", "#greeting", "textContent"),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"));
+
+            Assert.True(run.Launch.NormalCompletion, run.Describe());
+            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
+            Assert.Equal("0", run.RunnerExit);
+            Assert.True(run.Drained, run.Describe());
+            Assert.Equal(10, run.Answers.Length);
+            Assert.Equal(PassedRow, run.Answers[1]);
+            for (int at = 2; at <= 5; at++) Assert.Equal("false", run.Answers[at], ignoreCase: true);
+            Assert.StartsWith(SlimException, run.Answers[6], StringComparison.Ordinal);
+            Assert.Contains("FailedStop", run.Answers[6]);
+            Assert.Contains("an earlier row stopped the script; nothing was sent", run.Answers[7]);
+            Assert.Equal("Released: Failed", run.Answers[8]);
+            Assert.Equal(Void, run.Answers[9]);
+        }
+
         //◆ Normal release must end the same observed host and publish the located execution's own review.
         [Fact]
         public void StockRunnerScript_DrivesAnOwnedChromeSessionToASucceededEnd_ThenReleasesAndPublishes()

@@ -581,10 +581,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 answer.Ended, answer.Started != null, answer.BudgetExpired, RefusalResult(line));
         }
 
-        //◆ A refused count check establishes no comparison. The record still owns the admitted failure.
+        //◆ A refused property or count check establishes no comparison. The record owns the admitted failure.
         private static ObjectiveResultKind RefusalResult(AuthoredLine line)
         {
-            return line.ReadSelection?.Kind == BrowserReadKind.SelectorMatchCount
+            return line.Intent == CommandIntent.VerifyProperty
+                || line.ReadSelection?.Kind == BrowserReadKind.SelectorMatchCount
                 ? ObjectiveResultKind.Unobservable : ObjectiveResultKind.Failed;
         }
 
