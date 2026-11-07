@@ -142,6 +142,34 @@ namespace Mega.Automation.RunnerIntegration
                 "HWidgetGridRowCountIs", pageName, gridName, expRowCount.ToString(CultureInfo.InvariantCulture))));
         }
 
+        public bool HWidgetElementIsDisplayingTextByIdentifiers(string pageName, string type,
+            string text, string identifier)
+        {
+            return VerificationPassed(SubmitRawRow(ImmutableArray.Create(
+                "HWidgetElementIsDisplayingTextByIdentifiers", pageName, type, text, identifier)));
+        }
+
+        public bool HWidgetElementIsDisplayingPartialTextByIdentifiers(string pageName, string type,
+            string text, string identifier)
+        {
+            return VerificationPassed(SubmitRawRow(ImmutableArray.Create(
+                "HWidgetElementIsDisplayingPartialTextByIdentifiers", pageName, type, text, identifier)));
+        }
+
+        public bool HWidgetElementIsNotDisplayingTextByIdentifiers(string pageName, string type,
+            string text, string identifier)
+        {
+            return VerificationPassed(SubmitRawRow(ImmutableArray.Create(
+                "HWidgetElementIsNotDisplayingTextByIdentifiers", pageName, type, text, identifier)));
+        }
+
+        public bool HWidgetElementIsNotDisplayingPartialTextByIdentifiers(string pageName, string type,
+            string text, string identifier)
+        {
+            return VerificationPassed(SubmitRawRow(ImmutableArray.Create(
+                "HWidgetElementIsNotDisplayingPartialTextByIdentifiers", pageName, type, text, identifier)));
+        }
+
         private void SubmitCompany(ImmutableArray<string> cells)
         {
             ScriptRowAnswer answer = SubmitRawRow(cells);

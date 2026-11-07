@@ -88,6 +88,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private const string HWidgetSetTextCommand = "HWidgetElementIdentifiedBySetText";
         private const string HWidgetPresenceCommand = "HWidgetElementIsDisplayingByIdentifiers";
         private const string HWidgetAbsenceCommand = "HWidgetElementIsNotDisplayingByIdentifiers";
+        private const string WidgetTextFullCommand = "HWidgetElementIsDisplayingTextByIdentifiers";
+        private const string WidgetTextPartialCommand = "HWidgetElementIsDisplayingPartialTextByIdentifiers";
+        private const string WidgetTextNotFullCommand = "HWidgetElementIsNotDisplayingTextByIdentifiers";
+        private const string WidgetTextNotPartialCommand = "HWidgetElementIsNotDisplayingPartialTextByIdentifiers";
+        private const string WidgetTextSlotSeparator = "::";
         //◇ The no-pause spelling shares the full-value target; Browser owns the action budget.
         private const string DropDownClickCommand = "HDropDownClickOnValue";
         private const string DropDownClickPartialCommand = "HDropDownClickOnPartialValue";
@@ -128,6 +133,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (Is(command, HWidgetClickCommand) || Is(command, HWidgetPresenceCommand)
                 || Is(command, HWidgetAbsenceCommand))
                 return Exactly(cells, 4, command) ?? CompanyIdRefusal(cells, command);
+            if (CompanyWidgetText(command))
+            {
+                string refusal = Exactly(cells, 5, command) ?? CompanyIdRefusal(cells, command, identifierAt: 4);
+                return refusal ?? CompanyWidgetTextRefusal(cells[3], command);
+            }
             if (Is(command, HWidgetSetTextCommand))
                 return Exactly(cells, 5, command) ?? CompanyIdRefusal(cells, command);
             if (Is(command, DropDownClickCommand) || Is(command, DropDownClickPartialCommand)
@@ -320,6 +330,18 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 return CompanyTargetCheck(row, authoredId,
                     CompanyTargetMapping.BuildTestIdTarget(cells[1], cells[2], cells[3]),
                     expectMatch: Is(command, HWidgetPresenceCommand));
+            if (CompanyWidgetText(command))
+            {
+                string text = cells[3];
+                int split = text.IndexOf(WidgetTextSlotSeparator, StringComparison.Ordinal);
+                int textStart = split + WidgetTextSlotSeparator.Length;
+                string expectedValue = split < 0 ? text : CopyText(text, 0, split);
+                string expectedText = split < 0 ? text : CopyText(text, textStart, text.Length - textStart);
+                bool partial = Is(command, WidgetTextPartialCommand) || Is(command, WidgetTextNotPartialCommand);
+                bool expectMatch = Is(command, WidgetTextFullCommand) || Is(command, WidgetTextPartialCommand);
+                return CompanyTargetCheck(row, authoredId, CompanyTargetMapping.BuildWidgetTextTarget(
+                    cells[1], cells[2], cells[4], expectedValue, expectedText, partial), expectMatch);
+            }
             if (Is(command, GridRowCountCommand))
                 return CompanyTargetCheck(row, authoredId,
                     CompanyTargetMapping.BuildGridRowCountTarget(cells[1], cells[2], cells[3]), expectMatch: true);
@@ -407,12 +429,32 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆ The company LocatorBuilder's own precondition, mirrored here as a pre-dispatch refusal: nothing is
         //◆  sent, not even a browser call, exactly as the real source's hard StopTest("Invalid id usage
         //◆  detected") never reaches that element.
-        private static string CompanyIdRefusal(ImmutableArray<string> cells, string command)
+        private static string CompanyIdRefusal(ImmutableArray<string> cells, string command, int identifierAt = 3)
         {
             string refusal = CompanyPageRefusal(cells[1], command);
             if (refusal != null) return refusal;
-            if (!string.IsNullOrEmpty(cells[3]) && string.IsNullOrEmpty(cells[2]))
+            if (!string.IsNullOrEmpty(cells[identifierAt]) && string.IsNullOrEmpty(cells[2]))
                 return "invalid id usage for " + command + " (identifier without type)";
+            return null;
+        }
+
+        private static bool CompanyWidgetText(string command)
+        {
+            return Is(command, WidgetTextFullCommand) || Is(command, WidgetTextPartialCommand)
+                || Is(command, WidgetTextNotFullCommand) || Is(command, WidgetTextNotPartialCommand);
+        }
+
+        //◆ A single literal applies to both branches. A pair supplies value first, then text.
+        //◇ Empty pair branches could match a missing @value and are refused before evaluation.
+        private static string CompanyWidgetTextRefusal(string text, string command)
+        {
+            if (XmlBlank(text)) return "missing text field for " + command;
+            int split = text.IndexOf(WidgetTextSlotSeparator, StringComparison.Ordinal);
+            if (split < 0) return null;
+            int textStart = split + WidgetTextSlotSeparator.Length;
+            if (text.IndexOf(WidgetTextSlotSeparator, textStart, StringComparison.Ordinal) >= 0
+                || XmlBlank(CopyText(text, 0, split)) || XmlBlank(CopyText(text, textStart, text.Length - textStart)))
+                return "expected two nonblank text slots for " + command;
             return null;
         }
 
@@ -511,8 +553,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private static string PatternOf(string cell)
         {
             int prefixLength = PatternCellPrefix.Length;
-            char[] buffer = new char[cell.Length - prefixLength - 1];
-            for (int at = 0; at < buffer.Length; at++) buffer[at] = cell[prefixLength + at];
+            return CopyText(cell, prefixLength, cell.Length - prefixLength - 1);
+        }
+
+        private static string CopyText(string text, int start, int length)
+        {
+            char[] buffer = new char[length];
+            for (int at = 0; at < buffer.Length; at++) buffer[at] = text[start + at];
             return new string(buffer);
         }
 

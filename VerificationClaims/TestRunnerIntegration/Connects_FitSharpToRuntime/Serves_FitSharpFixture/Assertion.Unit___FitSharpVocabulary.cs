@@ -602,6 +602,35 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         [Fact]
+        public void CompanyTextAliases_KeepLiteralSlotsAndOppositePolarity_AndRefuseMalformedCalls()
+        {
+            const string full = "HWidgetElementIsDisplayingTextByIdentifiers";
+            const string partial = "HWidgetElementIsDisplayingPartialTextByIdentifiers";
+            const string notFull = "HWidgetElementIsNotDisplayingTextByIdentifiers";
+            const string notPartial = "HWidgetElementIsNotDisplayingPartialTextByIdentifiers";
+            string[] commands = { full, partial, notFull, notPartial };
+            foreach (string member in commands)
+            {
+                AuthoredLine line = CrossesMapped(member, "Payroll", "Row", "Alpha::Beta", "current");
+                Assert.Equal(CommandIntent.VerifyProperty, line.Intent);
+                Assert.Equal(BrowserReadKind.SelectorMatchCount, line.ReadSelection.Kind);
+                Assert.False(line.SingleObservationRequested);
+                Assert.Equal(member == full || member == partial, line.Negated);
+                Assert.Equal(new[] { member, "Payroll", "Row", "Alpha::Beta", "current" }, line.OriginalFields.ToArray());
+                Assert.Contains("Payroll-Row-current", line.Target);
+                Assert.Contains("normalize-space(@value)", line.Target);
+                Assert.Contains("normalize-space(.)", line.Target);
+                Assert.Contains("'Alpha'", line.Target);
+                Assert.Contains("'Beta'", line.Target);
+                Assert.Equal(member == partial || member == notPartial, line.Target.Contains("contains(translate("));
+                foreach (string bad in new[] { "", " ", "first::", "::second", "first::second::third" })
+                    Refused(member, "Payroll", "Row", bad, "current");
+                Refused(member, "Payroll", "", "Alpha", "current");
+                Refused(member, "Payroll", "Row", "Alpha");
+            }
+        }
+
+        [Fact]
         public void CompanyPresenceAliases_CrossAsOppositeCountChecks_UsingTheCurrentVerificationMode()
         {
             AssertCompanyCount("HWidgetElementIsDisplayingByIdentifiers", presence: true);

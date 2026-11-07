@@ -271,6 +271,75 @@ namespace Mega.Tests.ProductGoals
         }
 
         [Fact]
+        public void StockRunner_VerifiesCompanyTextAcrossEligibleBases_KeepingPatternShapedInputLiteral()
+        {
+            var fixture = new StockRunnerCase();
+            string page = fixture.NewFile("company-text.html");
+            File.WriteAllText(page, "<!doctype html><section data-testid='Roster-Row-name'><span>unrelated</span></section>"
+                + "<section data-testid='Roster-Row-name'><input value=' ADA '><span>Hello   Ada!</span></section>"
+                + "<section hidden data-testid='Roster-Row-name'><span>Hidden witness</span></section>"
+                + "<section id='Roster-Row-pattern'><span>REGEX(^Ada$)</span></section>"
+                + "<section id='Roster-Row-quote'><span>Ada's &quot;team&quot;</span></section>",
+                new UTF8Encoding(false));
+            const string full = "HWidgetElementIsDisplayingTextByIdentifiers";
+            const string partial = "HWidgetElementIsDisplayingPartialTextByIdentifiers";
+            const string notFull = "HWidgetElementIsNotDisplayingTextByIdentifiers";
+            const string notPartial = "HWidgetElementIsNotDisplayingPartialTextByIdentifiers";
+            SlimRun run = fixture.Run(
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecution", "tx-attempt", "", "tx-invocation",
+                    "tx-runner", "tx-script", "", "", ""),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", "CompanyText", "1", "Verification",
+                    "EstablishSession", new Uri(page).AbsoluteUri),
+                StockRunnerCase.Step("call", full, "Roster", "Row", "aDa", "name"),
+                StockRunnerCase.Step("call", partial, "Roster", "Row", "no-value::o ADA", "name"),
+                StockRunnerCase.Step("call", notFull, "Roster", "Row", "Hidden witness", "name"),
+                StockRunnerCase.Step("call", full, "Roster", "Row", "REGEX(^Ada$)", "pattern"),
+                StockRunnerCase.Step("call", full, "Roster", "Row", "Ada's \"team\"", "quote"),
+                StockRunnerCase.Step("call", "HSetPollingTimeout", "0"),
+                StockRunnerCase.Step("call", notPartial, "Roster", "Row", "aDa!", "name"),
+                StockRunnerCase.Step("call", "HSetPollingTimeout", "1"),
+                StockRunnerCase.Step("call", full, "Roster", "Row", "no-value::hello ada!", "name"),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"));
+
+            Assert.True(run.Launch.NormalCompletion, run.Describe());
+            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
+            Assert.Equal("0", run.RunnerExit);
+            Assert.True(run.Drained, run.Describe());
+            Assert.Equal(14, run.Answers.Length);
+            Assert.Equal(PassedRow, run.Answers[2]);
+            for (int at = 3; at <= 7; at++) Assert.Equal("true", run.Answers[at], ignoreCase: true);
+            Assert.Equal(PassedRow, run.Answers[8]);
+            Assert.Equal("false", run.Answers[9], ignoreCase: true);
+            Assert.Equal(PassedRow, run.Answers[10]);
+            Assert.Equal("true", run.Answers[11], ignoreCase: true);
+            Assert.Equal("Released: Failed", run.Answers[12]);
+            Assert.Equal(Void, run.Answers[13]);
+
+            Dictionary<string, string> environment = fixture.CompleteEnvironment();
+            Locate(fixture, environment, "tx-runner", "tx-script", "tx-attempt",
+                out string executionId, out string activationId);
+            FinalWait(fixture, environment, "company-text", executionId, activationId);
+            var recorded = new List<string>();
+            foreach (JsonElement entry in ReadTimeline(fixture, environment, executionId, activationId))
+            {
+                if (!entry.TryGetProperty("command", out JsonElement command) || command.ValueKind == JsonValueKind.Null
+                    || command.GetProperty("result").ValueKind == JsonValueKind.Null) continue;
+                JsonElement meaning = command.GetProperty("admission").GetProperty("meaning");
+                string member = meaning.GetProperty("originalCommand").GetString();
+                if (member != full && member != partial && member != notFull && member != notPartial) continue;
+                JsonElement fields = meaning.GetProperty("originalFields");
+                recorded.Add(fields[3].GetString());
+                Assert.Equal(member == notPartial, meaning.GetProperty("singleObservation").GetBoolean());
+                Assert.False(meaning.TryGetProperty("expectedPatternFlags", out _));
+            }
+            Assert.Equal(new[] { "aDa", "no-value::o ADA", "Hidden witness", "REGEX(^Ada$)",
+                "Ada's \"team\"", "aDa!", "no-value::hello ada!" }, recorded);
+            AssertPublished(fixture, environment, executionId, activationId, "Failed");
+        }
+
+        [Fact]
         public void StockRunner_RecordsScalarWaitAndMixedTablePatterns_WhilePlainCellsStayLiteral()
         {
             var fixture = new StockRunnerCase();

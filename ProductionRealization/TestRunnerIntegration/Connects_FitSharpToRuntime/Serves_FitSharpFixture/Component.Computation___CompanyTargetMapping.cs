@@ -1,6 +1,6 @@
-//◆ Maps authored company widget identities and option text to literal-safe browser targets.
+//◆ Maps company widget identities, text checks and option text to literal-safe browser targets.
 //◆ Best-known arts: anti-corruption boundary; literal-safe query construction.
-//◇ Minimal sufficiency: fixed ID and option predicates; Browser owns strict effect selection.
+//◇ Minimal sufficiency: fixed company predicates; Browser owns strict effect selection.
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpFixture
 {
     //◆ Company IDs compose page, type and identifier. A leading * selects its literal suffix.
@@ -47,10 +47,22 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆  No NotHidden guard here: the real PFBN locator carries none, and this slice does not add one.
         internal static string BuildDropDownValueTarget(string value, bool partial)
         {
-            string folded = "translate(normalize-space(.), '" + AsciiUpper + "', '" + AsciiLower + "')";
-            string wanted = "translate(" + XPathLiteral(value) + ", '" + AsciiUpper + "', '" + AsciiLower + "')";
-            string compare = partial ? "contains(" + folded + ", " + wanted + ")" : folded + " = " + wanted;
-            return DropDownScope + compare + "]]";
+            return DropDownScope + TextMatch(".", value, partial) + "]]";
+        }
+
+        //◆ Eligible bases keep the ID visibility guard. Their own text/value or a descendant can match.
+        internal static string BuildWidgetTextTarget(string pageName, string type, string identifier,
+            string expectedValue, string expectedText, bool partial)
+        {
+            return BuildTestIdTarget(pageName, type, identifier) + "/descendant-or-self::*["
+                + TextMatch("@value", expectedValue, partial) + " or " + TextMatch(".", expectedText, partial) + "]";
+        }
+
+        private static string TextMatch(string subject, string expected, bool partial)
+        {
+            string folded = "translate(normalize-space(" + subject + "), '" + AsciiUpper + "', '" + AsciiLower + "')";
+            string wanted = "translate(" + XPathLiteral(expected) + ", '" + AsciiUpper + "', '" + AsciiLower + "')";
+            return partial ? "contains(" + folded + ", " + wanted + ")" : folded + " = " + wanted;
         }
 
         private const string GridRowAxis = "/tbody/tr[not(contains(@class,'placeholder'))]";
