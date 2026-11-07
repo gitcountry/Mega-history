@@ -4,6 +4,8 @@
 using System;
 using System.Collections.Immutable;
 using System.Globalization;
+using System.IO;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -80,7 +82,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
             }
             try
             {
-                var cleanup = new Thread(Cleanup) { IsBackground = true, Name = "Mega private-host pin cleanup" };
+                var cleanup = new Thread(CleanupEntry) { IsBackground = true, Name = "Mega private-host pin cleanup" };
                 cleanup.Start();
                 lock (_gate) _cleanup = cleanup;
                 while (true)
@@ -175,10 +177,26 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
                 activity.Join(PollWithin(cut.Remaining(elapsed)));
             }
             CutEnd final = Ended(cut, cancellation);
-            lock (_gate) return final == CutEnd.None && _unjoinedWake == null
+            lock (_gate) return final == CutEnd.None && _unjoinedWake == null && !_scopeOwed && _published == null
                 ? RuntimeLaunchRetireAnswer.Retired : RuntimeLaunchRetireAnswer.Owed;
         }
 
+        //◆ Keep the thread entry free of timer types so a bind failure during JIT reaches this boundary.
+        private void CleanupEntry()
+        {
+            try { Cleanup(); }
+            catch (Exception error) when (error is FileNotFoundException || error is FileLoadException
+                || error is TypeLoadException || error is BadImageFormatException)
+            {
+                lock (_gate)
+                {
+                    _ended = true;
+                    Monitor.PulseAll(_gate);
+                }
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
         private void Cleanup()
         {
             ITimer wake = null;
@@ -228,6 +246,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
                     }
                     if (owed) Pace(wake);
                 }
+                lock (_gate)
+                {
+                    _scope = null;
+                    _published = null;
+                    _scopeOwed = false;
+                }
             }
             finally
             {
@@ -241,9 +265,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
                 }
                 lock (_gate)
                 {
-                    _scope = null;
-                    _published = null;
-                    _scopeOwed = false;
                     _ended = true;
                     Monitor.PulseAll(_gate);
                 }
