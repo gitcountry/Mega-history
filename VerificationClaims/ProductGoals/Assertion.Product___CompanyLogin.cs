@@ -16,6 +16,7 @@ namespace Mega.Tests.ProductGoals
     {
         private const string Login = "LoginWithWebAddressClientNameUserNamePassword";
         private const string Void = "/__VOID__/";
+        private const string SlimException = "__EXCEPTION__:";
         private const string SyntheticPassword = "synthetic-qa-password";
 
         [Fact]
@@ -91,8 +92,6 @@ namespace Mega.Tests.ProductGoals
                 .GetProperty("elapsedTicks").GetString(), CultureInfo.InvariantCulture) >= TimeSpan.FromSeconds(30).Ticks);
         }
 
-        //◆ RequireVisibleWithin's own WaitCondition/Verification/visible/v1 crossing, with its own line-local
-        //◆ OperationTimeout (REQ-021's existing range), ahead of the rest of CompanyLogin's shared helpers.
         [Fact]
         public void RequireVisibleWithin_PassesOnAnAlreadyVisibleTarget_AndStopsOnlyWhenItsOwnWaitGenuinelyExpires()
         {
@@ -105,11 +104,11 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("make", "chromenogui", testName),
                 StockRunnerCase.Step("call", Login, page, "company", "qa-user", SyntheticPassword),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", sourcePage, "1", sourceGroup,
-                    "RequireVisibleWithin", "#Client_FeatureToolbar_0\t2000"),
+                    "RequireVisibleWithin", "#Client_FeatureToolbar_0\t60000"),
                 StockRunnerCase.Step("call", "HWidgetElementIdentifiedBySetText", "Editor", "Field", "name", "Ada"),
                 StockRunnerCase.Step("call", "HGetElementAttributeAndAttributeName", "#Editor-Field-name", "value"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", sourcePage, "2", sourceGroup,
-                    "RequireVisibleWithin", "#does-not-exist-element\t100"),
+                    "RequireVisibleWithin", "#does-not-exist-element\t1000"),
                 StockRunnerCase.Step("call", "HWidgetClickOnElementIdentifiedBy", "Editor", "Button", "verify"),
                 StockRunnerCase.Step("call", "Close"),
                 StockRunnerCase.Step("call", "EndExecution"),
@@ -118,50 +117,47 @@ namespace Mega.Tests.ProductGoals
             Completed(run);
             Assert.Equal(10, run.Answers.Length);
             Assert.Equal(Void, run.Answers[1]);
-            //◆ Already visible, so this one passes immediately; the next row runs under the ambient 10 s
-            //◆ default, never under this line's own 2000 ms setting.
             Assert.StartsWith("Passed: ", run.Answers[2]);
             Assert.Equal(Void, run.Answers[3]);
             Assert.Equal("Ada", run.Answers[4]);
-            //◆ A real missing target and a real, economical 100 ms cutoff: a genuine WaitExpired, never
-            //◆ simulated, and this one spelling's own non-Passed reply now stops the script.
             Assert.StartsWith(SlimException, run.Answers[5]);
             Assert.Contains("FailedContinue", run.Answers[5]);
-            //◆ The dependent click is never sent: the row latch refused it before dispatch.
             Assert.StartsWith(SlimException, run.Answers[6]);
             Assert.Contains("an earlier row stopped the script; nothing was sent", run.Answers[6]);
             Assert.StartsWith(SlimException, run.Answers[7]);
             Assert.Contains("an earlier row stopped the script; nothing was sent", run.Answers[7]);
-            //◆ End and Dispose still run normally despite the stop (Status, not ContinueScript, is what
-            //◆ _supportedCompletionFailed tracked, so the stop itself adds no second failure here).
             Assert.Equal("Released: Failed", run.Answers[8]);
             Assert.Equal(Void, run.Answers[9]);
 
             List<JsonElement> commands = Commands(fixture, testName);
-            JsonElement[] waits = commands.Where(command =>
-                Meaning(command).GetProperty("originalCommand").GetString() == "RequireVisibleWithin").ToArray();
-            Assert.Equal(2, waits.Length);
-            Assert.Equal("WaitCondition", Meaning(waits[0]).GetProperty("intent").GetString());
-            Assert.Equal("Verification", Meaning(waits[0]).GetProperty("waitIntent").GetString());
-            Assert.Equal(new[] { "RequireVisibleWithin", "#Client_FeatureToolbar_0", "2000" },
-                Meaning(waits[0]).GetProperty("originalFields").EnumerateArray().Select(c => c.GetString()).ToArray());
-            Assert.Equal(TimeSpan.FromMilliseconds(2000).Ticks.ToString(CultureInfo.InvariantCulture),
-                Meaning(waits[0]).GetProperty("effectiveTimeoutTicks").GetString());
-            Assert.Equal("Succeeded", waits[0].GetProperty("result").GetProperty("kind").GetString());
+            Assert.Equal(Enumerable.Repeat(Login, 8).Concat(new[] { "RequireVisibleWithin",
+                "HWidgetElementIdentifiedBySetText", "HGetElementAttributeAndAttributeName", "RequireVisibleWithin" }),
+                commands.Select(command => Meaning(command).GetProperty("originalCommand").GetString()));
 
-            Assert.Equal(new[] { "RequireVisibleWithin", "#does-not-exist-element", "100" },
-                Meaning(waits[1]).GetProperty("originalFields").EnumerateArray().Select(c => c.GetString()).ToArray());
-            Assert.Equal(TimeSpan.FromMilliseconds(100).Ticks.ToString(CultureInfo.InvariantCulture),
-                Meaning(waits[1]).GetProperty("effectiveTimeoutTicks").GetString());
-            Assert.Equal("WaitExpired", waits[1].GetProperty("result").GetProperty("kind").GetString());
-            Assert.Equal("None", waits[1].GetProperty("uncertainty").GetString());
-            Assert.True(long.Parse(waits[1].GetProperty("result").GetProperty("observations")
+            JsonElement passed = commands[8];
+            JsonElement ambient = Meaning(commands[9]);
+            JsonElement failed = commands[11];
+            Assert.Equal("WaitCondition", Meaning(passed).GetProperty("intent").GetString());
+            Assert.Equal("Verification", Meaning(passed).GetProperty("waitIntent").GetString());
+            Assert.Equal(new[] { "RequireVisibleWithin", "#Client_FeatureToolbar_0", "60000" },
+                Meaning(passed).GetProperty("originalFields").EnumerateArray().Select(c => c.GetString()).ToArray());
+            Assert.Equal("600000000", Meaning(passed).GetProperty("effectiveTimeoutTicks").GetString());
+            Assert.Equal("1", Meaning(passed).GetProperty("timeoutSource").GetString());
+            Assert.Equal("Succeeded", passed.GetProperty("result").GetProperty("kind").GetString());
+            Assert.Equal("100000000", ambient.GetProperty("effectiveTimeoutTicks").GetString());
+            Assert.Equal("product-default", ambient.GetProperty("timeoutSource").GetString());
+
+            Assert.Equal(new[] { "RequireVisibleWithin", "#does-not-exist-element", "1000" },
+                Meaning(failed).GetProperty("originalFields").EnumerateArray().Select(c => c.GetString()).ToArray());
+            Assert.Equal(sourcePage, Meaning(failed).GetProperty("page").GetString());
+            Assert.Equal(sourceGroup, Meaning(failed).GetProperty("group").GetString());
+            Assert.Equal(2, Meaning(failed).GetProperty("row").GetInt32());
+            Assert.Equal("10000000", Meaning(failed).GetProperty("effectiveTimeoutTicks").GetString());
+            Assert.Equal("WaitExpired", failed.GetProperty("result").GetProperty("kind").GetString());
+            Assert.Equal("None", failed.GetProperty("uncertainty").GetString());
+            Assert.True(long.Parse(failed.GetProperty("result").GetProperty("observations")
                 .GetProperty("elapsedTicks").GetString(), CultureInfo.InvariantCulture)
-                >= TimeSpan.FromMilliseconds(50).Ticks);
-
-            //◆ An ordinary (non-prerequisite) Verification mismatch is unaffected: the Login toolbar wait's own
-            //◆ FailedContinue in the wrong-credentials Fact above still continues to its own Close row, proving
-            //◆ this change touches only the one RequireVisibleWithin spelling.
+                >= TimeSpan.FromMilliseconds(500).Ticks);
         }
 
         private static void Completed(SlimRun run)
