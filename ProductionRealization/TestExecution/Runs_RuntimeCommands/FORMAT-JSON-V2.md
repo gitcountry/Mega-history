@@ -2,8 +2,6 @@
 
 This is the one fresh-root operator wire contract. It replaces V1's inventory,
 bundle, producer and generation fields; no V1 reader or data migration is shipped.
-The source skeleton declares this design. Rendering, parsing, golden specimens
-and behavioral acceptance remain owed until their actual implementations pass.
 
 ## Document and interpretation
 
