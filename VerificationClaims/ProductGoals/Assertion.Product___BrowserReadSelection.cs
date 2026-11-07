@@ -60,10 +60,11 @@ namespace Mega.Tests.ProductGoals
             FinalWait(fixture, environment, "company-count", executionId, activationId);
             List<JsonElement> timeline = ReadTimeline(fixture, environment, executionId, activationId);
             var counts = new Dictionary<string, string> { ["hidden"] = "0", ["present"] = "2" };
-            var seen = new HashSet<string>();
+            var settled = new List<string>();
             foreach (JsonElement entry in timeline)
             {
-                if (!entry.TryGetProperty("command", out JsonElement command) || command.ValueKind == JsonValueKind.Null)
+                if (!entry.TryGetProperty("command", out JsonElement command) || command.ValueKind == JsonValueKind.Null
+                    || command.GetProperty("result").ValueKind == JsonValueKind.Null)
                     continue;
                 JsonElement meaning = command.GetProperty("admission").GetProperty("meaning");
                 string name = meaning.GetProperty("originalCommand").GetString();
@@ -72,9 +73,10 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(name == absence, meaning.GetProperty("singleObservation").GetBoolean());
                 Assert.Equal(name == presence, meaning.GetProperty("negated").GetBoolean());
                 Assert.Equal(counts[id], Cell(command).GetProperty("protectedObserved").GetString());
-                seen.Add(name + "/" + id);
+                settled.Add(name + "/" + id + "/" + command.GetProperty("result").GetProperty("kind").GetString());
             }
-            Assert.Equal(3, seen.Count);
+            Assert.Equal(new[] { presence + "/present/Succeeded", absence + "/hidden/Succeeded",
+                absence + "/present/Failed", presence + "/present/Succeeded" }, settled);
             AssertPublished(fixture, environment, executionId, activationId, "Failed");
         }
 
