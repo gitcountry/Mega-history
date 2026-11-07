@@ -210,7 +210,7 @@ namespace Mega.Tests.ProductGoals
             string execution = run.Answers[2];
             Assert.False(string.IsNullOrEmpty(execution), run.Describe());
             AuthoredResults(run);
-            Assert.StartsWith("Released: Failed", run.Answers[6]);
+            Assert.Contains(run.Answers[6], new[] { "Released: Failed", "Released: outcome unknown" });
             Assert.Equal("0", run.RunnerExit);
             //◆ A true drain is also the observation that this run's own release kick's worker finished and
             //◆  exited by itself; nothing here waits for it a second way.
@@ -1623,6 +1623,7 @@ namespace Mega.Tests.ProductGoals
         //◆ The outcome and owned-cleanup witnesses every arm of this course must show, whatever its numbers:
         //◆  a normally completed launch, the eight answered calls, the three authored rows in their known
         //◆  states, this execution's own release, a zero runner exit and a true drain of its own release kick.
+        //◆ The immediate answer may lack the outcome. ReadCommon requires the durable Failed terminal.
         private static void AssertCadenceRun(SlimRun run)
         {
             Assert.True(run.Launch.NormalCompletion, run.Describe());
@@ -1630,7 +1631,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(8, run.Answers.Length);
             Assert.False(string.IsNullOrEmpty(run.Answers[2]), run.Describe());
             AuthoredResults(run);
-            Assert.StartsWith("Released: Failed", run.Answers[6]);
+            Assert.Contains(run.Answers[6], new[] { "Released: Failed", "Released: outcome unknown" });
             Assert.Equal("0", run.RunnerExit);
             Assert.True(run.Drained, run.Describe());
         }
