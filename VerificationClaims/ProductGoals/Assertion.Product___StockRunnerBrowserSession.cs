@@ -167,6 +167,8 @@ namespace Mega.Tests.ProductGoals
                 executionId, "--activation", activationId, "--format", "json");
             Assert.True(overview.Launch.NormalCompletion && overview.Launch.SingleProcess, overview.Describe());
             Assert.Equal(0, overview.Launch.ExitCode);
+            string commands;
+            string evidence;
             using (JsonDocument document = JsonDocument.Parse(overview.Output))
             {
                 JsonElement answer = document.RootElement.GetProperty("answer");
@@ -184,14 +186,48 @@ namespace Mega.Tests.ProductGoals
                 JsonElement configured;
                 if (overviewBody.TryGetProperty("configuredPublication", out configured) && configured.ValueKind != JsonValueKind.Null)
                     Assert.Equal("Verified", configured.GetProperty("standing").GetString());
+                JsonElement source = overviewBody.GetProperty("source");
+                commands = source.GetProperty("commands").GetRawText();
+                evidence = source.GetProperty("evidence").GetRawText();
             }
 
-            CommandRun rows = runnerCase.Command(environment, "--mega-review", "rows", "--execution", executionId,
-                "--activation", activationId, "--format", "json", "--max-items", "50", "--max-bytes", "1048576");
-            Assert.True(rows.Launch.NormalCompletion && rows.Launch.SingleProcess, rows.Describe());
-            Assert.Equal(0, rows.Launch.ExitCode);
-            using (JsonDocument document = JsonDocument.Parse(rows.Output))
-                Assert.Equal("Found", document.RootElement.GetProperty("answer").GetProperty("status").GetString());
+            var settledRows = new List<int>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            string after = null;
+            do
+            {
+                var arguments = new List<string> { "--mega-review", "rows", "--execution", executionId,
+                    "--activation", activationId, "--format", "json", "--max-items", "50", "--max-bytes", "1048576" };
+                if (after != null) { arguments.Add("--after"); arguments.Add(after); }
+                CommandRun rows = runnerCase.Command(environment, arguments.ToArray());
+                Assert.True(rows.Launch.NormalCompletion && rows.Launch.SingleProcess, rows.Describe());
+                Assert.Equal(0, rows.Launch.ExitCode);
+                using (JsonDocument document = JsonDocument.Parse(rows.Output))
+                {
+                    JsonElement answer = document.RootElement.GetProperty("answer");
+                    JsonElement source = answer.GetProperty("source");
+                    Assert.Equal(commands, source.GetProperty("commands").GetRawText());
+                    Assert.Equal(evidence, source.GetProperty("evidence").GetRawText());
+                    Assert.Equal("None", answer.GetProperty("fault").GetString());
+                    Assert.Equal("0", answer.GetProperty("unknownExcluded").GetString());
+                    after = answer.GetProperty("after").GetString();
+                    string status = answer.GetProperty("status").GetString();
+                    Assert.True(status == "Found" || (status == "Partial" && after != null), rows.Describe());
+                    if (after != null)
+                        Assert.True(after.Length > 0 && seen.Add(after) && seen.Count < 10, rows.Describe());
+                    foreach (JsonElement entry in answer.GetProperty("timeline").EnumerateArray())
+                    {
+                        if (!entry.TryGetProperty("command", out JsonElement command)
+                            || command.ValueKind == JsonValueKind.Null) continue;
+                        JsonElement result = command.GetProperty("result");
+                        if (result.ValueKind == JsonValueKind.Null) continue;
+                        Assert.Equal("Succeeded", result.GetProperty("kind").GetString());
+                        settledRows.Add(command.GetProperty("admission").GetProperty("meaning")
+                            .GetProperty("row").GetInt32());
+                    }
+                }
+            } while (after != null);
+            Assert.Equal(new[] { 1, 2, 3, 4 }, settledRows);
         }
 
 
