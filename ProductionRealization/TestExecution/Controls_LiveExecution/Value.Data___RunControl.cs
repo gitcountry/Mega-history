@@ -121,7 +121,8 @@ namespace Mega.TestExecution.Controls_LiveExecution
             BrowserReadSelection readSelection,
             bool singleObservationRequested = false,
             MatchRule match = MatchRule.OrdinalEquals,
-            bool negated = false)
+            bool negated = false,
+            ImmutableArray<bool> expectedPatternFlags = default(ImmutableArray<bool>))
         { AuthoredId = authoredId;
             Row = row;
             Command = command;
@@ -139,6 +140,7 @@ namespace Mega.TestExecution.Controls_LiveExecution
             SingleObservationRequested = singleObservationRequested;
             Match = match;
             Negated = negated;
+            ExpectedPatternFlags = expectedPatternFlags;
             }
         public string AuthoredId { get; }
         public int Row { get; }
@@ -162,6 +164,13 @@ namespace Mega.TestExecution.Controls_LiveExecution
         public bool SingleObservationRequested { get; }
         public MatchRule Match { get; }
         public bool Negated { get; }
+        //◆ Which expected values are patterns rather than literals, aligned to ExpectedValues by position. The
+        //◆  pattern text itself stays in the expected value it belongs to; this says only how to read it, and
+        //◆  the untouched authored cells are still in OriginalFields.
+        //◆ Default means every value is a literal, which is every existing line. A nondefault vector must have
+        //◆  exactly as many entries as there are expected values and at least one true, so it always changes a
+        //◆  meaning; a wrong shape is refused rather than read as all-literal.
+        public ImmutableArray<bool> ExpectedPatternFlags { get; }
     }
 
     public sealed class ExecuteRequest

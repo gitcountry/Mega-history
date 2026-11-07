@@ -659,11 +659,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(ServeAnswer.Serving, server.StartServing(new ServeRequest(Peer, "digest-1"), CancellationToken.None));
             //◆ Prerequisite of the REPLY claim below: the request this case dispatches must itself fit the
             //◆  100-byte bound, or the client refuses it OverBound before any transport and the reply direction
-            //◆  is never reached. 84 payload bytes plus the 13-byte envelope of a 2-unit id is 97.
+            //◆  is never reached. 85 payload bytes plus the 13-byte envelope of a 2-unit id is 98.
             //◇ Stated as literals, independent of the encoder: this test's own run control needs no authored
-            //◇ timeout, and the 92-byte timeout-bearing vector would exceed the bound at 105.
-            Assert.Equal(84, PayloadVectors.ExecuteNoTimeout.Length);
-            Assert.True(84 + (9 + 2 * 2) <= 100);
+            //◇ timeout, and the 93-byte timeout-bearing vector would exceed the bound at 106.
+            Assert.Equal(85, PayloadVectors.ExecuteNoTimeout.Length);
+            Assert.True(85 + (9 + 2 * 2) <= 100);
             //◇ a LineAnswer payload is 23 + 2 x message units, so 32 units fill the 100-byte frame exactly
             //◇ beside the 13-byte envelope for id "r1"/"r2", and 33 units are two bytes beyond it.
             run.LineAnswer = new LineAnswer(LineStatus.Unestablished, new string('m', 32), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);

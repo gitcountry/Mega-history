@@ -60,16 +60,17 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             }
             byte[] vector = PayloadVectors.ExecuteTimeout;
             //◇ The selection's own tail -- presence byte, kind, key column, row key, columns and attribute name --
-            //◇ followed by this version's three verification inputs, which are the payload's last six bytes.
-            int selection = vector.Length - 27;
+            //◇ followed by this version's three verification inputs and its own trailing pattern-flags
+            //◇ presence byte, which are the payload's last seven bytes.
+            int selection = vector.Length - 28;
             Assert.Null(Codec.DecodeExecute(Changed(vector, selection, 2), "id"));
-            //◆ The kind bound widened to ChildElementCount exactly, so 7 is still no read kind at all.
-            Assert.Null(Codec.DecodeExecute(Changed(vector, selection + 1, 7), "id"));
+            //◆ The kind bound reaches SelectorMatchCount (9). Code 10 is outside the wire.
+            Assert.Null(Codec.DecodeExecute(Changed(vector, selection + 1, 10), "id"));
             byte[] oversizedColumns = (byte[])vector.Clone();
-            Array.Copy(BitConverter.GetBytes(int.MaxValue), 0, oversizedColumns, oversizedColumns.Length - 14, 4);
+            Array.Copy(BitConverter.GetBytes(int.MaxValue), 0, oversizedColumns, oversizedColumns.Length - 15, 4);
             Assert.Null(Codec.DecodeExecute(Of(oversizedColumns), "id"));
             byte[] oversized = (byte[])vector.Clone();
-            Array.Copy(BitConverter.GetBytes(int.MaxValue), 0, oversized, oversized.Length - 10, 4);
+            Array.Copy(BitConverter.GetBytes(int.MaxValue), 0, oversized, oversized.Length - 11, 4);
             Assert.Null(Codec.DecodeExecute(Of(oversized), "id"));
             for (int length = selection; length < vector.Length; length++) Assert.Null(Codec.DecodeExecute(Cut(vector, length), "id"));
             Assert.Null(Codec.DecodeExecute(Extended(vector), "id"));
@@ -79,6 +80,15 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         private static ImmutableArray<byte> Of(byte[] bytes)
         {
             return ImmutableArray.Create(bytes);
+        }
+
+        //◆ One property verification carrying these expected values and this pattern vector.
+        private static AuthoredLine Flagged(ImmutableArray<string> expected, ImmutableArray<bool> flags)
+        {
+            return new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t",
+                "p", expected, null, null, default(ImmutableArray<string>), null,
+                new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty),
+                true, MatchRule.OrdinalEquals, false, flags);
         }
 
         private static ImmutableArray<byte> Changed(byte[] bytes, int at, byte value)
@@ -151,10 +161,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x01), ReceiverCut));
             Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x02), ReceiverCut));
             //◆ The version immediately before this one is refused at the head like any other: this channel
-            //◆ retains no older grammar, so a peer stating 4 is not read with its own layout and not reinterpreted
+            //◆ retains no older grammar, so a peer stating 5 is not read with its own layout and not reinterpreted
             //◆ under this one. One above is refused for the same reason.
             Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x04), ReceiverCut));
-            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x06), ReceiverCut));
+            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x05), ReceiverCut));
+            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x07), ReceiverCut));
             Assert.Null(Codec.DecodeExecute(Changed(PayloadVectors.ExecuteProbeFull, 0, 0x04), "r"));
             Assert.Null(Codec.DecodeActivate(Of(PayloadVectors.ExecuteTimeout), ReceiverCut));
             Assert.Null(Codec.DecodeExecute(Of(PayloadVectors.ActivateAcknowledged), "r"));
@@ -286,10 +297,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             //◆ A rule code outside the declared set is refused, and so is a noncanonical flag byte.
             Assert.Null(Codec.DecodeExecute(Changed(vector, vector.Length - PayloadVectors.ExecuteMatchFromEnd, 4), "id"));
             Assert.Null(Codec.DecodeExecute(Changed(vector, vector.Length - PayloadVectors.ExecuteMatchFromEnd, 0xFF), "id"));
-            Assert.Null(Codec.DecodeExecute(Changed(vector, vector.Length - 1, 2), "id"));
-            Assert.Null(Codec.DecodeExecute(Changed(vector, vector.Length - 6, 2), "id"));
-            //◆ Any truncation inside those six bytes is no request either.
-            for (int length = vector.Length - 6; length < vector.Length; length++)
+            Assert.Null(Codec.DecodeExecute(Changed(vector, vector.Length - 2, 2), "id"));
+            Assert.Null(Codec.DecodeExecute(Changed(vector, vector.Length - 7, 2), "id"));
+            //◆ Any truncation inside those seven bytes is no request either.
+            for (int length = vector.Length - 7; length < vector.Length; length++)
                 Assert.Null(Codec.DecodeExecute(Cut(vector, length), "id"));
             //◆ The writer refuses the same range it admits, so an undeclared rule never reaches the wire.
             var undeclared = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "value", ImmutableArray.Create("x"), null, null, default(ImmutableArray<string>), null, attribute, true, (MatchRule)4, false);
@@ -323,6 +334,62 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(BrowserReadKind.Attribute, older.Kind);
             Assert.Null(older.ProbeValue);
             Assert.Null(older.ProbeText);
+
+            //◆ The pattern vector crosses this version as one presence flag and then exactly one flag per
+            //◆ expected value, with no count beside them: the expected values already carry the one count, so a
+            //◆ two-value line's present vector is exactly two bytes longer than its absent one.
+            var twoValues = ImmutableArray.Create("^a$", "b");
+            AuthoredLine flagged = Flagged(twoValues, ImmutableArray.Create(true, false));
+            AuthoredLine plain = Flagged(twoValues, default(ImmutableArray<bool>));
+            ImmutableArray<byte> flaggedBytes = Codec.EncodeExecute(new ExecuteRequest(null, "id", flagged));
+            ImmutableArray<byte> plainBytes = Codec.EncodeExecute(new ExecuteRequest(null, "id", plain));
+            Assert.False(flaggedBytes.IsDefault);
+            Assert.Equal(plainBytes.Length + 2, flaggedBytes.Length);
+            AuthoredLine flaggedBack = Codec.DecodeExecute(flaggedBytes, "id").Line;
+            Assert.Equal(new[] { true, false }, flaggedBack.ExpectedPatternFlags);
+            Assert.Equal<string>(twoValues, flaggedBack.ExpectedValues);
+            //◆ A line stating no pattern reads back all-literal, and its own last byte is the absent presence
+            //◆ flag: nothing of a pattern is sought in it.
+            Assert.True(Codec.DecodeExecute(plainBytes, "id").Line.ExpectedPatternFlags.IsDefault);
+            Assert.Equal(0, plainBytes[plainBytes.Length - 1]);
+
+            //◆ A noncanonical flag byte is no request, and so is a vector truncated inside itself.
+            byte[] corrupt = flaggedBytes.ToArray();
+            corrupt[corrupt.Length - 1] = 2;
+            Assert.Null(Codec.DecodeExecute(Of(corrupt), "id"));
+            corrupt = flaggedBytes.ToArray();
+            corrupt[corrupt.Length - 3] = 2;
+            Assert.Null(Codec.DecodeExecute(Of(corrupt), "id"));
+            for (int length = flaggedBytes.Length - 3; length < flaggedBytes.Length; length++)
+                Assert.Null(Codec.DecodeExecute(Cut(flaggedBytes.ToArray(), length), "id"));
+            //◆ Claiming a vector where none follows is a truncated request, not an empty vector.
+            byte[] claimed = plainBytes.ToArray();
+            claimed[claimed.Length - 1] = 1;
+            Assert.Null(Codec.DecodeExecute(Of(claimed), "id"));
+
+            //◆ The writer refuses a vector whose length disagrees with the expected values rather than writing
+            //◆ a shape its own reader would have to reject.
+            foreach (ImmutableArray<bool> wrong in new[]
+            {
+                ImmutableArray.Create(true), ImmutableArray.Create(true, false, true),
+                ImmutableArray<bool>.Empty
+            })
+                Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id",
+                    Flagged(twoValues, wrong))).IsDefault);
+
+            //◆ A line with NO expected value can state no vector at all, on either side. A present vector there
+            //◆ would mark no position: it says nothing, and it is the one shape the record cannot frame, so it
+            //◆ is kept out of the system here rather than admitted and then recorded unreadably.
+            //◇ The probe line above has no expected value and its own exact vector ends with the absent
+            //◇ presence flag, so flipping that single last byte is this shape precisely, at an offset fixed by
+            //◇ the layout rather than searched for.
+            var noValues = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null,
+                "#t", "p", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, probe,
+                expectedPatternFlags: ImmutableArray<bool>.Empty);
+            Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", noValues)).IsDefault);
+            Assert.Equal(0, PayloadVectors.ExecuteProbeFull[PayloadVectors.ExecuteProbeFull.Length - 1]);
+            Assert.Null(Codec.DecodeExecute(Changed(PayloadVectors.ExecuteProbeFull,
+                PayloadVectors.ExecuteProbeFull.Length - 1, 0x01), "r9"));
 
             //◆ The appended selector-count kind crosses this version and adds no field: a counting selection
             //◆ carries not one byte more than any other non-probe kind, so it encodes to the same length as the

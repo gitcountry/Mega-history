@@ -30,12 +30,57 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             BrowserReadSelection readSelection = null,
             bool singleObservationRequested = false,
             MatchRule match = MatchRule.OrdinalEquals,
-            bool negated = false)
+            bool negated = false,
+            ImmutableArray<bool> expectedPatternFlags = default(ImmutableArray<bool>))
         {
             return new AuthoredLine(authoredId, row, command, intent, wait, operationTimeout, target,
                 protectedValue, expectedValues ?? ImmutableArray<string>.Empty, group, page,
                 originalFields ?? ImmutableArray<string>.Empty, collectionRowKey,
-                readSelection ?? BrowserReadSelection.None, singleObservationRequested, match, negated);
+                readSelection ?? BrowserReadSelection.None, singleObservationRequested, match, negated,
+                expectedPatternFlags);
+        }
+
+        //◆ A pattern vector states one entry per expected value and marks at least one of them. Any other
+        //◆ present vector is refused HERE, so nothing of it is dispatched -- and the refused vector is still
+        //◆ frozen into the meaning verbatim, exactly as a refused timeout's requested number is, because the
+        //◆ record's job is to say what was asked for and what was refused.
+        //◇ The all-literal vector is the one that matters beyond tidiness: it is well-framed everywhere -- the
+        //◇ wire carries it and the record frames it -- so nothing downstream will stop it. This rule is the
+        //◇ only thing between it and a dispatched read that marks no pattern at all. The record's own half of
+        //◇ that claim, that the refused vector still reads back verbatim, is asserted in RecordCourseUnitTest.
+        [Fact]
+        public void Prepare_RefusesAnyPatternVectorThatIsNotOneMarkedEntryPerExpectedValue_AndStillFreezesIt()
+        {
+            ImmutableArray<string> one = ImmutableArray.Create("^OT-[0-9]+$");
+            AuthoredLine good = Line(CommandIntent.VerifyProperty, expectedValues: one,
+                singleObservationRequested: true, expectedPatternFlags: ImmutableArray.Create(true));
+            CommandPreparation admitted = AuthoredCommandRules.Prepare(good, "s",
+                TimeSpan.FromSeconds(10), "src", currentPoint: false);
+            Assert.Equal(RefusalExplanation.None, admitted.Refusal);
+            Assert.Equal(new[] { true }, admitted.Meaning.ExpectedPatternFlags);
+
+            //◆ No vector at all is the ordinary literal line, which this rule says nothing about.
+            Assert.Equal(RefusalExplanation.None, AuthoredCommandRules.Prepare(
+                Line(CommandIntent.VerifyProperty, expectedValues: one, singleObservationRequested: true),
+                "s", TimeSpan.FromSeconds(10), "src", currentPoint: false).Refusal);
+
+            //◆ Present but empty, all literal, too short and too long are each refused -- and each is still
+            //◆ frozen exactly as stated, so the record can hold the refused shape.
+            foreach (ImmutableArray<bool> unusable in new[]
+            {
+                ImmutableArray<bool>.Empty,
+                ImmutableArray.Create(false),
+                ImmutableArray.Create(true, true)
+            })
+            {
+                CommandPreparation refused = AuthoredCommandRules.Prepare(
+                    Line(CommandIntent.VerifyProperty, expectedValues: one, singleObservationRequested: true,
+                        expectedPatternFlags: unusable),
+                    "s", TimeSpan.FromSeconds(10), "src", currentPoint: false);
+                Assert.Equal(RefusalExplanation.Invalid, refused.Refusal);
+                Assert.False(refused.Meaning.ExpectedPatternFlags.IsDefault);
+                Assert.Equal(unusable.ToArray(), refused.Meaning.ExpectedPatternFlags);
+            }
         }
 
         private static ProtectedCommandMeaning Meaning(

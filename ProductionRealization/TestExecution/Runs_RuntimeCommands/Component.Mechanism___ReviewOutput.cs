@@ -939,6 +939,23 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Emit(",\"singleObservation\":"); JBool(value.SingleObservation);
             Emit(",\"match\":"); JStr(value.Match.ToString());
             Emit(",\"negated\":"); JBool(value.Negated);
+            //◆ Which expected values this row asked for as patterns, aligned to them by position. This member
+            //◆  is the ONE exception to this document's retained-null rule: it is written only when the row
+            //◆  actually states a vector, and omitted entirely otherwise, so a literal row's output is byte for
+            //◆  byte what it was before patterns existed.
+            //◆ It is the only public place the interpretation is readable: the authored spelling alone cannot
+            //◆  say whether a value was read as a literal or as a pattern, so a reviewed row states it here --
+            //◆  and states it whether or not any cell was ever observed.
+            if (!value.ExpectedPatternFlags.IsDefault)
+            {
+                Emit(",\"expectedPatternFlags\":[");
+                for (int i = 0; i < value.ExpectedPatternFlags.Length; i++)
+                {
+                    if (i > 0) Emit(",");
+                    JBool(value.ExpectedPatternFlags[i]);
+                }
+                Emit("]");
+            }
             Emit("}");
         }
         private void JCommandAdmission(CommandAdmission value)

@@ -8,18 +8,22 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
     //◆  chain digest does not hold, which is committed damage and never a repairable tail.
     internal enum FrameScanOutcome { Frame, End, Incomplete, Corrupt }
 
-    //◆ The canonical compatibility rule of the four frame formats this cut establishes, each stated in its own
-    //◆  stream's authenticated head. V6 is written for every new stream. V5, V4 and V3 are read, and appended to
-    //◆  in their own shape, so an existing stream's bytes and digest chain are never re-encoded. Only the gap
-    //◆  family differs between V3 and V4, so a V3 gap retains no origin; V5 adds the command meaning's own
-    //◆  single-observation rule and the read selection's own attribute name, and the wider codes those admit;
-    //◆  V6 adds that selection's two probe texts, present only where its own kind is a text probe, and the
-    //◆  probe, selector-count and replacing codes, which add no field. No older layout can hold the fields or
-    //◆  the codes of a newer one -- a V5 stream's own kind bound stops at ChildElementCount, so a counted or
-    //◆  probing row there is damage -- and any other stated version establishes no format and is refused.
+    //◆ The canonical compatibility rule of the five frame formats this cut establishes, each stated in its own
+    //◆  stream's authenticated head. V7 is written for every new stream. V6, V5, V4 and V3 are read, and
+    //◆  appended to in their own shape, so an existing stream's bytes and digest chain are never re-encoded.
+    //◆  Only the gap family differs between V3 and V4, so a V3 gap retains no origin; V5 adds the command
+    //◆  meaning's own single-observation rule and the read selection's own attribute name, and the wider codes
+    //◆  those admit; V6 adds that selection's two probe texts, present only where its own kind is a text probe,
+    //◆  and the probe, selector-count and replacing codes, which add no field; V7 adds the command meaning's own
+    //◆  pattern vector, which marks by position which of a row's expected values were authored as patterns and
+    //◆  is the one field that states its own length, because a recorded meaning holds nothing to derive it from.
+    //◆ No older layout can hold the fields or the codes of a newer one -- a V5 stream's own kind bound stops at
+    //◆  ChildElementCount, so a counted or probing row there is damage, and a V6 or earlier row carries no
+    //◆  vector at all and therefore reads back all-literal from its own bytes -- and any other stated version
+    //◆  establishes no format and is refused.
     //◇ Per stream, not per record, and internal: the two streams of one execution may differ, the shape decides how
     //◇ the rows it precedes are decoded, and no consumer outside this unit has any use for the number.
-    internal enum RecordFormat { V3, V4, V5, V6 }
+    internal enum RecordFormat { V3, V4, V5, V6, V7 }
 
     internal sealed class FrameHeadScan
     {

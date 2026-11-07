@@ -254,6 +254,25 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 EffectiveClassification.ContinuationPermitted, Observed(22345680L), 4L);
         }
 
+        //◆ One admitted property verification whose single expected value is a pattern. Its raw authored cells
+        //◆ are the FIVE a real scalar row carries -- command, target, property, rule and the expected value --
+        //◆ while the pattern vector has exactly ONE entry, because there is exactly one expected value. The two
+        //◆ counts differ on purpose: a row whose raw cells happened to number the same as its expected values
+        //◆ could not tell a vector sized from the wrong one apart.
+        internal CommandAdmission PatterningAdmission(string admissionId, long sequence, string target,
+            string attributeName, string pattern)
+        {
+            var meaning = new ProtectedCommandMeaning("authored-" + admissionId, 18,
+                CommandIntent.VerifyProperty, "VerifyProperty", target, "group-A", "session-1", "input-digest-9",
+                WaitIntent.NotAWait, "LoginPage",
+                ImmutableArray.Create("VerifyProperty", target, attributeName, "Matches", pattern), null,
+                TimeSpan.FromSeconds(30), "authored",
+                new BrowserReadSelection(BrowserReadKind.Attribute, null, null, ImmutableArray<string>.Empty,
+                    attributeName), true, MatchRule.OrdinalEquals, false, ImmutableArray.Create(true));
+            return new CommandAdmission(new CommandReference(ExecutionId, admissionId, sequence), meaning,
+                EffectiveClassification.ContinuationPermitted, Observed(22345682L), 4L);
+        }
+
         //◆ One admitted text probe: the probe kind and both of its sides, which only the current record format
         //◆ holds. The two sides differ from each other, and one carries an apostrophe and the other a
         //◆ non-breaking space, so a row that swapped, dropped, trimmed or folded either side could not read back

@@ -3263,6 +3263,169 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
         };
 
+        //◆ A genuine V6 production admission payload: sequence 2 of a passing M2 login run, extracted by
+        //◆  Root from that run's retained commands record and chain-authenticated from genesis through
+        //◆  that frame using the frozen frame geometry. This is a complete real row, not a header and not
+        //◆  this writer's own bytes under an older name.
+        //◆  origin  C:/MW/t/q05-m2-login-native2/5e84fc2f/440cf0c31111051c6724b84228d6b7be718a3f3
+        //◆          00ef1a8879ab1f2619023ace1/commands.mrf
+        //◆  record  267967 bytes, sha256 b71161a87aa45643ef877053e7cddd4a5d4ff409bce0046553bb962109141c8a
+        //◆  payload 1254 bytes at offset 2000, sha256
+        //◆          76f48a75756b4e5953c035cb63af4b9e925a85ee4854541a1c6903f15b600809
+        //◆  source  f1661f9f423960587d60fd6eb6ff193e804401b2 (P30C-RETAINED-V6/provenance.json)
+        private static readonly byte[] RetainedV6AdmissionPayload =
+        {
+            0x02, 0x00, 0x00, 0x00, 0x01, 0x02, 0x00, 0x00, 0x00, 0x66, 0x00, 0x32,
+            0x00, 0x00, 0x01, 0x01, 0x01, 0x01, 0x40, 0x00, 0x00, 0x00, 0x34, 0x00,
+            0x34, 0x00, 0x30, 0x00, 0x63, 0x00, 0x66, 0x00, 0x30, 0x00, 0x63, 0x00,
+            0x33, 0x00, 0x31, 0x00, 0x31, 0x00, 0x31, 0x00, 0x31, 0x00, 0x30, 0x00,
+            0x35, 0x00, 0x31, 0x00, 0x63, 0x00, 0x36, 0x00, 0x37, 0x00, 0x32, 0x00,
+            0x34, 0x00, 0x62, 0x00, 0x38, 0x00, 0x34, 0x00, 0x32, 0x00, 0x32, 0x00,
+            0x38, 0x00, 0x64, 0x00, 0x36, 0x00, 0x62, 0x00, 0x37, 0x00, 0x62, 0x00,
+            0x65, 0x00, 0x37, 0x00, 0x31, 0x00, 0x38, 0x00, 0x61, 0x00, 0x33, 0x00,
+            0x66, 0x00, 0x33, 0x00, 0x30, 0x00, 0x30, 0x00, 0x65, 0x00, 0x66, 0x00,
+            0x31, 0x00, 0x61, 0x00, 0x38, 0x00, 0x38, 0x00, 0x37, 0x00, 0x39, 0x00,
+            0x61, 0x00, 0x62, 0x00, 0x31, 0x00, 0x66, 0x00, 0x32, 0x00, 0x36, 0x00,
+            0x31, 0x00, 0x39, 0x00, 0x30, 0x00, 0x32, 0x00, 0x33, 0x00, 0x61, 0x00,
+            0x63, 0x00, 0x65, 0x00, 0x31, 0x00, 0x01, 0x02, 0x00, 0x00, 0x00, 0x66,
+            0x00, 0x32, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
+            0x01, 0x01, 0x00, 0x00, 0x00, 0x30, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x01, 0x2d, 0x00, 0x00, 0x00, 0x4c, 0x00, 0x6f, 0x00,
+            0x67, 0x00, 0x69, 0x00, 0x6e, 0x00, 0x57, 0x00, 0x69, 0x00, 0x74, 0x00,
+            0x68, 0x00, 0x57, 0x00, 0x65, 0x00, 0x62, 0x00, 0x41, 0x00, 0x64, 0x00,
+            0x64, 0x00, 0x72, 0x00, 0x65, 0x00, 0x73, 0x00, 0x73, 0x00, 0x43, 0x00,
+            0x6c, 0x00, 0x69, 0x00, 0x65, 0x00, 0x6e, 0x00, 0x74, 0x00, 0x4e, 0x00,
+            0x61, 0x00, 0x6d, 0x00, 0x65, 0x00, 0x55, 0x00, 0x73, 0x00, 0x65, 0x00,
+            0x72, 0x00, 0x4e, 0x00, 0x61, 0x00, 0x6d, 0x00, 0x65, 0x00, 0x50, 0x00,
+            0x61, 0x00, 0x73, 0x00, 0x73, 0x00, 0x77, 0x00, 0x6f, 0x00, 0x72, 0x00,
+            0x64, 0x00, 0x01, 0x5f, 0x00, 0x00, 0x00, 0x66, 0x00, 0x69, 0x00, 0x6c,
+            0x00, 0x65, 0x00, 0x3a, 0x00, 0x2f, 0x00, 0x2f, 0x00, 0x2f, 0x00, 0x43,
+            0x00, 0x3a, 0x00, 0x2f, 0x00, 0x4d, 0x00, 0x57, 0x00, 0x2f, 0x00, 0x74,
+            0x00, 0x2f, 0x00, 0x71, 0x00, 0x30, 0x00, 0x35, 0x00, 0x2d, 0x00, 0x6d,
+            0x00, 0x32, 0x00, 0x2d, 0x00, 0x6c, 0x00, 0x6f, 0x00, 0x67, 0x00, 0x69,
+            0x00, 0x6e, 0x00, 0x2d, 0x00, 0x6e, 0x00, 0x61, 0x00, 0x74, 0x00, 0x69,
+            0x00, 0x76, 0x00, 0x65, 0x00, 0x32, 0x00, 0x2f, 0x00, 0x6d, 0x00, 0x65,
+            0x00, 0x67, 0x00, 0x61, 0x00, 0x2d, 0x00, 0x73, 0x00, 0x72, 0x00, 0x2d,
+            0x00, 0x37, 0x00, 0x65, 0x00, 0x37, 0x00, 0x33, 0x00, 0x64, 0x00, 0x31,
+            0x00, 0x66, 0x00, 0x30, 0x00, 0x32, 0x00, 0x62, 0x00, 0x63, 0x00, 0x61,
+            0x00, 0x34, 0x00, 0x38, 0x00, 0x35, 0x00, 0x66, 0x00, 0x62, 0x00, 0x32,
+            0x00, 0x64, 0x00, 0x36, 0x00, 0x66, 0x00, 0x62, 0x00, 0x66, 0x00, 0x36,
+            0x00, 0x33, 0x00, 0x38, 0x00, 0x63, 0x00, 0x37, 0x00, 0x30, 0x00, 0x64,
+            0x00, 0x37, 0x00, 0x35, 0x00, 0x2f, 0x00, 0x62, 0x00, 0x6f, 0x00, 0x74,
+            0x00, 0x68, 0x00, 0x2d, 0x00, 0x76, 0x00, 0x69, 0x00, 0x73, 0x00, 0x69,
+            0x00, 0x62, 0x00, 0x6c, 0x00, 0x65, 0x00, 0x2e, 0x00, 0x68, 0x00, 0x74,
+            0x00, 0x6d, 0x00, 0x6c, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x01,
+            0x40, 0x00, 0x00, 0x00, 0x64, 0x00, 0x66, 0x00, 0x33, 0x00, 0x66, 0x00,
+            0x36, 0x00, 0x31, 0x00, 0x39, 0x00, 0x38, 0x00, 0x30, 0x00, 0x34, 0x00,
+            0x61, 0x00, 0x39, 0x00, 0x32, 0x00, 0x66, 0x00, 0x64, 0x00, 0x62, 0x00,
+            0x34, 0x00, 0x30, 0x00, 0x35, 0x00, 0x37, 0x00, 0x31, 0x00, 0x39, 0x00,
+            0x32, 0x00, 0x64, 0x00, 0x63, 0x00, 0x34, 0x00, 0x33, 0x00, 0x64, 0x00,
+            0x64, 0x00, 0x37, 0x00, 0x34, 0x00, 0x38, 0x00, 0x65, 0x00, 0x61, 0x00,
+            0x37, 0x00, 0x37, 0x00, 0x38, 0x00, 0x61, 0x00, 0x64, 0x00, 0x63, 0x00,
+            0x35, 0x00, 0x32, 0x00, 0x62, 0x00, 0x63, 0x00, 0x34, 0x00, 0x39, 0x00,
+            0x38, 0x00, 0x63, 0x00, 0x65, 0x00, 0x38, 0x00, 0x30, 0x00, 0x35, 0x00,
+            0x32, 0x00, 0x34, 0x00, 0x63, 0x00, 0x30, 0x00, 0x31, 0x00, 0x34, 0x00,
+            0x62, 0x00, 0x38, 0x00, 0x31, 0x00, 0x31, 0x00, 0x31, 0x00, 0x39, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00, 0x01, 0x2d, 0x00,
+            0x00, 0x00, 0x4c, 0x00, 0x6f, 0x00, 0x67, 0x00, 0x69, 0x00, 0x6e, 0x00,
+            0x57, 0x00, 0x69, 0x00, 0x74, 0x00, 0x68, 0x00, 0x57, 0x00, 0x65, 0x00,
+            0x62, 0x00, 0x41, 0x00, 0x64, 0x00, 0x64, 0x00, 0x72, 0x00, 0x65, 0x00,
+            0x73, 0x00, 0x73, 0x00, 0x43, 0x00, 0x6c, 0x00, 0x69, 0x00, 0x65, 0x00,
+            0x6e, 0x00, 0x74, 0x00, 0x4e, 0x00, 0x61, 0x00, 0x6d, 0x00, 0x65, 0x00,
+            0x55, 0x00, 0x73, 0x00, 0x65, 0x00, 0x72, 0x00, 0x4e, 0x00, 0x61, 0x00,
+            0x6d, 0x00, 0x65, 0x00, 0x50, 0x00, 0x61, 0x00, 0x73, 0x00, 0x73, 0x00,
+            0x77, 0x00, 0x6f, 0x00, 0x72, 0x00, 0x64, 0x00, 0x01, 0x5f, 0x00, 0x00,
+            0x00, 0x66, 0x00, 0x69, 0x00, 0x6c, 0x00, 0x65, 0x00, 0x3a, 0x00, 0x2f,
+            0x00, 0x2f, 0x00, 0x2f, 0x00, 0x43, 0x00, 0x3a, 0x00, 0x2f, 0x00, 0x4d,
+            0x00, 0x57, 0x00, 0x2f, 0x00, 0x74, 0x00, 0x2f, 0x00, 0x71, 0x00, 0x30,
+            0x00, 0x35, 0x00, 0x2d, 0x00, 0x6d, 0x00, 0x32, 0x00, 0x2d, 0x00, 0x6c,
+            0x00, 0x6f, 0x00, 0x67, 0x00, 0x69, 0x00, 0x6e, 0x00, 0x2d, 0x00, 0x6e,
+            0x00, 0x61, 0x00, 0x74, 0x00, 0x69, 0x00, 0x76, 0x00, 0x65, 0x00, 0x32,
+            0x00, 0x2f, 0x00, 0x6d, 0x00, 0x65, 0x00, 0x67, 0x00, 0x61, 0x00, 0x2d,
+            0x00, 0x73, 0x00, 0x72, 0x00, 0x2d, 0x00, 0x37, 0x00, 0x65, 0x00, 0x37,
+            0x00, 0x33, 0x00, 0x64, 0x00, 0x31, 0x00, 0x66, 0x00, 0x30, 0x00, 0x32,
+            0x00, 0x62, 0x00, 0x63, 0x00, 0x61, 0x00, 0x34, 0x00, 0x38, 0x00, 0x35,
+            0x00, 0x66, 0x00, 0x62, 0x00, 0x32, 0x00, 0x64, 0x00, 0x36, 0x00, 0x66,
+            0x00, 0x62, 0x00, 0x66, 0x00, 0x36, 0x00, 0x33, 0x00, 0x38, 0x00, 0x63,
+            0x00, 0x37, 0x00, 0x30, 0x00, 0x64, 0x00, 0x37, 0x00, 0x35, 0x00, 0x2f,
+            0x00, 0x62, 0x00, 0x6f, 0x00, 0x74, 0x00, 0x68, 0x00, 0x2d, 0x00, 0x76,
+            0x00, 0x69, 0x00, 0x73, 0x00, 0x69, 0x00, 0x62, 0x00, 0x6c, 0x00, 0x65,
+            0x00, 0x2e, 0x00, 0x68, 0x00, 0x74, 0x00, 0x6d, 0x00, 0x6c, 0x00, 0x01,
+            0x07, 0x00, 0x00, 0x00, 0x63, 0x00, 0x6f, 0x00, 0x6d, 0x00, 0x70, 0x00,
+            0x61, 0x00, 0x6e, 0x00, 0x79, 0x00, 0x01, 0x07, 0x00, 0x00, 0x00, 0x71,
+            0x00, 0x61, 0x00, 0x2d, 0x00, 0x75, 0x00, 0x73, 0x00, 0x65, 0x00, 0x72,
+            0x00, 0x01, 0x15, 0x00, 0x00, 0x00, 0x73, 0x00, 0x79, 0x00, 0x6e, 0x00,
+            0x74, 0x00, 0x68, 0x00, 0x65, 0x00, 0x74, 0x00, 0x69, 0x00, 0x63, 0x00,
+            0x2d, 0x00, 0x71, 0x00, 0x61, 0x00, 0x2d, 0x00, 0x70, 0x00, 0x61, 0x00,
+            0x73, 0x00, 0x73, 0x00, 0x77, 0x00, 0x6f, 0x00, 0x72, 0x00, 0x64, 0x00,
+            0x00, 0x00, 0xe1, 0xf5, 0x05, 0x00, 0x00, 0x00, 0x00, 0x01, 0x0f, 0x00,
+            0x00, 0x00, 0x70, 0x00, 0x72, 0x00, 0x6f, 0x00, 0x64, 0x00, 0x75, 0x00,
+            0x63, 0x00, 0x74, 0x00, 0x2d, 0x00, 0x64, 0x00, 0x65, 0x00, 0x66, 0x00,
+            0x61, 0x00, 0x75, 0x00, 0x6c, 0x00, 0x74, 0x00, 0x01, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x01, 0x2b, 0x00, 0x00, 0x00,
+            0x6d, 0x00, 0x65, 0x00, 0x67, 0x00, 0x61, 0x00, 0x2d, 0x00, 0x63, 0x00,
+            0x6c, 0x00, 0x6f, 0x00, 0x63, 0x00, 0x6b, 0x00, 0x2d, 0x00, 0x62, 0x00,
+            0x64, 0x00, 0x30, 0x00, 0x31, 0x00, 0x39, 0x00, 0x39, 0x00, 0x32, 0x00,
+            0x33, 0x00, 0x37, 0x00, 0x36, 0x00, 0x65, 0x00, 0x63, 0x00, 0x34, 0x00,
+            0x66, 0x00, 0x39, 0x00, 0x35, 0x00, 0x62, 0x00, 0x62, 0x00, 0x38, 0x00,
+            0x37, 0x00, 0x38, 0x00, 0x38, 0x00, 0x64, 0x00, 0x65, 0x00, 0x32, 0x00,
+            0x38, 0x00, 0x65, 0x00, 0x66, 0x00, 0x62, 0x00, 0x36, 0x00, 0x31, 0x00,
+            0x63, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x34,
+            0x90, 0x64, 0xfd, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x98,
+            0x95, 0x74, 0xd5, 0x89, 0x3c, 0xdf, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x98, 0x95, 0x74, 0xd5, 0x89, 0x3c, 0xdf, 0x08, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+        };
+
+        //◆ The first 72 bytes of a real deployed pre-change commands record, copied exactly from a passed M2
+        //◆  login run's retained artifact:
+        //◆  C:/MW/t/q05-m2-login-native2/5e84fc2f/440cf0c31111051c6724b84228d6b7be718a3f3
+        //◆  00ef1a8879ab1f2619023ace1/commands.mrf
+        //◆  267967 bytes, sha256 b71161a87aa45643ef877053e7cddd4a5d4ff409bce0046553bb962109141c8a.
+        //◆  Its stream-head payload begins at offset 16 with the int32 head code, then the stated version as a
+        //◆  present length-framed UTF-16LE text. Only that text is read here.
+        private static readonly byte[] RetainedV6StreamHead =
+        {
+            0x4d, 0x52, 0x46, 0x31, 0xda, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x15, 0x00, 0x00,
+            0x00, 0x6d, 0x00, 0x65, 0x00, 0x67, 0x00, 0x61, 0x00, 0x2d, 0x00, 0x72,
+            0x00, 0x65, 0x00, 0x63, 0x00, 0x6f, 0x00, 0x72, 0x00, 0x64, 0x00, 0x2d,
+            0x00, 0x66, 0x00, 0x72, 0x00, 0x61, 0x00, 0x6d, 0x00, 0x65, 0x00, 0x73,
+            0x00, 0x2f, 0x00, 0x76, 0x00, 0x36, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
+        };
+
+        //◆ Those same retained meaning bytes with a V7 pattern vector inserted immediately after the meaning's
+        //◆  last field: one presence byte, the vector's own int32 length, then that many true flags. The
+        //◆  meaning's negated flag is the payload's index 132, so the vector begins at 133 by construction.
+        private static byte[] WithPatternVector(byte[] retained, int flags)
+        {
+            var built = new byte[retained.Length + 1 + 4 + flags];
+            Array.Copy(retained, 0, built, 0, 133);
+            built[133] = 1;
+            BitConverter.GetBytes(flags).CopyTo(built, 134);
+            for (int at = 0; at < flags; at++) built[138 + at] = 1;
+            Array.Copy(retained, 133, built, 138 + flags, retained.Length - 133);
+            return built;
+        }
+
+        //◆ The stated version text of that head, read by this format's own stated layout: the int32 head code at
+        //◆  offset 16, then a presence byte, an int32 code-unit count and that many UTF-16LE units.
+        private static string StatedFormat(byte[] head)
+        {
+            Assert.Equal(0, BitConverter.ToInt32(head, 16));
+            Assert.Equal(1, head[20]);
+            int units = BitConverter.ToInt32(head, 21);
+            var text = new char[units];
+            for (int at = 0; at < units; at++)
+                text[at] = (char)(head[25 + 2 * at] | (head[26 + 2 * at] << 8));
+            return new string(text);
+        }
+
         //◆ The selection kind int32's offset in that payload, so a control may put a code the V5 layout cannot
         //◆  hold where its kind is and watch the read refuse it instead of inventing a probe.
         private const int RetainedV5SelectionKindOffset = 110;
@@ -3385,6 +3548,54 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             Assert.False(RecordFactPayloads.DecodeCommand(ImmutableArray.Create(probeCoded), 1L,
                 RecordFormat.V6).Valid);
 
+            //◆ The retained V6 layout, proved from bytes this cut did not write under a newer head. For a
+            //◆ non-probe selection V6 adds nothing a V5 row does not already carry, so these exact hand-written
+            //◆ bytes ARE a genuine V6 admission row: read as V6 they are a valid row that states no pattern,
+            //◆ and read as V7 they are no row at all, because V7's own pattern presence flag is not there.
+            //◇ Corroborated against a real deployed stream below, whose own head states v6; nothing here is this
+            //◇ writer's own output read back under an older name.
+            RecordedCommandDecode asSix = RecordFactPayloads.DecodeCommand(fiveBytes, 1L, RecordFormat.V6);
+            Assert.True(asSix.Valid);
+            ProtectedCommandMeaning six = asSix.Fact.Command.Admission.Meaning;
+            Assert.Equal(BrowserReadKind.Attribute, six.ReadSelection.Kind);
+            Assert.Equal("v", six.ReadSelection.AttributeName);
+            Assert.True(six.SingleObservation);
+            Assert.Equal(MatchRule.Contains, six.Match);
+            Assert.True(six.Negated);
+            //◆ All literal, because that layout has no place to say otherwise -- not defaulted silently, but
+            //◆ derived from a format that never carried the field.
+            Assert.True(six.ExpectedPatternFlags.IsDefault);
+            Assert.False(RecordFactPayloads.DecodeCommand(fiveBytes, 1L, RecordFormat.V7).Valid);
+
+            //◆ A real deployed pre-change stream's own head states exactly that retained version, and this cut
+            //◆ establishes it as V6 rather than refusing or reinterpreting it.
+            //◇ These are the first 72 bytes of a passed M2 login run's retained commands record, copied exactly:
+            //◇   C:/MW/t/q05-m2-login-native2/5e84fc2f/440cf0c31111051c6724b84228d6b7be718a3f3
+            //◇   00ef1a8879ab1f2619023ace1/commands.mrf
+            //◇   267967 bytes, sha256 b71161a87aa45643ef877053e7cddd4a5d4ff409bce0046553bb962109141c8a
+            //◇ Only the head's own stated-format text is taken, which is all that can be read from a prefix
+            //◇ without assuming this format's frame geometry; the artifact itself stays where it is.
+            Assert.Equal("mega-record-frames/v6", StatedFormat(RetainedV6StreamHead));
+            Assert.Equal(RecordFactPayloads.RetainedFormatId, StatedFormat(RetainedV6StreamHead));
+
+            //◆ And that same run's own sequence-2 admission row, complete: a real V6 command payload this cut
+            //◆ never wrote, decoded as the V6 row it is. Its whole meaning reads back, which is what shows the
+            //◆ retained layout is read exactly as written rather than merely accepted at its head.
+            RecordedCommandDecode deployed = RecordFactPayloads.DecodeCommand(
+                ImmutableArray.Create(RetainedV6AdmissionPayload), 2L, RecordFormat.V6);
+            Assert.True(deployed.Valid);
+            Assert.Equal(CommandFactKind.Admission, deployed.Fact.Kind);
+            ProtectedCommandMeaning real = deployed.Fact.Command.Admission.Meaning;
+            Assert.NotNull(real.OriginalCommand);
+            Assert.NotNull(real.ReadSelection);
+            //◆ All literal, because that layout carries no pattern vector at all -- derived from the format,
+            //◆ not defaulted by this reader.
+            Assert.True(real.ExpectedPatternFlags.IsDefault);
+            //◆ Its raw authored cells outnumber any one expected value, which is exactly the shape that made a
+            //◆ vector sized from them impossible to write.
+            Assert.False(real.OriginalFields.IsDefault);
+            Assert.True(real.OriginalFields.Length > 1);
+
             //◆ The appended selector-count kind is bounded the same way: its code is a V6 row's own, and the
             //◆ same code in a V5 stream is damage rather than a counted read, so a count is never derived from a
             //◆ layout written before it existed. It adds no field, so a counting V6 row carries exactly the
@@ -3405,6 +3616,26 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             foreach (RecordFormat format in new[] { RecordFormat.V5, RecordFormat.V6 })
                 Assert.False(RecordFactPayloads.DecodeCommand(ImmutableArray.Create(beyondCoded), 1L,
                     format).Valid);
+
+            //◆ One claim stated over the format the writer ACTUALLY uses, rather than over a version literal:
+            //◆ whatever that format is, it reaches this unit's own newest selection bound and keeps the probe
+            //◆ rule that goes with it. A bound that named the current formats instead of the retained ones
+            //◆ would hand the newest stream the oldest bound -- reading a counted or probing row as damage in a
+            //◆ stream that must hold it -- and would still compile, which is why the claim is made here.
+            byte[] countedCurrent = WithPatternVector(countCoded, 1);
+            RecordedCommandDecode currentCount = RecordFactPayloads.DecodeCommand(
+                ImmutableArray.Create(countedCurrent), 1L, RecordFactPayloads.WriteFormat);
+            Assert.True(currentCount.Valid);
+            ProtectedCommandMeaning counting = currentCount.Fact.Command.Admission.Meaning;
+            Assert.Equal(BrowserReadKind.SelectorMatchCount, counting.ReadSelection.Kind);
+            Assert.Equal(new[] { true }, counting.ExpectedPatternFlags);
+            //◆ A code above that bound stays damage under the write format: it is no more permissive than V6.
+            //◇ The probe rule under this same format is proved by rows this cut's own writer wrote, below,
+            //◇ rather than by recoding a V5 payload: changing a kind code there shifts every field after the
+            //◇ selection, so a refusal would not be attributable to the probe rule alone.
+            Assert.False(RecordFactPayloads.DecodeCommand(
+                ImmutableArray.Create(WithPatternVector(beyondCoded, 1)), 1L,
+                RecordFactPayloads.WriteFormat).Valid);
 
             //◆ The replacing intent is bounded the same way, at the same seam: its code is a V6 row's own and is
             //◆ damage in a V5 stream, so a replacement is never derived from a layout written before it existed.
@@ -3453,6 +3684,116 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(ReaderCloseStatus.Retired,
                     reader.Close(arrangement.Cut(), CancellationToken.None).Status);
             }
+
+            //◆ A real scalar pattern row through this cut's own writer and reader: FIVE raw authored cells and
+            //◆ exactly ONE flag, because there is one expected value. A vector sized from the raw cells could
+            //◆ not have been written at all, and one sized from them on the read would have taken five bytes
+            //◆ where one was written and then mis-parsed every field after it.
+            using (var arrangement = new RecordCourseArrangement("format-current-pattern"))
+            {
+                CommandAdmission patterning = arrangement.PatterningAdmission("adm-pat", 1L, "#code",
+                    "data-value", "^OT-[0-9]+$");
+                Assert.Equal(5, patterning.Meaning.OriginalFields.Length);
+                Assert.Equal(1, patterning.Meaning.ExpectedPatternFlags.Length);
+                IRecordControl control;
+                IRecordCommands commands;
+                IRecordRead read;
+                arrangement.Course(out control, out commands, out read);
+                Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                commands.Activate(arrangement.Activation("meaning-PAT"), arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed,
+                    commands.Admit(patterning, arrangement.Cut(), CancellationToken.None).Write.Status);
+                control.Close(arrangement.Cut(), CancellationToken.None);
+
+                IRecordRead reopened;
+                arrangement.Course(out _, out _, out reopened);
+                SourceRead sources = reopened.ReadSources(arrangement.Root, arrangement.Binding,
+                    arrangement.Cut(), CancellationToken.None);
+                ICommandFactReader reader;
+                Assert.Equal(RecordReadStatus.Read, reopened.OpenCommands(arrangement.Root, sources.Commands,
+                    out reader, arrangement.Cut(), CancellationToken.None));
+                arrangement.Retain(reader);
+                CommandPage page = reader.ReadNext(8, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
+                    CancellationToken.None);
+                ProtectedCommandMeaning back = page.Facts[1].Command.Admission.Meaning;
+                Assert.Equal(new[] { true }, back.ExpectedPatternFlags);
+                //◆ Every field of the row still reads back, which is what shows the vector consumed exactly its
+                //◆ own bytes and left the rest of the payload where it was.
+                Assert.Equal(5, back.OriginalFields.Length);
+                Assert.Equal("^OT-[0-9]+$", back.OriginalFields[4]);
+                Assert.Equal("data-value", back.ReadSelection.AttributeName);
+                Assert.Equal(CommandIntent.VerifyProperty, back.Intent);
+                Assert.True(back.SingleObservation);
+                Assert.Equal(MatchRule.OrdinalEquals, back.Match);
+                Assert.False(back.Negated);
+                Assert.Equal(TimeSpan.FromSeconds(30), back.EffectiveTimeout);
+                Assert.Equal(ReaderCloseStatus.Retired,
+                    reader.Close(arrangement.Cut(), CancellationToken.None).Status);
+            }
+
+            //◆ The V7 vector's own malformed shapes, at the seam that owns the format: a present vector whose
+            //◆ stated length is impossible, and one truncated inside its own flags, are each damage rather than
+            //◆ a short or defaulted vector.
+            //◇ Hand-built, not corrupted at a computed offset: the retained payload's meaning tail ends with
+            //◇ negated at index 132, so inserting the V7 vector immediately after it puts its presence byte at
+            //◇ 133 and its own length at 134 by construction, with no offset guessed from an encoder's output.
+            byte[] patternedBytes = WithPatternVector(RetainedV5AdmissionPayload, 1);
+            Assert.Equal(0x01, patternedBytes[133]);
+            Assert.Equal(1, BitConverter.ToInt32(patternedBytes, 134));
+            RecordedCommandDecode asSeven = RecordFactPayloads.DecodeCommand(
+                ImmutableArray.Create(patternedBytes), 1L, RecordFormat.V7);
+            Assert.True(asSeven.Valid);
+            Assert.Equal(new[] { true },
+                asSeven.Fact.Command.Admission.Meaning.ExpectedPatternFlags);
+
+            //◆ An impossible stated length is damage: zero, negative, and one beyond the payload. Zero belongs
+            //◆ here because this layout's presence byte is what tells a V7 row from the retained row it extends:
+            //◆ admitting a present vector of no positions would read an older row's next field as a vector
+            //◆ stating nothing. The producing codec refuses that shape too, so the two agree.
+            foreach (int impossible in new[] { 0, -1, int.MaxValue, 64 })
+            {
+                byte[] bad = (byte[])patternedBytes.Clone();
+                BitConverter.GetBytes(impossible).CopyTo(bad, 134);
+                Assert.False(RecordFactPayloads.DecodeCommand(ImmutableArray.Create(bad), 1L,
+                    RecordFormat.V7).Valid);
+            }
+            //◆ A noncanonical flag byte is damage too. The framework's own boolean read would have taken 2 as
+            //◆ true and handed back a plausible DIFFERENT vector, so this seam reads the byte itself.
+            byte[] noncanonical = (byte[])patternedBytes.Clone();
+            Assert.Equal(0x01, noncanonical[138]);
+            noncanonical[138] = 2;
+            Assert.False(RecordFactPayloads.DecodeCommand(ImmutableArray.Create(noncanonical), 1L,
+                RecordFormat.V7).Valid);
+            //◆ A noncanonical PRESENCE byte is damage by the same rule, at the one byte before the length.
+            byte[] noncanonicalPresence = (byte[])patternedBytes.Clone();
+            noncanonicalPresence[133] = 2;
+            Assert.False(RecordFactPayloads.DecodeCommand(ImmutableArray.Create(noncanonicalPresence), 1L,
+                RecordFormat.V7).Valid);
+
+            //◆ A WELL-FRAMED vector the rules owner will refuse is a different thing, and this record keeps it:
+            //◆ an admission is written before that rule runs, so the vector of a refused line has already been
+            //◆ recorded by then, and reading it back is how the record says what was asked for and refused --
+            //◆ exactly as a refused timeout's requested number is kept. Here that is an all-literal vector,
+            //◆ which marks no pattern and so cannot be executed, yet reads back verbatim with the whole row.
+            //◇ The refusal itself is asserted where shapes are judged (AuthoredCommandRulesTest); this leg
+            //◇ asserts only the half that is this unit's: it survives the round trip rather than being damage.
+            byte[] allLiteral = (byte[])patternedBytes.Clone();
+            allLiteral[138] = 0;
+            RecordedCommandDecode refusedShape = RecordFactPayloads.DecodeCommand(
+                ImmutableArray.Create(allLiteral), 1L, RecordFormat.V7);
+            Assert.True(refusedShape.Valid);
+            ProtectedCommandMeaning kept = refusedShape.Fact.Command.Admission.Meaning;
+            Assert.Equal(new[] { false }, kept.ExpectedPatternFlags);
+            Assert.Equal(CommandIntent.VerifyProperty, kept.Intent);
+            Assert.Equal(MatchRule.Contains, kept.Match);
+            Assert.True(kept.Negated);
+            Assert.Equal("v", kept.ReadSelection.AttributeName);
+            //◆ And the same bytes are no V6 row: V6 has no place for this vector, so its presence byte and what
+            //◆ follows are read as the fields that come after a meaning and refused.
+            Assert.False(RecordFactPayloads.DecodeCommand(ImmutableArray.Create(patternedBytes), 1L,
+                RecordFormat.V6).Valid);
 
             //◆ And the fields this step adds, written and read by this cut's own current format: both probe
             //◆ sides, each distinct and each carrying a character no normalization may touch, under both probe
@@ -3749,18 +4090,26 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 int lastCharAt = 9 + (RecordFactPayloads.FormatId.Length - 1) * 2;
                 byte[] older = new byte[current.Length];
                 for (int i = 0; i < current.Length; i++) older[i] = current[i];
-                Assert.Equal((byte)'6', older[lastCharAt]);
+                //◆ The head the writer just wrote states the WRITE format, so that is what this byte must be.
+                //◇ Taken from the constant rather than written out, because a hard-coded character here is a
+                //◇ claim about which version is current and it goes stale silently on the next bump -- which is
+                //◇ exactly what happened: it said '6' after the write format became v7.
+                Assert.Equal((byte)RecordFactPayloads.FormatId[RecordFactPayloads.FormatId.Length - 1],
+                    older[lastCharAt]);
                 //◆ Each retained version is read, and is read AS that version: these are the heads older builds
-                //◆ wrote, so each establishes its stream rather than refusing it.
-                older[lastCharAt] = (byte)'5';
-                Assert.True(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(older)).Valid);
-                Assert.False(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(older)).UnsupportedFormat);
-                older[lastCharAt] = (byte)'4';
-                Assert.True(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(older)).Valid);
-                Assert.False(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(older)).UnsupportedFormat);
-                older[lastCharAt] = (byte)'3';
-                Assert.True(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(older)).Valid);
-                Assert.False(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(older)).UnsupportedFormat);
+                //◆ wrote, so each establishes its stream rather than refusing it. The set comes from this unit's
+                //◆ own retained constants, so a version that becomes retained joins this leg instead of being
+                //◆ left untested -- V6 was left untested that way.
+                foreach (string retained in new[] { RecordFactPayloads.RetainedFormatId,
+                    RecordFactPayloads.PriorRetainedFormatId, RecordFactPayloads.EarlierRetainedFormatId,
+                    RecordFactPayloads.EarliestFormatId })
+                {
+                    Assert.Equal(RecordFactPayloads.FormatId.Length, retained.Length);
+                    older[lastCharAt] = (byte)retained[retained.Length - 1];
+                    Assert.True(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(older)).Valid);
+                    Assert.False(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(older))
+                        .UnsupportedFormat);
+                }
                 older[lastCharAt] = (byte)'2';
                 //◆ Fail closed on the stated version alone: no field is defaulted, and a version this cut does not
                 //◆ establish is never read as the nearer of the two it does.

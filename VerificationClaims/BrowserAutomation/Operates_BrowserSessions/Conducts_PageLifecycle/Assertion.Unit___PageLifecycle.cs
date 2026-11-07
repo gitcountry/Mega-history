@@ -977,6 +977,513 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(1, world.Log.Count("page1.Execute:ReplaceText"));
         }
 
+        //◆ A flagged expected value is decided by the real engine against the value that was actually read, and
+        //◆ an unflagged one is still the literal it always was. The engine is never asked about a literal, so a
+        //◆ literal-only verification makes zero engine calls, and an invalid pattern is this request's own
+        //◆ refusal taken BEFORE any page is used rather than a mismatch discovered after one.
+        //◇ The real local mechanism runs here, not a substitute: a pattern that cannot compile, one that matches
+        //◇ and one that does not are the engine's own answers. The scripted page counts what the browser was
+        //◇ asked, which is how "no engine call for a literal" and "no provider call for an invalid pattern" are
+        //◇ told apart from each other.
+        [Fact]
+        public void PageLifecycle_DecidesAFlaggedValueByTheEngine_RefusingAnInvalidPatternBeforeAnyProviderCall()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            var text = new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                ImmutableArray<string>.Empty);
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "Order 10423");
+
+            //◆ A pattern that holds of the read value passes, and the recorded cell says a pattern decided it.
+            EffectFacts held = world.Pages.Perform(Patterned(world, session, text,
+                ImmutableArray.Create("^Order [0-9]+$"), false), CancellationToken.None);
+            Assert.Equal(ObjectiveResultKind.Succeeded, held.Conclusion);
+            ComparisonCell cell = Assert.Single(Assert.Single(held.Details).Cells);
+            Assert.Equal("Order 10423", cell.ProtectedObserved);
+            Assert.Equal("^Order [0-9]+$", cell.ProtectedExpected);
+            Assert.Equal(ObservedComparison.PatternMatcher, cell.Matcher);
+            Assert.True(cell.Matched);
+
+            //◆ One that does not hold is a settled mismatch, and the negated polarity of the same pattern passes.
+            Assert.Equal(ObjectiveResultKind.Failed, world.Pages.Perform(Patterned(world, session, text,
+                ImmutableArray.Create("^Invoice"), false), CancellationToken.None).Conclusion);
+            EffectFacts denied = world.Pages.Perform(Patterned(world, session, text,
+                ImmutableArray.Create("^Invoice"), true), CancellationToken.None);
+            Assert.Equal(ObjectiveResultKind.Succeeded, denied.Conclusion);
+            Assert.Equal(ObservedComparison.NotPatternMatcher,
+                Assert.Single(Assert.Single(denied.Details).Cells).Matcher);
+
+            //◆ The same spelling as a LITERAL does not hold of that value, so the flag is what decided it.
+            Assert.Equal(ObjectiveResultKind.Failed, world.Pages.Perform(world.SingleVerification(session,
+                "#status", ImmutableArray.Create("^Order [0-9]+$"), Budget, selection: text),
+                CancellationToken.None).Conclusion);
+            int dispatched = world.Log.Count("page1.Observe:TextContent");
+
+            //◆ An invalid pattern is refused with NO provider call at all: the engine was asked whether it
+            //◆ compiles before the page was taken into use.
+            foreach (string invalid in new[] { "(", "[a-", "a{2,1}", "(?<", "\\" })
+                Assert.Equal(EffectStatus.Refused, world.Pages.Perform(Patterned(world, session, text,
+                    ImmutableArray.Create(invalid), false), CancellationToken.None).Status);
+            Assert.Equal(dispatched, world.Log.Count("page1.Observe:TextContent"));
+
+            //◆ And a wrong vector shape is refused rather than read as all-literal: a length that disagrees with
+            //◆ the expected values, and a present vector marking nothing.
+            foreach (ImmutableArray<bool> shape in new[]
+            {
+                ImmutableArray.Create(true, false), ImmutableArray<bool>.Empty, ImmutableArray.Create(false)
+            })
+                Assert.Equal(EffectStatus.Refused, world.Pages.Perform(new PerformRequest(session,
+                    CommandIntent.VerifyProperty, "#status", null, ImmutableArray.Create("^Order"), null,
+                    TimeSpan.Zero, world.Cut(Budget), text, true, MatchRule.OrdinalEquals, false, shape),
+                    CancellationToken.None).Status);
+            //◆ A flagged value that is empty names no pattern and is refused before the engine.
+            Assert.Equal(EffectStatus.Refused, world.Pages.Perform(Patterned(world, session, text,
+                ImmutableArray.Create(""), false), CancellationToken.None).Status);
+            Assert.Equal(dispatched, world.Log.Count("page1.Observe:TextContent"));
+
+            //◆ A pattern reaches text, a control value and a named attribute, and nothing that is not text: a
+            //◆ count, either fixed boolean probe and a visibility answer each refuse one.
+            foreach (BrowserReadKind carried in new[] { BrowserReadKind.ControlValue, BrowserReadKind.Attribute })
+            {
+                var reading = new BrowserReadSelection(carried, null, null, ImmutableArray<string>.Empty,
+                    carried == BrowserReadKind.Attribute ? "data-x" : null);
+                Assert.Equal(ObjectiveResultKind.Succeeded, world.Pages.Perform(Patterned(world, session,
+                    reading, ImmutableArray.Create("^Order [0-9]+$"), false),
+                    CancellationToken.None).Conclusion);
+            }
+            foreach (BrowserReadSelection refused in new[]
+            {
+                new BrowserReadSelection(BrowserReadKind.SelectorMatchCount, null, null, ImmutableArray<string>.Empty),
+                new BrowserReadSelection(BrowserReadKind.Visibility, null, null, ImmutableArray<string>.Empty),
+                new BrowserReadSelection(BrowserReadKind.TextProbeFull, null, null, ImmutableArray<string>.Empty, null, "a", "b")
+            })
+                Assert.Equal(EffectStatus.Refused, world.Pages.Perform(Patterned(world, session, refused,
+                    ImmutableArray.Create("^Order"), false), CancellationToken.None).Status);
+
+            //◆ A searching literal rule cannot carry a pattern on a scalar verification: the pattern already
+            //◆ occupies the match slot.
+            foreach (MatchRule rule in new[] { MatchRule.Contains, MatchRule.StartsWith,
+                MatchRule.EqualsAsciiIgnoreCase })
+                Assert.Equal(EffectStatus.Refused, world.Pages.Perform(new PerformRequest(session,
+                    CommandIntent.VerifyProperty, "#status", null, ImmutableArray.Create("^Order"), null,
+                    TimeSpan.Zero, world.Cut(Budget), text, true, rule, false,
+                    ImmutableArray.Create(true)), CancellationToken.None).Status);
+        }
+
+        //◆ An unread value is never handed to the engine, and an engine answer that never settled is not a
+        //◆ mismatch: a missing target, an unreadable page and an absent cell each keep their own answer under
+        //◆ BOTH polarities, so a negated pattern can never pass on a page nothing was read from.
+        [Fact]
+        public void PageLifecycle_LeavesAPatternUndecidedOnAnUnreadValue_NeverFalseAndNeverANegatedPass()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            var text = new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                ImmutableArray<string>.Empty);
+
+            page.OnObserve = call => ScriptedPage.NoCell("target-missing");
+            foreach (bool negated in new[] { false, true })
+                Assert.Equal(ObjectiveResultKind.Failed, world.Pages.Perform(Patterned(world, session, text,
+                    ImmutableArray.Create(".*"), negated), CancellationToken.None).Conclusion);
+
+            page.OnObserve = call => ScriptedPage.AbsentCell("text");
+            foreach (bool negated in new[] { false, true })
+                Assert.Equal(ObjectiveResultKind.Failed, world.Pages.Perform(Patterned(world, session, text,
+                    ImmutableArray.Create(".*"), negated), CancellationToken.None).Conclusion);
+
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.CompletionUnknown, "x");
+            foreach (bool negated in new[] { false, true })
+            {
+                EffectFacts unknown = world.Pages.Perform(Patterned(world, session, text,
+                    ImmutableArray.Create(".*"), negated), CancellationToken.None);
+                Assert.Equal(EffectStatus.CompletionUnknown, unknown.Status);
+                Assert.Null(unknown.Conclusion);
+            }
+
+            //◆ `.*` holds of every string, so each leg above would have passed had an unread value been handed
+            //◆ to the engine or read as the empty one -- and under negation it would have passed as a false.
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "anything");
+            Assert.Equal(ObjectiveResultKind.Succeeded, world.Pages.Perform(Patterned(world, session, text,
+                ImmutableArray.Create(".*"), false), CancellationToken.None).Conclusion);
+        }
+
+        //◆ A pattern that cannot be decided inside the operation's own budget is undecided, not a mismatch, and
+        //◆ it cannot be turned into a negated pass. The operation still concludes, and the page is healthy after
+        //◆ it: the next ordinary verification runs and passes.
+        //◇ The pattern is a real catastrophic backtracker against a real non-matching value, so the engine's own
+        //◇ ceiling is what ends it. No sleep and no clock ordinal is used, and the assertion is on the OUTCOME
+        //◇ class rather than on a wall-clock number, because the exact elapsed time is not this case's claim.
+        [Fact]
+        public void PageLifecycle_LeavesASlowPatternUndecided_WithoutAFalsePositiveAndWithAHealthyFollowUp()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            var text = new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                ImmutableArray<string>.Empty);
+            const string Catastrophic = "^(a+)+$";
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed,
+                new string('a', 40) + "!");
+
+            foreach (bool negated in new[] { false, true })
+            {
+                EffectFacts slow = world.Pages.Perform(Patterned(world, session, text,
+                    ImmutableArray.Create(Catastrophic), negated), CancellationToken.None);
+                //◆ Whatever the engine did with its ceiling, the one thing that must never happen is a pass:
+                //◆ not under the positive polarity, where nothing matched, and not under the negated one,
+                //◆ where an unestablished reading is not a proven mismatch.
+                Assert.NotEqual(ObjectiveResultKind.Succeeded, slow.Conclusion);
+            }
+
+            //◆ Healthy afterwards: the same page answers an ordinary literal verification.
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "ready");
+            Assert.Equal(ObjectiveResultKind.Succeeded, world.Pages.Perform(world.SingleVerification(session,
+                "#status", ImmutableArray.Create("ready"), Budget, selection: text),
+                CancellationToken.None).Conclusion);
+        }
+
+        //◆ A single observation whose own pattern evaluation established nothing leaves the conclusion
+        //◆ UNESTABLISHED, under both polarities, even though the provider's part of the read completed. The
+        //◆ page was read; what the row asked about it was never decided, so this is not the operation's own
+        //◆ negative and the single-observation shortcut must not make it one.
+        //◆ The literal laws it must not weaken are checked beside it: a literal mismatch on one observation is
+        //◆ still a settled Failed, and a flagged position whose cell read NO text is still the unread cell it
+        //◆ always was, which a single observation still settles.
+        //◇ The real engine's own ceiling ends the evaluation while the operation cut is still wide open, so the
+        //◇ unestablished answer is the engine's cap rather than the operation's expiry -- which is exactly the
+        //◇ state in which a settled negative would have been wrong. The pattern is a real catastrophic
+        //◇ backtracker against a real non-matching value; no sleep and no clock ordinal is used.
+        [Fact]
+        public void PageLifecycle_LeavesOneObservationUnestablished_WhenItsOwnPatternWasNeverDecided()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            var text = new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                ImmutableArray<string>.Empty);
+            const string Catastrophic = "^(a+)+$";
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed,
+                new string('a', 40) + "!");
+
+            foreach (bool negated in new[] { false, true })
+            {
+                EffectFacts undecided = world.Pages.Perform(Patterned(world, session, text,
+                    ImmutableArray.Create(Catastrophic), negated), CancellationToken.None);
+                //◆ Unestablished, not a settled negative: no conclusion at all, and the budget did not expire.
+                Assert.Equal(EffectStatus.CompletionUnknown, undecided.Status);
+                Assert.Null(undecided.Conclusion);
+                Assert.False(undecided.BudgetExpired);
+                //◆ The provider's own part of the read did complete, which is what makes the old rule's
+                //◆ settled-negative tempting and wrong.
+                Assert.True(undecided.CompletionObserved);
+                Assert.False(Assert.Single(Assert.Single(undecided.Details).Cells).Matched);
+            }
+
+            //◆ The literal law is untouched: one observation of a real mismatch is still a settled Failed.
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "loading");
+            EffectFacts literal = world.Pages.Perform(world.SingleVerification(session, "#status",
+                ImmutableArray.Create("ready"), Budget, selection: text), CancellationToken.None);
+            Assert.Equal(EffectStatus.Concluded, literal.Status);
+            Assert.Equal(ObjectiveResultKind.Failed, literal.Conclusion);
+
+            //◆ And a flagged position whose cell read no text was never asked, so it keeps the unread cell's own
+            //◆ law: one observation of it is still settled, under both polarities.
+            page.OnObserve = call => ScriptedPage.AbsentCell("text");
+            foreach (bool negated in new[] { false, true })
+            {
+                EffectFacts unread = world.Pages.Perform(Patterned(world, session, text,
+                    ImmutableArray.Create("^ready$"), negated), CancellationToken.None);
+                Assert.Equal(EffectStatus.Concluded, unread.Status);
+                Assert.Equal(ObjectiveResultKind.Failed, unread.Conclusion);
+            }
+
+            //◆ Healthy afterwards: the same page answers an ordinary literal verification and a decided pattern.
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "ready");
+            Assert.Equal(ObjectiveResultKind.Succeeded, world.Pages.Perform(world.SingleVerification(session,
+                "#status", ImmutableArray.Create("ready"), Budget, selection: text),
+                CancellationToken.None).Conclusion);
+            Assert.Equal(ObjectiveResultKind.Succeeded, world.Pages.Perform(Patterned(world, session, text,
+                ImmutableArray.Create("^rea.y$"), false), CancellationToken.None).Conclusion);
+        }
+
+        //◆ The budget ending does not decide what a pattern never decided. A verification whose own read asked
+        //◆ the engine about a position and had nothing established there concludes NOTHING when its cut expires:
+        //◆ the page was read and the value observed, but what the row asked of it was never settled, so a
+        //◆ mismatch at expiry would be a claim no evaluation supports.
+        //◆ A WAIT is no exception. WaitExpired is not neutral on its own: what an expiry means is the authored
+        //◆ line's own policy, and under every WaitIntent but Neutral that policy reduces WaitExpired to a
+        //◆ definite failure -- so an engine that answered nothing would arrive there as a proven negative.
+        //◆ The literal expiry law beside it is untouched, which is the behaviour real runs depend on: a literal
+        //◆ verification that expired is Failed whether its value mismatched OR would have matched, and a
+        //◆ literal wait that expired is still WaitExpired. Every leg still states the expired budget itself,
+        //◆ because the caller's own execution-deadline rule reads that fact.
+        //◇ The clock is advanced INSIDE the observe call, so the budget ends after the page was read and before
+        //◇ the comparison -- the one ordering in which the old rule turned an unestablished reading into a
+        //◇ settled failure. The pattern used here genuinely MATCHES the observed value, so neither a mismatch
+        //◇ nor a bad pattern can account for the outcome: only the fact that it was never asked.
+        [Fact]
+        public void PageLifecycle_ConcludesNothingForAnUndecidedPattern_WhenTheBudgetEndedBeforeItWasAsked()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            var text = new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                ImmutableArray<string>.Empty);
+            page.OnObserve = call =>
+            {
+                world.Clock.Advance(Budget + TimeSpan.FromSeconds(1));
+                return ScriptedPage.Observation(ProviderOperationStatus.Completed, "ready");
+            };
+
+            foreach (bool negated in new[] { false, true })
+            {
+                EffectFacts expired = world.Pages.Perform(Patterned(world, session, text,
+                    ImmutableArray.Create("^ready$"), negated), CancellationToken.None);
+                Assert.Equal(EffectStatus.CompletionUnknown, expired.Status);
+                Assert.Null(expired.Conclusion);
+                //◆ The expired budget is still stated: it is a fact about the budget, not about the objective.
+                Assert.True(expired.BudgetExpired);
+                //◆ The page WAS read, and the one cell matched under neither polarity.
+                Assert.True(expired.CompletionObserved);
+                Assert.False(Assert.Single(Assert.Single(expired.Details).Cells).Matched);
+            }
+
+            //◆ A literal verification expiring the same way is Failed, exactly as it always was -- both when its
+            //◆ value mismatched and when it would have matched, because the cut is read elapsed-first.
+            foreach (string observedText in new[] { "loading", "ready" })
+            {
+                page.OnObserve = call =>
+                {
+                    world.Clock.Advance(Budget + TimeSpan.FromSeconds(1));
+                    return ScriptedPage.Observation(ProviderOperationStatus.Completed, observedText);
+                };
+                EffectFacts literal = world.Pages.Perform(world.SingleVerification(session, "#status",
+                    ImmutableArray.Create("ready"), Budget, selection: text), CancellationToken.None);
+                Assert.Equal(EffectStatus.Concluded, literal.Status);
+                Assert.Equal(ObjectiveResultKind.Failed, literal.Conclusion);
+                Assert.True(literal.BudgetExpired);
+            }
+
+            //◆ A WAIT whose pattern was never asked concludes nothing either. Its own flags make it a typed
+            //◆ regex wait, which this box's accepted layout admits on TextContent, and WaitExpired there is not
+            //◆ a neutral statement: the authored line reduces it to a definite failure under every WaitIntent
+            //◆ but Neutral, so an engine that answered nothing must not reach that reduction.
+            page.OnObserve = call =>
+            {
+                world.Clock.Advance(Budget + TimeSpan.FromSeconds(1));
+                return ScriptedPage.Observation(ProviderOperationStatus.Completed, "ready");
+            };
+            EffectFacts waited = world.Pages.Perform(PatternWait(world, session, text,
+                ImmutableArray.Create("^ready$"), ImmutableArray.Create(true), TimeSpan.FromMilliseconds(10),
+                Budget), CancellationToken.None);
+            Assert.Equal(EffectStatus.CompletionUnknown, waited.Status);
+            Assert.Null(waited.Conclusion);
+            Assert.True(waited.BudgetExpired);
+
+            //◆ The same wait with no flags at all is a LITERAL wait, and it keeps WaitExpired exactly as it
+            //◆ always had. One variable differs between this leg and the one above -- whether the row's value is
+            //◆ read as a pattern -- so the change above cannot be reaching ordinary waits.
+            EffectFacts literalWait = world.Pages.Perform(PatternWait(world, session, text,
+                ImmutableArray.Create("^ready$"), default(ImmutableArray<bool>), TimeSpan.FromMilliseconds(10),
+                Budget), CancellationToken.None);
+            Assert.Equal(EffectStatus.Concluded, literalWait.Status);
+            Assert.Equal(ObjectiveResultKind.WaitExpired, literalWait.Conclusion);
+            Assert.True(literalWait.BudgetExpired);
+        }
+
+        //◆ One polling wait on a text read, with or without a pattern vector.
+        private static PerformRequest PatternWait(PageLifecycleWorld world, SessionRef session,
+            BrowserReadSelection selection, ImmutableArray<string> expected, ImmutableArray<bool> flags,
+            TimeSpan interval, TimeSpan bound)
+        {
+            return new PerformRequest(session, CommandIntent.WaitCondition, "#status", null, expected, null,
+                interval, world.Cut(bound), selection, false, MatchRule.OrdinalEquals, false, flags);
+        }
+
+        //◆ The reading that closes a pattern evaluation is taken AFTER the engine, and if it cannot be taken
+        //◆ there is no reading -- not the one from before the engine ran. Falling back to that earlier one would
+        //◆ decide this operation's cut from a clock taken before real external work, so a budget that has in
+        //◆ fact lapsed could be read as remaining and the comparison concluded as though it were in time.
+        //◆ An unreadable clock is already this box's own unknown, and it still carries the observation it made.
+        //◇ Only the reading after the engine is scripted unreadable, and the threshold is calibrated from the
+        //◇ count observed INSIDE the observe call, so the case does not depend on counting the reads this
+        //◇ Protocol makes before it. The pattern genuinely matches the observed value, so the same request with
+        //◇ every reading available concludes Succeeded -- which is exactly what the old fallback would have
+        //◇ concluded here, from a clock that no longer stood for when the comparison happened.
+        [Fact]
+        public void PageLifecycle_KeepsNoReadingAtAll_WhenTheClockAfterThePatternEngineCannotBeRead()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            var text = new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                ImmutableArray<string>.Empty);
+            page.OnObserve = call =>
+            {
+                int atObserve = world.Host.Readings;
+                world.Host.Unreadable = reading => reading > atObserve + 1;
+                return ScriptedPage.Observation(ProviderOperationStatus.Completed, "ready");
+            };
+
+            EffectFacts unread = world.Pages.Perform(Patterned(world, session, text,
+                ImmutableArray.Create("^ready$"), false), CancellationToken.None);
+            Assert.Equal(EffectStatus.CompletionUnknown, unread.Status);
+            Assert.Null(unread.Conclusion);
+            Assert.Null(unread.Ended);
+            Assert.False(unread.BudgetExpired);
+            //◆ The observation it did make is still carried: this is an unknown about the clock, not about the page.
+            Assert.Single(Assert.Single(unread.Details).Cells);
+
+            //◆ The discriminator: with every reading available the same request concludes Succeeded.
+            world.Host.Unreadable = null;
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "ready");
+            Assert.Equal(ObjectiveResultKind.Succeeded, world.Pages.Perform(Patterned(world, session, text,
+                ImmutableArray.Create("^ready$"), false), CancellationToken.None).Conclusion);
+        }
+
+        //◆ A polling regex wait whose engine ACTUALLY timed out concludes nothing when the budget then ends, and
+        //◆ the same wait whose engine answered concludes WaitExpired. That is the whole distinction: not whether
+        //◆ a wait expired, but whether the thing it was waiting on was ever decided. A wait reduced to a
+        //◆ definite failure on an answer the engine never gave is the hole this closes.
+        //◆ A LATER settled read governs, because the answer is the last read's: a poll whose pattern timed out
+        //◆ followed by a poll that settled a real mismatch is a known negative and stays WaitExpired. Nothing
+        //◆ accumulates, so one slow poll cannot make a decided wait unestablished.
+        //◇ Three legs over one arrangement, each ending by the cut and differing in ONE thing. The timeout is a
+        //◇ real catastrophic backtracker against a real non-matching value under the engine's own ceiling, with
+        //◇ the operation cut still wide open -- so it is the engine that failed to answer, not the budget that
+        //◇ ran out before it was asked, which is the other case and has its own Fact above. The budget then ends
+        //◇ while the operation waits between polls, so the provider use is refused rather than re-read, and the
+        //◇ answer rests on the last poll that actually happened. No sleep and no clock ordinal is used.
+        [Fact]
+        public void PageLifecycle_ConcludesNothingForATimedOutRegexWait_AndStillExpiresOneThatWasAnswered()
+        {
+            var text = new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                ImmutableArray<string>.Empty);
+            const string Catastrophic = "^(a+)+$";
+            string undecidable = new string('a', 40) + "!";
+            TimeSpan interval = TimeSpan.FromMilliseconds(100);
+            TimeSpan bound = TimeSpan.FromSeconds(1);
+
+            //◆ Every poll's engine times out, and the budget ends between polls: unestablished, with the expired
+            //◆ budget still stated and no conclusion of any kind.
+            {
+                var world = World();
+                var page = new ScriptedPage(world.Log, "page1");
+                page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, undecidable);
+                world.Chrome.Prepare(page);
+                SessionRef session = world.Established();
+                var run = new Background<EffectFacts>(() => world.Pages.Perform(PatternWait(world, session, text,
+                    ImmutableArray.Create(Catastrophic), ImmutableArray.Create(true), interval, bound),
+                    CancellationToken.None));
+                world.Clock.AwaitArmed(interval, 1);
+                world.Clock.Advance(bound);
+                EffectFacts timedOut = run.Result();
+                Assert.Equal(EffectStatus.CompletionUnknown, timedOut.Status);
+                Assert.Null(timedOut.Conclusion);
+                Assert.True(timedOut.BudgetExpired);
+                //◆ The page was read and the value observed; what the row asked about it was never decided.
+                Assert.True(timedOut.CompletionObserved);
+                Assert.False(Assert.Single(Assert.Single(timedOut.Details).Cells).Matched);
+                Assert.Equal(undecidable, Assert.Single(Assert.Single(timedOut.Details).Cells).ProtectedObserved);
+            }
+
+            //◆ One variable changed: a LATER poll settles a real mismatch. The wait expires as it always did,
+            //◆ because a settled read followed by the budget ending is a known negative.
+            {
+                var world = World();
+                var page = new ScriptedPage(world.Log, "page1");
+                page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed,
+                    call.Index == 1 ? undecidable : "b");
+                world.Chrome.Prepare(page);
+                SessionRef session = world.Established();
+                var run = new Background<EffectFacts>(() => world.Pages.Perform(PatternWait(world, session, text,
+                    ImmutableArray.Create(Catastrophic), ImmutableArray.Create(true), interval, bound),
+                    CancellationToken.None));
+                //◆ The first advance leaves the cut open, so a second poll really happens; the second ends it.
+                world.Clock.AwaitArmed(interval, 1);
+                world.Clock.Advance(interval);
+                world.Clock.AwaitArmed(interval, 2);
+                world.Clock.Advance(bound);
+                EffectFacts settled = run.Result();
+                Assert.Equal(EffectStatus.Concluded, settled.Status);
+                Assert.Equal(ObjectiveResultKind.WaitExpired, settled.Conclusion);
+                Assert.True(settled.BudgetExpired);
+                //◆ Two real polls, neither satisfied, and the last one's own observed value is the recorded one.
+                Assert.Equal(2, settled.Polls.Length);
+                Assert.All(settled.Polls, poll => Assert.False(poll.Satisfied));
+                Assert.Equal("b", Assert.Single(Assert.Single(settled.Details).Cells).ProtectedObserved);
+            }
+
+            //◆ And the literal wait this change must not reach: the same spelling, read as text rather than as a
+            //◆ pattern, never matching, ending the same way. WaitExpired, exactly as before.
+            {
+                var world = World();
+                var page = new ScriptedPage(world.Log, "page1");
+                page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, undecidable);
+                world.Chrome.Prepare(page);
+                SessionRef session = world.Established();
+                var run = new Background<EffectFacts>(() => world.Pages.Perform(PatternWait(world, session, text,
+                    ImmutableArray.Create(Catastrophic), default(ImmutableArray<bool>), interval, bound),
+                    CancellationToken.None));
+                world.Clock.AwaitArmed(interval, 1);
+                world.Clock.Advance(bound);
+                EffectFacts literal = run.Result();
+                Assert.Equal(EffectStatus.Concluded, literal.Status);
+                Assert.Equal(ObjectiveResultKind.WaitExpired, literal.Conclusion);
+                Assert.True(literal.BudgetExpired);
+            }
+        }
+
+        //◆ A multi-cell row one of whose positions was never decided is unestablished as a whole, however well
+        //◆ the others went: a row is satisfied only when every position is, and an undecided one is not a
+        //◆ mismatch this operation may settle on.
+        //◇ The first position is the catastrophic pattern, so the engine's own cap ends it unestablished; the
+        //◇ other two are patterns that genuinely DO match their values, so the row's failure to pass can only
+        //◇ come from the first. This is also the shape in which a decision vector left at its own default would
+        //◇ have been dangerous: a position the evaluation never reached still read text, so `read` is true for
+        //◇ it and a default asserting a match would have become real match evidence.
+        [Fact]
+        public void PageLifecycle_RecordsNoMatchForAPositionItNeverAsked_WhenEvaluationStopsPartway()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            var row = new BrowserReadSelection(BrowserReadKind.TableRow, "Key", "r1",
+                ImmutableArray.Create("a", "b", "c"));
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed,
+                new string('a', 40) + "!", "second", "third");
+
+            EffectFacts partial = world.Pages.Perform(new PerformRequest(session,
+                CommandIntent.VerifyCollection, "#table", null,
+                ImmutableArray.Create("^(a+)+$", "^second$", "^third$"), null, TimeSpan.Zero,
+                world.Cut(Budget), row, true, MatchRule.OrdinalEquals, false,
+                ImmutableArray.Create(true, true, true)), CancellationToken.None);
+
+            //◆ The row is not satisfied, and it is not a settled negative either: its own evaluation did not
+            //◆ finish, so nothing about it was established.
+            Assert.NotEqual(ObjectiveResultKind.Succeeded, partial.Conclusion);
+            Assert.Equal(EffectStatus.CompletionUnknown, partial.Status);
+            Assert.Null(partial.Conclusion);
+        }
+
+        //◆ One single-observation property verification whose one expected value is a pattern.
+        private static PerformRequest Patterned(PageLifecycleWorld world, SessionRef session,
+            BrowserReadSelection selection, ImmutableArray<string> expected, bool negated)
+        {
+            return new PerformRequest(session, CommandIntent.VerifyProperty, "#status", null, expected, null,
+                TimeSpan.Zero, world.Cut(Budget), selection, true, MatchRule.OrdinalEquals, negated,
+                ImmutableArray.Create(true));
+        }
+
         //◆ A selector count is admitted on the three reading intents and nowhere else, with the authored count
         //◆ each of them does or does not carry, and only ever compared by exact equality. The negated polarity
         //◆ belongs to its comparing intents alone: a pure read compares nothing, so a negated one is refused.
