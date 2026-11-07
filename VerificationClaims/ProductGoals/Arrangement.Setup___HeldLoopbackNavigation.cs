@@ -3,6 +3,7 @@
 //◇ Minimal sufficiency: A case-local listener answers one owned nonce without a web server.
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Net;
@@ -122,27 +123,29 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ The request target of one HTTP request line, read within this responder's own short bound; null when
-        //◆  this connection carried no request line, which makes it no candidate for the held navigation.
+        //◆ The request target after the complete headers arrive within one short bound; null when
+        //◆  the connection never supplies a complete request, so it cannot be held.
         //◇ The bound is short on purpose: this one thread accepts in turn, so an idle preconnect must not keep
         //◇ the real navigation request waiting for long.
         private static string Target(TcpClient client)
         {
             try
             {
-                client.ReceiveTimeout = RequestReadBoundMs;
                 NetworkStream stream = client.GetStream();
-                stream.ReadTimeout = RequestReadBoundMs;
+                var elapsed = Stopwatch.StartNew();
                 var text = new StringBuilder();
                 var buffer = new byte[512];
                 while (text.Length < RequestBytesBound)
                 {
-                    int read = stream.Read(buffer, 0, buffer.Length);
+                    int remaining = RequestReadBoundMs - (int)elapsed.ElapsedMilliseconds;
+                    if (remaining <= 0) return null;
+                    stream.ReadTimeout = remaining;
+                    int read = stream.Read(buffer, 0, Math.Min(buffer.Length, RequestBytesBound - text.Length));
                     if (read <= 0) return null;
                     for (int at = 0; at < read; at++) text.Append((char)buffer[at]);
                     string seen = text.ToString();
+                    if (seen.IndexOf("\r\n\r\n", StringComparison.Ordinal) < 0) continue;
                     int end = seen.IndexOf("\r\n", StringComparison.Ordinal);
-                    if (end < 0) continue;
                     string[] parts = seen.Substring(0, end).Split(' ');
                     return parts.Length >= 2 ? parts[1] : null;
                 }
