@@ -602,8 +602,19 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆ A comparison rule other than the ordinary one, and the negated polarity, belong to a property
             //◆  verification alone. Every other operation supplies their defaults, and one carrying either is
             //◆  refused here with nothing dispatched rather than performed with the input ignored.
+            //◆ The one exception is a selector count's own comparison: a count wait states "not this many" as
+            //◆  its whole condition, so the negated polarity is admitted for a counting verification or wait --
+            //◆  and for nothing else, a counting pure read included, which compares nothing at all.
+            bool countingComparison = Counting(request.ReadSelection)
+                && (request.Intent == CommandIntent.VerifyProperty
+                    || request.Intent == CommandIntent.WaitCondition);
             if (request.Intent != CommandIntent.VerifyProperty
-                && (request.Match != MatchRule.OrdinalEquals || request.Negated)) return false;
+                && (request.Match != MatchRule.OrdinalEquals
+                    || request.Negated && !countingComparison)) return false;
+            //◆ A count is compared by exact equality alone, under either polarity: the three searching rules are
+            //◆  about text and mean nothing over a number, so one carrying them is refused rather than performed
+            //◆  with a comparison that would answer by accident.
+            if (Counting(request.ReadSelection) && request.Match != MatchRule.OrdinalEquals) return false;
             //◆ A text probe answers one fixed boolean, so no rule and no polarity attach to it either: its own
             //◆  verdict is that the predicate held, and a negated one would read an unobserved page as a pass.
             if (Probe(request.ReadSelection)
@@ -648,12 +659,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 {
                     if (read.Kind != BrowserReadKind.TextContent && read.Kind != BrowserReadKind.ControlValue
                         && read.Kind != BrowserReadKind.Attribute && read.Kind != BrowserReadKind.ChildElementCount
+                        && read.Kind != BrowserReadKind.SelectorMatchCount
                         || request.ExpectedValues.Length != 1) return false;
                 }
+                //◆ A selector count is also a wait's own condition, with one authored count: that is how "this
+                //◆  many", and under the negated polarity "not this many", is waited for. Every other wait shape
+                //◆  is exactly as it was.
                 else if (request.Intent == CommandIntent.WaitCondition)
                 {
                     if (!(read.Kind == BrowserReadKind.Visibility && request.ExpectedValues.Length == 0
-                        || read.Kind == BrowserReadKind.TextContent && request.ExpectedValues.Length == 1)) return false;
+                        || read.Kind == BrowserReadKind.TextContent && request.ExpectedValues.Length == 1
+                        || read.Kind == BrowserReadKind.SelectorMatchCount
+                            && request.ExpectedValues.Length == 1)) return false;
                 }
                 //◆ A pure read asks for one value and compares nothing, so it supplies no expected value at all
                 //◆  and a supplied one is refused rather than ignored.
@@ -661,6 +678,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 {
                     if (read.Kind != BrowserReadKind.TextContent && read.Kind != BrowserReadKind.ControlValue
                         && read.Kind != BrowserReadKind.Attribute && read.Kind != BrowserReadKind.ChildElementCount
+                        && read.Kind != BrowserReadKind.SelectorMatchCount
                         || request.ExpectedValues.Length != 0) return false;
                 }
                 else if (read.Kind != BrowserReadKind.None || request.Intent == CommandIntent.VerifyCollection) return false;
@@ -676,9 +694,42 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             if (Probe(read)
                 ? Blank(read.ProbeValue) || Blank(read.ProbeText)
                 : read.ProbeValue != null || read.ProbeText != null) return false;
+            //◆ A count is compared against authored text by exact equality, so the authored side must be the one
+            //◆  spelling this box's own provider answers in: invariant decimal digits, no sign, no separator, no
+            //◆  leading zero, and within Int32. Anything else is refused here with nothing dispatched, because a
+            //◆  value the provider could never answer would otherwise poll to a settled negative and read as a
+            //◆  real count mismatch.
+            if (read.Kind == BrowserReadKind.SelectorMatchCount)
+                for (int at = 0; at < request.ExpectedValues.Length; at++)
+                    if (!CanonicalCount(request.ExpectedValues[at])) return false;
             if (request.Intent != CommandIntent.ConfigureViewport && string.IsNullOrEmpty(request.AuthoredTarget)) return false;
             if (read.Kind != BrowserReadKind.None)
                 for (int at = 0; at < request.ExpectedValues.Length; at++) if (request.ExpectedValues[at] == null) return false;
+            return true;
+        }
+
+        //◆ Whether this selection counts the target's own matches rather than reading one element.
+        private static bool Counting(BrowserReadSelection read)
+        {
+            return read != null && read.Kind == BrowserReadKind.SelectorMatchCount;
+        }
+
+        //◆ The one canonical spelling of a count: "0", or a nonzero leading digit then digits, all ASCII, with
+        //◆  no sign, space or separator, and representable as a nonnegative Int32. Parsed by this rule rather
+        //◆  than by a culture-sensitive conversion, so the admitted set is the same on every host.
+        private static bool CanonicalCount(string expected)
+        {
+            if (string.IsNullOrEmpty(expected)) return false;
+            if (expected == "0") return true;
+            if (expected[0] < '1' || expected[0] > '9') return false;
+            long value = 0;
+            for (int at = 0; at < expected.Length; at++)
+            {
+                char digit = expected[at];
+                if (digit < '0' || digit > '9') return false;
+                value = value * 10 + (digit - '0');
+                if (value > int.MaxValue) return false;
+            }
             return true;
         }
 

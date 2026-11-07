@@ -13,9 +13,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
     //◆  in their own shape, so an existing stream's bytes and digest chain are never re-encoded. Only the gap
     //◆  family differs between V3 and V4, so a V3 gap retains no origin; V5 adds the command meaning's own
     //◆  single-observation rule and the read selection's own attribute name, and the wider codes those admit;
-    //◆  V6 adds that selection's two probe texts, present only where its own kind is a text probe, and the two
-    //◆  probe kind codes and the replacing intent's code, which add no field. No older layout can hold the
-    //◆  fields or the codes of a newer one, and any other stated version establishes no format and is refused.
+    //◆  V6 adds that selection's two probe texts, present only where its own kind is a text probe, and the
+    //◆  probe, selector-count and replacing codes, which add no field. No older layout can hold the fields or
+    //◆  the codes of a newer one -- a V5 stream's own kind bound stops at ChildElementCount, so a counted or
+    //◆  probing row there is damage -- and any other stated version establishes no format and is refused.
     //◇ Per stream, not per record, and internal: the two streams of one execution may differ, the shape decides how
     //◇ the rows it precedes are decoded, and no consumer outside this unit has any use for the number.
     internal enum RecordFormat { V3, V4, V5, V6 }

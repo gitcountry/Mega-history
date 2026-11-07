@@ -2628,12 +2628,22 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 //◆  concatenated into the evaluated JavaScript source.
                 //◆ A probe therefore answers one boolean cell and only after a completed evaluation: an engine
                 //◆  that is absent, refuses the expression or answers a non-boolean is unreadable, never false.
+                //◆ A selector-count read is answered FIRST, from the same one evaluation's own matched set, so it
+                //◆  is the only read that reaches an answer without a single element: zero matches is an observed
+                //◆  "0" rather than a missing target, and several matches is that number rather than a refused
+                //◆  ambiguity. It counts whatever the authored target matched, hidden elements included, and asks
+                //◆  the page nothing else. A length that is not a nonnegative integer is unreadable, never zero.
                 //◇ booleanType is XPathResult.BOOLEAN_TYPE, asked for by its value so the predicate is evaluated
                 //◇ as a boolean rather than materialising any node set.
                 const string script = @"(targets, {kind, keyColumn, rowKey, columns, attributeName, probeValue, probeText}) => {
                     const answer = (Code, Row = -1, Values = []) => ({Code, Row, Values});
                     const text = cell => { const value = cell.textContent; if (typeof value !== 'string') throw new Error('unreadable'); return value; };
                     try {
+                        if (kind === 9) {
+                            const matched = targets.length;
+                            if (!Number.isInteger(matched) || matched < 0) return answer('query-unreadable');
+                            return answer('observed', 0, [String(matched)]);
+                        }
                         if (targets.length === 0) return answer('target-missing');
                         if (targets.length !== 1) return answer('target-duplicate');
                         const element = targets[0];
@@ -2770,7 +2780,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     if (observed && values[at].ValueKind != JsonValueKind.String) return Observation(ProviderOperationStatus.CompletionUnknown, ImmutableArray<CommandDetail>.Empty, "read:unreadable-response");
                     //◆ Each probe kind names itself, and names the actual predicate: the value OR the text, not
                     //◆  the text alone, so a recorded cell cannot be read as a plain text observation.
-                    string column = selection.Kind == BrowserReadKind.TableRow ? selection.Columns[at] : selection.Kind == BrowserReadKind.Visibility ? "visibility" : selection.Kind == BrowserReadKind.ControlValue ? "value" : selection.Kind == BrowserReadKind.Attribute ? selection.AttributeName : selection.Kind == BrowserReadKind.ChildElementCount ? "childElementCount" : selection.Kind == BrowserReadKind.TextProbeFull ? "selfOrChildValueOrTextFull" : selection.Kind == BrowserReadKind.TextProbePartial ? "selfOrChildValueOrTextPartial" : "text";
+                    string column = selection.Kind == BrowserReadKind.TableRow ? selection.Columns[at] : selection.Kind == BrowserReadKind.Visibility ? "visibility" : selection.Kind == BrowserReadKind.ControlValue ? "value" : selection.Kind == BrowserReadKind.Attribute ? selection.AttributeName : selection.Kind == BrowserReadKind.ChildElementCount ? "childElementCount" : selection.Kind == BrowserReadKind.TextProbeFull ? "selfOrChildValueOrTextFull" : selection.Kind == BrowserReadKind.TextProbePartial ? "selfOrChildValueOrTextPartial" : selection.Kind == BrowserReadKind.SelectorMatchCount ? "selectorMatchCount" : "text";
                     compared[at] = new ComparisonCell(row, column, null, observed ? Disposition.Observed : Disposition.Absent, observed ? values[at].GetString() : null, null, false);
                 }
                 var detail = new CommandDetail(selection.Kind == BrowserReadKind.TableRow ? selection.RowKey : authoredTarget, selection.Kind == BrowserReadKind.TableRow ? authoredTarget : null, code, observed ? Disposition.Observed : missing || attributeAbsent ? Disposition.Absent : Disposition.Unavailable, reading == null ? null : reading.Observed, ImmutableArray.Create(compared));

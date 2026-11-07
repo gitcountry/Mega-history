@@ -81,6 +81,58 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return Assert.Single(observation.Details[0].Cells).ProtectedObserved;
         }
 
+        private static ProviderObservation Count(IProviderPage page, string target)
+        {
+            return page.Observe(new BrowserReadSelection(BrowserReadKind.SelectorMatchCount, null, null,
+                ImmutableArray<string>.Empty), target, Cut(Budget), CancellationToken.None);
+        }
+
+        //◆ A selector-count read answers how many elements the authored target itself matched, from the same one
+        //◆ evaluation and before any single-element rule. That is what makes it the only read for which zero and
+        //◆ several are both ordinary answers: zero matches observes "0" rather than target-missing, and several
+        //◆ matches observes that number where every other kind answers target-duplicate. Hidden matches count,
+        //◆ because the count is about the selector and not about visibility.
+        //◆ The strict rules it must NOT disturb are checked on the same page: a visibility read of that same
+        //◆ duplicate target is still refused, and an acting intent on it is still refused with nothing delivered.
+        //◇ The counts are this markup's own, authored here: three .twin elements of which one is display:none,
+        //◇ one #only, and a selector matching nothing. A read that filtered by visibility would answer 2, one
+        //◇ that kept the duplicate rule would refuse, and one that treated zero as an absence would carry no
+        //◇ cell at all -- each a different named failure below rather than one vague one.
+        [Fact]
+        public void ChromeProvider_CountsWhatTheTargetMatched_IncludingHiddenAndNone_LeavingStrictRulesAlone()
+        {
+            WithReadPage("<p class=twin>one</p><p class=twin style='display:none'>two</p>"
+                + "<p class=twin>three</p><div id=only>solo</div>", page =>
+            {
+                //◆ Three matches, one of them hidden: the count is three.
+                ProviderObservation three = Count(page, ".twin");
+                Assert.Equal("3", Actual(three));
+                Assert.Equal("selectorMatchCount", three.Details[0].Cells[0].Column);
+
+                //◆ One match is one, and no match is an observed zero with a real cell -- not a missing target.
+                Assert.Equal("1", Actual(Count(page, "#only")));
+                ProviderObservation none = Count(page, "#nowhere");
+                Assert.Equal(ProviderOperationStatus.Completed, none.Status);
+                Assert.Equal(Disposition.Observed, Assert.Single(none.Details).Observation);
+                Assert.Equal("0", Assert.Single(none.Details[0].Cells).ProtectedObserved);
+
+                //◆ The same duplicate target that counts three is still refused by every single-element read,
+                //◆ and an acting intent on it is still refused: nothing about strict work moved.
+                ProviderObservation ambiguous = Read(page, BrowserReadKind.Visibility, ".twin");
+                Assert.Equal(ProviderOperationStatus.Failed, ambiguous.Status);
+                Assert.Equal("read:target-duplicate", ambiguous.ProviderCode);
+                Assert.Equal(ProviderOperationStatus.Failed,
+                    Read(page, BrowserReadKind.TextContent, ".twin").Status);
+                ProviderOperationOutcome acting = page.Execute(CommandIntent.ActivateTarget, ".twin", null,
+                    Cut(NeverActionableBudget), CancellationToken.None);
+                Assert.Equal(ProviderOperationStatus.Failed, acting.Status);
+                Assert.False(acting.DeliveryObserved);
+
+                //◆ And the immediate-children count is a different question about one element, unchanged.
+                Assert.Equal("0", Actual(Read(page, BrowserReadKind.ChildElementCount, "#only")));
+            });
+        }
+
         private static ProviderObservation Probe(IProviderPage page, BrowserReadKind kind, string target,
             string probeValue, string probeText)
         {

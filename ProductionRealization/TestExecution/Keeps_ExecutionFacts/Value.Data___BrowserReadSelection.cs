@@ -7,10 +7,15 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
     //◆  node of descendant-or-self carry ProbeValue as its normalized @value, OR ProbeText as its normalized
     //◆  text. Partial asks the same of containment instead of equality. The answer is one boolean, so neither
     //◆  kind selects a value to compare and neither admits a candidate, a pattern or a query.
+    //◆ SelectorMatchCount names how many elements the authored target itself matches, as invariant nonnegative
+    //◆  decimal text. It is the one read that is about the selector rather than about one element, so it is
+    //◆  answered before any single-element rule: zero is an observed count, not a missing target, and a target
+    //◆  matching several is a counted several, not an ambiguity. Hidden matches count; no visibility, control
+    //◆  state or child relation enters it.
     public enum BrowserReadKind
     {
         None, TextContent, ControlValue, Visibility, TableRow, Attribute, ChildElementCount,
-        TextProbeFull, TextProbePartial
+        TextProbeFull, TextProbePartial, SelectorMatchCount
     }
     public sealed class BrowserReadSelection
     {
