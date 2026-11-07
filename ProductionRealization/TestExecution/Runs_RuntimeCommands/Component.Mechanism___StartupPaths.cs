@@ -36,27 +36,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             _time = time;
         }
 
-        //◆ Admitted requires an absolute, local (non-UNC) canonical path on a supported local drive type
-        //◆  (Fixed, Removable or Ram - the same accepted set ChromeProvider's own profile-parent admission
-        //◆  already uses for a physical-local target), with no reparse point anywhere in its directory
-        //◆  chain up to and including the target itself, that already exists as the requested kind; this
-        //◆  never creates, repairs or installs the configured root or file.
-        //◆ A relative, malformed, NUL-bearing or UNC-spelled path is refused by its own text, with no native
-        //◆  probe at all. A drive-letter path onto a mapped network drive, or any other drive whose KIND is
-        //◆  not Fixed, Removable or Ram, passes that text check but is still refused by the one bounded
-        //◆  native drive-type query below, before any existence probe reaches that volume. That query reads
-        //◆  only the drive's KIND, never its readiness: a drive of an accepted kind that is disconnected or
-        //◆  otherwise unready is instead refused by the first native call below that actually touches it.
-        //◆ Every ancestor is checked for a reparse point OUTSIDE-IN, root first, one level deeper only once
-        //◆  every shallower level is confirmed plain: resolving a path that ENDS at a reparse point reports
-        //◆  that entry's own attributes without following it, but resolving any LONGER path through it would
-        //◆  silently follow the redirection first. Checking root-to-leaf, refusing the moment any level is a
-        //◆  reparse point, is what keeps a deeper probe from ever running through an unrejected ancestor
-        //◆  (including one redirected onto network storage). The same walk's leaf-level attributes also
-        //◆  establish existence and the Directory bit, so no separate Exists probe duplicates it.
-        //◇ This is a configuration-time admission, not a race-free guarantee: nothing here defends against
-        //◇  the volume or the reparse chain changing between this read and a later open, and no process or
-        //◇  native sandbox is added to make one.
+        //◆ Admit only an existing path of the requested kind on a fixed, removable or RAM drive.
+        //◆ Classify the drive before probing existence. Refuse any reparse point, including the target.
+        //◇ Check from the root down because probing below an unchecked ancestor could follow a redirect.
+        //◇ This check cannot prevent a redirect introduced before a later open.
         public StartupPathAnswer Admit(string path, bool directory, MonotonicCut cut, CancellationToken cancellation)
         {
             if (string.IsNullOrEmpty(path)) return new StartupPathAnswer(false, null, "the configured path is missing");
@@ -82,8 +65,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 if (kind != DriveType.Fixed && kind != DriveType.Removable && kind != DriveType.Ram)
                     return new StartupPathAnswer(false, canonical, "the configured path is not on a supported local drive");
 
-                //◆ Pure string work: collect leaf-to-root first (no native call here), then visit root-to-leaf
-                //◆  by popping that stack, so the native probes below run shallowest first.
                 var chain = new Stack<string>();
                 for (string at = canonical; !string.IsNullOrEmpty(at); at = Path.GetDirectoryName(at)) chain.Push(at);
 
@@ -98,8 +79,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     catch (DirectoryNotFoundException) { return NotExisting(canonical, directory); }
                     catch (IOException) { return new StartupPathAnswer(false, canonical, "the configured path could not be observed"); }
                     catch (UnauthorizedAccessException) { return new StartupPathAnswer(false, canonical, "the configured path could not be observed"); }
-                    //◆ Refused here, before the next (deeper) pop, so a redirecting ancestor is never followed
-                    //◆  to resolve anything beneath it.
                     if ((attributes & FileAttributes.ReparsePoint) != 0)
                         return new StartupPathAnswer(false, canonical, "the configured path has a reparse point in its directory chain");
                     if (isLeaf) leaf = attributes;
@@ -120,10 +99,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 : "the configured path is not an existing local physical file");
         }
 
-        //◆ Asks the platform for the machine-wide CommonApplicationData folder and admits that answer through
-        //◆  this owner's one ordinary admission course, so a missing, unusable or non-local answer is refused
-        //◆  exactly like a configured path. Nothing is created, repaired or installed, and no per-user folder
-        //◆  is substituted when the machine one is unavailable (ROOT-PRODUCING-ROOTS-RULING31.md).
+        //◆ Use only the admitted machine-wide CommonApplicationData path.
         public StartupPathAnswer AdmitCommonApplicationData(MonotonicCut cut, CancellationToken cancellation)
         {
             string resolved;
@@ -134,8 +110,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return Admit(resolved, true, cut, cancellation);
         }
 
-        //◆ The directory this program was deployed into, as the platform reports it for this running program,
-        //◆ then admitted like any other location. A host that reports none is that answer, never a guess.
+        //◆ Admit the deployment directory the platform reports for this process.
         public StartupPathAnswer AdmitOwnDeployment(MonotonicCut cut, CancellationToken cancellation)
         {
             string resolved = AppContext.BaseDirectory;
@@ -144,12 +119,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return Admit(resolved, true, cut, cancellation);
         }
 
-        //◆ The stage holding this program's package is that package's own parent in the deployment layout the
-        //◆ platform reports for this running program; its one active policy file is that stage path plus the
-        //◆ fixed suffix, so the file sits beside the immutable stage and is named after it. Both steps run
-        //◆ here because this owner is the one that may ask where this program is and resolve its layout.
-        //◆ A package the host reports at a drive root has no stage, which is refused rather than guessed, and
-        //◆ the file itself is admitted as an ordinary existing local file: absent is a refusal, never created.
+        //◆ The active policy file is a sibling of the stage directory. A missing stage or file is refused.
         public StartupPathAnswer AdmitOwnStageSettings(MonotonicCut cut, CancellationToken cancellation)
         {
             StartupPathAnswer package = AdmitOwnDeployment(cut, cancellation);
@@ -170,10 +140,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return Interlocked.CompareExchange(ref _active, 0, 0) == 0 ? OutputRetirement.Retired : OutputRetirement.Owed;
         }
 
-        //◆ This answer's own text, with nothing of the refused value and nothing of the platform's own exception
-        //◆ message in it. The three native path failures this covers (illegal text, an unsupported format and an
-        //◆ over-long path) all mean the one thing stated here, and the reason now reaches an operator's screen
-        //◆ through the Entry's refusal line, where a message this program did not compose cannot be audited.
+        //◆ Operator diagnostics omit configured path values and native exception text.
         private static StartupPathAnswer Malformed()
         {
             return new StartupPathAnswer(false, null, "the configured path is not a supported local path");
@@ -184,8 +151,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
         }
 
-        //◆ A drive-letter-rooted path (`X:\`); a UNC or relative spelling is refused before Path.GetFullPath ever
-        //◆  resolves a working directory or a network share for it.
+        //◆ Check drive-rooted spelling on both the supplied and canonical paths before probing the filesystem.
         private static bool IsLocalRooted(string path)
         {
             return path.Length >= 3 && IsDriveLetter(path[0]) && path[1] == ':'
