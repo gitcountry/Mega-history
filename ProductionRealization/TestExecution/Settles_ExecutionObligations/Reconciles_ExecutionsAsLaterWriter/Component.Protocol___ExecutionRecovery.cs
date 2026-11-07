@@ -1122,8 +1122,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆  Pending and the next pass binds the prefix it actually reads. Each pass therefore makes one bounded
         //◆  step of real progress and a later pass settles; nothing is deferred forever and nothing is faked.
         //◆ Outcomes: Settled means the facts are reconciled, finalized and published. Pending with
-        //◆  NativeCustodyOwed names the exact arm still owed, including an absent collaborator. A record's own
-        //◆  refusal, expiry or cancellation is reported as itself.
+        //◆  NativeCustodyOwed names the exact arm still owed. A record's own refusal, expiry or cancellation is
+        //◆  reported as itself.
         //◆ An arm whose only missing input is a cause no pass of this worker can record answers Unavailable
         //◆  under that SAME named owed set: it stays owed in the record, and nothing is elected or deferred.
         //◆ The configured publication's own failure never changes the verified local standing: the two scopes
@@ -2640,8 +2640,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return ReconcileStatus.Unavailable;
         }
 
-        //◆ The bindings of the courses actually retained now. It is neither discovered history nor a scheduler
-        //◆  registry: only a course that Retain holds and no confirmed Close has removed appears here.
+        //◆ The bindings of the courses actually retained now: only a course that Retain holds and no confirmed
+        //◆  Close has removed appears here.
         public ImmutableArray<ExecutionBinding> ReadRetainedBindings()
         {
             return _custody.ReadBindings();
