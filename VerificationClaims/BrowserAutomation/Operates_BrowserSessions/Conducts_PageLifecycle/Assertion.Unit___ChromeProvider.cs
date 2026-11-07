@@ -398,6 +398,50 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             });
         }
 
+        //◆ A replacement course whose FIRST step completed has delivered something, even when the course then
+        //◆ cannot go on. This is the same meaning a completed ActivateTarget already carries for the identical
+        //◆ strict click, and the flag is forwarded verbatim into the durable record, so reporting it false here
+        //◆ would be a permanent claim that nothing reached a page that demonstrably changed.
+        //◆ The page's own click handler is what makes that causal: it rewrites the field's value and disables the
+        //◆ field, so the click alone provably mutated the DOM and the selection step after it can never become
+        //◆ actionable. The course therefore stops at step 1 with step 0 completed -- exactly the state in which
+        //◆ the former rule, which waited for the deleting step, reported no delivery at all.
+        //◇ The case cannot pass vacuously. Its premises are established positively before the claim: the log
+        //◇ records that the handler ran, the field holds the handler's own text, and the course's own code names
+        //◇ the step it stopped at. Had the click NOT completed, that code would name step 0 and this case would
+        //◇ fail as an unmet premise rather than pass. The short cut is this leg's own, so the never-actionable
+        //◇ step lapses in seconds rather than consuming a whole default budget.
+        [Fact]
+        public void ChromeProvider_ReportsADeliveredReplacement_WhenItsClickCompletedAndTheNextStepNeverCould()
+        {
+            const string html = "<input id=field value='seed'><div id=log></div><script>"
+                + "var log=document.getElementById('log'),f=document.getElementById('field');"
+                + "f.addEventListener('click',function(){f.value='handler';f.disabled=true;log.textContent+='clicked;';});"
+                + "</script>";
+            WithReadPage(html, page =>
+            {
+                Assert.Equal("seed", Actual(Read(page, BrowserReadKind.ControlValue, "#field")));
+
+                ProviderOperationOutcome partial = page.Execute(CommandIntent.ReplaceText, "#field", "AB",
+                    Cut(NeverActionableBudget), CancellationToken.None);
+
+                //◆ Premise, established and not assumed: the click completed, its handler ran, and the field's
+                //◆ own value changed because of it. A click that never landed could not have written this.
+                Assert.Equal("clicked;", Actual(Read(page, BrowserReadKind.TextContent, "#log")));
+                Assert.Equal("handler", Actual(Read(page, BrowserReadKind.ControlValue, "#field")));
+
+                //◆ Premise, from the course's own answer: it stopped at the selection step, so step 0 completed
+                //◆ and no step after 1 was dispatched.
+                Assert.StartsWith("replace:", partial.ProviderCode, StringComparison.Ordinal);
+                Assert.EndsWith("-at-1", partial.ProviderCode, StringComparison.Ordinal);
+
+                //◆ The claim: the replacement did NOT complete, and delivery WAS observed. The two are separate
+                //◆ facts on separate axes, and the former rule got the second one wrong in exactly this state.
+                Assert.NotEqual(ProviderOperationStatus.Completed, partial.Status);
+                Assert.True(partial.DeliveryObserved);
+            });
+        }
+
         //◆ ReplaceText makes the target's whole contents the authored text, and does it as real key events: the
         //◆ page sees the selection and the deletion and then one keydown/input/keyup per typed character, with no
         //◆ value assignment anywhere. EnterText's own meaning is untouched by it, which the same case checks by

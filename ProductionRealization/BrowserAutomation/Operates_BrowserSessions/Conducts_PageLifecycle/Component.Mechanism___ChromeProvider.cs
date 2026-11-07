@@ -2543,25 +2543,25 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆  withdrawal between steps dispatches nothing further. The first step that does not complete ends
             //◆  the course as itself: nothing is retried, nothing is replayed, no later step is attempted, and no
             //◆  pause is inserted anywhere.
-            //◆ Delivery is this course's own observation, not an inference from having dispatched: the click and
-            //◆  the selection mutate nothing, so a course that ends before the deletion completes observed no
-            //◆  mutation at all, which is a different fact from a deletion that landed and a typing step that
-            //◆  then lapsed. The latter reports the mutation observed BESIDE its unsettled status, so a partly
-            //◆  replaced field is never reported as an untouched one.
+            //◆ Delivery is this course's own observation, not an inference from having dispatched: it is observed
+            //◆  once ANY step of the course positively completed, which is exactly what a completed
+            //◆  ActivateTarget already reports for the same strict click. A course whose very first step lapsed
+            //◆  or was withdrawn observed nothing, and that is reported as not observed BESIDE its unsettled
+            //◆  status -- never as an affirmative no-effect, which this provider is in no position to state.
             //◇ Each step is dispatched through Target(...) afresh for the same reason the single acts are: the
             //◇ locator is the pinned grammar over the authored text, and resolving once more would be a second
             //◇ count this course does not make and must not be read as pinning the DOM.
             private ProviderOperationOutcome Replaced(string authoredTarget, string value, MonotonicCut cut, CancellationToken cancellation)
             {
-                bool mutated = false;
+                bool delivered = false;
                 for (int step = 0; step < 4; step++)
                 {
                     if (step > 0)
                     {
                         ProviderOperationStatus held = Lost();
-                        if (held != ProviderOperationStatus.Completed) return Outcome(held, mutated, "replace:lost-before-" + step);
+                        if (held != ProviderOperationStatus.Completed) return Outcome(held, delivered, "replace:lost-before-" + step);
                         ProviderOperationStatus again = Admitted(cut, cancellation);
-                        if (again != ProviderOperationStatus.Completed) return Outcome(again, mutated, "replace:not-admitted-before-" + step);
+                        if (again != ProviderOperationStatus.Completed) return Outcome(again, delivered, "replace:not-admitted-before-" + step);
                     }
                     int remaining = _owner.Milliseconds(cut);
                     ILocator target = Target(authoredTarget);
@@ -2574,13 +2574,17 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         : _owner.Run(() => target.PressSequentiallyAsync(value ?? "", new LocatorPressSequentiallyOptions { Timeout = remaining }));
                     Ended ended = _owner.Await(call, cut, cancellation);
                     if (ended != Ended.Completed) Unsettled(call);
-                    if (ended == Ended.Expired) return Outcome(ProviderOperationStatus.Expired, mutated, "replace:Expired-at-" + step);
-                    if (ended == Ended.Cancelled) return Outcome(ProviderOperationStatus.CompletionUnknown, mutated, "replace:Cancelled-at-" + step);
+                    if (ended == Ended.Expired) return Outcome(ProviderOperationStatus.Expired, delivered, "replace:Expired-at-" + step);
+                    if (ended == Ended.Cancelled) return Outcome(ProviderOperationStatus.CompletionUnknown, delivered, "replace:Cancelled-at-" + step);
                     if (call.Status != TaskStatus.RanToCompletion)
-                        return Outcome(Classify(call.Exception, cut), mutated, "replace:" + Describe(call.Exception) + "-at-" + step);
-                    //◆ The deleting and typing steps are the ones that change the field; the focus and the
-                    //◆  selection before them change nothing a page could observe as a value.
-                    if (step >= 2) mutated = true;
+                        return Outcome(Classify(call.Exception, cut), delivered, "replace:" + Describe(call.Exception) + "-at-" + step);
+                    //◆ Any step of this course that positively completed is an observed delivery, which is the
+                    //◆  same meaning a completed ActivateTarget already has for the identical strict click on the
+                    //◆  identical locator. The click and the selection are real interactions the page can react
+                    //◆  to -- a click, focus or Control+a handler may change the field itself -- so a course that
+                    //◆  completed one of them and then could not go on has delivered something, and saying
+                    //◆  otherwise would record an affirmative no-effect this provider never observed.
+                    delivered = true;
                 }
                 return Outcome(ProviderOperationStatus.Completed, true, "completed");
             }

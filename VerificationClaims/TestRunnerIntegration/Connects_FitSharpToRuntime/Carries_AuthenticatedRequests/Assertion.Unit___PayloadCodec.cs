@@ -187,16 +187,28 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Null(Codec.DecodeExecute(Of(PayloadVectors.ExecuteNoTimeout), "r9").Line.OperationTimeout);
         }
 
-        //◆ The intent bound widened to SetVerificationPoint (13) exactly and nothing beyond it, so 14 is still no
-        //◆ intent at all. A sender may not write one either: the encoder refuses the same range it admits.
+        //◆ A code this schema's intent bound does not admit is no intent at all, and a sender may not write one
+        //◆ either: the encoder refuses the same range it admits.
+        //◇ The sentinel is deliberately far above the bound rather than one past it. It was "one past" before,
+        //◇ at the then-maximum, and appending a member made that exact value legal, so the control stopped
+        //◇ controlling anything. 255 is reserved by no member and cannot be legalised by an append this schema
+        //◇ would survive: a one-byte intent code is written as an int32, so the low byte alone states it.
+        private const byte UndeclaredIntentCode = 0xFF;
+
         [Fact]
         public void DecodeExecute_RefusesAnUndeclaredIntent_AndALineTruncatedBeforeItsTimeout()
         {
-            Assert.Null(Codec.DecodeExecute(Changed(PayloadVectors.ExecuteTimeout, PayloadVectors.ExecuteIntentOffset, 0x0E), "r"));
+            Assert.Null(Codec.DecodeExecute(Changed(PayloadVectors.ExecuteTimeout, PayloadVectors.ExecuteIntentOffset, UndeclaredIntentCode), "r"));
             Assert.Null(Codec.DecodeExecute(Cut(PayloadVectors.ExecuteNoTimeout, PayloadVectors.ExecuteIntentOffset + 8), "r"));
             Assert.Null(Codec.DecodeExecute(Changed(PayloadVectors.ExecuteNoTimeout, PayloadVectors.ExecuteIntentOffset + 8, 0x02), "r"));
-            var undeclared = new AuthoredLine("a", 1, "c", (CommandIntent)14, WaitIntent.NotAWait, null, "#t", "", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, BrowserReadSelection.None);
+            var undeclared = new AuthoredLine("a", 1, "c", (CommandIntent)UndeclaredIntentCode, WaitIntent.NotAWait, null, "#t", "", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, BrowserReadSelection.None);
             Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", undeclared)).IsDefault);
+            //◆ The last code this schema DOES admit still crosses, so the refusal above is the bound's own and
+            //◆ not a refusal of every high code: a control that refused the bound itself would be wrong here.
+            var admitted = new AuthoredLine("a", 1, "c", CommandIntent.ReplaceText, WaitIntent.NotAWait, null, "#t", "", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, BrowserReadSelection.None);
+            ImmutableArray<byte> carried = Codec.EncodeExecute(new ExecuteRequest(null, "id", admitted));
+            Assert.False(carried.IsDefault);
+            Assert.Equal(CommandIntent.ReplaceText, Codec.DecodeExecute(carried, "id").Line.Intent);
         }
 
         //◆ The two appended intents and the attribute read cross this version whole: the getter's own intent, its

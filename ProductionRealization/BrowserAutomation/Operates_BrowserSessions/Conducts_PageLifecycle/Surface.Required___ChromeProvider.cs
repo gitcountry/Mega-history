@@ -131,8 +131,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  one resolution it clicks, selects all, deletes and types, in that order and each once, rechecking
         //◆  loss, the original cut and the token and recomputing the remaining budget before every later step and
         //◆  stopping at the first that does not complete. EnterText is unchanged and still types into the target
-        //◆  as it is. DeliveryObserved then reports whether a MUTATING step completed, so a course that lapsed
-        //◆  before the deletion is distinct from one whose deletion landed and whose typing did not.
+        //◆  as it is. DeliveryObserved then reports whether ANY step of that course positively completed, the
+        //◆  same meaning it already has for a completed ActivateTarget on the identical click: each step is a
+        //◆  real interaction the page may react to. A course whose first step lapsed or was withdrawn observed
+        //◆  nothing and says so beside its unsettled status, which is never an affirmative no-effect.
         ProviderOperationOutcome Execute(CommandIntent intent, string authoredTarget, string value, MonotonicCut cut, CancellationToken cancellation);
         //◆ Observe only the received typed selection. Expected values and comparison remain with B.
         //◆  Visibility is one Observed cell "visibility" with actual "true"/"false"; absent and unknown are distinct.
