@@ -60,16 +60,17 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             }
             byte[] vector = PayloadVectors.ExecuteTimeout;
             //◇ The selection's own tail -- presence byte, kind, key column, row key, columns and attribute name --
-            //◇ followed by this version's three verification inputs, which are the payload's last six bytes.
-            int selection = vector.Length - 27;
+            //◇ followed by this version's three verification inputs and its own trailing pattern-flags
+            //◇ presence byte, which are the payload's last seven bytes.
+            int selection = vector.Length - 28;
             Assert.Null(Codec.DecodeExecute(Changed(vector, selection, 2), "id"));
             //◆ The kind bound widened to ChildElementCount exactly, so 7 is still no read kind at all.
             Assert.Null(Codec.DecodeExecute(Changed(vector, selection + 1, 7), "id"));
             byte[] oversizedColumns = (byte[])vector.Clone();
-            Array.Copy(BitConverter.GetBytes(int.MaxValue), 0, oversizedColumns, oversizedColumns.Length - 14, 4);
+            Array.Copy(BitConverter.GetBytes(int.MaxValue), 0, oversizedColumns, oversizedColumns.Length - 15, 4);
             Assert.Null(Codec.DecodeExecute(Of(oversizedColumns), "id"));
             byte[] oversized = (byte[])vector.Clone();
-            Array.Copy(BitConverter.GetBytes(int.MaxValue), 0, oversized, oversized.Length - 10, 4);
+            Array.Copy(BitConverter.GetBytes(int.MaxValue), 0, oversized, oversized.Length - 11, 4);
             Assert.Null(Codec.DecodeExecute(Of(oversized), "id"));
             for (int length = selection; length < vector.Length; length++) Assert.Null(Codec.DecodeExecute(Cut(vector, length), "id"));
             Assert.Null(Codec.DecodeExecute(Extended(vector), "id"));
@@ -295,10 +296,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             //◆ A rule code outside the declared set is refused, and so is a noncanonical flag byte.
             Assert.Null(Codec.DecodeExecute(Changed(vector, vector.Length - PayloadVectors.ExecuteMatchFromEnd, 4), "id"));
             Assert.Null(Codec.DecodeExecute(Changed(vector, vector.Length - PayloadVectors.ExecuteMatchFromEnd, 0xFF), "id"));
-            Assert.Null(Codec.DecodeExecute(Changed(vector, vector.Length - 1, 2), "id"));
-            Assert.Null(Codec.DecodeExecute(Changed(vector, vector.Length - 6, 2), "id"));
-            //◆ Any truncation inside those six bytes is no request either.
-            for (int length = vector.Length - 6; length < vector.Length; length++)
+            Assert.Null(Codec.DecodeExecute(Changed(vector, vector.Length - 2, 2), "id"));
+            Assert.Null(Codec.DecodeExecute(Changed(vector, vector.Length - 7, 2), "id"));
+            //◆ Any truncation inside those seven bytes is no request either.
+            for (int length = vector.Length - 7; length < vector.Length; length++)
                 Assert.Null(Codec.DecodeExecute(Cut(vector, length), "id"));
             //◆ The writer refuses the same range it admits, so an undeclared rule never reaches the wire.
             var undeclared = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "value", ImmutableArray.Create("x"), null, null, default(ImmutableArray<string>), null, attribute, true, (MatchRule)4, false);
