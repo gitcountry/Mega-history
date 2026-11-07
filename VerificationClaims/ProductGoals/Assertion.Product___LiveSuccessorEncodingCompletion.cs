@@ -47,6 +47,7 @@ namespace Mega.Tests.ProductGoals
         //◆  command/trigger/job row one execution can also carry. Chosen to make truncation unlikely, never to
         //◆  replace the completed Evidence page required by VideoRows.
         private const string RowPageItems = "4608";
+        private const string RowPageBytes = "4194304";
 
         //◆ The held-deletion case's own authored labels, distinct from the case above so each selects its own
         //◆ execution by its own attempt label.
@@ -785,7 +786,7 @@ namespace Mega.Tests.ProductGoals
             string execution, string activation, string outcome)
         {
             CommandRun rows = runnerCase.Command(read, "--mega-review", "rows", "--execution", execution,
-                "--activation", activation, "--max-items", RowPageItems, "--max-bytes", "1048576", "--format", "json");
+                "--activation", activation, "--max-items", RowPageItems, "--max-bytes", RowPageBytes, "--format", "json");
             Assert.True(rows.Launch.NormalCompletion && rows.Launch.SingleProcess, rows.Describe());
             Assert.Equal(0, rows.Launch.ExitCode);
             using (JsonDocument document = JsonDocument.Parse(rows.Output))
@@ -818,7 +819,7 @@ namespace Mega.Tests.ProductGoals
         {
             CommandRun rows = runnerCase.Command(read, "--mega-review", "rows", "--execution", execution,
                 "--activation", activation, "--role", role, "--max-items", RowPageItems,
-                "--max-bytes", "4194304", "--format", "json");
+                "--max-bytes", RowPageBytes, "--format", "json");
             Assert.True(rows.Launch.NormalCompletion && rows.Launch.SingleProcess, rows.Describe());
             Assert.Equal(0, rows.Launch.ExitCode);
             using (JsonDocument document = JsonDocument.Parse(rows.Output))
