@@ -1046,12 +1046,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         private static void Eventually(Func<bool> condition, string what)
         {
-            DateTime deadline = DateTime.UtcNow + ArmedTimerClock.Watchdog;
-            while (!condition())
-            {
-                if (DateTime.UtcNow >= deadline) throw new TimeoutException(what);
-                Thread.Sleep(20);
-            }
+            if (!Within(condition)) throw new TimeoutException(what);
         }
 
         //◇ B1 observes the contained members after the Open and after the completed navigation, each on its own held
@@ -2696,13 +2691,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     new RecordingIngress(), TimeProvider.System, () => null);
                 try
                 {
-                    IProviderPage page;
                     ImmutableArray<ProcessRef> members;
                     string code;
                     ProviderDiagnostics diagnostics;
                     Assert.Equal(ProviderStatus.Failed, provider.Open(Terms(), Scope,
                         new SessionRef("exec-provider", "session-1", 1), Cut(Budget), CancellationToken.None,
-                        out page, out members, out code, out diagnostics));
+                        out IProviderPage page, out members, out code, out diagnostics));
                     Assert.Equal("witness-asset-absent", code);
                     Assert.Null(page);
                     Assert.Empty(members);

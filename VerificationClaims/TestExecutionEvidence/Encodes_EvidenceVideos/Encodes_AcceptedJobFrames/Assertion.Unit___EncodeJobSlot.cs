@@ -81,9 +81,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal("C:\\scratch\\first.mp4", slot.ReadActive().ScratchLocator);
             slot.Retain(retried, null);
 
-            IEncodeSession refused;
             Assert.Equal(SlotStanding.OtherAttempt,
-                slot.TryEnter(Job(Execution, "activation-2", "job-1", "attempt-1"), out refused));
+                slot.TryEnter(Job(Execution, "activation-2", "job-1", "attempt-1"), out IEncodeSession refused));
             Assert.Equal(SlotStanding.OtherAttempt,
                 slot.TryEnter(Job(Execution, "activation-1", "job-2", "attempt-1"), out refused));
             Assert.Equal(SlotStanding.OtherAttempt,
