@@ -2,7 +2,7 @@
 
 > Development integration candidate. Focused desktop proofs exist; final release and laptop acceptance are still open.
 
-[PRODUCT.md](PRODUCT.md) is the approved behavior.
+Mega is a Windows browser automation and evidence system for supported Chrome test instructions. [PRODUCT.md](PRODUCT.md) is the approved behavior.
 
 The implementation includes browser automation, process ownership and recovery, background video encoding, structured execution evidence and public review reads. Selected desktop courses exercise real process loss, merged footage and GIGA business flows. This does not establish that every declared test passes, that all runtime profiles fit, or that the receiving laptop is accepted. [Origin](#origin) records historical provenance.
 
