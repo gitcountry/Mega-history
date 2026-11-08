@@ -1,4 +1,4 @@
-//◆ Tests real PageLifecycle and OutstandingOperations with scripted neighbour ports.
+//◆ Tests real PageLifecycle, OutstandingOperations and BoundaryLosses with scripted neighbour ports.
 //◆ Best-known arts: test scope isolation; causal regression controls.
 //◇ Minimal sufficiency: Unit evidence does not claim Box, Pair or real-browser behavior.
 using System;
@@ -2657,6 +2657,52 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(ClosureScope.Execution, disconnect.ClosureScope);
             Assert.Null(disconnect.ClosureTarget);
             Assert.NotNull(disconnect.ClosureBegan);
+        }
+
+        //◆ Direct on BoundaryLosses, not through PageLifecycle: two sessions share an ExecutionId and a
+        //◆  SessionId but differ only by Occurrence, so ExactIdentity.SameSession tells them apart only on that
+        //◆  field. Both are begun, one Begin is repeated, their page closures are recorded in the opposite order,
+        //◆  and one RecordPageClosed is repeated, so a row selected by position or by a partial identity match
+        //◆  (e.g. always the first row, or SessionId alone) returns the wrong sequence, target or began for one of
+        //◆  the two -- which the Assert.Same identity checks below catch, since both sessions' SessionId string is
+        //◆  identical and cannot itself distinguish them.
+        [Fact]
+        public void BoundaryLosses_SelectsTheMatchingRow_AmongTwoSessionsSharingAnExecutionAndSessionId()
+        {
+            var losses = new BoundaryLosses();
+            var sessionA = new SessionRef("exec-shared", "session-shared", 1);
+            var sessionB = new SessionRef("exec-shared", "session-shared", 2);
+            Assert.False(ExactIdentity.SameSession(sessionA, sessionB));
+            var beganA = new ObservationTime(ScriptedHostObservation.Domain, false, 0, 10, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
+            var beganB = new ObservationTime(ScriptedHostObservation.Domain, false, 0, 20, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
+            var repeatBeganA = new ObservationTime(ScriptedHostObservation.Domain, false, 0, 15, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
+            losses.BeginSessionClosure(sessionA, beganA);
+            losses.BeginSessionClosure(sessionB, beganB);
+            losses.BeginSessionClosure(sessionA, repeatBeganA);
+            var receivedB = new ObservationTime(ScriptedHostObservation.Domain, false, 0, 30, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
+            var receivedA = new ObservationTime(ScriptedHostObservation.Domain, false, 0, 40, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
+            long sequenceB = losses.RecordPageClosed(sessionB, receivedB);
+            long sequenceA = losses.RecordPageClosed(sessionA, receivedA);
+            var repeatReceivedB = new ObservationTime(ScriptedHostObservation.Domain, false, 0, 999, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
+            long repeatB = losses.RecordPageClosed(sessionB, repeatReceivedB);
+            Assert.NotEqual(sequenceA, sequenceB);
+            Assert.Equal(sequenceB, repeatB);
+            Assert.Equal(sequenceA, losses.PageClosedSequence(sessionA));
+            Assert.Equal(sequenceB, losses.PageClosedSequence(sessionB));
+            BrowserBoundaryReading reading = losses.Read(0);
+            Assert.Equal(2, reading.Losses.Length);
+            BrowserLoss firstLoss = reading.Losses[0];
+            BrowserLoss secondLoss = reading.Losses[1];
+            Assert.Equal(sequenceB, firstLoss.Sequence);
+            Assert.Same(sessionB, firstLoss.Session);
+            Assert.Equal(ClosureScope.Session, firstLoss.ClosureScope);
+            Assert.Same(sessionB, firstLoss.ClosureTarget);
+            Assert.Same(beganB, firstLoss.ClosureBegan);
+            Assert.Equal(sequenceA, secondLoss.Sequence);
+            Assert.Same(sessionA, secondLoss.Session);
+            Assert.Equal(ClosureScope.Session, secondLoss.ClosureScope);
+            Assert.Same(sessionA, secondLoss.ClosureTarget);
+            Assert.Same(beganA, secondLoss.ClosureBegan);
         }
 
         [Fact]

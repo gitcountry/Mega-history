@@ -22,11 +22,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     {
         private readonly object _gate = new object();
         private readonly List<BrowserLoss> _losses = new List<BrowserLoss>();
-        private readonly List<SessionRef> _closedPages = new List<SessionRef>();
-        private readonly List<long> _closedPageSequences = new List<long>();
+        //◆ each row is the exact BrowserLoss already created for that session's PageClosed; no separate copy.
+        private readonly List<BrowserLoss> _closedPages = new List<BrowserLoss>();
         private readonly List<ProcessRef> _exited = new List<ProcessRef>();
-        private readonly List<SessionRef> _closingSessions = new List<SessionRef>();
-        private readonly List<ObservationTime> _closingBegan = new List<ObservationTime>();
+        //◆ each row is the exact session and observation BeginSessionClosure first latched for it.
+        private readonly List<SessionClosure> _closingSessions = new List<SessionClosure>();
         private long _disconnectSequence;
         private bool _retiring;
         private ObservationTime _retirementBegan;
@@ -39,7 +39,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             lock (_gate)
             {
                 if (_disconnectSequence != 0) return _disconnectSequence;
-                _disconnectSequence = Add(BrowserLossKind.ControlDisconnected, session, null, received, null);
+                _disconnectSequence = Add(BrowserLossKind.ControlDisconnected, session, null, received, null).Sequence;
                 return _disconnectSequence;
             }
         }
@@ -58,10 +58,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             {
                 long kept = PageClosedLocked(session);
                 if (kept != 0) return kept;
-                long sequence = Add(BrowserLossKind.PageClosed, session, null, received, null);
-                _closedPages.Add(session);
-                _closedPageSequences.Add(sequence);
-                return sequence;
+                BrowserLoss closed = Add(BrowserLossKind.PageClosed, session, null, received, null);
+                _closedPages.Add(closed);
+                return closed.Sequence;
             }
         }
 
@@ -139,12 +138,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             if (session == null) throw new ArgumentNullException(nameof(session));
             lock (_gate)
             {
-                foreach (SessionRef closing in _closingSessions)
+                foreach (SessionClosure closing in _closingSessions)
                 {
-                    if (ExactIdentity.SameSession(closing, session)) return;
+                    if (ExactIdentity.SameSession(closing.Session, session)) return;
                 }
-                _closingSessions.Add(session);
-                _closingBegan.Add(began);
+                _closingSessions.Add(new SessionClosure(session, began));
             }
         }
 
@@ -164,7 +162,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        private long Add(BrowserLossKind kind, SessionRef session, ProcessRef participant, ObservationTime received, ObservationTime sourceTime)
+        private BrowserLoss Add(BrowserLossKind kind, SessionRef session, ProcessRef participant, ObservationTime received, ObservationTime sourceTime)
         {
             long sequence = _losses.Count + 1;
             ClosureScope scope = ClosureScope.None;
@@ -179,22 +177,24 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             {
                 for (int at = 0; at < _closingSessions.Count; at++)
                 {
-                    if (!ExactIdentity.SameSession(_closingSessions[at], session) || !BeganBefore(_closingBegan[at], received)) continue;
+                    SessionClosure closing = _closingSessions[at];
+                    if (!ExactIdentity.SameSession(closing.Session, session) || !BeganBefore(closing.Began, received)) continue;
                     scope = ClosureScope.Session;
-                    target = _closingSessions[at];
-                    began = _closingBegan[at];
+                    target = closing.Session;
+                    began = closing.Began;
                     break;
                 }
             }
-            _losses.Add(new BrowserLoss(sequence, kind, session, participant, received, sourceTime, scope, target, began));
-            return sequence;
+            var loss = new BrowserLoss(sequence, kind, session, participant, received, sourceTime, scope, target, began);
+            _losses.Add(loss);
+            return loss;
         }
 
         private long PageClosedLocked(SessionRef session)
         {
             for (int at = 0; at < _closedPages.Count; at++)
             {
-                if (ExactIdentity.SameSession(_closedPages[at], session)) return _closedPageSequences[at];
+                if (ExactIdentity.SameSession(_closedPages[at].Session, session)) return _closedPages[at].Sequence;
             }
             return 0;
         }
@@ -203,6 +203,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         {
             if (began == null || received == null || string.IsNullOrEmpty(began.ClockDomain) || !string.Equals(began.ClockDomain, received.ClockDomain)) return true;
             return began.ReceiptTick <= received.ReceiptTick;
+        }
+
+        //◆ one session's own closure latch: the session and the observation BeginSessionClosure first recorded for it.
+        private sealed class SessionClosure
+        {
+            internal SessionClosure(SessionRef session, ObservationTime began) { Session = session; Began = began; }
+            internal SessionRef Session { get; }
+            internal ObservationTime Began { get; }
         }
     }
 }
