@@ -57,7 +57,8 @@ namespace Mega.Automation.RunnerIntegration
 
         //◆ One fixture execution per FitSharp fixture object, all sharing the given runner's scope. Static,
         //◆  so the entry holds the returned IScriptExecution as an offer its own composition's factory returns
-        //◆  (CHECKS, Supplied capabilities, Entry R4); an instance method's result is not such an offer.
+        //◆  (Guide.Rules___SourceAndTests.md, Supplied capabilities, Entry R4); an instance method's result is not such
+        //◆  an offer.
         internal static IScriptExecution CreateFixture(RunnerComposition runner)
         {
             return FitSharpToRuntimeBox.CreateFixture(runner.Fixture, runner.Processes, runner.Read, runner.Runner);

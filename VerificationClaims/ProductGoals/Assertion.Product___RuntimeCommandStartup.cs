@@ -278,8 +278,8 @@ namespace Mega.Tests.ProductGoals
         //◆ so this case now discriminates WHICH path law rejected the value rather than exit 2 alone, and the
         //◆ same command with the healthy environment still reads.
         //◇ A relative MEGA_DATA_ROOT is refused by StartupPaths.Admit before any read; a NUL-bearing value
-        //◇ cannot be carried through a real Win32 environment block at all (CONVENTIONS: that boundary is
-        //◇ the OS's own, not this process's), so only the relative-path shape is exercised here.
+        //◇ cannot be carried through a real Win32 environment block at all (Guide.Rules___SourceAndTests.md: that
+        //◇ boundary is the OS's own, not this process's), so only the relative-path shape is exercised here.
         //◇ The refused value itself is this case's own text and is deliberately absent from the line: a
         //◇ configured path is never echoed, only the name of the setting that held it.
         [Fact]

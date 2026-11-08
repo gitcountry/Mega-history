@@ -413,8 +413,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         }
 
         //◆ A flat pre-count of every repeatable Review option (roles, availability, window, trigger, session, in
-        //◆ that order), so each is allocated as one fixed-size array instead of a Builder (CONVENTIONS: a pure
-        //◆ kind writes only locals, fresh local arrays and its own fields; never an out/ref parameter).
+        //◆ that order), so each is allocated as one fixed-size array instead of a Builder
+        //◆ (Guide.Rules___SourceAndTests.md: a pure kind writes only locals, fresh local arrays and its own fields;
+        //◆ never an out/ref parameter).
         private static ImmutableArray<int> CountRepeatable(string[] arguments, int from)
         {
             int roles = 0, availability = 0, windows = 0, triggers = 0, sessions = 0;
@@ -575,7 +576,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return text.Length >= 2 && text[0] == '-' && text[1] == '-';
         }
 
-        //◆ A manual absolute-path shape check: drive-rooted or UNC. No System.IO call (CONVENTIONS: parser is pure).
+        //◆ A manual absolute-path shape check: drive-rooted or UNC. No System.IO call
+        //◆ (Guide.Rules___SourceAndTests.md: parser is pure).
         private static bool LooksAbsolute(string path)
         {
             if (path.Length >= 2 && path[0] == '\\' && path[1] == '\\') return true;

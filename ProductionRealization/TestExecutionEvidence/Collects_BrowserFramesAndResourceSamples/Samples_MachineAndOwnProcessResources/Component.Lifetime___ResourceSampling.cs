@@ -151,7 +151,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         }
 
         //◆ The contract is on ISeriesControl. Here: the join is what Retired rests on, because a disposed timer
-        //◆  never establishes that an in-flight admission finished (CONVENTIONS, Activity).
+        //◆  never establishes that an in-flight admission finished (Guide.Rules___SourceAndTests.md, Activity).
         //◆ Order: dispose, join, disclose the held value, account the rest of the closure, compose. The join comes
         //◆  first so a late acceptance is seen before anything is called lost; the held value is disclosed before
         //◆  the closure sweep so its interval is accounted as the unknown custody it actually is, rather than being

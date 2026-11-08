@@ -136,7 +136,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         }
 
         //◆ Admits an existing local physical path, canonicalized once through the owned Mechanism; never creates,
-        //◆ repairs or installs it (CONVENTIONS Admission).
+        //◆ repairs or installs it (Guide.Rules___SourceAndTests.md Admission).
         //◇ No deployment setting names a path-admission budget, so the cut carries no effective bound; a private
         //◇ helper cannot itself read the received clock (MEGA016 scopes that to a declared nonprivate operation).
         private static string RequirePath(IStartupPaths paths, string settingName, bool directory, bool required)

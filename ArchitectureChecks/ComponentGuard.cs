@@ -16,9 +16,9 @@ using Microsoft.CodeAnalysis.Operations;
 namespace Mega.ArchitectureChecks
 {
     //◆ Runs beside BoundaryGuard in every skeleton compilation (same assembly, same attachment and suppression
-    //◆ refusal). Its limits are stated in CHECKS.md: it checks resolved targets and declared shapes, not semantic
-    //◆ purity, aliasing, joins or runtime behaviour. Tests share the runtime/declaration restrictions; their
-    //◆ arrangement markers and effectful setup remain BoundaryGuard/test-standard concerns.
+    //◆ refusal). Its limits are stated in Guide.Rules___SourceAndTests.md: it checks resolved targets and declared
+    //◆ shapes, not semantic purity, aliasing, joins or runtime behaviour. Tests share the runtime/declaration
+    //◆ restrictions; their arrangement markers and effectful setup remain BoundaryGuard/test-standard concerns.
     [DiagnosticAnalyzer(LanguageNames.CSharp)]
     public sealed class ComponentGuard : DiagnosticAnalyzer
     {
@@ -37,7 +37,8 @@ namespace Mega.ArchitectureChecks
         //◆ Mega.Skeleton.targets).
         internal static readonly DiagnosticDescriptor Owed = new DiagnosticDescriptor("OWED001", "Owed member body", "{0}", "Mega.Facts", DiagnosticSeverity.Info, true, customTags: WellKnownDiagnosticTags.NotConfigurable);
 
-        //◆ The one marker catalogue (CONVENTIONS.md). Each marker names one kind; checks below use the kind.
+        //◆ The one marker catalogue (Guide.Rules___SourceAndTests.md). Each marker names one kind;
+        //◆ checks below use the kind.
         private static readonly Dictionary<string, string> KindOfMarker = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "Component.Computation", "Computation" }, { "Component.State", "State" }, { "Component.Protocol", "Protocol" },
@@ -286,7 +287,7 @@ namespace Mega.ArchitectureChecks
                 var creation = thrown as ObjectCreationExpressionSyntax;
                 return creation != null && creation.Initializer == null ? creation : null;
             }
-            //◆ The production owed sentinel: no constructor arguments (CONVENTIONS, Owed bodies).
+            //◆ The production owed sentinel: no constructor arguments (Guide.Rules___SourceAndTests.md, Owed bodies).
             private static bool IsSentinel(SyntaxNode body, SemanticModel model)
             {
                 var creation = SentinelCreation(body);
@@ -372,7 +373,8 @@ namespace Mega.ArchitectureChecks
                 {
                     //◆ A test-owed fact names a declared [Fact]/[Theory] whose whole body is the owed sentinel
                     //◆ (bare or its prescribed message form), separately scoped and kinded from a production owed
-                    //◆ member so existing production consumers of OWED001/owed.json are unaffected (CHECKS.md).
+                    //◆ member so existing production consumers of OWED001/owed.json are unaffected
+                    //◆ (Guide.Rules___SourceAndTests.md).
                     if (m != null && InTests(location.SourceTree) && BoundaryGuard.IsTestMethod(m))
                         foreach (var reference in m.DeclaringSyntaxReferences)
                         {
@@ -783,8 +785,8 @@ namespace Mega.ArchitectureChecks
                     if (tk == "Computation" || tk == "Value" || SameComponent(m.ContainingType, owner)) return null;
                     //◆ A Protocol uses the surfaces it receives through construction or implements: offered (a box or
                     //◆ sibling Contract) or required (its unit's own port). The admitted time rows follow below; the
-                    //◆ rest stays owed (CHECKS.md). The observation a unit's own port returned: its auto-implemented
-                    //◆ getters run no user code (as in the pure kinds).
+                    //◆ rest stays owed (Guide.Rules___SourceAndTests.md). The observation a unit's own port returned:
+                    //◆ its auto-implemented getters run no user code (as in the pure kinds).
                     if (tk == "Required" && AutoGetter(m) && SymbolEqualityComparer.Default.Equals(m.ContainingAssembly, owner.ContainingAssembly)) return null;
                     if ((tk == "Offered" || tk == "Required") && kind == "Protocol" && Received(m, owner)) return null;
                     //◆ A Protocol uses its own unit's invariant owner (State types are internal), whether received or

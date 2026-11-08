@@ -1384,8 +1384,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 + " unknownExcluded: " + (established
                     ? answer.UnknownExcluded.ToString(CultureInfo.InvariantCulture) : "unknown") + "\n");
             WriteSourceText(answer.Source);
-            //◆ Each position is printed qualified by its own stream (CONVENTIONS, Value.Data___Review.cs):
-            //◆ never a bare number that could be misread as one shared coordinate across Commands/Evidence.
+            //◆ Each position is printed qualified by its own stream (Guide.Rules___SourceAndTests.md,
+            //◆ Value.Data___Review.cs): never a bare number that could be misread as one shared coordinate across
+            //◆ Commands/Evidence.
             if (!answer.Timeline.IsDefault)
                 for (int i = 0; i < answer.Timeline.Length; i++)
                 {

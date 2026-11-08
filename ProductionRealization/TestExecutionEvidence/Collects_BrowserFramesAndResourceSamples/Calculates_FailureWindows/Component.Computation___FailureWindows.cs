@@ -155,7 +155,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
             }
 
             //◇ In-place insertion sort over the fresh local array: a pure body may only write a fresh local
-            //◇  array's elements (CHECKS MEGA012), not a parameter's, so this cannot be a separate helper.
+            //◇  array's elements (Guide.Rules___SourceAndTests.md MEGA012), not a parameter's, so this cannot be a
+            //◇  separate helper.
             for (int i = 1; i < count; i++)
             {
                 WindowFact key = distinct[i];
@@ -236,9 +237,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
         }
 
         //◇ Order key: (profile, domain, from, to, windowId). Inputs are small by construction (one execution's
-        //◇  windows); ComponentGuard admits no Array.Sort/Comparer/LINQ target for this pure kind (CHECKS
-        //◇  MEGA012: only ImmutableArray reads/Create, admitted corlib members and pure-kind calls), so the one
-        //◇  stable order is hand-written rather than a library sort.
+        //◇  windows); ComponentGuard admits no Array.Sort/Comparer/LINQ target for this pure kind
+        //◇  (Guide.Rules___SourceAndTests.md MEGA012: only ImmutableArray reads/Create, admitted corlib members and
+        //◇  pure-kind calls), so the one stable order is hand-written rather than a library sort.
         private static bool Less(WindowFact a, WindowFact b)
         {
             int profile = string.Compare(a.ProfileDigest, b.ProfileDigest, StringComparison.Ordinal);

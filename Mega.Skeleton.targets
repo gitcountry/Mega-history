@@ -219,7 +219,8 @@
 
   <!-- A packaged asset that carries MegaPinnedSha256 must be exactly the reviewed bytes, like the pinned package
        references above. A declared asset that is missing, or whose bytes changed, fails the build closed; the
-       architecture guard judges only authored C# and grants such an asset nothing (CHECKS). -->
+       architecture guard judges only authored C# and grants such an asset nothing
+       (Guide.Rules___SourceAndTests.md). -->
   <Target Name="MegaPinnedAssets" BeforeTargets="CoreCompile">
     <ItemGroup>
       <_MegaPinnedAsset Include="@(Content)" Condition="'%(Content.MegaPinnedSha256)' != ''" />
