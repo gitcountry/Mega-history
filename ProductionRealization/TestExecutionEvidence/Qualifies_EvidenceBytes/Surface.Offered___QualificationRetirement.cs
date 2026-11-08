@@ -14,9 +14,9 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
         //◆  Unfinished or Busy); Expired when the cut lapsed before either could be established. A later call answers
         //◆  Retired once the held decode has returned and its context was torn down (Owed then Retired is the healthy
         //◆  progression); an Owed answer is never upgraded without that; repeated calls are safe.
-        //◆ Failed answers a native custody the provider returned but would not release. That answer is not upgraded
-        //◆  or retried by a later call's own cut or token: nothing here claims a later call overrides it. Any
-        //◆  response to that retained native custody is the caller's own media policy, not this member's.
+        //◆ Failed is reported only once the decode owner has joined and native custody is still held after an
+        //◆  unsuccessful release; a later call still checks its own fresh cut and token for expiry or withdrawal
+        //◆  before reporting that standing.
         //◆ Whether a platform decode can stay stuck permanently is an owed real-provider observation, not a promise.
         QualificationRetirement Retire(MonotonicCut cut, CancellationToken cancellation);
     }
