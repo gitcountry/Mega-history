@@ -34,4 +34,4 @@ If an operator clears a known obstruction after the worker has drained, use the 
 
 Final unchanged-candidate reviews, the combined media/process/performance and 18-invocation/three-runner courses, and actual laptop receiving remain separate acceptance gates. The small showcase does not replace them.
 
-Start at [DevelopmentPractice/START.md](DevelopmentPractice/START.md). The task in hand supplies the authorization, writable root and exact freeze; nothing in this repository starts implementation by itself.
+Start at [DevelopmentPractice/START.md](DevelopmentPractice/START.md).

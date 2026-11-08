@@ -1,6 +1,6 @@
 # Build and review procedure
 
-This is the build and review procedure for this repository; it does not itself authorize implementation. The assignment supplies authorization and an exact root/freeze. [PRODUCT.md](PRODUCT.md) owns behavior; source contracts/Blueprint declarations and project references own structure; [CONVENTIONS.md](CONVENTIONS.md), [CHECKS.md](CHECKS.md) and [TEST-STANDARDS.md](TEST-STANDARDS.md) each own their concern. [DevelopmentPractice/START.md](DevelopmentPractice/START.md) is the shared entry.
+This is the build and review procedure for this repository. [PRODUCT.md](PRODUCT.md) owns behavior; source contracts/Blueprint declarations and project references own structure; [CONVENTIONS.md](CONVENTIONS.md), [CHECKS.md](CHECKS.md) and [TEST-STANDARDS.md](TEST-STANDARDS.md) each own their concern. [DevelopmentPractice/START.md](DevelopmentPractice/START.md) is the shared entry.
 
 ## Roles and coherent increments
 
