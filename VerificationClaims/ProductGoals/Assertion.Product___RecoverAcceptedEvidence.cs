@@ -117,26 +117,10 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◇ CAPABILITY REMOVED, law relocated - RecoverAcceptedEvidence_BoundsOneDispatchPassByItsConfiguredBudget_
-        //◇ WhenOnlyThatValueDecidesWhetherOneTraversalCompletes is retired from Product scope here, and nothing
-        //◇ weaker stands in for it. Its whole subject WAS the public configurability of the reconciliation pass
-        //◇ budget: it ran two shared workers over one root of 2000 ordinary folders, both under the same frozen
-        //◇ zero IDLE_MS so the stopping rule was pinned to "stop on the first complete quiet census", differing
-        //◇ in exactly one input - the accepted budget. With a value a traversal finishes inside, the worker
-        //◇ completed one pass, certified the root quiet and exited 0 in LESS than one of those budgets; with the
-        //◇ smallest value the setting admitted, no traversal completed within the observed bound, the worker was
-        //◇ still running when its own Job closed, and the folders it never reached stood exactly as they were.
-        //◇ That budget is now the program's own internal value, so no Product arrangement can vary it and the
-        //◇ comparison is unrepresentable here. The LAW is unchanged and now exists at the dispatcher's own
-        //◇ scope: the focused case RunDispatch_StopsAtAGenuinelyLapsedCut_AndAFreshCutOverTheSamePageThenProgresses
-        //◇ in Assertion.Unit___BoundedWorkDispatch, a controlled cut too small to finish a pass followed by a
-        //◇ healthy pass that does, with nothing settled beyond what the cut pass actually reached.
-        //◇ That file and WorkDispatch/RunDispatchRequest are P09's; this note is the explicit map, and this
-        //◇ removal's acceptance depends on P09's reviewed proof of that equivalent, never on a compile.
-        //◇ Its comparative caveats carry over and must not be softened: the small value's status is comparative,
-        //◇ not a platform guarantee; a platform that ever finishes a pass inside it must make that case FAIL
-        //◇ rather than be weakened or retried; a bounded observation says a worker was still running at a bound,
-        //◇ never that it would never stop; and an exit code after containment is the containment's own.
+        //◇ CAPABILITY REMOVED from Product scope: the reconciliation pass budget is now the program's own
+        //◇ internal value, so no Product arrangement can vary it. The dispatcher's own Unit Fact
+        //◇ RunDispatch_StopsAtAGenuinelyLapsedCut_AndAFreshCutOverTheSamePageThenProgresses tests a lapsed
+        //◇ pass against a healthy fresh pass on the same page, under a controlled clock with no wall-time behavior.
 
         //◆ The exact owned shared worker of this execution's own root is positively identified - image, mode
         //◆ position, subject root, pid and birth, all revalidated through the handle that ends it - and ended
