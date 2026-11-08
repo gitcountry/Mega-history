@@ -1445,7 +1445,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 "the scripted standing of this execution's own staged namespace");
         }
 
-        //◆ The emptied stage shells this caller gave back, in order, with the disposition a case scripts.
+        //◆ The emptied stage shells this caller gave back, in order. The disposition itself is fixed to
+        //◆  Absent; no case scripts anything else here.
         public Disposition RemovePublicationStage(ActivationSnapshot activation, StorageRoot stage,
             string destination, MonotonicCut cut, CancellationToken cancellation)
         {
