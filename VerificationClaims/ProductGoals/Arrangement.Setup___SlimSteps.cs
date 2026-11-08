@@ -44,8 +44,6 @@ namespace Mega.Tests.ProductGoals
         internal static int Run(string runnerImage, string fixtureAssembly, string stepsPath, string reportPath, int stepsBudgetMs)
         {
             string[] steps = File.ReadAllLines(stepsPath);
-            string workersPath, afterPath;
-            bool armed = NextTestReleaseObservation.TryParseAfterRunner(steps, out workersPath, out afterPath);
             var start = new ProcessStartInfo(runnerImage, "-r fitSharp.Slim.Service.Runner " + Quote(fixtureAssembly) + " 1")
             {
                 UseShellExecute = false,
@@ -63,7 +61,6 @@ namespace Mega.Tests.ProductGoals
                 using (Process runner = Process.Start(start))
                 {
                     var budget = Stopwatch.StartNew();
-                    using (var nextRelease = NextTestReleaseObservation.IsNeeded(steps) ? new NextTestReleaseObservation(runner.Id, runnerImage, () => Left(budget, stepsBudgetMs, int.MaxValue), report.Add) : null)
                     using (var heldPayload = HeldPayloadWorkerInterruption.IsNeeded(steps) ? new HeldPayloadWorkerInterruption(runner.Id, runnerImage, () => Left(budget, stepsBudgetMs, int.MaxValue), report.Add, (image, mode, ownedRoot) => KillObservedWorker(image, mode, ownedRoot, exitedMember)) : null)
                     {
                         Exception primary = null;
@@ -73,7 +70,6 @@ namespace Mega.Tests.ProductGoals
                         int? exitCode = null;
                         try
                         {
-                            if (armed) report.Add(NextTestReleaseObservation.ArmedLine(workersPath, afterPath));
                             Task<string> errors = runner.StandardError.ReadToEndAsync();
                             report.Add("runner " + Number(runner.Id) + " " + Number(CreatedTicks(runner.Handle)));
                             Stream input = runner.StandardInput.BaseStream;
@@ -166,12 +162,6 @@ namespace Mega.Tests.ProductGoals
                                         report.Add(KillObservedBrowser(observed, ChildText.Decode(parts[1]), exitedMember));
                                         continue;
                                     }
-                                    if (parts[0] == "next-release-checkpoint")
-                                    {
-                                        if (parts.Length != 3) throw new InvalidDataException("next-release-checkpoint needs a phase and owned report path");
-                                        nextRelease.Checkpoint(ChildText.Decode(parts[1]), ChildText.Decode(parts[2]));
-                                        continue;
-                                    }
                                     if (parts[0] == "hold-payload")
                                     {
                                         if (parts.Length != 5) throw new InvalidDataException("hold-payload needs an owned report path and the case's run, test and attempt labels");
@@ -184,7 +174,6 @@ namespace Mega.Tests.ProductGoals
                                         heldPayload.Interrupt(ChildText.Decode(parts[1]));
                                         continue;
                                     }
-                                    if (parts[0] == "next-release-after-runner") continue;
                                     //◆ One row of the table the next call-table sends; nothing crosses yet. A cell
                                     //◆  is any text but null, because Slim carries no null cell and substituting
                                     //◆  empty text would hide which cell the author meant.
@@ -263,7 +252,6 @@ namespace Mega.Tests.ProductGoals
                         }
                         finally
                         {
-                            if (armed) nextRelease.RunAfterRunner(workersPath, afterPath, primary, fault, exited, exitCode);
                         }
                     }
                 }
