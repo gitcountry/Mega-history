@@ -38,7 +38,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         //◆ One evaluation of one read value. A settled answer is Matched or NotMatched. Everything else is
         //◆  Undecided: an absent value, an exhausted budget, the ceiling reached, or a pattern that turns out
-        //◆  not to compile after all -- none of which is a mismatch, so none can become a negated pass.
+        //◆  not to compile after all.
         public TextPatternDecision Decide(string pattern, string observed, TimeSpan remaining)
         {
             if (pattern == null || observed == null) return TextPatternDecision.Undecided;
