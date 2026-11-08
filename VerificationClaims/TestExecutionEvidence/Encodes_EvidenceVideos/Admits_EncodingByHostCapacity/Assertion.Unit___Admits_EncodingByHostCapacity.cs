@@ -12,8 +12,8 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHostCapacity
 {
-    //◇ Controlled interval inputs (BUILD-PLAYBOOK.md, Test design standards S6): each sample is a value
-    //◇  whose CPU share stands for one real H1 interval. The expected rows are literal, never computed by
+    //◇ Controlled interval inputs (Guide.Procedure___ChangeProofAndReview.md, Test design standards S6): each sample is
+    //◇  a value whose CPU share stands for one real H1 interval. The expected rows are literal, never computed by
     //◇  the subject's comparisons. Terms are start below 50, pause at 80 unless a case names others; max
     //◇  output 1000 bytes.
     public sealed class Admits_EncodingByHostCapacityUnitTest
