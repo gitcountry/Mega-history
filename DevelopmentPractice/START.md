@@ -15,7 +15,7 @@ Use this entry, then read only the relevant authorities:
 | How work advances and is reviewed | [BUILD-PLAYBOOK.md](../BUILD-PLAYBOOK.md) |
 | Actual local commands and proof limits | [COMMAND-ROUTE.md](COMMAND-ROUTE.md) |
 
-For an authorized owner-local code/regression change, use [mega-change-one-responsibility](AgentSkills/mega-change-one-responsibility/SKILL.md). For an independent coherent freeze or consequential contract/oracle change, use [mega-review-responsibility-freeze](AgentSkills/mega-review-responsibility-freeze/SKILL.md). This is repository-local guidance; each assignment still needs its own scoped verification and independent review.
+For an authorized owner-local code/regression change, follow [BUILD-PLAYBOOK.md](../BUILD-PLAYBOOK.md) directly. For an independent coherent freeze or consequential contract/oracle change, use [mega-review-responsibility-freeze](AgentSkills/mega-review-responsibility-freeze/SKILL.md). This is repository-local guidance; each assignment still needs its own scoped verification and independent review.
 
 A local implementation change that respects its contracts is ordinary work. A changed guarantee, owner, capability/dependency, component profile or test oracle is reviewed before dependents rely on it. If the available inputs cannot establish a promised fact, preserve uncertainty and resolve the contract; do not make the fixture invent it. A stable name or green compiler result cannot approve semantic drift.
 
