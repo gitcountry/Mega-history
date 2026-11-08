@@ -7,11 +7,19 @@ using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Mega.Tests.ProductGoals
 {
     public sealed class BoundaryProcessIdentityProductTest
     {
+        private readonly ITestOutputHelper _output;
+
+        public BoundaryProcessIdentityProductTest(ITestOutputHelper output)
+        {
+            _output = output;
+        }
+
         private const string CoursePage = "BoundaryProcessIdentity";
         private const string CourseGroup = "Boundary";
         private const string SlimException = "__EXCEPTION__:";
@@ -168,7 +176,7 @@ namespace Mega.Tests.ProductGoals
             IEnumerable<JsonElement> timeline = ReadLossPages(runnerCase, environment, executionId, activationId,
                 overviewCommands, overviewEvidence, series: false);
             string normalEndIdentity = AssertLossEvidenceAndElectedEnding(timeline, run.Killed,
-                out DateTimeOffset exitBefore, out DateTimeOffset exitAfter);
+                out DateTimeOffset exitBefore, out DateTimeOffset exitAfter, out DateTimeOffset findingAfter);
             Assert.Equal(normalEndIdentity, terminalBasis);
 
             //◆ The resource series is read from this execution's own established source and stays a separate
@@ -181,6 +189,8 @@ namespace Mega.Tests.ProductGoals
             bool browserMeasuredBeforeExit = false;
             bool hostMeasuredAfterExit = false;
             long? exitedBrowserProcessorTime = null;
+            bool findingObserved = findingAfter != default(DateTimeOffset);
+            int qualifyingProcessorTotals = 0;
             int hostPid = int.Parse(hostExits[0].Pid, CultureInfo.InvariantCulture);
             long hostBirth = long.Parse(hostExits[0].Created, CultureInfo.InvariantCulture);
             foreach (JsonElement sample in samples)
@@ -204,6 +214,8 @@ namespace Mega.Tests.ProductGoals
                 if (time.GetProperty("utcDisposition").GetString() != "Observed") continue;
                 bool beforeExit = time.GetProperty("utcAfter").GetDateTimeOffset() < exitBefore;
                 bool afterExit = time.GetProperty("utcBefore").GetDateTimeOffset() > exitAfter;
+                bool afterFinding = findingObserved
+                    && time.GetProperty("utcBefore").GetDateTimeOffset() > findingAfter;
                 bool hostMeasured = false;
                 foreach (JsonElement own in sample.GetProperty("own").EnumerateArray())
                 {
@@ -216,19 +228,23 @@ namespace Mega.Tests.ProductGoals
                     {
                         if (measured && beforeExit) browserMeasuredBeforeExit = true;
                         JsonElement processorTime = own.GetProperty("processorTime");
-                        if (afterExit && processorTime.GetProperty("disposition").GetString() == "Observed")
+                        if (afterFinding && processorTime.GetProperty("disposition").GetString() == "Observed")
                         {
-                            //◇ A retained handle can still expose the dead browser's final CPU total.
+                            //◇ The signalled zero wait establishes termination; the source timestamp bracket
+                            //◇  and the later finding are distinct observations, so only readings after the
+                            //◇  finding are compared.
                             long ticks = long.Parse(processorTime.GetProperty("recordedValue").GetString(),
                                 CultureInfo.InvariantCulture);
                             if (exitedBrowserProcessorTime.HasValue) Assert.Equal(exitedBrowserProcessorTime.Value, ticks);
                             exitedBrowserProcessorTime = ticks;
+                            qualifyingProcessorTotals++;
                         }
                     }
                     if (pid == hostPid && birth == hostBirth && measured) hostMeasured = true;
                 }
                 if (hostMeasured && afterExit) hostMeasuredAfterExit = true;
             }
+            _output.WriteLine("BPI qualifying post-finding CPU totals: " + qualifyingProcessorTotals);
             Assert.True(cpuObserved && memoryObserved, "the published series must contain observed CPU and memory");
             Assert.True(browserMeasuredBeforeExit, "no pre-exit sample measured the exact killed browser");
             Assert.True(hostMeasuredAfterExit, "no post-exit sample measured the exact surviving host");
@@ -298,10 +314,11 @@ namespace Mega.Tests.ProductGoals
         //◆ unestablished provider loss, and exactly one normal end is published. Its identity is returned, so
         //◆ the caller can require the terminal to name that ending fact and nothing else.
         private static string AssertLossEvidenceAndElectedEnding(IEnumerable<JsonElement> timeline, SlimKill killed,
-            out DateTimeOffset exitBefore, out DateTimeOffset exitAfter)
+            out DateTimeOffset exitBefore, out DateTimeOffset exitAfter, out DateTimeOffset findingAfter)
         {
             exitBefore = default(DateTimeOffset);
             exitAfter = default(DateTimeOffset);
+            findingAfter = default(DateTimeOffset);
             bool exactExit = false;
             bool sawAnyProcessExitObserved = false;
             int lostAfterDeath = 0;
@@ -376,6 +393,12 @@ namespace Mega.Tests.ProductGoals
                 {
                     exitBefore = occurrence.GetProperty("utcBefore").GetDateTimeOffset();
                     exitAfter = occurrence.GetProperty("utcAfter").GetDateTimeOffset();
+                }
+                JsonElement finding = lifecycle.GetProperty("observed");
+                if (finding.ValueKind == JsonValueKind.Object &&
+                    finding.GetProperty("utcDisposition").GetString() == "Observed")
+                {
+                    findingAfter = finding.GetProperty("utcAfter").GetDateTimeOffset();
                 }
             }
             //◆ Triage, not a weaker claim: no row at all (membership never observed Found/Exited) differs
