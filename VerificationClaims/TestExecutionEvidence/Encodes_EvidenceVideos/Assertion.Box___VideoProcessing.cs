@@ -54,14 +54,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
             try
             {
                 answer = job.Offer.Processing.ProcessVideo(job.Request, CancellationToken.None);
-                if (answer != null && answer.VerifiedOutput != null)
-                {
-                    byte[] produced = File.ReadAllBytes(answer.VerifiedOutput.Locator);
-                    producedLength = produced.Length;
-                    using (var hash = new SHA256Managed())
-                        producedDigest = BitConverter.ToString(hash.ComputeHash(produced))
-                            .Replace("-", string.Empty).ToLowerInvariant();
-                }
+                ReadProduced(answer, out producedLength, out producedDigest);
                 framesRemain = File.Exists(job.FirstFramePath) && File.Exists(job.SecondFramePath);
             }
             finally
@@ -70,22 +63,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
                 retirement = job.RetireAndRelease();
             }
 
-            Assert.NotNull(answer);
-            Assert.Equal(VideoProcessingStatus.Verified, answer.Status);
-            Assert.Equal(VideoPendingReason.None, answer.Pending);
-            Assert.Null(answer.IrrecoverableReason);
-            //◇ Verified certifies the candidate only: nothing was removed, published or completed here.
-            Assert.Null(answer.Scratch);
-            Assert.NotNull(answer.VerifiedOutput);
+            AssertVerifiedCandidate(answer, job.Request.Specification.MaxVideoBytes,
+                producedLength, producedDigest);
             Assert.Equal(job.Request.ScratchLocator, answer.VerifiedOutput.Locator);
             Assert.StartsWith(job.ScratchRoot, answer.VerifiedOutput.Locator, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain(job.SourceRoot, answer.VerifiedOutput.Locator, StringComparison.OrdinalIgnoreCase);
-            //◇ The returned binding is this case's own independent read of the produced bytes.
-            Assert.NotNull(answer.VerifiedOutput.Content);
-            Assert.True(producedLength > 0);
-            Assert.Equal(producedLength, answer.VerifiedOutput.Content.Length);
-            Assert.Equal(producedDigest, answer.VerifiedOutput.Content.Sha256.ToLowerInvariant());
-            Assert.True(producedLength <= job.Request.Specification.MaxVideoBytes);
             //◇ The accepted source frames are still there: a verified candidate deletes no input.
             Assert.True(framesRemain);
             //◆ Only an actual join retires, and only then are this scenario's own files releasable.
