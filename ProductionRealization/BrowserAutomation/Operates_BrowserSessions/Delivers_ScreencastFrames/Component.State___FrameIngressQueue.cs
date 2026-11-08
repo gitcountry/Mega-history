@@ -10,8 +10,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
 {
     internal enum BindAnswer { Bound, AlreadyBound, OtherExecution, Closed }
 
-    //◆ exactly two JPEG slots, the one unadmitted candidate and the one selected frame awaiting its sink
-    //◆  offer, plus three fixed-size summaries: Provider Ordinary, Ingress Ordinary and Ingress Cutoff. A claimed
+    //◆ the one unadmitted candidate and the one selected frame awaiting its sink offer, plus three
+    //◆  fixed-size summaries: Provider Ordinary, Ingress Ordinary and Ingress Cutoff. A claimed
     //◆  candidate occupies neither slot and is accounted as a claim: it is neither buffered, admitted nor lost until
     //◆  Admit answers. The classification, selection and custody duties have their home at IFrameIngress;
     //◆  UnorderedCutoff contributes only to Cutoff and never widens an earlier Full/Oversize loss envelope. Only with
