@@ -17,7 +17,15 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
         public const string Mp4V1RuleId = "mp4-mega-encoder-layout-v1";
     }
 
-    public enum VideoPendingReason { None, Cpu, Disk, EncoderBusy, Sharing, IoFailure, Unknown, NativeTail }
+    //◆ AttemptEnded is one attempt's own custody, and nothing else: that attempt's native session reached a
+    //◆  terminal ending, its own scratch has an ESTABLISHED absence, its exclusion hold is back with the port
+    //◆  that granted it, and the answering unit retains no session, slot or turn of it. Nothing acts.
+    //◆ It states nothing about the JOB: no verified output, no irrecoverable cause and no claim about a later
+    //◆  attempt. The job is still Pending, and its standing is authored only where a terminal fact is recorded.
+    //◆ What a caller may do with it, and only with it: drop a reservation it holds for THAT job's attempt. An
+    //◆  unconfirmed scratch removal is NOT this reason - it keeps the narrower thing owed and says Unknown -
+    //◆  and NativeTail keeps its own meaning, a possibly acting call whose tail is retained.
+    public enum VideoPendingReason { None, Cpu, Disk, EncoderBusy, Sharing, IoFailure, Unknown, NativeTail, AttemptEnded }
 
     public enum CleanupOutcome { Removed, AlreadyAbsent, Remaining, RemovalUnconfirmed }
 

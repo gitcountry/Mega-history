@@ -71,7 +71,14 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         EncodeOutcome Finalize(MonotonicCut cut, CancellationToken cancellation);
         EncodeOutcome Abandon(MonotonicCut cut, CancellationToken cancellation);
     }
-    internal enum EncodeStatus { Started, Finalized, Abandoned, Failed, StartupFailed, Expired, Unfinished, Busy, Unavailable }
+    //◆ Unresumable is this SESSION's own observation about itself and nothing else: a fault it already
+    //◆  established refuses every later slice and every finalize of it, so this exact session can produce no
+    //◆  more output, whatever the cause was. It is NOT in the ENDED list above: the session is still live, still
+    //◆  holds this owner's live-session slot, and its ending is still owed through Abandon.
+    //◆ It states nothing about the accepted media, claims no irrecoverable transformation, and promises nothing
+    //◆  about a later attempt of the same job on a fresh session. Unavailable keeps its own meaning: a refusal
+    //◆  this session did not latch, which the SAME session may still get past.
+    internal enum EncodeStatus { Started, Finalized, Abandoned, Failed, StartupFailed, Expired, Unfinished, Busy, Unavailable, Unresumable }
 
     internal sealed class EncodeSlice
     {

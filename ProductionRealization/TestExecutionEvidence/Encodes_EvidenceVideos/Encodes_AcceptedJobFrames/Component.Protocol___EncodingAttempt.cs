@@ -56,7 +56,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
         //◆ Nothing: no slice has reported the whole timeline written. Written: one did, so finalize is the
         //◆  next operation. Finalized: a finalize answered Finalized, so the verification decode is.
-        private enum EstablishedPhase { Nothing, Written, Finalized }
+        //◆ Ending: this attempt's own session reported that it cannot resume, so this attempt OWES that
+        //◆  session's ending and the exact next operation is its Abandon - never another slice or finalize,
+        //◆  which the native owner refuses Busy while it reserves that ending's own reply, and never a second
+        //◆  Begin. It is recorded before any ending is submitted and cleared only where custody ends.
+        private enum EstablishedPhase { Nothing, Written, Finalized, Ending }
 
         internal EncodingAttempt(IEncoder encoder, IEncodingAdmission admission, IHostObservation observation,
             EncodeJobSlot slot, TimeProvider time)
@@ -134,6 +138,21 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
             if (_discardVerdict != null) return ContinueDiscard(held, session, cut, cancellation);
 
+            //◆ An owed ending is this attempt's own cleanup, not new encoding, so it is resumed here beside an
+            //◆  owed removal and ahead of any measurement, admission, acquisition or opening: no capacity
+            //◆  decision may postpone the ending of a session that is still holding this owner's one live slot.
+            //◆ An owed REMOVAL answers first, above: that ending already happened, and only this attempt's own
+            //◆  scratch is still owed, so the ending is never submitted twice.
+            //◆ Null means the one thing declared in EndOwedSession: the ending answered Finalized, which is no
+            //◆  owed ending at all, so the ordinary course judges the bytes it says exist.
+            if (_established == EstablishedPhase.Ending)
+            {
+                if (session == null)
+                    return Keep(held, session, Answer(VideoProcessingStatus.Uncertain, VideoPendingReason.None));
+                VideoProcessingAnswer owed = EndOwedSession(held, session, cut, cancellation);
+                if (owed != null) return owed;
+            }
+
             ImmutableArray<TimelineInterval> represented = EncodeTimeline.Represented(held.Windows);
             if (represented.IsDefault)
                 return EndByCustody(held, session, Answer(VideoProcessingStatus.Refused, VideoPendingReason.None));
@@ -200,6 +219,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 if (slice.Status == EncodeStatus.Failed)
                     return Discard(held, session, Broken("the encoder rejected this attempt's accepted frames"),
                         cut, cancellation);
+                if (slice.Status == EncodeStatus.Unresumable) return EndNow(held, session, cut, cancellation);
                 if (slice.Status != EncodeStatus.Started && slice.Status != EncodeStatus.Finalized)
                     return Keep(held, session, Reported(slice.Status));
                 //◆ The one fact that establishes this phase: a slice that actually reported the whole
@@ -230,6 +250,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 if (closed.Status == EncodeStatus.Failed)
                     return Discard(held, session, Broken("the encoder rejected this attempt's accepted frames"),
                         cut, cancellation);
+                if (closed.Status == EncodeStatus.Unresumable) return EndNow(held, session, cut, cancellation);
                 if (closed.Status != EncodeStatus.Finalized) return Keep(held, session, Reported(closed.Status));
                 _established = EstablishedPhase.Finalized;
             }
@@ -262,6 +283,24 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         {
             _slot.Retain(held, session);
             return answer;
+        }
+
+        //◆ Records the ONE ending this attempt owes in its own phase, BEFORE anything is submitted, and then
+        //◆  submits it in this same entered turn. The record is what makes a lapsed, late or escaped reply
+        //◆  resumable: a later pass asks the EXACT same operation, which is the only one the native owner
+        //◆  admits while it reserves that operation's own reply, instead of one it would refuse Busy.
+        //◆ Submitting here rather than on a later pass is not an optimisation of this unit: while this
+        //◆  session is live it holds the owner's one live-session slot, and every job of every OTHER caller is
+        //◆  refused Busy for exactly as long as that lasts.
+        //◆ Null from the ending means the one thing EndOwedSession declares it can mean - the session reported
+        //◆  Finalized, so the phase is that, this unit retains the attempt, and the next turn's verification
+        //◆  decode judges the bytes it says exist. Nothing is claimed about them here.
+        private VideoProcessingAnswer EndNow(EncodeJob held, IEncodeSession session, MonotonicCut cut,
+            CancellationToken cancellation)
+        {
+            _established = EstablishedPhase.Ending;
+            return EndOwedSession(held, session, cut, cancellation)
+                ?? Keep(held, session, Answer(VideoProcessingStatus.Pending, VideoPendingReason.Unknown));
         }
 
         //◆ Ends this turn and this attempt's custody together: the hold goes back to the port that granted
@@ -302,6 +341,51 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return Finish(held, answer);
         }
 
+        //◆ Submits, or resumes, the ONE ending this attempt owes, on the exact session that owes it. The cut is
+        //◆  read first, because an elapsed or withdrawn caller submits nothing and leaves the ending owed
+        //◆  rather than abandoning it.
+        //◆ Custody ends only on an answer that really ended the session, so a Busy, Expired, Unfinished,
+        //◆  absent or escaped reply keeps this exact attempt, this exact session and this exact phase, and
+        //◆  releases and discards nothing underneath the native work.
+        //◆ Only the endings this session's own contract calls ENDED are taken as one (Surface.Required
+        //◆  ___Encoder: "A returned Finalized, Abandoned, Failed or StartupFailed is an ENDED job session"),
+        //◆  and each is taken for exactly what it states:
+        //◆  - Abandoned is the ending this attempt asked for. This session is over and this attempt's own
+        //◆    partial scratch goes with it; the JOB is judged nowhere here. It returns to pending with this
+        //◆    attempt's own custody as the reason, so a later attempt may be admitted under the durable
+        //◆    identity rules its own caller keeps, and nothing claims that attempt will or will not succeed;
+        //◆  - Failed is a positive contradiction of this attempt's accepted frames, which is this unit's
+        //◆    existing irrecoverable record for that, word for word;
+        //◆  - Finalized states that this session actually completed its output. Nothing irrecoverable and no
+        //◆    success is claimed from it: the owed ending is discharged, the phase becomes exactly what that
+        //◆    answer established, and the ordinary verification decode judges the real bytes;
+        //◆  - StartupFailed cannot be established by an ending of an already opened session, so it claims
+        //◆    nothing here and is reported as the one unavailability that route reports.
+        private VideoProcessingAnswer EndOwedSession(EncodeJob held, IEncodeSession session, MonotonicCut cut,
+            CancellationToken cancellation)
+        {
+            VideoProcessingAnswer stopped = Ended(cut, cancellation);
+            if (stopped != null) return Keep(held, session, stopped);
+            EncodeOutcome owed = session.Abandon(cut, cancellation);
+            if (owed == null)
+                return Keep(held, session, Answer(VideoProcessingStatus.Uncertain, VideoPendingReason.None));
+            if (owed.Status == EncodeStatus.Finalized)
+            {
+                _established = EstablishedPhase.Finalized;
+                return null;
+            }
+            if (owed.Status == EncodeStatus.Failed)
+                return Discard(held, session, Broken("the encoder rejected this attempt's accepted frames"),
+                    cut, cancellation);
+            if (owed.Status != EncodeStatus.Abandoned) return Keep(held, session, Reported(owed.Status));
+            //◆ The ending this attempt asked for actually happened. What this answer states is this attempt's
+            //◆  own custody and nothing else: its session is over, its own partial scratch goes with it, and
+            //◆  the JOB is judged nowhere here. Discard resolves the scratch first, and only an ESTABLISHED
+            //◆  absence keeps this reason - an unconfirmed removal says Unknown and keeps the narrower thing owed.
+            return Discard(held, session,
+                Answer(VideoProcessingStatus.Pending, VideoPendingReason.AttemptEnded), cut, cancellation);
+        }
+
         //◆ Ends this turn after attempting removal of this attempt's own scratch output, which is never an
         //◆  accepted input. Remaining or an escaped answer retains custody. RemovalUnconfirmed reports
         //◆  unresolved disk cleanup after native custody ended, so the next attempt can proceed.
@@ -323,11 +407,21 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 if (removal == CleanupOutcome.Remaining)
                     return Keep(held, session, new VideoProcessingAnswer(VideoProcessingStatus.Pending, null,
                         VideoPendingReason.NativeTail, null, removal));
-                verdict = new VideoProcessingAnswer(verdict.Status, null, verdict.Pending,
+                verdict = new VideoProcessingAnswer(verdict.Status, null, Disposed(verdict.Pending, removal),
                     verdict.IrrecoverableReason, removal);
                 _discardVerdict = verdict;
             }
             return Finish(held, verdict);
+        }
+
+        //◆ An ended attempt whose own scratch absence is established reports its custody as ended; one whose
+        //◆  removal the surface could not confirm leaves that exact narrower thing owed and says only Unknown,
+        //◆  because a file that may still stand under this attempt's own locator is something of it retained.
+        //◆ Every other reason is returned untouched: this decides one value and classifies nothing else.
+        private static VideoPendingReason Disposed(VideoPendingReason reason, CleanupOutcome removal)
+        {
+            return reason == VideoPendingReason.AttemptEnded && removal == CleanupOutcome.RemovalUnconfirmed
+                ? VideoPendingReason.Unknown : reason;
         }
 
         private CleanupOutcome RemoveDiscardScratch(EncodeJob held, MonotonicCut cut, CancellationToken cancellation)
