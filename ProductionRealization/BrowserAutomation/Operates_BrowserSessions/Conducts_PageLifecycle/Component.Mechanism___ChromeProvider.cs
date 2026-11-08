@@ -171,7 +171,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private long _consoleDroppedFolded;
         private long _consoleDroppedBytesFolded;
         private bool _consoleCountsExactFolded = true;
-        private ProcessRef _root;
         private OwnedScope _scope;
         private Task _observing;
 
@@ -424,7 +423,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (result.Status == LaunchStatus.Failed || result.Status == LaunchStatus.Refused) return ProviderStatus.Failed;
                 return result.Status == LaunchStatus.Expired ? ProviderStatus.Expired : ProviderStatus.Unknown;
             }
-            lock (_gate) _root = result.Process;
             members = ImmutableArray.Create(result.Process);
             string endpoint;
             ProviderStatus found = ReadEndpoint(profile, result.Process, cut, cancellation, out endpoint, out providerCode);
@@ -2423,7 +2421,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             private bool _crashed;
             private Task _close;
             private SessionRef _session;
-            private FrameBounds _bounds;
             private ICDPSession _cast;
             private bool _reserved;
             private bool _castClosed;
@@ -2806,7 +2803,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     {
                         _reserved = true;
                         _session = session;
-                        _bounds = bounds;
                         closing = _closing || _castClosed || _owner._retired;
                         if (closing) _castClosed = true;
                     }
