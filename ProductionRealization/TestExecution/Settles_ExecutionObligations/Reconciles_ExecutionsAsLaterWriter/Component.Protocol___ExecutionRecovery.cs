@@ -43,9 +43,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆  here, because no truthful answer exists without it and that composition never omits one. The frame
         //◆  cleanup is one of them: RuntimeHostComposition.CreateWorker always passes CaptureBox.CreateCleanup,
         //◆  no shipping route omits it, and test convenience is not a supported omission.
-        //◆ The cleanup is reached from retirement only, where a prior native retirement of both dependent
-        //◆  owners is actually established, and its promised membership is built and dropped inside that one
-        //◆  call. No membership is kept for a later pass or retirement.
         //◆ The configured publication destination is retained but NOT required: an unconfigured destination
         //◆  is this execution's own real omitted capability, not a construction doubt, exactly as a mode that
         //◆  never publishes to a namespace never acquires one.
@@ -195,12 +192,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆ No job is formed unless an observed CaptureClosure names an established window set and every window
         //◆  it names was actually read. Zero windows, an unclosed capture, a partial or conflicting window set
         //◆  and an unestablished union all form nothing: none of them is an empty healthy job set.
-        //◆ An exact retry converges: a job this prefix already holds durably is not appended again, and the
-        //◆  record's own Existing answer is accepted as committed.
         //◇ One fact is requested per page, so no page allocates the whole prefix. The window and job references
         //◇ this fold keeps still grow with the accepted row count, bounded only by that prefix's own
-        //◇ LastSequence; no quota, cache or row cap is invented to hide that, and the actual cost is measured
-        //◇ against a real record rather than assumed here.
+        //◇ LastSequence; no quota, cache or row cap is invented to hide that.
         private ReconcileAnswer Classified(ExecutionBinding binding, IRecordControl control, IRecordWork work,
             RecordOpenAnswer opened, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -432,8 +426,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         }
 
         //◆ The position of that exact job among the progress rows this walk has seen, or -1.
-        //◇ A linear scan of this walk's own rows, bounded by the prefix's declared row count. It is a per-row
-        //◇ rescan of what this pass already read, never a read of the record.
         private static int IndexOfJob(JobProgress[] rows, int count, string jobId)
         {
             for (int i = 0; i < count; i++)
@@ -1027,7 +1019,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
 
         //◆ The accepted fact under that exact identity is the authority for a worker with no memory of
         //◆  authoring it, so its own first observation is reused instead of a newer instant.
-        //◇ A linear scan of the rows this pass already folded; it reads nothing from the record.
         private static LifecycleFact LifecycleOf(FoldedCommands folded, string identity)
         {
             int rows = folded.Lifecycle.IsDefault ? 0 : folded.Lifecycle.Length;
@@ -1114,18 +1105,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆  allow: resume the media of a job that already published an output, reclaim the inputs an accepted
         //◆  completion stands in for, assess completeness through the shared pure assessor, finalize on that
         //◆  assessment, then publish the exact final pair.
-        //◆ Every arm reads only the facts the one Commands and the one Evidence walk already folded, so no
-        //◆  record is copied whole and no stream is read a second time. Those folded rows ARE rescanned per
-        //◆  row, by the linear lookups this operation's own header discloses.
+        //◆ Every arm reads only what the one Commands and the one Evidence walk folded (see this operation's
+        //◆  own header for the cost of those per-row rescans).
         //◆ A pass that appended anything to Evidence does NOT finalize: Finalized binds the stable Evidence
         //◆  prefix, and the prefix this pass read no longer describes the stream it just grew. It answers
         //◆  Pending and the next pass binds the prefix it actually reads. Each pass therefore makes one bounded
         //◆  step of real progress and a later pass settles; nothing is deferred forever and nothing is faked.
-        //◆ Outcomes: Settled means the facts are reconciled, finalized and published. Pending with
-        //◆  NativeCustodyOwed names the exact arm still owed. A record's own refusal, expiry or cancellation is
-        //◆  reported as itself.
-        //◆ An arm whose only missing input is a cause no pass of this worker can record answers Unavailable
-        //◆  under that SAME named owed set: it stays owed in the record, and nothing is elected or deferred.
         //◆ The configured publication's own failure never changes the verified local standing: the two scopes
         //◆  are separate recorded facts, and a foreign target is never overwritten or repaired.
         //◆ `disclosed` is what the participant identity evidence could not establish. It travels in this
@@ -1304,8 +1289,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             //◆  never be recorded at all and this execution's premature deficit would stand for ever.
             //◆ The assessor's Established says its own scan and probe facts were established; it does not say
             //◆  this execution's accepted materialization is finished, so it is not that question's answer.
-            //◆ A terminal deficit DOES finalize: an Irrecoverable job and a recorded gap are settled facts, and
-            //◆  the assessor discloses them as Owed or Degraded. Only unfinished work waits.
             //◇ Read from this pass's own folded rows, not from the owed reason text: a prose flag is not a gate.
             //◇ A record already finalized is past this gate, so its publication still converges.
             string materializing;
@@ -1477,8 +1460,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆ Nothing is invented. No live normal end is claimed, no process death and no exit instant: this is
         //◆  one closure fact carrying the EXACT accepted terminal basis the facts already elected, authored by
         //◆  a positively exclusive later writer, and the record's own guard is untouched.
-        //◇ Its identity is deterministic from this execution under one fixed purpose, so an exact retry
-        //◇ answers Existing instead of appending twice.
         private ReconcileAnswer Closed(ExecutionBinding binding, IRecordControl control, IRecordWork work,
             FoldedCommands folded, TerminalBasis basis, ObservationTime stamp, MonotonicCut cut,
             CancellationToken cancellation)
@@ -1786,8 +1767,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             string scratch;
             if (!_custody.TryReadAttempt(binding, job.JobId, out attemptId, out scratch))
             {
-                //◆ This worker's own exact identity, read from the process reader, never guessed, matched by name
-                //◆  or inherited from the dead owner whose attempt this record may still name.
+                //◇ Never inherited from the dead owner whose attempt this record may still name (see Worker).
                 ProcessRef worker = Worker(binding);
                 if (worker == null)
                 {
@@ -2056,7 +2036,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆  over them seals nothing that could still be written.
         //◆ Anything else is work in flight or work never started — a deferred encode, an attempt that may still
         //◆  be acting, an unestablished verification, a candidate that changed while it was read, or a missing
-        //◆  collaborator. None of it may be sealed, because the seal would make its own completion unwritable.
+        //◆  collaborator. None of it may be sealed.
         //◇ Read from this pass's own folded rows only. The owed reason text is a disclosure, never the gate.
         private bool Unfinished(ExecutionBinding binding, FoldedEvidence evidence, ImmutableArray<VideoJob> jobs,
             out string materializing)
@@ -2140,7 +2120,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
 
         //◆ Whether any frame of these windows is actually eligible to be removed now, so a job with nothing to
         //◆  reclaim neither confirms its output nor touches anything.
-        //◇ The same bounded per-row scan the removal loop itself performs, over this pass's own folded rows.
         private static bool AnyReclaimable(FoldedEvidence evidence, ImmutableArray<VideoJob> jobs,
             ImmutableArray<WindowFact> owned)
         {
@@ -2172,7 +2151,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         }
 
         //◆ Whether this prefix already holds that exact artifact id, so an exact retry records it once.
-        //◇ A linear scan of the artifact rows this pass already read; it reads nothing from the record.
         private static bool AlreadyQualified(FoldedEvidence evidence, string artifactId)
         {
             return ArtifactOf(evidence, artifactId) != null;
@@ -2181,7 +2159,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆ The artifact this execution's own prefix durably holds under that exact identity, or null. It is the
         //◆  authority for a worker that has no memory of authoring it: the recorded fact, with its own
         //◆  observation, rather than the same fact authored a second time under a newer instant.
-        //◇ Read from the rows this pass already folded. No second record read and nothing kept.
         private static QualifiedArtifact ArtifactOf(FoldedEvidence evidence, string artifactId)
         {
             int rows = evidence.Artifacts.IsDefault ? 0 : evidence.Artifacts.Length;
@@ -2196,7 +2173,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
 
         //◆ Whether a job that has not reached an accepted completion still names that exact frame, so one
         //◆  completed job never reclaims an input another job still needs.
-        //◇ Bounded by this pass's own folded jobs, windows and frames; no record read and no key rescan.
         private static bool PendingJobNeeds(FoldedEvidence evidence, ImmutableArray<VideoJob> jobs,
             FrameReference frame)
         {
@@ -2672,15 +2648,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             ImmutableArray<ExecutionBinding> retained = _custody.ReadBindings();
             bool owed = false;
             bool mediaFailed = false;
-            //◆ The record close follows its dependent native owners: the encoder owns work that reads this
-            //◆  execution's own inputs and writes its own outputs, so its global retirement is asked first and
-            //◆  an unretired answer keeps this retirement owed. This is the ONLY place that global retirement
-            //◆  belongs; no ordinary job pass ever asks for it.
+            //◇ The encoder owns work that reads this execution's own inputs and writes its own outputs, so the
+            //◇ record close follows it. This is the ONLY place that global retirement belongs; no job pass asks.
             VideoRetirement videoEnded = _videoRetirement.Retire(cut, cancellation);
             mediaFailed = videoEnded?.Status == VideoRetirementStatus.Failed;
             if (!mediaFailed && videoEnded?.Status != VideoRetirementStatus.Retired) owed = true;
-            //◆ Qualification retirement is this process's own shutdown too, never one still's business: from the
-            //◆  first call no new decode starts, and an unretired answer keeps this retirement owed.
+            //◆ From the first call no new decode starts.
             QualificationRetirement qualificationEnded = _qualificationRetirement.Retire(cut, cancellation);
             if (qualificationEnded == QualificationRetirement.Failed) mediaFailed = true;
             else if (qualificationEnded != QualificationRetirement.Retired) owed = true;
@@ -2756,8 +2729,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆    with no debt disclosed: a course it never opened, a source read answering NoActivation or
         //◆    Absent, a Read pair whose Evidence is stated missing, and a walk that reached its accepted END
         //◆    having observed no capture closure. Every OTHER unread or absent pair stays owed above.
-        //◆ An incomplete walk is never an empty membership. The promised set is every frame of every accepted
-        //◆  window plus every frame a retained still names, so a frame this prefix promises anywhere survives.
+        //◆ The promised set is every frame of every accepted window plus every frame a retained still names, so
+        //◆  a frame this prefix promises anywhere survives.
         //◆ The port owns what it deletes and never an execution folder; this caller owns only the exact set.
         //◇ The walk's own cursor is held in this course's custody and released only on an observed close, on the
         //◇ same terms as a pass's. The original retirement cut is handed down unchanged, so cleanup inherits the
