@@ -76,6 +76,27 @@ namespace Mega.Tests.TestFacilities.Controls_TestProcesses
             Assert.Null(JobLaunch.Arguments(null));
         }
 
+        [Fact]
+        public void Quote_RoundTripsOneArgumentThroughTheNativeParser()
+        {
+            const string Argv0 = "mega-dummy-argv0.exe";
+            string[] originals =
+            {
+                "",
+                "plain",
+                " ",
+                "say \"hi\"",
+                "C:\\Program Files\\",
+                "a\\\"b",
+            };
+            string line = JobLaunch.Quote(Argv0);
+            foreach (string original in originals) line = line + " " + JobLaunch.Quote(original);
+            string[] parts = JobLaunch.Arguments(line);
+            Assert.Equal(originals.Length + 1, parts.Length);
+            Assert.Equal(Argv0, parts[0]);
+            for (int at = 0; at < originals.Length; at++) Assert.Equal(originals[at], parts[at + 1]);
+        }
+
         private static string SetCommand()
         {
             return "\"" + Path.Combine(Environment.SystemDirectory, "cmd.exe") + "\" /d /c set";

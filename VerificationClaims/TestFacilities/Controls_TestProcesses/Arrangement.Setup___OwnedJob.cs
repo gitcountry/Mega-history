@@ -289,6 +289,22 @@ public static class JobLaunch
         finally { LocalFree(list); }
     }
 
+    //◆ The standard Windows argument quoting that CommandLineToArgvW and the CLR invert exactly.
+    public static string Quote(string argument)
+    {
+        if (argument.Length > 0 && argument.IndexOfAny(new[] { ' ', '\t', '"' }) < 0) return argument;
+        var text = new StringBuilder("\"");
+        int slashes = 0;
+        foreach (char c in argument)
+        {
+            if (c == '\\') { slashes++; continue; }
+            text.Append('\\', c == '"' ? slashes * 2 + 1 : slashes);
+            slashes = 0;
+            text.Append(c);
+        }
+        return text.Append('\\', slashes * 2).Append('"').ToString();
+    }
+
     private sealed class JobObservation { public int Total; public int Active; public JobMember[] Members; public int Live; public string Unestablished; public bool Changed; }
 
     //◆ One complete observation: accounting, the Job's own pid list, each member's identity and state,
