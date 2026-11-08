@@ -128,7 +128,15 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             {
                 if (File.Exists(ready))
                 {
-                    string[] parts = File.ReadAllText(ready).Split(' ');
+                    //◇ FileShare.Read | FileShare.Delete admits the owned rename's still-open handle without
+                    //◇ granting write access.
+                    string payload;
+                    using (var stream = new FileStream(ready, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+                    using (var reader = new StreamReader(stream))
+                    {
+                        payload = reader.ReadToEnd();
+                    }
+                    string[] parts = payload.Split(' ');
                     int pid = int.Parse(parts[0]);
                     _reportedPid = pid;
                     long creation = long.Parse(parts[1]);
