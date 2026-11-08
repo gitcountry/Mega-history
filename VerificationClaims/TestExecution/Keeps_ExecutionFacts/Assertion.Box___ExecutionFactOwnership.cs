@@ -523,7 +523,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ Crash across flush/ack boundaries in both streams; each repaired tail has an explicit repair disclosure.
+        //◆ Crash across a flush/ack boundary in the Commands stream; the repaired tail has an explicit repair
+        //◆  disclosure.
         [Fact]
         public void Open_HandlesATornUnacknowledgedTailWithoutLosingAcceptedFacts()
         {
@@ -714,7 +715,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ Conflicting birth/session identity is never merged by PID, image name or ordinal coincidence.
+        //◆ Conflicting birth/session identity is never merged by PID or ordinal coincidence.
         [Fact]
         public void Record_KeepsExactExecutionAndBoundaryProcessBirthIdentity()
         {
