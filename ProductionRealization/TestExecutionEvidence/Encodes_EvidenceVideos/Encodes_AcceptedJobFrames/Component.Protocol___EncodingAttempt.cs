@@ -465,10 +465,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 return Answer(VideoProcessingStatus.Uncertain, VideoPendingReason.None);
             }
             //◆ Then an encode session this job's own attempt still holds, which may still own the file, and
-            //◆  equally an exclusion this owner actually holds: hand the attempt back untouched and answer Busy
-            //◆  rather than decode underneath a native owner, or end a tenure this route never took. Ending the
-            //◆  attempt while a hold stands would let another job enter and run under THIS job's token - a
-            //◆  token granted for this scope, which no admission ever granted that other job.
+            //◆  equally an exclusion this owner actually holds, or an unresolved discard verdict this attempt's
+            //◆  own route has not yet delivered through Finish - never without that same exclusion too, since
+            //◆  Discard only runs once one is granted: hand the attempt back untouched and answer Busy rather
+            //◆  than decode underneath a native owner, or end a tenure this route never took. Ending the
+            //◆  attempt while any of these stands would let another job enter and run under THIS job's token -
+            //◆  a token granted for this scope, which no admission ever granted that other job.
             if (session != null || _hold != null || _discardVerdict != null)
             {
                 _slot.Retain(asked, session);
