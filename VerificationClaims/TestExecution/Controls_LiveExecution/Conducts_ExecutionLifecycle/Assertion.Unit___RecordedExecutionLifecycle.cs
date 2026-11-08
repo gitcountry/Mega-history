@@ -2621,11 +2621,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ A lapsed 20-minute deadline is footage this execution owns. Its wake does no fallible work: it only
-        //◆ requests the nonblocking source stop and retains the original cause. The ending pass then asks the
-        //◆ capture owner for that cause's own window, before retiring capture; here the first ask is accepted
-        //◆ and the terminal elects on that same pass, so no later pass asks again for this execution's own
-        //◆ reason: the terminal is already accepted, not because a retired capture refuses a repeat ask.
+        //◆ A lapsed default-duration deadline is footage this execution owns. Its wake does no fallible work:
+        //◆ it only requests the nonblocking source stop and retains the original cause. The ending pass then
+        //◆ asks the capture owner for that cause's own window, before retiring capture; here the first ask is
+        //◆ accepted and the terminal elects on that same pass, so no later pass asks again for this execution's
+        //◆ own reason: the terminal is already accepted, not because a retired capture refuses a repeat ask.
         [Fact]
         public void Deadline_RecordsItsBoundaryWindowAfterSourceStopAndBeforeRetirement()
         {
@@ -3249,9 +3249,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(EndStatus.TerminalReported, ended.Status);
                 Assert.Equal(9L, arranged.Standing.ReadDiagnosticsCursor());
 
-                //◆ TWO distinct durable rows, not one. The earlier assertion here expected a single row, which
-                //◆ was the pre-correction behaviour where the first exact-zero coverage was suppressed; that
-                //◆ premise is stale, not a defect to undo. The first row stays exactly the zero it was, and the
+                //◆ TWO distinct durable rows, not one: the first row stays exactly the zero it was, and the
                 //◆ late event is its own row, so a reader can tell a collected-zero span from the later speech.
                 Assert.Equal(2, arranged.Evidence.Accepted.Count);
                 UnassignedDiagnostics firstZero = arranged.Evidence.Accepted[0];
