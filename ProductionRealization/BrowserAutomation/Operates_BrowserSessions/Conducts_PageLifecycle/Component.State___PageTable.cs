@@ -87,9 +87,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        //◆ Records the page and exact establishment binding for this session; at most one session is
-        //◆  active. Read-only operations use this held binding, never issuance as a lookup. Closed for an ended,
-        //◆  ending or page-less session or once retirement closed admission; Foreign for a session never begun here.
+        //◆ Reports the page admission and the exact establishment binding already recorded for this
+        //◆  session; at most one session is active. Read-only operations use this held binding, never issuance as
+        //◆  a lookup. Closed for an ended, ending or page-less session or once retirement closed admission;
+        //◆  Foreign for a session never begun here.
         internal PageAdmission FindBinding(SessionRef session, out ExecutionBinding binding)
         {
             binding = null;
