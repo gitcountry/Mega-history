@@ -226,7 +226,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             {
                 if (_protections.Count == 0) return ImmutableArray<ProtectionSpec>.Empty;
                 var held = new ProtectionSpec[_protections.Count];
-                for (int i = 0; i < _protections.Count; i++) held[i] = _protections[i].Spec;
+                for (int i = 0; i < _protections.Count; i++) held[i] = _protections[_protections.Count - 1 - i].Spec;
                 return ImmutableArray.Create(held);
             }
         }
