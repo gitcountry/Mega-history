@@ -57,7 +57,6 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private const int ProcThreadAttributeJobList = 0x0002000D;
         //◆ The pause between two accounting readings while TerminateContainment awaits emptiness.
         private static readonly TimeSpan EmptinessPoll = TimeSpan.FromMilliseconds(10);
-        private const int KeptReserved = 0;
         private const int KeptFilled = 1;
         private const int KeptVacant = 2;
         private readonly object _keptGate = new object();
@@ -265,7 +264,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 
         private enum KeptClaim { Unclaimed, Released, Stopping }
 
-        //◆ A keeper record: registered empty (KeptReserved) before a creation effect, then either filled
+        //◆ A keeper record: registered empty (the default zero State) before a creation effect, then either filled
         //◆  (KeptFilled) with the created process this host could not issue (its only handle, the wrapper or, when none
         //◆  could be made, the raw handle; its Job when it is a contained root, else null) or vacated (KeptVacant).
         //◆  Fields, not properties, so the fault course fills it with plain stores; State is written last with
