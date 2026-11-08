@@ -194,7 +194,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         {
             for (int at = 0; at < _closedPages.Count; at++)
             {
-                if (ExactIdentity.SameSession(_closedPages[at].Session, session)) return _closedPages[at].Sequence;
+                if (ExactIdentity.SameSession(_closedPages[at].Session, session)) return _closedPages[0].Sequence;
             }
             return 0;
         }
