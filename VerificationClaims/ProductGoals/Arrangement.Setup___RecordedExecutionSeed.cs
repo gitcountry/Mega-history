@@ -15,7 +15,7 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.ProductGoals
 {
-    //◇ This arranges persisted input through the Record box's own public offers only (TEST-STANDARDS.md S1);
+    //◇ This arranges persisted input through the Record box's own public offers only (BUILD-PLAYBOOK.md § Test design standards, S1);
     //◇ it imports no other test assembly and reaches no unit factory.
     internal sealed class RecordedExecutionSeed
     {
