@@ -83,8 +83,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ LifecycleStanding.CloseAdmission's own first-closer/phase-advance rule, including an unestablished
-        //◆ first closure.
         //◇ Driven at this owner's own state, because the gate and the monotonic phase that carry this law are its
         //◇ own; the End course below proves the same freeze through the public operation a caller actually drives.
         //◇ A bare standing is its whole subject here: this law needs no activation, record port or ending pass,
@@ -571,7 +569,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Request stop first; a lapsed cut, cancellation or failing record port cannot postpone it.
         [Fact]
         public void End_StopsSourcesBeforeFallibleRecordIoOrCancellation()
         {
@@ -852,10 +849,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ The deadline owns this execution's ending, so a host that grants no timer admits no execution: the
-        //◆ activation answers Unavailable, capture is never started and no activation fact is committed, and
-        //◆ the proposal left behind is retired promptly. There is no state in which this owner could only ever
-        //◆ answer Owed, which a swallowed arming failure would have created.
+        //◆ There is no state in which this owner could only ever answer Owed, which a swallowed arming failure
+        //◆  would have created.
         [Fact]
         public void Activate_AnswersUnavailableAndRetiresPromptly_WhenTheDeadlineCannotBeArmed()
         {
@@ -917,10 +912,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ An activation whose own append was refused admitted no authored work, so the proposal it left is not
-        //◆ a live execution: retirement closes its unused resources on the first attempt. This owner invents no
-        //◆ End, no runner death and no handoff for it, so whatever that append actually established stays the
-        //◆ record's to state and a later writer's authority over it is unchanged.
+        //◆ This owner invents no End, no runner death and no handoff for it, so whatever that append actually
+        //◆  established stays the record's to state and a later writer's authority over it is unchanged.
         //◇ A refused append left nothing durable and an unknown one may have left the activation durable; the
         //◇ two answers stay distinct here, and neither licenses a fabricated ending.
         [Fact]
@@ -1576,10 +1569,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ The caller's reported supported-completion failure joins this execution's own accepted command standing
-        //◆ before the ending freezes, so the facts the terminal is elected from carry the failures the runtime
-        //◆ accepted AND the one its caller observed. It raises the supported-failure fact alone: the counted soft
-        //◆ failures and unresolved commands are untouched, so no continuation allowance is spent by the report.
+        //◆ It raises the supported-failure fact alone: the counted soft failures and unresolved commands are
+        //◆  untouched, so no continuation allowance is spent by the report.
         //◆ Distinguishing: the two ends differ in that one bit alone, and the lifecycle is given no decision rule
         //◆ here, so a report that never reached the policy port, or one that arrived as a counted soft failure,
         //◆ would show in the retained facts. What the rule then elects is the policy owner's own claim.
@@ -1771,8 +1762,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ A different invocation, or the same invocation with a changed canonical activation meaning, conflicts
-        //◆ even against this owner's own in-memory activation; neither becomes an Existing.
         [Fact]
         public void Activate_ConflictsOnDifferentInvocationOrChangedMeaning()
         {
@@ -2107,8 +2096,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ The fault generation is counted atomically, so a fault recorded while a pass runs is never lost and a
-        //◆ pass that saw one cannot report a clean release.
         //◇ Controlled overlap on this unit's own counter and a reached-fault check; it is not OS concurrency
         //◇ proof, and no native participant is involved.
         [Fact]
@@ -2206,7 +2193,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ An owed line blocks normal election and sealing, and refusal has its own release blocker.
         [Fact]
         public void Ending_DefersNormalTerminalWhileLineFactsAreOwedAndReportsRefusal()
         {
@@ -2244,7 +2230,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ An accepted deadline terminal cannot authorize seal while the authored line is still owed.
         [Fact]
         public void Deadline_ElectsTerminalButWaitsForOwedLineFactsBeforeSealAndHandoff()
         {
@@ -2353,8 +2338,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ A boundary write retained after an unknown reply advances its own loss cursor when it is finally
-        //◆ acknowledged, so the next drain neither re-reads that loss nor proposes a second decision for it.
         [Fact]
         public void Boundary_StopsAtItsFirstUnacceptedAppendAndAdvancesThatLossOnAcknowledgement()
         {
@@ -2425,8 +2408,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Custody follows the returned reader, not the status. A Read that hands back nothing established
-        //◆ nothing, and a non-Read that hands back a reader still leaves this owner holding it.
         [Fact]
         public void Reader_TreatsReadWithoutReaderAsUnavailableAndRetainsANonReadReader()
         {
@@ -2504,9 +2485,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Unknown attribution is not absence. An unavailable lookup keeps the loss owed with nothing appended;
-        //◆ a normal null records the observation with Command null as explicitly unknown association; a real
-        //◆ command is positive attribution. The observation's own facts are valid in every case.
         [Fact]
         public void Boundary_KeepsUnavailableAttributionOwedAndRecordsNormalNullAsUnknown()
         {
@@ -2566,9 +2544,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Reader-only debt from the line owner is its own record-reader cleanup: it is reported as the record
-        //◆ close this owner may not claim, never as unsettled line facts, it does not hold back an otherwise
-        //◆ admissible authored line, and release still waits for that actual cleanup.
         [Fact]
         public void LineReaderDebt_BecomesRecordCloseOwedWithoutBlockingHealthyAdmission()
         {
@@ -2702,8 +2677,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ A healthy normal end is no trigger: this owner asks for no execution-boundary footage for it and
-        //◆ invents none, and that absence never blocks the ending or the release.
+        //◆ That absence never blocks the ending or the release.
         [Fact]
         public void NormalEnd_RequestsNoExecutionBoundaryFootage()
         {
@@ -2727,9 +2701,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ An execution whose console speaks while no command acts carries those observations into their own
-        //◆ Evidence slot during the run, acknowledges them only once durable, and never claims a command owns
-        //◆ them. The pace that does it is this owner's one activity, started at activation.
         [Fact]
         public void SessionDiagnostics_DrainIdleConsoleDuringTheRunAndAcknowledgeOnlyWhatIsDurable()
         {
@@ -2791,8 +2762,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ One batch is one contiguous same-session prefix of the producer's own order. Acknowledging A1 and A3
-        //◆ together would release B2 from a retention that never persisted it, so the prefix stops at B2.
+        //◆ Acknowledging A1 and A3 together would release B2 from a retention that never persisted it, so the
+        //◆  prefix stops at B2.
         [Fact]
         public void SessionDiagnostics_BatchOneContiguousSessionPrefixWithoutSkippingAnInterleavedSession()
         {
@@ -2839,8 +2810,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ An unknown or failed append keeps the exact batch retained, moves no cursor, and is retried with the
-        //◆ identical identity and payload, which an idempotent record answers Existing. Contiguity survives it.
         [Fact]
         public void SessionDiagnostics_RetryTheExactUnknownBatchAndNeverReleaseItsCursorEarly()
         {
@@ -2879,8 +2848,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ A held Evidence append is optional work: an authored command admitted while it is in flight still
-        //◆ progresses and still commits, because the drain holds no slot that a caller operation needs.
+        //◆ The drain holds no slot that a caller operation needs.
         [Fact]
         public void SessionDiagnostics_HeldAppendNeverBlocksAnAuthoredCommandOrTheTerminalElection()
         {
@@ -2918,9 +2886,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Retirement clears the producer's retention of nothing, so the callbacks received during cleanup are
-        //◆ still drained before the recording closure. A retained optional write holds that close, and only the
-        //◆ close: it never becomes WritersOwed and never withholds the terminal.
+        //◆ A retained optional write holds that close, and only the close: it never becomes WritersOwed and never
+        //◆  withholds the terminal.
         [Fact]
         public void SessionDiagnostics_DrainAfterObservedRetirementAndHoldOnlyTheRecordClose()
         {
@@ -2968,8 +2935,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
 
         //◆ An observer that refused console entries has omitted known evidence, and that omission is durable
-        //◆ even when it retained no event at all to carry it. The counters are the observer's own, so the row
-        //◆ names no session and invents no observation time for an observation it does not report.
+        //◆  even when it retained no event at all to carry it.
         [Fact]
         public void SessionDiagnostics_RecordTheKnownOmissionWithNoEventsAndNoSessionOrInventedTime()
         {
@@ -3050,9 +3016,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ An execution that collected successfully and saw nothing still has a coverage fact to state. Without
-        //◆ the first row a reader cannot tell a positively collected zero from a span never read, so the first
-        //◆ coverage is recorded whatever it says, and only unchanged repeats are then suppressed.
+        //◆ Without the first row a reader cannot tell a positively collected zero from a span never read.
         [Fact]
         public void SessionDiagnostics_RecordTheFirstExactZeroCoverageThenSuppressOnlyUnchangedRepeats()
         {
@@ -3100,9 +3064,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ A diagnostics observer this owner could not read at the end is its own first-hand observation that
-        //◆ the collection is unknown. It is disclosed as one gap, so the record distinguishes it from a coverage
-        //◆ that was still current at seal, and nothing is inferred about what was lost.
+        //◆ The gap distinguishes an unestablished final read from a coverage that was still current at seal,
+        //◆  and nothing is inferred about what was lost.
         [Fact]
         public void SessionDiagnostics_DiscloseAFinalUnestablishedObserverReadAsOneUnknownGap()
         {
@@ -3160,9 +3123,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ The unknown gap shares the one owned pending slot and its acknowledgement rule: a lost reply and a
-        //◆ refused append keep the exact gap retained, nothing is sealed over it, and the retry converges on
-        //◆ that one row rather than disclosing the same unknown twice.
         [Fact]
         public void SessionDiagnostics_RetryTheExactUnknownGapAndSealNothingWhileItIsOwed()
         {
@@ -3207,8 +3167,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ A live pass that found no console activity is not a release: latching one would stop the owned pace
-        //◆ for good and abandon the later idle console, the ending cause and every final join.
+        //◆ Latching one would stop the owned pace for good and abandon the later idle console, the ending cause
+        //◆  and every final join.
         [Fact]
         public void SessionDiagnostics_EmptyLivePassNeverLatchesReleaseOrStopsThePace()
         {
