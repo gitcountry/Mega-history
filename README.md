@@ -49,7 +49,7 @@ This repository was formed on 2026-10-24 under owner decisions D34 and D35 ("the
 | Test facilities | TimeControl's neutral clock with its calibration, and ProcessControl's owned-Job launcher used by the acceptance runner | executable lines exact; comments follow the rule; executable infrastructure, not product proof |
 | Guard specimen | `TestData/IllegalReach.cs`, never compiled | exact |
 | Requirements | PRODUCT.md | exact |
-| Guidance | entry pages, conventions, checks, test standards, playbook, command route, two skills; new: this page, `DevelopmentPractice/RESEARCH.md`, `DevelopmentPractice/INITIAL-WORK.md`, `.gitignore` | edited for the clean start |
+| Guidance | entry pages, conventions, checks, test standards, playbook, command route, two skills; new: this page, `DevelopmentPractice/RESEARCH.md`, `DevelopmentPractice/INITIAL-WORK.md`, `.gitignore` | edited for the clean start. Later retired: `RESEARCH.md`, now [Research inputs](#research-inputs); `INITIAL-WORK.md` and the `mega-change-one-responsibility` skill, both covered by [BUILD-PLAYBOOK.md](BUILD-PLAYBOOK.md), leaving one skill |
 | Left out | candidate origin and evidence summaries, the old initial-work and regression pages, research snapshots (7 inputs) | research is linked by path and hash in [Research inputs](#research-inputs) below |
 
 The design set's 409 owed production bodies became 436. The 27 added are the converted bodies above. The per-file classification, hashes, transformation scripts and comment dispositions are startup evidence kept outside the repository.
