@@ -21,7 +21,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆  next command's own capture decision.
         private readonly object _gate = new object();
         private readonly List<string> _boundarySubmissions = new List<string>();
-        //◆ This capture's accepted windows supply the closure's WindowIds. MaxWindows bounds membership.
+        //◆ This capture's accepted windows supply the closure's WindowIds.
         private readonly List<WindowFact> _windows = new List<WindowFact>();
         private readonly List<string> _stillIds = new List<string>();
         private readonly List<string> _gapIds = new List<string>();
