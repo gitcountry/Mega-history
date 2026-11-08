@@ -251,15 +251,14 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void Prepare_DigestsOnlyConsumedValuesInCanonicalOrder()
         {
-            //◆ Independently derived from the shared ValueDigest documented encoding (SHA-256 over int32-LE
-            //◆ count, then per value a presence byte and, when present, int32-LE UTF-16 length plus raw
-            //◆ UTF-16LE code units), computed by hand outside this production code -- never by calling
-            //◆ AuthoredCommandRules/ValueDigest to derive its own expectation.
+            //◆ Independently derived from ValueDigest.Of's own documented byte encoding, computed by hand
+            //◆ outside this production code -- never by calling AuthoredCommandRules/ValueDigest to derive
+            //◆ its own expectation.
             const string ConsumedValuesDigest = "a6570934b8102ebfeab8f9f9067ebedcb01bf6cb9d8c8909740f229bf1c3c9e7";
             //◆ The one-element array [""] (an unused but present ProtectedValue) and the zero-element empty
-            //◆ sequence are different canonical byte layouts under the shared ValueDigest encoding (a leading
-            //◆ int32-LE count of 1 versus 0); both literals below are independently derived from that
-            //◆ documented encoding, never by calling production code to derive its own expectation.
+            //◆ sequence are different canonical byte layouts under that same encoding -- a leading count of 1
+            //◆ versus 0; both literals below are independently derived from it the same way, never by calling
+            //◆ production code to derive its own expectation.
             const string EmptyPayloadDigest = "c1a55026080627649a9e5f2226e3ce91f2c1b7959d429a312a0c96339108b6c9";
             const string EmptySequenceDigest = "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119";
 
