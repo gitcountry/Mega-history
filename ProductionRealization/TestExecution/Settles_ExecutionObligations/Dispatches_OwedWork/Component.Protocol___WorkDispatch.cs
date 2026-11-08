@@ -18,7 +18,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
         private readonly StorageRoot _root;
         private readonly IRecovery _recovery;
         private readonly IRecordRead _record;
-        private readonly IExecutionFolders _folders;
+        private readonly IDispatchFolders _folders;
         private readonly IWorkerExclusion _exclusion;
         private readonly int _pageItems;
         private readonly TimeProvider _time;
@@ -33,7 +33,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
         //◆  starts nothing and performs no IO.
         //◇ No idle budget is taken: this operation never waits, so idle timing belongs to the runtime caller
         //◇ that paces re-invocation, and a parameter this owner could never read would claim otherwise.
-        internal WorkDispatch(StorageRoot root, IRecovery recovery, IRecordRead record, IExecutionFolders folders,
+        internal WorkDispatch(StorageRoot root, IRecovery recovery, IRecordRead record, IDispatchFolders folders,
             IWorkerExclusion exclusion, int pageItems, TimeProvider time)
         {
             _root = root;
