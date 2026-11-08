@@ -2848,7 +2848,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Because the drain holds no slot that a caller operation needs.
+        //◆ The drain holds no slot that a caller operation needs.
         [Fact]
         public void SessionDiagnostics_HeldAppendNeverBlocksAnAuthoredCommandOrTheTerminalElection()
         {
@@ -3064,8 +3064,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ The disclosed gap distinguishes it from a coverage that was still current at seal, and nothing is
-        //◆  inferred about what was lost.
+        //◆ The gap distinguishes an unestablished final read from a coverage that was still current at seal,
+        //◆  and nothing is inferred about what was lost.
         [Fact]
         public void SessionDiagnostics_DiscloseAFinalUnestablishedObserverReadAsOneUnknownGap()
         {

@@ -765,6 +765,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
+        //◇ A typed request can carry such a code, so this is a reachable contract gap, not a proven external one.
         //◇ Its own expected values are written out here and the comparison is never used as its own oracle.
         [Fact]
         public void PageLifecycle_RefusesAnUndeclaredComparisonRule_BeforeAnyProviderUse()
@@ -1500,7 +1501,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     MatchRule.OrdinalEquals, true), CancellationToken.None).Status);
         }
 
-        //◆ That is the whole reason zero is a counted value rather than an absence -- an absence is not a zero.
+        //◆ Zero is a counted value rather than an absence, and an absence is never read as a zero.
         //◇ The two completed-but-countless shapes answer the existing unestablished path rather than Failed.
         //◇ They were asserted as Failed when only the provider's status was consulted; a completed call that
         //◇ answered no count supports neither "this many" nor "not this many".
