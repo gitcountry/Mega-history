@@ -172,5 +172,48 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
                 Directory.Delete(root, true);
             }
         }
+
+        //◆ é and ê cost two UTF-8 bytes per character, unlike the existing Box case's multi-character but
+        //◆  one-byte-per-character ASCII names, so only this tells a byte bound from a character bound apart.
+        [Fact]
+        public void Read_BoundsByUtf8BytesNotCharactersAndRetryReachesEachNameWhole()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "mi31-locate-bytes-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(root, "a"));
+                Directory.CreateDirectory(Path.Combine(root, "é"));
+                Directory.CreateDirectory(Path.Combine(root, "ê"));
+
+                ExecutionFolders folders = new ExecutionFolders(TimeProvider.System);
+                StorageRoot storage = new StorageRoot(root);
+
+                FolderPage first = folders.Read(storage, null, 10, 2,
+                    new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30)), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, first.Status);
+                Assert.Equal(new[] { "a" }, first.Names);
+                Assert.Equal("a", first.AfterFolder);
+                Assert.False(first.Complete);
+
+                FolderPage second = folders.Read(storage, first.AfterFolder, 10, 2,
+                    new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30)), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, second.Status);
+                Assert.Equal(new[] { "é" }, second.Names);
+                Assert.Equal("é", second.AfterFolder);
+                Assert.False(second.Complete);
+
+                FolderPage third = folders.Read(storage, second.AfterFolder, 10, 2,
+                    new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30)), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, third.Status);
+                Assert.Equal(new[] { "ê" }, third.Names);
+                Assert.Equal("ê", third.AfterFolder);
+                Assert.True(third.Complete);
+            }
+            finally
+            {
+                Directory.Delete(root, true);
+            }
+        }
     }
 }
