@@ -51,6 +51,41 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
+        //◆ Peek returns the replacement's own exact fact and cut, independent of any stale mutation.
+        [Fact]
+        public void PendingStill_RejectsARetryAndNegativeSettlementForAReplacedOriginal()
+        {
+            var owner = new CaptureLifecycleArrangement("pending-still-original");
+            owner.Run(() =>
+            {
+                CapturePending pending = owner.Pending();
+                Assert.True(pending.Begin(owner.Activation(2), owner.Cut()));
+                StillFact original = OwedStill(owner, "adm-1");
+                MonotonicCut originalCut = new MonotonicCut(owner.Clock.GetTimestamp(), TimeSpan.FromSeconds(90));
+                Assert.True(pending.OweStill(original, originalCut));
+                pending.CountOwedStillUnwritten(original);
+                Assert.True(pending.SettleOwedStill(original, requireUnwritten: true));
+
+                StillFact replacement = OwedStill(owner, "adm-1");
+                MonotonicCut replacementCut = new MonotonicCut(owner.Clock.GetTimestamp(), TimeSpan.FromSeconds(150));
+                Assert.True(pending.OweStill(replacement, replacementCut));
+                StillFact peeked;
+                MonotonicCut peekedCut;
+                Assert.True(pending.PeekOwedStill(0, out peeked, out peekedCut));
+                Assert.Same(replacement, peeked);
+                Assert.Equal(replacementCut.EntryTimestamp, peekedCut.EntryTimestamp);
+                Assert.Equal(replacementCut.Bound, peekedCut.Bound);
+                Assert.NotEqual(originalCut.Bound, peekedCut.Bound);
+
+                Assert.False(pending.TryCountOwedStillSubmission(original));
+                pending.CountOwedStillUnwritten(original);
+                Assert.False(pending.SettleOwedStill(replacement, requireUnwritten: true));
+                pending.CountOwedStillUnwritten(replacement);
+                Assert.False(pending.SettleOwedStill(original, requireUnwritten: true));
+                Assert.True(pending.SettleOwedStill(replacement, requireUnwritten: true));
+            });
+        }
+
         //◆ Use actual finite limits with healthy admissible work; do not retroactively drop an accepted
         //◆ obligation.
         [Fact]
