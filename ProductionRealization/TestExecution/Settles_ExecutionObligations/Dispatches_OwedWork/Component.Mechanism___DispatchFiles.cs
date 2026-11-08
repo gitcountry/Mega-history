@@ -12,7 +12,7 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
 {
-    internal sealed class DispatchFiles : IExecutionFolders, IWorkerExclusion, IWorkDispatchRetirement
+    internal sealed class DispatchFiles : IDispatchFolders, IWorkerExclusion, IWorkDispatchRetirement
     {
         //◇ Windows reports a denied open caused by another holder's share mode as these two system error
         //◇  codes (RecordFiles); they are the only ones that establish a live competing holder.
