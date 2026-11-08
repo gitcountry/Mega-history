@@ -1156,14 +1156,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(ProviderStatus.Done, closed.Status);
                 Assert.False(page.ReadPageClosed().Closed);
                 RetiredWithAccountedCleanup(provider, launcher);
-                //◆ this representative healthy course must retire cleanly, not merely eventually: its own
-                //◆  teardown raised no fault at all, so a retirement that only reached Done by retrying after a
-                //◆  self-induced one fails here. Read from the disclosure this owner already keeps; courses that
-                //◆  legitimately need a later pass are not held to it.
+                //◆ this course must retire with zero faults, not merely reach Done after retrying one: a
+                //◆  self-induced fault would still pass if only eventual Done were checked.
                 Assert.Equal("0/none", Field(provider.ReadRetirementDiagnosis(), "cutFaultsEver"));
-                //◆ and the Done this course reached is the answer that closed evidence admission: the same
-                //◆  disclosure says closed afterwards. It says nothing about a late entry being refused, which no
-                //◆  Fact here observes.
+                //◆ Done is also the act that closes evidence admission; this says nothing about a late entry
+                //◆  being refused, which no Fact here observes.
                 Assert.Equal("closed", Field(provider.ReadRetirementDiagnosis(), "evidenceAdmission"));
                 Assert.False(provider.ReadDisconnect().Disconnected);
                 Assert.Equal(0, ingress.LateEnqueues);
@@ -2183,9 +2180,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◆  the arrangement reports, under the same lock, that the handle was not signalled at that instant, so
         //◆  the driver was provably still running when its pin went away. The provider is then required to answer
         //◆  Unknown, and its own disclosure must name the NoPin release as the reason.
-        //◇ This is the control the private adapter never had, and its absence is why the first real stock-B1
-        //◇  course went red on a freeze whose Unit cases were green: the adapter held its own pin independently of
-        //◇  any scope retirement, so no case ever presented the provider with a pin another owner had taken away.
+        //◇ This is the control the private adapter never had: it held its own pin independently of any scope
+        //◇  retirement, so no case ever presented the provider with a pin another owner had taken away.
         //◇ It also guards the fix: any future change that lets NoPin alone, an empty member list, a returned
         //◇  Dispose or a disconnect stand in for an observed exit turns this case green and must not.
         //◇ The driver's own end after the provider disposes it is deliberately not asserted here: both
@@ -2422,7 +2418,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◆  that gate leaves behind.
         //◇ Before this, that state answered Unknown on every later pass forever: both routes that latch an
         //◇  observed exit need the adopted reference this course never obtains, so no waiting or retrying could
-        //◇  settle it, and a release budget could only run out. That is the shape the 187 receipt had.
+        //◇  settle it, and a release budget could only run out.
         //◆ The case holds its own handle on that exact identity from before the retirement, so its own
         //◆  readings are of this process and a later identifier reuse could not be read as its exit. It never
         //◆  terminates it: the SDK's own disposal ends that process and the provider only observes it.

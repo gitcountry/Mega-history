@@ -289,9 +289,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆  provider's setup, SDK operations, callbacks, disposal and the exact registered driver's observed exit
             //◆  by either of IChromeProvider.Retire's two evidence routes, neither of which excuses any other part of
             //◆  this prerequisite — so a missing, unauthenticated or unjoined driver stops here and is never green.
-            //◆  The browser-launch containment prerequisite carries the launched Chrome tree only, and for the
-            //◆  current provider it answers None or Contained, so a reader must look at Provider, not at it, for the
-            //◆  driver.
+            //◆  The browser-launch containment prerequisite carries the launched Chrome tree only; for the
+            //◆  current provider it answers None or Contained.
             BrowserRetirementPrerequisite first = provider == null || provider.Status != ProviderStatus.Done || provider.CallbacksStillRunning != 0 ? BrowserRetirementPrerequisite.Provider
                 : owned == null || owned.Status != RetireOwnedStatus.Retired || owned.StillOwned.IsDefault || owned.StillOwned.Length != 0 ? BrowserRetirementPrerequisite.OwnedProcesses
                 : operations != BrowserRetireStatus.Retired ? BrowserRetirementPrerequisite.OutstandingOperations

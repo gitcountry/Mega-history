@@ -119,10 +119,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private Task<IPlaywright> _startingDriver;
         private ProcessRef _driverProcess;
         private string _driverIdentity;
-        //◆ diagnostic only, and deliberately not first-only: the last answer this provider's own pin
-        //◆  release actually gave, and the last read-only standing of the exact registered identity. The adoption
-        //◆  category above stays first-only because it names how the identity was established; these two must not
-        //◆  be masked by it, because the cause of a refused retirement arrives after adoption succeeded.
+        //◆ deliberately not first-only, unlike the adoption category above: the last answer this provider's
+        //◆  own pin release actually gave, and the last read-only standing of the exact registered identity, so
+        //◆  the cause of a refused retirement — which arrives after adoption succeeded — is never masked by a
+        //◆  first-only read.
         private string _driverRelease;
         private string _driverStanding;
         private bool _driverExitObserved;
@@ -135,12 +135,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆ one retirement pass uses that custody at a time, so its pin is never queried by one pass while
         //◆  another releases it. A pass that finds it in use answers owed and names that; it never waits for it.
         private bool _custodyBusy;
-        //◆ diagnostic only: what a retirement's last look at that custody reached, or why it was postponed,
-        //◆  or null when no retirement has asked. It decides nothing.
+        //◆ what a retirement's last look at that custody reached, or why it was postponed; null when no
+        //◆  retirement has asked.
         private string _driverResume;
         private readonly CutAttempts _cut = new CutAttempts();
-        //◆ diagnostic only: the step of its own disconnection the admitted attempt entered last, or null when
-        //◆  none has run. A label is never a completion and decides nothing (see CutPhase).
+        //◆ the step of its own disconnection the admitted attempt entered last, or null when none has run
+        //◆  (see CutPhase).
         private string _cutPhase;
         private IBrowser _cutBrowser;
         private IBrowser _cutLate;
@@ -1264,9 +1264,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        //◆ one pair derived from one calculation: the subject's watch outlasts the budget this provider
-        //◆  will spend identifying it, so a slow but healthy driver start lapses as unidentified on this call's own
-        //◆  cut instead of being degraded by a watcher that closed first. There is no separate setting or clock.
+        //◆ a slow but healthy driver start lapses as unidentified on this call's own cut, never degraded by
+        //◆  a watcher that closed first.
         private int WatchBound(MonotonicCut cut)
         {
             int identification = Milliseconds(cut);
@@ -1446,9 +1445,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  and no scope touch, so a closed B1 admission is not in its way. It runs before the disposal that would
         //◆  end the subject, and the look itself only while the caller's own setup is quiescent and no other pass
         //◆  holds this custody, so it never races that start.
-        //◆ Two bounds, both required: this pass's own cut admits the look, and one lease — the first
-        //◆  admitted pass's cut, copied as it stands — is the whole window. An unadmitted pass never looked, so it
-        //◆  neither opens nor spends the lease; no number of later passes extends it.
+        //◆ Two bounds, both required: this pass's own cut admits the look, and the lease is the whole
+        //◆  window regardless. An unadmitted pass never looked, so it neither opens nor spends the lease; no
+        //◆  number of later passes extends it.
         //◆ The bound is opened by that first admitted cut whether or not the look can follow it, because
         //◆  everything that waits for this custody waits on the lease: a precondition that postponed the bound
         //◆  as well would leave the driver's deferred disposal with nothing to end it.
@@ -1498,8 +1497,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        //◆ diagnostic only: how far the last look reached, or what postponed it. It decides nothing and no
-        //◆  caller may read it as an identity or an exit.
+        //◆ how far the last look reached, or what postponed it.
         private void RecordDriverResume(string outcome)
         {
             lock (_gate) _driverResume = outcome;
@@ -1568,8 +1566,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆ the only evidence for a driver this provider started and no owner adopted: the pin that start
         //◆  opened for the announced identifier before issuing its challenge, so that identifier cannot have been
         //◆  recycled under it, and the verified answer is what makes the handle this driver's, not an announcer's.
-        //◆ Exit is that process object's own signal, read instantly and never waited on, because a process
-        //◆  object signals on termination and at no other time. One read per admitted pass: this call shares its
+        //◆ Exit is that process object's own signal, read instantly and never waited on. One read per
+        //◆  admitted pass: this call shares its
         //◆  cut with the retirement's other steps and its owner re-asks, so a later signal is a later pass's
         //◆  answer, and a spent cut reads nothing rather than answering from a stale look. Unsignalled is a live
         //◆  driver, anything else a failed query; those, an unauthenticated or absent pin and a custody another
@@ -1664,21 +1662,20 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return scope == null ? "none" : scope.Kind.ToString() + "/" + scope.ScopeId;
         }
 
-        //◆ diagnostic only: the answer this provider's own pin release actually gave, or the relayed
-        //◆  owned-scope fact that established the exit instead, recorded on every pass. It decides nothing and no
-        //◆  caller may read it as an exit.
+        //◆ the answer this provider's own pin release actually gave, or the relayed owned-scope fact that
+        //◆  established the exit instead, recorded on every pass.
         private void RecordDriverRelease(string outcome)
         {
             lock (_gate) _driverRelease = outcome;
         }
 
-        //◆ diagnostic only: one read-only observation of the exact registered driver identity, taken when
-        //◆  its own pin no longer answers Released, so a receipt can say whether that identity then reads Exited,
-        //◆  NotPresent, Alive or Unknown instead of leaving the cause to be guessed.
-        //◆ It is never read as the exit itself and decides no status here. Its own contract forbids that
-        //◆  for NotPresent in terms: "it is never an exit, a death or a cause, and a caller that needs an observed
-        //◆  exit may not read it as one." The call is the read-only host observation this provider already
-        //◆  receives; it grants no process authority and stops nothing.
+        //◆ one read-only observation of the exact registered driver identity, taken when its own pin no
+        //◆  longer answers Released, so a receipt can say whether that identity then reads Exited, NotPresent,
+        //◆  Alive or Unknown instead of leaving the cause to be guessed.
+        //◆ Its own contract forbids reading it as the exit, for NotPresent in terms: "it is never an exit, a
+        //◆  death or a cause, and a caller that needs an observed exit may not read it as one." The call is the
+        //◆  read-only host observation this provider already receives; it grants no process authority and stops
+        //◆  nothing.
         //◇ It answers under this call's own original cut and token, elapsed first, so it extends no wait; any
         //◇  failure of the observation itself stays a recorded category and never changes the outcome.
         private void RecordDriverStanding(ProcessRef driver, MonotonicCut cut, CancellationToken cancellation)
@@ -1711,7 +1708,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  the fixed categories of its last pin release and last read-only standing, the phase its retained
         //◆  start custody is in, and — for a retirement that has not reached Done — the ledger, callback, setup
         //◆  and cut-attempt facts plus each page's own cast, reservation and context-closure standing, each
-        //◆  documented on the helper that composes it. Every part is a snapshot and none of them is a join.
+        //◆  documented on the helper that composes it. Every part is a snapshot: none of them is a join, an
+        //◆  identity or an exit, and no caller may read any field here as proof of one.
         //◆ The custody phase is what makes a refused retirement readable: none is a start that staged no
         //◆  channel at all, channel is one that never read an announce, pinned is an issued challenge still
         //◆  unanswered, authenticated is this provider's own proved identity awaiting its exit, and released is a
@@ -2047,11 +2045,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        //◆ diagnostic only: which step of its own disconnection the admitted attempt entered last, so a
-        //◆  receipt can say where a disconnection that never returned is standing instead of leaving it to be
-        //◆  guessed. One label, written under the gate before each step, read only by this owner's own
-        //◆  disclosure. It decides nothing, waits for nothing and is never a completion: a label says a step was
-        //◆  ENTERED, never that it returned, and the attempt's own admission and faults remain separate facts.
+        //◆ which step of its own disconnection the admitted attempt entered last, so a receipt can say where
+        //◆  a disconnection that never returned is standing instead of leaving it to be guessed. One label,
+        //◆  written under the gate before each step: it says a step was ENTERED, never that it returned, and the
+        //◆  attempt's own admission and faults remain separate facts.
         private void CutPhase(string phase)
         {
             lock (_gate) _cutPhase = phase;
