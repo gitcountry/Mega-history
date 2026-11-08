@@ -94,9 +94,9 @@ namespace Mega.Tests.CooperationGuarantees
                 //◆ and content digest, so an equal-length overwrite could not pass here.
                 Assert.Equal<string>(durable, course.Bytes());
 
-                //◆ Every owner of this consumer is joined, and each answers for its own custody. For the review
-                //◆ reader that is a real join; for the folder and pause owners it is structural until their own
-                //◆ enumeration and pausing land, since neither holds anything yet.
+                //◆ Every owner of this consumer is joined, and each answers for its own real custody: the review
+                //◆ reader's own join, the folder owner's own retained native enumeration handles, and the pause
+                //◆ owner's own in-flight poll count.
                 foreach (IReviewRetirement retirement in review.Retirements)
                 {
                     ReaderCloseAnswer retired = retirement.Retire(course.Cut(), CancellationToken.None);
