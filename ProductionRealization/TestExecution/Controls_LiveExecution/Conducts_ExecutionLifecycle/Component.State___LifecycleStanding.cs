@@ -377,7 +377,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 
         //◆ The last boundary loss sequence this owner actually accounted for. It only moves forward and only over
         //◆ an accepted observation, so an owed one is read again rather than skipped.
-        internal void AdvanceBoundaryCursor(long sequence)
+        private void AdvanceBoundaryCursor(long sequence)
         {
             long seen = Interlocked.CompareExchange(ref _boundaryCursor, 0, 0);
             while (seen < sequence)
