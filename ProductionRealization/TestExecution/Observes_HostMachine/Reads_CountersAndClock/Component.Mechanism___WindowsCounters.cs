@@ -2,7 +2,6 @@
 //◆ Best-known arts: least privilege; native resource ownership.
 //◇ Minimal sufficiency: query-only observations; no process-control service.
 using System;
-using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using System.Threading;

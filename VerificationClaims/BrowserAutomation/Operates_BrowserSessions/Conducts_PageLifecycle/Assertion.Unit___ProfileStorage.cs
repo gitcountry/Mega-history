@@ -1,7 +1,6 @@
 //◆ Tests profile ownership/removal over real filesystem Mechanism and Lifetime.
 //◆ Best-known arts: real-effect testing; resource lifecycle testing.
 //◇ Minimal sufficiency: A refusing process port avoids launching a browser.
-using System.Collections.Immutable;
 using System.IO;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;

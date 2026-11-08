@@ -1,11 +1,6 @@
 //◆ Observed participant and lifecycle facts plus the atomic first-terminal latch and pure election input.
 using System;
-using System.Collections.Immutable;
-using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
-using Mega.SharedPrimitives.Identifies_ExecutionSources;
-using Mega.SharedPrimitives.Binds_ContentBytes;
-using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecution.Keeps_ExecutionFacts
 {

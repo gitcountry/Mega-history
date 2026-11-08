@@ -1,15 +1,11 @@
 //◆ Publish verified output and a staged execution namespace without replacement, and observe safe deletion.
 //◆ Best-known arts: verify before publication; same-volume no-replace; staged directory transaction.
 //◇ Minimal sufficiency: ordinary named files and one owned stage replace a publication store or ledger.
-using System;
-using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
-using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.TestExecution.Keeps_ExecutionFacts;
-using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
 
 namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsAsLaterWriter

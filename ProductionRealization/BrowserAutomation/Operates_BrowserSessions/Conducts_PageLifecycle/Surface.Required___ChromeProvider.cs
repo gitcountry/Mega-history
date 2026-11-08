@@ -1,11 +1,8 @@
 //◆ Operate a browser through the exact provider-issued page capability.
 //◆ Best-known arts: capability security; native resource ownership.
 //◇ Minimal sufficiency: the provider owns no record policy or authority to replay effects.
-using System;
-using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Threading;
-using Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_OwnedProcesses;
