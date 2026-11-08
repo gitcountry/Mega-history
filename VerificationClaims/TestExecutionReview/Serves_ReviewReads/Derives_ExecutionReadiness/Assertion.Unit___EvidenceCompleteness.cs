@@ -1236,8 +1236,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
         //◆ happened to name, which under a mixed policy can be the optional video while the same frames fed
         //◆ the required stills; and the normalized disclosure of a refused loss, carrying neither an origin
         //◆ nor an obligation, must not read as nothing observed at all.
-        //◇ The accepted cost is a false Unknown for some old unassigned rows; that is preferred to a false
-        //◇ Complete, and the only alternative is classifying on the opaque Source text.
         [Fact]
         public void Assess_ReachesEveryFrameConsumerConservativelyWhenAFrameLossOriginIsUnestablished()
         {

@@ -30,9 +30,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             //◆ A ContinuationPermitted failure whose soft count or whose frozen maximum is unestablished names
             //◆ neither ContinuedFailure nor ContinuationThreshold: it is disclosed, never defaulted into one.
             long unclassifiedSoftFailures = CountUnclassifiedSoftFailures(facts.Commands, frozenMaximum);
-            //◆ Expectation comes from actual qualifying commands, lifecycle facts and original evidence-loss
-            //◆ Gaps -- never solely from what already has a recorded WindowCoverage row -- so a required class
-            //◆ with no appended window is still discovered rather than silently vanishing.
             ImmutableArray<TriggerClass> classes = DistinctClasses(facts, frozenMaximum, unclassifiedSoftFailures > 0);
 
             int videoCount = 0;
