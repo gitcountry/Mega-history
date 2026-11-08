@@ -936,8 +936,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         }
 
         //◆ One inert participant fact: that exact pid and birth in its boundary's own role, the finding time
-        //◆  given, and an occurrence only where one was established. No command, effect, delivery, closure or
-        //◆  session, so it elects nothing and the record's own inert shape admits it after a closure.
+        //◆  given, and an occurrence only where one was established, so the record's own inert-shape exception
+        //◆  admits it after a closure.
         //◆ An exit code has no field here, so it is not recorded rather than written into a role or a reason.
         private static LifecycleFact Participant(string identity, BoundaryKind boundary,
             BoundaryObservationKind kind, ParticipantIdentity subject, ObservationTime source,
