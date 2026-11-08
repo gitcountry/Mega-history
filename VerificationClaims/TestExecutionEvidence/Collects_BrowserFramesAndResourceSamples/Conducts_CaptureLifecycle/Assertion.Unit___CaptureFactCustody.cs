@@ -1197,7 +1197,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             var saturated = new CaptureLifecycleArrangement("still-owed-bound-full");
             saturated.Run(() =>
             {
-                //◆ The frozen bound is one record, and one original unknown sample already holds it.
+                //◆ The same shared bound as the window admission-custody case above: one record, held by
+                //◆  one original unknown sample.
                 ICaptureControl control = saturated.Capture();
                 saturated.Rules.AnswerOnStart(saturated.Protection(1000L, 100000L));
                 saturated.Pool.AnswerSelect(Borrowed(saturated, 1L));
@@ -1217,8 +1218,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     Boundary(control, saturated, first, BoundaryPhase.Start, null, false, 1500L).Standing);
                 CaptureAnswer unowned = Boundary(control, saturated, first, BoundaryPhase.EndFailed, null,
                     true, 5000L);
-                //◆ Known absence, not an unknown one: no record write for the value nothing could own, no
-                //◆  promised frame, and the extent ended ordinarily because nothing is owed for it.
+                //◆ The same known-absence shape as the window case above: no record write, no promised
+                //◆  frame, and the extent ends ordinarily because nothing is owed for it.
                 Assert.Equal(CaptureStanding.Degraded, unowned.Standing);
                 Assert.Contains("was not submitted at all", unowned.Reason);
                 Assert.Empty(saturated.Record.Stills);
@@ -1235,9 +1236,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(requirement == EvidenceRequirement.Optional ? 1 : 0,
                     saturated.Journal.Count("pool.release-optional"));
 
-                //◆ The owned original was not displaced to fund it: that exact sample instance, under its own
-                //◆  original cut, is what the next admission resubmits, and only once it settles does the
-                //◆  freed slot admit new work.
+                //◆ The same undisplaced-original custody as the window case above: that exact sample
+                //◆  instance and its own original cut are what the next admission resubmits.
                 Assert.Equal(SampleAdmissionStanding.Written, saturated.Series.Admission.Admit(
                     saturated.UnknownSample("tick-2", 2000L), saturated.Cut(),
                     CancellationToken.None).Standing);
@@ -1695,7 +1695,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 var cut = new MonotonicCut(arrangement.Clock.GetTimestamp(), TimeSpan.FromSeconds(1));
                 Assert.Equal(CaptureStanding.Owed, Boundary(control, arrangement, command,
                     BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, false, 5000L, cut).Standing);
-                //◆ A flush resubmits only while that cut runs, so this second call is the retry it answers.
                 Assert.Equal(SampleAdmissionStanding.Written, arrangement.Series.Admission.Admit(
                     arrangement.UnknownSample("tick-1", 6000L), arrangement.Cut(),
                     CancellationToken.None).Standing);
@@ -1742,7 +1741,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 var cut = new MonotonicCut(arrangement.Clock.GetTimestamp(), TimeSpan.FromSeconds(1));
                 Assert.Equal(CaptureStanding.Owed, Boundary(control, arrangement, command,
                     BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, false, 5000L, cut).Standing);
-                //◆ A flush resubmits only while that cut runs, so this second call is the retry it answers.
                 Assert.Equal(SampleAdmissionStanding.Written, arrangement.Series.Admission.Admit(
                     arrangement.UnknownSample("tick-1", 6000L), arrangement.Cut(),
                     CancellationToken.None).Standing);
