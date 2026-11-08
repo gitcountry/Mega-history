@@ -138,7 +138,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             //◆ Acknowledging a retained boundary observation advances the cursor for THAT original loss, as part
             //◆ of the same acknowledgement, so the next drain does not read it again and propose a second policy
             //◆ decision for a boundary this owner already committed.
-            if (pending.BoundarySequence > 0) AdvanceBoundaryCursor(pending.BoundarySequence);
             lock (_runnerLossGate)
             {
                 if (_runnerLoss != null && ReferenceEquals(_runnerLoss, pending.Lifecycle))
