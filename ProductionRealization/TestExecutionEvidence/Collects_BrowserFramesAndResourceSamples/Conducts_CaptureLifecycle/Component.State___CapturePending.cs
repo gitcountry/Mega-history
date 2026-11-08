@@ -50,10 +50,15 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆  subtracted.
         private readonly List<OwedItem<WindowFact>> _owedWindows = new List<OwedItem<WindowFact>>();
         private readonly List<OwedItem<StillFact>> _owedStills = new List<OwedItem<StillFact>>();
-        //◆ One active protected extent per authored command, index-aligned: the rule's own ProtectionSpec, kept
-        //◆  so this command's ending measures the extent it actually protected and never a recomputed one.
-        private readonly List<string> _protectionKeys = new List<string>();
-        private readonly List<ProtectionSpec> _protectionSpecs = new List<ProtectionSpec>();
+        //◆ One active protected extent per authored command: the rule's own ProtectionSpec, kept so this
+        //◆  command's ending measures the extent it actually protected and never a recomputed one.
+        private readonly struct HeldProtection
+        {
+            internal HeldProtection(string key, ProtectionSpec spec) { Key = key; Spec = spec; }
+            internal string Key { get; }
+            internal ProtectionSpec Spec { get; }
+        }
+        private readonly List<HeldProtection> _protections = new List<HeldProtection>();
         //◆ The commands whose extent one caller is ending now: its own boundary while that runs, or one settle.
         //◆  Only that caller ends the extent, so two callers never both end one.
         private readonly List<string> _endingKeys = new List<string>();
@@ -195,8 +200,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             lock (_gate)
             {
                 if (IndexOfProtection(key) >= 0) return false;
-                _protectionKeys.Add(key);
-                _protectionSpecs.Add(protection);
+                _protections.Add(new HeldProtection(key, protection));
                 return true;
             }
         }
@@ -207,7 +211,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             lock (_gate)
             {
                 int at = IndexOfProtection(key);
-                return at < 0 ? null : _protectionSpecs[at];
+                return at < 0 ? null : _protections[at].Spec;
             }
         }
 
@@ -219,8 +223,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         {
             lock (_gate)
             {
-                if (_protectionSpecs.Count == 0) return ImmutableArray<ProtectionSpec>.Empty;
-                return ImmutableArray.Create(_protectionSpecs.ToArray());
+                if (_protections.Count == 0) return ImmutableArray<ProtectionSpec>.Empty;
+                ImmutableArray<ProtectionSpec>.Builder held =
+                    ImmutableArray.CreateBuilder<ProtectionSpec>(_protections.Count);
+                for (int i = 0; i < _protections.Count; i++) held.Add(_protections[i].Spec);
+                return held.MoveToImmutable();
             }
         }
 
@@ -232,8 +239,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             {
                 int at = IndexOfProtection(key);
                 if (at < 0) return;
-                _protectionKeys.RemoveAt(at);
-                _protectionSpecs.RemoveAt(at);
+                _protections.RemoveAt(at);
             }
         }
 
@@ -651,7 +657,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
 
         private int IndexOfProtection(string key)
         {
-            for (int i = 0; i < _protectionKeys.Count; i++) if (_protectionKeys[i] == key) return i;
+            for (int i = 0; i < _protections.Count; i++) if (_protections[i].Key == key) return i;
             return -1;
         }
 

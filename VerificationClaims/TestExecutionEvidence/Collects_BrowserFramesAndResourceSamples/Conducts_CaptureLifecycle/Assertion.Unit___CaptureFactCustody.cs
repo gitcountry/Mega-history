@@ -2599,6 +2599,58 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
+        //◆ Two authored commands can each hold their own extent at once. The copy an execution-level boundary
+        //◆  reads must forward both as the original retained references, in the exact order they were
+        //◆  retained - the one fact a single-row case can never discriminate.
+        [Fact]
+        public void HeldProtections_ForwardsTwoSimultaneouslyRetainedExtentsAsTheirOriginalReferencesInHoldOrder()
+        {
+            var arrangement = new CaptureLifecycleArrangement("held-protections-two");
+            arrangement.Run(() =>
+            {
+                ICaptureControl control = arrangement.Capture();
+                arrangement.Stream.AnswerAdmitted(42L);
+                ProtectionSpec first = arrangement.Protection(1000L, 100000L);
+                ProtectionSpec second = arrangement.Protection(2000L, 200000L);
+                WindowDecision requested = arrangement.Window(1000L, 9000L, false);
+                arrangement.Pool.AnswerSelect(Borrowed(arrangement, 1L));
+                arrangement.Rules.AnswerOnStart(first);
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(arrangement.Activation(64,
+                    CaptureLifecycleArrangement.Video(TriggerClass.ExecutionTimeout,
+                        EvidenceRequirement.Required),
+                    CaptureLifecycleArrangement.Video(TriggerClass.InterruptionOrBoundaryLoss,
+                        EvidenceRequirement.Required)), arrangement.Cut(), arrangement.Cut(),
+                    CancellationToken.None).Standing);
+
+                //◆ The first command's own Start retains its own row before the second command exists at all.
+                CommandReference first_ = arrangement.Command("adm-1", 1L);
+                Assert.Equal(CaptureStanding.Protected,
+                    Boundary(control, arrangement, first_, BoundaryPhase.Start, null, false, 1500L).Standing);
+
+                //◆ A second, distinct command retains its own row too: a second key is never refused by the
+                //◆  first command's own standing extent.
+                arrangement.Rules.AnswerOnStart(second);
+                CommandReference second_ = arrangement.Command("adm-2", 2L);
+                Assert.Equal(CaptureStanding.Protected,
+                    Boundary(control, arrangement, second_, BoundaryPhase.Start, null, false, 1600L).Standing);
+
+                arrangement.Rules.AnswerOnExecutionBoundary(requested);
+                Assert.Equal(CaptureStanding.Recorded, control.RecordExecutionBoundary(
+                    Deadline(arrangement, "life-deadline-two", 9000L), arrangement.Cut(),
+                    CancellationToken.None).Standing);
+
+                ImmutableArray<ProtectionSpec> held = arrangement.Rules.HeldAtBoundary[0];
+                Assert.Equal(2, held.Length);
+                //◆ Hold order is retain order: the first Start's own reference leads, the second's follows.
+                Assert.Same(first, held[0]);
+                Assert.Same(second, held[1]);
+                //◆ Isolated wrong-order control: a swapped read would fail here even though both references
+                //◆  are present, so this is an actual order witness and not merely a set-membership check.
+                Assert.NotSame(second, held[0]);
+                Assert.NotSame(first, held[1]);
+            });
+        }
+
         //◆ The stop is only a request, so a stopped-but-unretired capture still admits the original global
         //◆ window the deadline that caused the stop needs; a retired or never-started capture refuses
         //◆ truthfully instead of recording late footage.
