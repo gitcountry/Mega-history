@@ -32,7 +32,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆ The binding this course's own accepted Open established, immutable for its whole tenure. Evidence reads it
         //◆  instead of the Commands stream's prefix field, so establishing Evidence touches no Commands state, and an
         //◆  Evidence fact that names a command is judged against it without any Commands read or row lookup.
-        //◇ Published, like the prefixes and handles, before the compare-and-set that marks this course open.
+        //◇ Published, like the prefixes and handles, before the atomic exchange that marks this course open.
         private ExecutionBinding _binding;
         //◆ The format this course's Evidence stream states, set alongside the Evidence handle by the acquisition
         //◆  that established it. Every Evidence append and every Evidence row read back at its locator uses it.
