@@ -1,4 +1,4 @@
-//◆ Calibrates explicit child environment isolation against a real child process.
+//◆ Calibrates explicit child environment isolation against a real child, and the launcher's quote/split inverse.
 //◆ Best-known arts: positive and negative calibration; process isolation.
 //◇ Minimal sufficiency: Two environment modes separate explicit child values from inherited ones.
 using System;
@@ -88,7 +88,10 @@ namespace Mega.Tests.TestFacilities.Controls_TestProcesses
                 "say \"hi\"",
                 "C:\\Program Files\\",
                 "a\\\"b",
+                "a\tb",
             };
+            //◇ CommandLineToArgvW parses argv[0] by its own rules, so the inverse is claimed only for the
+            //◇  positions after a fixed dummy image name.
             string line = JobLaunch.Quote(Argv0);
             foreach (string original in originals) line = line + " " + JobLaunch.Quote(original);
             string[] parts = JobLaunch.Arguments(line);
