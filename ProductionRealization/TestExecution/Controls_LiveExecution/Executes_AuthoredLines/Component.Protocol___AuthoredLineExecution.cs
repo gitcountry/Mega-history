@@ -90,9 +90,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         }
 
         //◆ Precondition: the caller serializes requests for one execution, so one line is in flight at a time.
-        //◆ Order: exact-replay standing, this line's own owed facts, admission, protection, one provider operation,
-        //◆ then the one settling fact. Nothing is dispatched before the admission is acknowledged, and an admitted
-        //◆ command always receives either a result or an explicit uncertainty.
+        //◆ Order: exact-replay standing, an earlier line's still-owed facts, admission, protection, one provider
+        //◆ operation, then the one settling fact. Nothing is dispatched before the admission is acknowledged, and
+        //◆ an admitted command always receives either a result or an explicit uncertainty.
         //◆ Before admission the line answers Expired, Cancelled or Refused and nothing is proposed; after it the
         //◆ answer comes from its own accepted fact, so a withdrawn or lapsed dispatch answers Unestablished rather
         //◆ than a status this owner did not establish.
