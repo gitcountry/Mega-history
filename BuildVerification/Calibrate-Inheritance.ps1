@@ -1,4 +1,4 @@
-# Rehearsal 87: real-child calibration of JobLaunch's inheritance. The launcher creates an inheritable event, then starts a real child
+# Real-child calibration of JobLaunch's inheritance. The launcher creates an inheritable event, then starts a real child
 # twice: once listing that handle (known-inheriting control: the child must see it open) and once not listing it (the child must not).
 # Each child also writes a marker to its redirected stdout (valid redirected-output control). Writes runs\<RunName>\results.md.
 param([Parameter(Mandatory = $true)][string]$RunName)
@@ -10,9 +10,8 @@ New-Item -ItemType Directory $run | Out-Null
 Add-Type -Path (Join-Path $root 'VerificationClaims\TestFacilities\Controls_TestProcesses\Arrangement.Setup___OwnedJob.cs')
 $event = [Mega.Tests.TestFacilities.Controls_TestProcesses.JobLaunch]::CreateInheritableEvent()
 $value = $event.ToInt64()
-# The child resets whatever that handle value names in its own process (ResetEvent), and prints a marker.
 # Identity, not just "some handle with that value": the parent signals its event before each launch, the child resets whatever that
-# handle value names in the child, and afterwards the parent reads its own event. Only an inherited handle can reset the parent's event.
+# handle value names in the child (ResetEvent), and afterwards the parent reads its own event. Only an inherited handle can reset the parent's event.
 $probe = "Add-Type -Name H -Namespace P -MemberDefinition '[System.Runtime.InteropServices.DllImport(""kernel32"")] public static extern bool ResetEvent(System.IntPtr h);'; `$reset = [P.H]::ResetEvent([IntPtr]$value); Write-Output ('marker handle=$value childReset=' + `$reset)"
 $waiter = New-Object System.Threading.EventWaitHandle($false, [System.Threading.EventResetMode]::ManualReset)
 $waiter.SafeWaitHandle = New-Object Microsoft.Win32.SafeHandles.SafeWaitHandle($event, $false)
