@@ -65,7 +65,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◆  never asks the Mechanism again, which the second `storage.Retire()` shows but cannot prove the
         //◆  Mechanism's own per-leaf latch with, since that call never reaches it. The direct
         //◆  `provider.RemoveOwnedProfiles()` after the handle closes does: the leaf is now free, yet the same
-        //◆  settled (non-Pending) fact is returned unchanged, because a settled leaf is never reattempted.
+        //◆  settled (non-Pending) fact is returned unchanged.
         [Fact]
         public void Profile_RetainsTheLeafAfterSharingRefusal_WithoutRetryAfterTheHandleCloses()
         {
