@@ -103,7 +103,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆   Refused, Unavailable, Expired and Cancelled from the course's own Open are reported as themselves.
         //◆   Expired or Cancelled before the course was taken means nothing was taken and nothing opened.
         //◆   Unavailable carrying a NAMED owed set is that obligation still owed and NOT advanceable by any
-        //◆    later pass of this worker: it waits on an input only a producer records.
+        //◆    later pass of this worker: it waits on an input only a producer records (ROOT-HOST392/393).
         //◆ NativeCustodyOwed is true from the moment this execution's course is retained until a Close has
         //◆  actually observed both streams closed, so a failed Open still leaves its custody disclosed.
         //◆ Settled means this execution's facts are reconciled, finalized and published. Pending names the one
