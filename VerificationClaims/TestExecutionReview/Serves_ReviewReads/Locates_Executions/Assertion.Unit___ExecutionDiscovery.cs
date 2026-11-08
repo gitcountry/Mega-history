@@ -173,8 +173,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             }
         }
 
-        //◆ é and ê cost two UTF-8 bytes per character, unlike the existing Box case's multi-character but
-        //◆  one-byte-per-character ASCII names, so only this tells a byte bound from a character bound apart.
+        //◆ é and ê cost two UTF-8 bytes per character, so only a name built from them -- never a plain ASCII
+        //◆  one, where each character is already one byte -- can tell a byte bound from a character bound apart.
         [Fact]
         public void Read_BoundsByUtf8BytesNotCharactersAndRetryReachesEachNameWhole()
         {
