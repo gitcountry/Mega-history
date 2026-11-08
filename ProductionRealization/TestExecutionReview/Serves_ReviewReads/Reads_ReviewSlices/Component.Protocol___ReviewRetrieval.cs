@@ -265,9 +265,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 //◆ The frozen soft-failure allowance a command classification needs, taken from the Activation row
                 //◆ this same forward pass already delivers. One local immutable reference per read: no cache, and no
                 //◆ second activation read merely because a continuation skipped that row's output.
-                //◆ Trap: this holds only because every page walks the prefix from genesis. A resume-seek primitive
-                //◆ that skipped that walk must still establish the actual frozen Activation for the page, or every
-                //◆ ContinuationPermitted failure after the first page silently loses its class.
+                //◇ Trap: this holds only because every page walks the prefix from genesis.
                 int frozenMaximum = 0;
                 bool frozenKnown = false;
                 while (true)
@@ -806,10 +804,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             { status = ReviewStatus.Partial; fault = ReviewFault.None; }
             else
             { status = ReviewStatus.Found; fault = ReviewFault.None; }
-            //◆ The fold's own capacity exhaustion returns no rows but does return where to resume, so a fold budget
-            //◆ smaller than one fact's items can never make a position permanently unreadable. A source page that
-            //◆ cannot fit one fact gets no continuation at all: handing one back would promise progress the same
-            //◆ configured page cannot make.
+            //◆ Overflowed still returns where to resume, so a fold budget smaller than one fact's items can never
+            //◆ make a position permanently unreadable; the source no-fit case above gets none at all, because
+            //◆ handing one back would promise progress the same configured page cannot make.
             string after = page.Truncated && !sourceCapacity
                 ? ReviewSelection.EncodeAfter(RowsView, source, filter, page.CursorStream, page.CursorSequence, page.CursorOrdinal)
                 : null;
