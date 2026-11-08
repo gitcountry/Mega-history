@@ -5,8 +5,7 @@ using System;
 
 namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◆ used only by Controls_OwnedProcesses's box composition or this unit's own unit test
-    //◆  (boundary guard MEGA003); each call builds new instances and forwards no operation.
+    //◆ Each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
         //◆ the owned processes with their native host Mechanism, one registry, the one acquisition slot and

@@ -94,6 +94,15 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         internal string NativeCall { get; }
         internal int? NativeHResult { get; }
     }
+    //◆ Decoded: a completed read, at most the expected frames, with its samples and timescale
+    //◆  established. Undecodable: a positive container contradiction, or an actually read container that
+    //◆  counted zero samples - never a synthetic zero-frame answer. Unavailable: no content verdict; a
+    //◆  read, materialization or provider/resource failure, including a failed owner thread that leaves the
+    //◆  file unread. Expired: the cut or token had already ended before any read. ExcessSamples: the file
+    //◆  holds more samples than expected. Unfinished: the cut lapsed while the read acted, or its reply
+    //◆  arrived after the cut ended; only the independently established binding is kept, nothing else. Busy:
+    //◆  no admitted answer from this attempt, because another key's work or session is held; it promises no
+    //◆  time at which this instance becomes free.
     internal enum DecodeBackStatus { Decoded, Undecodable, Unavailable, Expired, ExcessSamples, Unfinished, Busy }
     internal sealed class DecodedSample
     {

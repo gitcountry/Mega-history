@@ -315,7 +315,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         }
 
         //◆ A refusal that submitted nothing, or a lapsed wait, is reported as itself; a failed owner
-        //◆  thread leaves the file unread, which is unavailability and never a content verdict.
+        //◆  thread leaves the file unread, mapped here to Unavailable.
         private static DecodeBackStatus Refusal(EncodeStatus refused)
         {
             if (refused == EncodeStatus.Expired) return DecodeBackStatus.Expired;
@@ -848,10 +848,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆  materialized beyond a bound: the whole file is hashed in 1 MiB chunks (the binding is its length and
         //◆  SHA-256), only the top-level 'moov' box is read, and only when it is at most 1 MiB plus 64 bytes per
         //◆  counted sample; at most min(expectedFrames + 1, file length) samples are expanded or decoded, since every
-        //◆  sample occupies at least one byte. A read/materialization/provider/resource failure is Unavailable,
-        //◆  never a synthetic zero-frame or Undecodable verdict. Positive supported-container contradictions remain
-        //◆  Undecodable. Actual partial cleanup stays owned; a body stopped by the cut is Expired here (the caller
-        //◆  reports it Unfinished).
+        //◆  sample occupies at least one byte (status meanings: IEncoder.DecodeBackStatus). Actual partial cleanup
+        //◆  stays owned; a body stopped by the cut is Expired here (the caller reports it Unfinished).
         //◆ Owner thread. Only the exact admitted tuple resumes its own retained progress. A paused
         //◆  verification's held bytes, digest, container facts and counted samples belong to that tuple alone:
         //◆  another tuple is refused admission before it reaches here and can never release or reset them, so
