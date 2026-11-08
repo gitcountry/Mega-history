@@ -55,8 +55,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return Established(opened, true, purpose == RecordOpenPurpose.Recovery, cut, cancellation, out file);
         }
 
-        //◆ Physical copies may be read; writer exclusion is refused unless readRoot is the validated original location
-        //◆  named by the binding, because only there can a denied writer witness the original course's release.
+        //◆ Writer exclusion is refused unless readRoot is the binding's own validated original location, because
+        //◆  only there can a denied writer witness the original course's release.
         public FileOpenAnswer OpenRead(StorageRoot readRoot,
             ExecutionBinding binding,
             RecordStream stream,
@@ -236,10 +236,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 finally { Interlocked.Exchange(ref _acting, 0); }
             }
 
-            //◆ Two distinct duties, told apart by whether this file actually has admitted bytes awaiting durability.
-            //◆  With bytes admitted, the flush is the owned completion of that submission: it runs after a lapsed cut
-            //◆  and never answers Expired, so the submission does not need a later caller to finish it. With nothing
-            //◆  admitted, the flush is an ordinary submission and is refused once the cut has ended.
+            //◆ The owned-completion flush does not need a later caller to finish it.
             public FileWriteAnswer FlushThrough(long observedEnd, MonotonicCut cut, CancellationToken cancellation)
             {
                 if (!_writable)
