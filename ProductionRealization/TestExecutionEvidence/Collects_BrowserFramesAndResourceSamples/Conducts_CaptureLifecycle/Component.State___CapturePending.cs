@@ -529,7 +529,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             lock (_gate)
             {
                 int at = IndexOfOwedStill(still.StillId);
-                if (at < 0 || !ReferenceEquals(_owedStills[at].Fact, still)) return false;
+                if (at < 0) return false;
                 OwedItem<StillFact> item = _owedStills[at];
                 _owedStills[at] = new OwedItem<StillFact>(item.Fact, item.Cut, item.Unknown + 1);
                 return true;
