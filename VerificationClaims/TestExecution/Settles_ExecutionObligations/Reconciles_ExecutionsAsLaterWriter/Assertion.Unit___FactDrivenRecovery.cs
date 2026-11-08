@@ -99,8 +99,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal("the published output's own bytes are invalid", written.Reason);
         }
 
-        //◆ Count actual source read-port work; no per-frame genesis scan or whole-history payload
-        //◆ materialization.
         [Fact]
         public void ReconcileExecution_UsesOneFactFoldAndBoundedSelectedPayloadReads()
         {
@@ -609,8 +607,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(new[] { "publication:Configured/Verified" }, offers.Created[0].Appends);
         }
 
-        //◆ Release removes genuine holdings; discovered history or finished jobs cannot grow a retained-work
-        //◆ registry.
         [Fact]
         public void ReadRetainedBindings_ListsOnlyActualUnclosedNativeCourses()
         {
@@ -629,8 +625,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Empty(recovery.ReadRetainedBindings());
         }
 
-        //◆ Retire observes each actual course Close; a lapsed wait or cancellation cannot clear held native custody.
-        //◆ The returned ReconcileAnswer discloses unfinished ownership while an independently healthy course can close.
         [Fact]
         public void Retire_DisclosesEveryUnclosedCourseWithoutClearingTimedOutNativeCustody()
         {
@@ -724,8 +718,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(1, course.Closes);
         }
 
-        //◆ The course's own refusal to open is this operation's answer of the same name, and the course it
-        //◆  already retained stays retained and disclosed so Retire still closes it.
         [Fact]
         public void ReconcileExecution_ReportsTheCoursesOwnOpenStanding_AndKeepsTheRetainedCustody()
         {
@@ -754,7 +746,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
-        //◆ A request this component refuses takes no course at all, so nothing is retained and nothing opened.
         [Fact]
         public void ReconcileExecution_RefusesAForeignOrIncompleteRequest_AndTakesNoCourse()
         {
@@ -816,9 +807,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(new[] { "exec-01", "exec-02" }, Executions(recovery.ReadRetainedBindings()));
         }
 
-        //◆ The canonical course is read back from custody after Retain, because Retain is void and the first
-        //◆  caller for an execution wins. An exact retry reuses that one course; a foreign activation of the
-        //◆  same execution takes none and is told the execution is Busy.
         [Fact]
         public void ReconcileExecution_ReusesTheCanonicalCourse_AndRefusesAForeignActivationOfTheSameExecution()
         {
@@ -842,7 +830,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(new[] { "exec-01" }, Executions(recovery.ReadRetainedBindings()));
         }
 
-        //◆ A factory that hands back no usable course leaves nothing retained and is reported Unavailable.
         [Fact]
         public void ReconcileExecution_AnswersUnavailable_WhenNoUsableCourseIsConstructed()
         {
@@ -857,9 +844,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Empty(recovery.ReadRetainedBindings());
         }
 
-        //◆ One forward fold over the accepted evidence prefix forms exactly the closed capture's jobs through
-        //◆  the received union and appends each once, before the remaining recovery stages stay owed.
-        //◆ This proves rebuilt durable jobs only, and the course stays retained.
         [Fact]
         public void ReconcileExecution_RebuildsEachClosedCaptureJobOnce_FromOneForwardEvidenceFold()
         {
@@ -887,8 +871,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(ReconcileStatus.Settled, recovery.Retire(Healthy(), CancellationToken.None).Status);
         }
 
-        //◇ An exact retry must converge on the same durable jobs: a job the accepted prefix already holds is
-        //◇ never appended a second time, and the record's own Existing answer counts as committed.
         [Fact]
         public void ReconcileExecution_AppendsOnlyTheJobsItsAcceptedPrefixDoesNotAlreadyHold()
         {
@@ -910,8 +892,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(new[] { "job-2", "job-2" }, offers.Created[0].DefinedJobs);
         }
 
-        //◆ Zero windows, an unclosed capture, a capture naming a window this fold never read, and an
-        //◆  unestablished union each form no job at all. None of them is an empty healthy completed job set.
         [Fact]
         public void ReconcileExecution_FormsNoJob_ForZeroUnclosedPartialOrUnestablishedCapture()
         {
@@ -971,8 +951,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(new[] { ReconcilePending.CleanupOwed }, retirement.Pending);
         }
 
-        //◆ A cursor whose own close is not observed Retired keeps its course retained however the streams
-        //◆  answered, refuses a competing read of that same course, and clears only on an actual later Retired.
         //◇ A scripted Owed close is a controlled cursor, not an operating-system stall: this discriminates what
         //◇ this custody does with an unobserved close, never that a native close can hang.
         [Fact]
@@ -1039,8 +1017,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(ReconcileStatus.Settled, recovery.Retire(Healthy(), CancellationToken.None).Status);
         }
 
-        //◆ Retirement admits no further recovery pass, so a later pass of a still-retained course opens nothing
-        //◆  native at all: no second course open, no source read and no cursor.
         //◇ Admission is checked before the native open, not merely before the cursor, because the course open
         //◇ is itself native work that retirement must already have shut out.
         [Fact]
@@ -1074,8 +1050,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(0, course.DefinedJobs.Count);
         }
 
-        //◆ The record refuses a second open of a course it already opened, so a repeated pass of the same
-        //◆  course resumes the open it accepted once instead of asking for another.
         //◇ This is the real-box rule: ExecutionFactRecord.Acquire answers Refused/Invalid while its own state
         //◇ says Opened, so a per-pass open would make every retry fail against a real record.
         [Fact]
@@ -1102,9 +1076,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(ReconcileStatus.Settled, recovery.Retire(Healthy(), CancellationToken.None).Status);
         }
 
-        //◆ The real open always answers a null evidence prefix, so the pair is discovered from the record's own
-        //◆  source read. An established read with no evidence prefix is lazy absence and forms no job; a source
-        //◆  read that is not Read is answered as itself.
         [Fact]
         public void ReconcileExecution_DiscoversThePrefixPairFromTheSourceRead_NotFromTheOpenAnswer()
         {
@@ -1138,8 +1109,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(ReconcileStatus.Settled, recovery.Retire(Healthy(), CancellationToken.None).Status);
         }
 
-        //◆ A cursor this course still owes a close for refuses the next pass before any native work, so no second
-        //◆  cursor is ever opened on it and the owed one stays the only one.
         //◇ The earlier guard read the pass flag alone, so a later pass passed admission, opened a second real
         //◇ cursor, could not be given it, and answered Unavailable after orphan-closing it. The refusal has to
         //◇ come before that open, which is what this case discriminates.
@@ -1175,10 +1144,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Empty(recovery.ReadRetainedBindings());
         }
 
-        //◆ Retirement closed admission, so a never-seen execution gains no custody at all: the course its pass
-        //◆  constructed is not retained and never appears as unclosed native work.
-        //◇ Retain itself refuses inside the same gate as the add, so a retirement running beside a late caller
-        //◇ cannot leave one newly held course behind it.
         [Fact]
         public void ReconcileExecution_RetainsNoNewCourse_ForAnUnseenExecutionAfterRetirement()
         {
@@ -1789,11 +1754,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Empty(offers.Created[0].Appends);
         }
 
-        //◆ Whole-execution frame cleanup happens in retirement only, and only once both dependent native owners
-        //◆  have actually retired. An owed encoder retirement sweeps nothing at all.
-        //◆ With both retired, ONE forward walk of this execution's own accepted evidence builds the exact
-        //◆  promised membership — every accepted window's frames plus every retained still's frame, each once —
-        //◆  and that is what the pool is told to retain.
         [Fact]
         public void Retire_SweepsNothingWithoutItsPrerequisites_ThenTheExactPromisedMembership()
         {

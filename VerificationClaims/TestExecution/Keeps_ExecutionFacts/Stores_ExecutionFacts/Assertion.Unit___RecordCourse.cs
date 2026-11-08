@@ -139,8 +139,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A second real course reaching the same file is refused while the first holds it, and acquires it after the
-        //◆ first actually released, recovering the accepted activation without reopening it.
         //◇ Both participants are real courses on real handles: a scripted Busy answer would not establish exclusion.
         [Fact]
         public void Open_IsBusyForARealCompetingCourseAndRecoversForAHealthySuccessorAfterRelease()
@@ -183,8 +181,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ An exact retry of a frozen activation converges, and any changed frozen field conflicts without replacing
-        //◆ the accepted fact.
         //◇ The retry is a value-equal but distinct snapshot instance, so convergence cannot rest on reference identity.
         [Fact]
         public void Activate_ConvergesForAValueEqualRetryAndConflictsForAChangedFrozenField()
@@ -223,8 +219,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ Dispatch permission is granted once for an admitted command and never again, whether the retry arrives
-        //◆ before or after its result.
         [Fact]
         public void Issue_PermitsDispatchOnceAndAnswersExistingForEveryLaterRequest()
         {
@@ -335,8 +329,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A bounded page returns a prefix of the accepted facts and the next page continues from exactly the
-        //◆ boundary row, neither skipping nor repeating it.
         [Fact]
         public void ReadNext_BoundsThePrefixAndContinuesFromTheExactBoundaryRow()
         {
@@ -395,8 +387,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A torn unacknowledged tail and complete committed damage are different refusals, and neither repairs,
-        //◆ truncates or blesses the bytes on disk.
         //◇ The stimuli are faithful byte-level injections at boundaries this test computes itself from the frame
         //◇ format. They establish the parser's distinctions; they are not an operating-system mid-flush event, whose
         //◇ proof is a separate actual-effects obligation.
@@ -460,10 +450,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ Open tells a refused source from an unavailable one. A stream whose own head frame names a different
-        //◆ activation than the binding asked for is a rejection of what the caller named, so it is Refused with the
-        //◆ fault saying which rejection it was. A folder that cannot be created is a genuine I/O failure: nothing the
-        //◆ caller named is wrong, so it stays Unavailable and is never reported as a refusal.
         //◇ This is the shared mapping's negative control. Without it, a fallback that answered Unavailable for every
         //◇ failure, or one that answered Refused for every failure, would both look correct at this surface.
         [Fact]
@@ -513,8 +499,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A lapsed original cut stops the next submission before any byte is written, while the owned close of this
-        //◆ course's files still completes after that cut.
         //◇ The cut is lapsed by construction, so the boundary is established positively and never by a sleep.
         [Fact]
         public void Write_RefusesANewSubmissionAfterTheOriginalCutWhileOwnedCloseStillCompletes()
@@ -562,9 +546,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A submitted append whose flush did not prove durable gives no durable acknowledgement and hands back no
-        //◆ fact, while its row and prefix are accepted at the place the bytes occupy. The exact retry therefore
-        //◆ re-flushes that same prefix instead of appending a second copy, and only then answers Existing.
         //◇ The flush is refused at this unit's own file port, which is controlled evidence about this course's
         //◇ ordering. It is not proof that an operating-system flush stalled or failed in the field; a genuinely held
         //◇ native return stays a separate obligation.
@@ -631,10 +612,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ No operation may claim a durable Existing while this tenure holds an unproved flush, including the answers
-        //◆ Issue gives from an already accepted issuance or result row. The exact retry settles that original prefix
-        //◆ before claiming anything, never re-appends and never issues a second FreshIssued; a flush that fails again
-        //◆ stays Uncertain, and a healthy flush converges.
         //◇ The flush is refused at this unit's own file port, which is controlled evidence about this course's
         //◇ ordering, not proof that an operating-system flush stalled or failed.
         [Fact]
@@ -714,8 +691,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A close requested while this course's own Commands operation is in flight is refused Busy and releases
-        //◆ nothing; the in-flight append still completes, and an ordinary close afterwards retires both streams.
         //◇ The close is made from inside the course's own append through its file port, so the operation really is in
         //◇ flight and the refusal is observed rather than argued from the Interlocked gate. It is single-threaded
         //◇ controlled evidence about this Protocol: a true concurrent race and a native in-flight refusal inside the
@@ -750,9 +725,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ Keep a valid Commands prefix when Evidence is absent and when it is damaged, and tell those two apart:
-        //◆ absence is Read with Missing, damage is Incomplete or Unavailable with a damage fault. Neither answer is
-        //◆ an empty healthy Evidence source, and neither is decided by Evidence being null alone.
         //◇ The sources are fresh isolated physical copies of the closed origin, so omitting or damaging one stream
         //◇ never touches the origin bytes. A copy establishes nothing about the original host's release.
         [Fact]
@@ -843,14 +815,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A completed command is recorded against its admission, with an effect issuance only when one was
-        //◆ recorded. A result with no issuance commits, latches its terminal in the same frame, converges on an exact
-        //◆ retry and conflicts on a changed one, survives reopen, and still authorizes no late effect. The command's
-        //◆ admission stays required, the supplied reference must name that exact command, and an attempt identifier
-        //◆ is accepted only when it names the issuance actually recorded.
-        //◇ A null issuance records that no state-changing effect issuance exists. It does not say nothing was
-        //◇ performed: the read-only leg supplies real provider reads and polls with no attempt, exactly as
-        //◇ Surface.Offered___BrowserEffects.cs and PageLifecycle.Valid permit, and Record stores them unchanged.
         //◆ This is own-Unit contract handling. It is not a real Browser or Line join.
         [Fact]
         public void RecordResult_RecordsResultsWithAndWithoutAnEffectIssuanceAgainstTheirAdmission()
@@ -993,11 +957,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A retained unknown and a later observed result are two accepted facts, each in its own slot. The unknown
-        //◆ converges on its exact retry and conflicts on a changed meaning, a reply lost after the result landed
-        //◆ still converges rather than conflicting, a new unknown after an accepted result is refused, and no retry
-        //◆ of either ever yields a second FreshIssued. A read-only loss keeps no issuance and still denies a fresh
-        //◆ effect, because the command may in fact have completed.
         [Fact]
         public void RecordUncertainty_RetainsTheUnknownBesideALaterObservedResult()
         {
@@ -1097,13 +1056,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A lifecycle fact and unassigned diagnostics are accepted on their own identities, a handoff binds the
-        //◆ Evidence prefix this course accepted and answers with the Commands prefix as it stands after its own row,
-        //◆ and only a real deny-writer probe at the original location witnesses release: it is Busy while the writer
-        //◆ holds the file, WriterExcluded with the bound handoff once it has actually released, and refused for a
-        //◆ copied root because the stream's own head frame names the original.
-        //◇ Accepting a handoff is not release. The witness here is an ordinary file open that Windows refuses while
-        //◇ any writer holds the file; it is not an operating-system stall claim and no machine object is used.
+        //◇ The witness is an ordinary file open that Windows refuses while any writer holds the file; it is not an
+        //◇  operating-system stall claim and no machine object is used.
         [Fact]
         public void BindHandoff_BindsAcceptedEvidenceAndOnlyAnOriginProbeWitnessesRelease()
         {
@@ -1223,10 +1177,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A close request is not an ended custody. When a handle this course asked to close answers Owed, the course
-        //◆ keeps that exact handle, acquires no new native custody, and refuses to report itself retired or release
-        //◆ Commands exclusion until its own cleanup observes the end. Once the end is observed, the same close
-        //◆ retires both streams, so the owed handle has a real owner and a real join point rather than being dropped.
         //◇ The port answer is faulted while the real close still forwards, so this establishes what the Protocol does
         //◇ with an Owed answer and in what order. It establishes nothing about operating-system custody: no handle is
         //◇ actually stuck, and a scripted close is not an operating-system proof.
@@ -1298,10 +1248,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ Evidence is created by the first fact that actually needs it, never by Open, and from then on it is a real
-        //◆ second append course: its own head, its own sequence space, its own source identity, convergence and
-        //◆ conflict on its own keys, survival across close and reopen, and a bounded authenticated typed read that
-        //◆ returns every observed quantity exactly as the sampler supplied it.
         //◇ Real files under this case's own root throughout: the absence before the first sample is the file genuinely
         //◇ not existing, and the roundtrip is bytes actually written, closed, reopened and authenticated.
         [Fact]
@@ -1523,10 +1469,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ An Evidence fault belongs to the Evidence operation that met it. A real obstruction at this execution's own
-        //◆ Evidence file path refuses Evidence writes and nothing else: the course's Commands stream keeps committing,
-        //◆ another execution in this same process records its Evidence normally, the obstruction is never rewritten,
-        //◆ and a close still truthfully retires a course whose Evidence was never acquired.
         //◇ The stimulus is a real directory occupying the Evidence file's exact path, not a controlled port answer.
         //◇ Only that path is taken; the Commands file beside it in the same shared execution folder is untouched,
         //◇ which is what makes this about one stream rather than about the whole execution.
@@ -1604,10 +1546,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A close is not allowed to report retirement while any of this course's own native custody is unsettled:
-        //◆ not while an Evidence operation of its own is in flight, not while a handle it asked to close is still
-        //◆ owed, and not while another cleanup of its own owed handles is still acting. Once each actually ends, the
-        //◆ same close retires both streams and healthy progress resumes.
         //◇ Every overlap is reached deterministically through this unit's own file port, reentrantly on one thread:
         //◇ no sleep, no clock ordinal and no hoped-for scheduling order. It is controlled evidence about this
         //◇ Protocol's ordering and join points, and establishes nothing about operating-system custody — no handle is
@@ -1722,14 +1660,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A window and a still are preserved whole: every promised frame field, both observed times, the content
-        //◆ binding, the alternating representation, the clamped span, the mark, the profile digest, the trigger class,
-        //◆ the obligation and the declared missing extents all come back exactly as the producer supplied them, in
-        //◆ the producer's own frame order. The canonical retry converges and any changed field conflicts, and a
-        //◆ command of another execution is refused rather than recorded.
-        //◇ Record promises these facts; it forms no frame union, no second catalogue and no path registry, and it
-        //◇ never opens or decodes the media behind a declared relative path. Those bytes are the caller's own flushed
-        //◇ promise, so nothing here asserts anything about them.
         [Fact]
         public void RecordWindow_RoundTripsEveryPromisedFrameFieldAndConvergesOnItsOwnKey()
         {
@@ -1874,16 +1804,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A capture closure binds exactly the window, still and gap identities its producer supplied, refuses to
-        //◆ seal over a name this course never recorded, and once accepted is an immutable snapshot: new window and
-        //◆ still promises and a second differing closure are refused Closed, while an exact retry of an already
-        //◆ accepted key still converges. The seal is derived from the accepted row, so it survives close and reopen.
-        //◆ It seals neither the resource series nor the generic gap family: both keep recording while this writer is
-        //◆ live, and a later gap does not amend the closure's own GapIds snapshot. Ordinary Commands is untouched.
-        //◇ The scope is read from the contract, not assumed. A GapFact is generic — its source is a plain string and
-        //◇ its command and window are nullable — so it also carries a missing resource sample, which REQ-016/O75
-        //◇ requires to stay an explicit gap; and CaptureClosure's fields name no sample at all. Record infers no
-        //◇ global evidence completeness from a closure marker, and tells no gap apart by its source name.
         [Fact]
         public void CloseCapture_BindsTheSuppliedSetsAndSealsNewWindowAndStillPromisesOnly()
         {
@@ -2025,10 +1945,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ One row holds one window, so a frame set beyond the declared row bound is answered Capacity explicitly and
-        //◆ nothing is appended. A window at the capture policy's own per-window frame maximum fits that bound and
-        //◆ roundtrips whole, which is the measurement that makes the refusal a real boundary rather than an
-        //◆ arbitrary one. Splitting or re-cadencing an oversized window is the capture owner's decision.
+        //◆ A window at the capture policy's own per-window frame maximum roundtrips whole, which is the measurement
+        //◆  that makes the Capacity refusal a real boundary rather than an arbitrary one.
         //◇ The bound is enforced while the payload is being written, so the refused window is never serialized past
         //◇ the row bound in order to discover that it does not fit.
         [Fact]
@@ -2124,13 +2042,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 arrangement.Cut(), CancellationToken.None).Status);
         }
 
-        //◆ A job definition persists after the capture it unions has closed, keeps all six of its supplied fields
-        //◆ verbatim through close and reopen, converges on its own key for an exact retry without adding a row, and
-        //◆ conflicts on a changed payload. The persisted definition is the whole record of owed background video:
-        //◆ no pending marker accompanies it.
-        //◇ Every field is authored by this case, including the canonical identity and window set, because the pure
-        //◇ window-union rule owns those and Record only preserves them. Nothing here expects Record to have
-        //◇ regrouped the windows, recomputed the extent or formed an identity.
         [Fact]
         public void DefineRecoveredJob_PersistsTheCanonicalJobAfterClosureAndConvergesOnItsOwnKey()
         {
@@ -2243,12 +2154,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A job definition is refused before the capture it unions has closed, and refused when a canonical window
-        //◆ it names is not a window this record accepted — including one accepted by a different execution, which is
-        //◆ how a foreign scope is refused. A missing identity and a window set that names nothing are refused on
-        //◆ shape. Every refusal appends nothing and leaves the course healthy.
-        //◇ A default window set and an empty one are both authored here, so neither can be silently read as the
-        //◇ other, and neither becomes an empty healthy definition.
         [Fact]
         public void DefineRecoveredJob_RefusesABeforeClosureUnrecordedOrShapelessDefinition()
         {
@@ -2354,10 +2259,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ The actual ending order: close the recording first, then bind the handoff the closed recording exists to
-        //◆ hand over, then close the course. The handoff must be appendable after the closure, both facts must read
-        //◆ back typed, an exact retry of each must converge after reopen without a new row, and a new live recording
-        //◆ fact must still be refused Closed. The release witness must then reach WriterExcluded with that handoff.
         //◇ This is the order the live ending pass writes in. Covering a closure and a handoff separately does not
         //◇ cover it: only their order establishes that the gate admits the fact the closure hands over.
         [Fact]
@@ -2487,11 +2388,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ Every genuine observation of a job's work is kept, while exactly one terminal is accepted per job: two
-        //◆ Processing facts sharing one observation clock both store, an exact retry adds no row, a differing
-        //◆ terminal conflicts even from another attempt, and an earlier attempt's observation reads back verbatim
-        //◆ after a later attempt progresses and after the job settles. The keys survive close and reopen, and the
-        //◆ job identity carries punctuation and non-ASCII through write, reopen and key decode untouched.
         //◇ The arrangement gives every observation one fixed observation time, so nothing here can pass by
         //◇ accidental timestamp uniqueness.
         [Fact]
@@ -2651,12 +2547,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ An artifact is retained under its own identity with its reported provenance, needing a job only when it
-        //◆ names one, so a still keeps a lawful absent job without one being invented. An absence needs the job it
-        //◆ names to hold an accepted terminal of Completed: before any terminal, and for an irrecoverable job,
-        //◆ there is no completed output to stand in for the frame. Unknown reported parts stay unknown, no refusal
-        //◆ appends a byte, and the course stays healthy afterwards.
-        //◇ Accepting either fact is a report kept, not a claim that Record verified media or permitted a deletion.
         [Fact]
         public void RecordArtifactAndAbsence_RequireOnlyTheirActualWithinRecordPrerequisites()
         {
@@ -2991,11 +2881,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A VALID retained stream is a different answer from an unestablished one. A live course records onto the
-        //◆ stream it opens, so it requires the format this cut writes and refuses a retained v3 Commands head --
-        //◆ but that stream is intact, so the refusal touches none of its bytes, releases the exclusion the attempt
-        //◆ took, and a recovery open of the SAME stream then succeeds and reads the activation those v3 rows hold.
-        //◆ A version this cut establishes at all is what separates the two: a v2 head is refused for recovery too.
         //◇ The stream is built as an older build wrote one: its head states v3 and its row is an activation, whose
         //◇ own payload no format changes, so this is authentic retained content and not a current head relabelled
         //◇ over current rows. The chain is rebuilt from genesis for the same reason, because every later frame's
@@ -4171,12 +4056,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A staged copy is byte-identical over exactly the accepted prefix, proved from the copy itself: the answer
-        //◆ carries the original Binding, SourceId, End, LastSequence and ChainDigest while the read root is the
-        //◆ stage, a newer origin tail is not copied, the staged bytes equal the origin's own first End bytes, the
-        //◆ copy reads back through the ordinary public reader, and copying the same prefix again changes nothing.
-        //◇ Real files under this case's own owned root throughout. This proves the raw pair only; it certifies no
-        //◇ configured publication and copies no retained payload.
+        //◇ Real files under this case's own owned root throughout.
         [Fact]
         public void CopyStablePrefixes_WritesTheExactPrefixPairAndProvesItFromTheCopy()
         {
@@ -4283,10 +4163,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ Absent Evidence stays absent: no empty stream file is staged for an execution that never had one. A
-        //◆ prefix this origin cannot prove, a changed chain, a stage already holding different bytes, and a lapsed
-        //◆ cut are each refused truthfully, none of them adopts or replaces anything, and a healthy copy still
-        //◆ succeeds afterwards.
         [Fact]
         public void CopyStablePrefixes_KeepsAbsentEvidenceAbsentAndRefusesWhatItCannotProve()
         {
@@ -4381,9 +4257,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A copy is this course's own acting native work: a close asked while it runs is refused and releases
-        //◆ nothing, the copy still completes, another execution's course is untouched throughout, and an ordinary
-        //◆ close afterwards retires both streams.
         //◇ The close is made from inside the copy's own append through this unit's file port, so the work really is
         //◇ in flight. It is controlled evidence about this Protocol's ordering, not a genuine operating-system
         //◇ stall: no handle is actually stuck.
@@ -5265,12 +5138,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             Assert.Equal(commandsBytes, new FileInfo(arrangement.CommandsPath).Length);
         }
 
-        //◆ Finalization binds the exact Evidence prefix this course accepted and returns its own post-append Commands
-        //◆ prefix, which no field of the row it just wrote could have carried. A boundary that is not the accepted
-        //◆ one conflicts, a basis that is not the accepted terminal's is refused, and neither appends a byte. Once
-        //◆ accepted, no new Evidence row of any family may land, while an exact retry of an already accepted Evidence
-        //◆ key still converges. The accepted automation terminal is untouched by a Degraded completeness, and a
-        //◆ reader bound to the finalized boundary reads exactly the rows up to it.
         [Fact]
         public void Finalize_BindsTheAcceptedEvidencePrefixAndSealsEveryLaterEvidenceAppend()
         {
@@ -5530,13 +5397,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ Finalization is refused for everything this record cannot actually prove: before the recording closes,
-        //◆ with no accepted terminal at all, and — the control that matters most — a Complete claim over an
-        //◆ execution that has no Evidence source and no sealed capture. An execution that genuinely recorded no
-        //◆ Evidence still finalizes honestly, binding no Evidence boundary and saying its evidence is Owed, and the
-        //◆ publication that follows names no Evidence prefix either.
-        //◇ This is not the completeness rule: which obligations a policy required is decided by its own pure owner.
-        //◇ What is refused here is only the claim this record's own bytes contradict.
         [Fact]
         public void Finalize_RefusesACompleteClaimOverAnEmptySourceAndStillFinalizesItHonestly()
         {
@@ -6428,11 +6288,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return evidence;
         }
 
-        //◆ The real join this exists for: the previous owner recorded every Evidence fact, sealed its capture and
-        //◆ released, so a fresh course has no reason to append any Evidence of its own. It must still be able to
-        //◆ finalize over that existing stream, and it does so by READING the supplied boundary: not one Evidence byte
-        //◆ is written, the stream is never acquired for writing, and Complete is admitted only because the capture
-        //◆ closure the scan actually read is there.
         //◇ That the course still holds no Evidence write handle is observed through its own law rather than asserted
         //◇ about a field: a finalized record with no acquired Evidence stream refuses to acquire one, which is also
         //◇ what proves the folded locators cannot be dereferenced through an absent handle.
@@ -6483,9 +6338,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ Complete is the one completeness claim this record's own bytes can contradict, and the capture closure
-        //◆ that admits it must come from the existing stream the seal actually read. The same fresh course over the
-        //◆ same unsealed capture is refused Complete and accepts Degraded, so the claim is never what carries it.
         [Fact]
         public void Finalize_RefusesCompleteOverAnExistingEvidenceStreamWhoseCaptureWasNeverSealed()
         {
@@ -6602,9 +6454,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ An absent origin Evidence stream is this answer's own refusal, never an invented empty source and never a
-        //◆ created file: a supplied boundary names bytes that must already be there. An ended cut reads nothing at
-        //◆ all, which is measured as zero actual Evidence crossings rather than inferred from the answer.
         [Fact]
         public void Finalize_CreatesNothingForAnAbsentOriginEvidenceOrAnEndedCut()
         {
@@ -6648,9 +6497,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A lost reply to an accepted finalization is answered from its own accepted row, before any prerequisite is
-        //◆ judged again, so the exact retry converges even though the origin Evidence stream it once read is gone. A
-        //◆ seal that re-read its prerequisites here would answer missing instead and never converge.
         [Fact]
         public void Finalize_ConvergesOnItsAcceptedRowWhenTheOriginEvidenceIsGoneBeforeTheRetry()
         {
