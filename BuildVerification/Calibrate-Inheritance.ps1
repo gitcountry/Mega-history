@@ -10,7 +10,7 @@ New-Item -ItemType Directory $run | Out-Null
 Add-Type -Path (Join-Path $root 'VerificationClaims\TestFacilities\Controls_TestProcesses\Arrangement.Setup___OwnedJob.cs')
 $event = [Mega.Tests.TestFacilities.Controls_TestProcesses.JobLaunch]::CreateInheritableEvent()
 $value = $event.ToInt64()
-# The child asks the OS whether that handle value is open in its own process (GetHandleInformation), and prints a marker.
+# The child resets whatever that handle value names in its own process (ResetEvent), and prints a marker.
 # Identity, not just "some handle with that value": the parent signals its event before each launch, the child resets whatever that
 # handle value names in the child, and afterwards the parent reads its own event. Only an inherited handle can reset the parent's event.
 $probe = "Add-Type -Name H -Namespace P -MemberDefinition '[System.Runtime.InteropServices.DllImport(""kernel32"")] public static extern bool ResetEvent(System.IntPtr h);'; `$reset = [P.H]::ResetEvent([IntPtr]$value); Write-Output ('marker handle=$value childReset=' + `$reset)"
