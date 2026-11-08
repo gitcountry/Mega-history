@@ -1313,13 +1313,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         private readonly List<string> _removedStages = new List<string>();
         private readonly List<OutputPublicationStanding> _namespaceStandings =
             new List<OutputPublicationStanding>();
-        private Disposition _stageRemoval = Disposition.Absent;
-        private StorageRoot _stage = new StorageRoot("C:\\published\\.staging-exec-01");
+        private readonly StorageRoot _stage = new StorageRoot("C:\\published\\.staging-exec-01");
         private OutputPublicationStanding _namespaceStanding = OutputPublicationStanding.Published;
-        private string _scratch = "C:\\data\\exec-01\\.video-scratch\\";
-        private string _candidate = "C:\\data\\exec-01\\";
-        private OutputPublicationAnswer _noReplace;
-        private bool _removeNothing;
+        private readonly string _scratch = "C:\\data\\exec-01\\.video-scratch\\";
+        private readonly string _candidate = "C:\\data\\exec-01\\";
 
         //◆ The frame identities this reclamation was asked to remove, in order, and the destinations it was
         //◆  asked to publish a filled stage into.
@@ -1378,14 +1375,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             MonotonicCut cut, CancellationToken cancellation)
         {
             _scratches.Add(attemptId);
-            return _scratch == null ? null : _scratch + job.JobId + "-" + attemptId + ".mp4";
+            return _scratch + job.JobId + "-" + attemptId + ".mp4";
         }
 
         //◆ The frame candidate this qualification was asked to name, recorded in order.
         public string CandidateLocator(ActivationSnapshot activation, FrameReference frame)
         {
             _candidates.Add(frame == null ? null : frame.Identity);
-            return _candidate == null || frame == null ? null : _candidate + frame.RelativePath;
+            return frame == null ? null : _candidate + frame.RelativePath;
         }
 
         //◆ The no-replace publications this recovery asked for, with the exact candidate each carried, so a case
@@ -1395,7 +1392,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             CancellationToken cancellation)
         {
             _publishedOutputs.Add(job == null ? null : job.JobId + "/" + attemptId);
-            if (_noReplace != null) return _noReplace;
             return new OutputPublicationAnswer(OutputPublicationStanding.Published,
                 "videos/" + job.JobId + "-" + attemptId + ".mp4",
                 verifiedScratch == null ? null : verifiedScratch.Content,
@@ -1406,7 +1402,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             JobProgress acceptedCompletion, MonotonicCut cut, CancellationToken cancellation)
         {
             _removed.Add(frame == null ? null : frame.Identity);
-            if (_removeNothing) return null;
             return new InputAbsence(frame.Identity, frame.RelativePath, acceptedCompletion.JobId,
                 Disposition.Absent, "removed after its own accepted completion", null);
         }
@@ -1458,7 +1453,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             string destination, MonotonicCut cut, CancellationToken cancellation)
         {
             _removedStages.Add(stage == null ? null : stage.Identity);
-            return _stageRemoval;
+            return Disposition.Absent;
         }
     }
 }
