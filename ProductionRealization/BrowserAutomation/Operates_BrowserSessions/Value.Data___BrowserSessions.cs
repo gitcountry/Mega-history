@@ -227,8 +227,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public int OutstandingOperations { get; }
         //◆ Present per-owned-leaf facts; Empty means no leaf was successfully created, default unknown.
         //◆  Retired from the real owner includes only settled attempts and the activity's actual join. A Retained
-        //◆  leaf is passive residue, not a running effect or a claim of absence. Public identifiers/reasons are
-        //◆  generated/fixed codes, never locators, profile content or native exception messages.
+        //◆  leaf is passive residue, not a running effect or a claim of absence. Identifier/reason privacy as
+        //◆  BrowserProfileCleanup; a reason is additionally never a native exception message.
         public ImmutableArray<BrowserProfileCleanup> Profiles { get; }
         public BrowserRetirementObservation CurrentPrerequisite { get; }
         public BrowserRetirementFaultObservation LastFault { get; }
