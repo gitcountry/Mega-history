@@ -1959,7 +1959,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         //◆ No invented decoding cause; actual teardown and subsequent different-job progress are both observed.
         [Fact]
-        public void OpaqueImageDecodeFailureStaysUnavailableUntilActualCleanupAllowsHealthyWork()
+        public void OpaqueImageDecodeLeavesItsSessionUnresumableUntilActualCleanupAllowsHealthyWork()
         {
             using (var roots = new OwnedEncoderRootsSetup())
             {
@@ -1997,9 +1997,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         Cut(time, 120), CancellationToken.None, out IEncodeSession session).Status);
                     EncodeSlice stopped = session.EncodeFor(TimeSpan.FromSeconds(90), Cut(time, 120),
                         CancellationToken.None);
-                    Assert.True(stopped.Status == EncodeStatus.Unavailable, "an opaque image refusal must stay "
-                        + "unavailability of the attempt, observed " + stopped.Status + " with "
-                        + stopped.FramesWritten + " written");
+                    Assert.True(stopped.Status == EncodeStatus.Unresumable, "an opaque image refusal must leave "
+                        + "this session unresumable and the attempt uncontradicted, observed " + stopped.Status
+                        + " with " + stopped.FramesWritten + " written");
                     Assert.Equal(0, stopped.FramesWritten);
                     Assert.False(stopped.AllFramesWritten);
 
@@ -2012,10 +2012,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(0xD8, inspected[0].Second);
 
                     //◇ Finalizing does not convert that retained uncertainty into a completion: the same
-                    //◇  unavailability comes back with the provider's own reason and NO native fact, because a
-                    //◇  managed image decode is neither a Media Foundation call nor an HRESULT this owner saw.
+                    //◇  established fault comes back with the provider's own reason and NO native fact, because
+                    //◇  a managed image decode is neither a Media Foundation call nor an HRESULT this owner saw.
                     EncodeOutcome notFinalized = session.Finalize(Cut(time, 120), CancellationToken.None);
-                    Assert.Equal(EncodeStatus.Unavailable, notFinalized.Status);
+                    Assert.Equal(EncodeStatus.Unresumable, notFinalized.Status);
                     Assert.NotNull(notFinalized.Failure);
                     Assert.Null(notFinalized.NativeCall);
                     Assert.False(notFinalized.NativeHResult.HasValue);

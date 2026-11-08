@@ -689,6 +689,264 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(0, session.AbandonCalls);
         }
 
+        //◆ A session that reported it cannot resume is ENDED by this unit in the same entered turn that
+        //◆  records the obligation, and everything of that attempt goes back: the exclusion hold to the port
+        //◆  that granted it, its own scratch removed, the slot and the established phase freed. The answer
+        //◆  states that custody and nothing about the JOB, which stays Pending with no candidate and no
+        //◆  irrecoverable reason.
+        //◆ The established value alone separates the two refusals: an Unavailable slice this same session may
+        //◆  still get past stays Pending/IoFailure with every bit of custody retained and no ending at all.
+        //◆ The record is what makes a lapsed or late ending resumable, so it is written BEFORE the ending is
+        //◆  submitted: a withdrawn caller submits nothing, and the EXACT same operation is asked again on a
+        //◆  later turn - no second opening, no new slice, no finalize anywhere.
+        //◆ Only an ESTABLISHED scratch absence carries that custody claim: an unconfirmed removal reports
+        //◆  Unknown, and a removal still owed keeps this exact attempt with Pending/NativeTail.
+        //◇ The late arm is this owner's own one-operation retained-reply rule, modelled by the port and
+        //◇  asserted positively - the reservation is observed held, then delivered exactly once - so the case
+        //◇  cannot pass while the arrangement quietly reserved nothing. It establishes nothing about Media
+        //◇  Foundation timing or about which native step a real tail came from.
+        //◇ Each arm after the first runs a DIFFERENT job on the same instance, which is only possible because
+        //◇  the arm before it really did end its own attempt's custody: that progression is itself observed.
+        [Fact]
+        public void ProcessVideo_EndsItsUnresumableSessionInThisTurnAndReleasesEverything_ThenResumesThatExactEndingWhenItLapsed()
+        {
+            var port = new EncoderPort();
+            var admission = new AdmissionPort();
+            var host = new HostObservationPort();
+            var slot = new EncodeJobSlot();
+            var subject = new EncodingAttempt(port, admission, host, slot, new ManualClock());
+            MonotonicCut cut = Live();
+            var first = new EncoderSessionPort();
+            ExclusionAnswer hold = Hold();
+
+            //◇ The control: a refusal this session did not latch is a transient pending and ends nothing.
+            host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
+            admission.WillDecide(Start());
+            admission.WillAcquire(hold);
+            port.WillBegin(Outcome(EncodeStatus.Started), first);
+            first.WillSlice(Written(EncodeStatus.Unavailable, 0, false));
+            VideoProcessingAnswer transient = subject.ProcessVideo(Processing(cut), CancellationToken.None);
+            Assert.Equal(VideoProcessingStatus.Pending, transient.Status);
+            Assert.Equal(VideoPendingReason.IoFailure, transient.Pending);
+            Assert.Equal(0, first.AbandonCalls);
+            Assert.Equal(0, port.CleanupCalls);
+            Assert.Equal(0, admission.ReleaseCalls);
+            Assert.NotNull(slot.ReadActive());
+            Assert.True(port.LiveSessionHeld);
+
+            //◇ The same session then reports that it cannot resume, and this one turn ends it.
+            host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
+            admission.WillDecide(Continue());
+            first.WillSlice(Written(EncodeStatus.Unresumable, 0, false));
+            first.WillAbandon(Outcome(EncodeStatus.Abandoned));
+            port.WillRemoveScratch(CleanupOutcome.Removed);
+            VideoProcessingAnswer ended = subject.ProcessVideo(Processing(cut), CancellationToken.None);
+
+            Assert.Equal(VideoProcessingStatus.Pending, ended.Status);
+            Assert.Equal(VideoPendingReason.AttemptEnded, ended.Pending);
+            Assert.Equal(CleanupOutcome.Removed, ended.Scratch);
+            Assert.Null(ended.IrrecoverableReason);
+            Assert.Null(ended.VerifiedOutput);
+            Assert.Equal(1, first.AbandonCalls);
+            Assert.Equal(0, first.FinalizeCalls);
+            Assert.Equal(2, first.EncodeCalls);
+            Assert.Equal(1, port.BeginCalls);
+            Assert.Equal(1, port.CleanupCalls);
+            Assert.Equal(Scratch, port.CleanedLocator);
+            Assert.Equal(0, port.DecodeCalls);
+            Assert.False(port.LiveSessionHeld);
+            Assert.Null(slot.ReadActive());
+            Assert.False(slot.InCall);
+            Assert.Equal(1, admission.ReleaseCalls);
+            Assert.Same(hold, admission.LastReleased);
+
+            //◇ An unconfirmed removal of a second attempt's own scratch reports that narrower owed thing and
+            //◇  claims no ended custody, although this unit's own native work really did end.
+            var second = new EncoderSessionPort();
+            ExclusionAnswer secondHold = Hold();
+            host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
+            admission.WillDecide(Start());
+            admission.WillAcquire(secondHold);
+            port.WillBegin(Outcome(EncodeStatus.Started), second);
+            second.WillSlice(Written(EncodeStatus.Unresumable, 0, false));
+            second.WillAbandon(Outcome(EncodeStatus.Abandoned));
+            port.WillRemoveScratch(CleanupOutcome.RemovalUnconfirmed);
+            VideoProcessingAnswer unconfirmed = subject.ProcessVideo(
+                Processing(cut, Other, "job-2", "attempt-2"), CancellationToken.None);
+            Assert.Equal(VideoProcessingStatus.Pending, unconfirmed.Status);
+            Assert.Equal(VideoPendingReason.Unknown, unconfirmed.Pending);
+            Assert.Equal(CleanupOutcome.RemovalUnconfirmed, unconfirmed.Scratch);
+            Assert.Equal(1, second.AbandonCalls);
+            Assert.Equal(2, admission.ReleaseCalls);
+            Assert.Same(secondHold, admission.LastReleased);
+            Assert.Null(slot.ReadActive());
+
+            //◇ A removal still owed keeps the exact attempt with its own retained native tail, and the
+            //◇  resumption removes that one file without re-submitting anything native.
+            var third = new EncoderSessionPort();
+            host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
+            admission.WillDecide(Start());
+            admission.WillAcquire(Hold());
+            port.WillBegin(Outcome(EncodeStatus.Started), third);
+            third.WillSlice(Written(EncodeStatus.Unresumable, 0, false));
+            third.WillAbandon(Outcome(EncodeStatus.Abandoned));
+            port.WillRemoveScratch(CleanupOutcome.Remaining);
+            VideoProcessingAnswer owedRemoval = subject.ProcessVideo(
+                Processing(cut, Other, "job-3", "attempt-3"), CancellationToken.None);
+            Assert.Equal(VideoProcessingStatus.Pending, owedRemoval.Status);
+            Assert.Equal(VideoPendingReason.NativeTail, owedRemoval.Pending);
+            Assert.Equal(CleanupOutcome.Remaining, owedRemoval.Scratch);
+            Assert.Equal("attempt-3", slot.ReadActive().AttemptId);
+            Assert.Equal(2, admission.ReleaseCalls);
+
+            port.WillRemoveScratch(CleanupOutcome.Removed);
+            VideoProcessingAnswer removed = subject.ProcessVideo(
+                Processing(cut, Other, "job-3", "attempt-3"), CancellationToken.None);
+            Assert.Equal(VideoProcessingStatus.Pending, removed.Status);
+            Assert.Equal(VideoPendingReason.AttemptEnded, removed.Pending);
+            Assert.Equal(CleanupOutcome.Removed, removed.Scratch);
+            Assert.Equal(1, third.AbandonCalls);
+            Assert.Equal(1, third.EncodeCalls);
+            Assert.Equal(3, port.BeginCalls);
+            Assert.Equal(3, admission.ReleaseCalls);
+            Assert.Null(slot.ReadActive());
+
+            //◇ A caller withdrawn while the latching slice acted: the obligation is recorded, nothing is
+            //◇  submitted on a budget this caller no longer has, and the exact attempt stays owed.
+            var fourth = new EncoderSessionPort();
+            int cleaned = port.CleanupCalls;
+            using (var withdrawn = new CancellationTokenSource())
+            {
+                host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
+                admission.WillDecide(Start());
+                admission.WillAcquire(Hold());
+                port.WillBegin(Outcome(EncodeStatus.Started), fourth);
+                fourth.WillWithdrawDuringSlice(withdrawn);
+                fourth.WillSlice(Written(EncodeStatus.Unresumable, 0, false));
+                VideoProcessingAnswer stopped = subject.ProcessVideo(
+                    Processing(cut, Other, "job-4", "attempt-4"), withdrawn.Token);
+                Assert.Equal(VideoProcessingStatus.Cancelled, stopped.Status);
+                Assert.Null(stopped.Scratch);
+                Assert.Equal(0, fourth.AbandonCalls);
+                Assert.Equal(cleaned, port.CleanupCalls);
+                Assert.Equal(3, admission.ReleaseCalls);
+                //◇ Identity preserved while owed: this attempt's own key and scratch, unchanged.
+                Assert.Equal("attempt-4", slot.ReadActive().AttemptId);
+                Assert.Equal("attempt-4", port.BegunJob.AttemptId);
+                Assert.Equal("C:\\mega-scratch\\exec\\attempt-4.mp4", port.BegunJob.ScratchLocator);
+                Assert.False(slot.InCall);
+            }
+
+            fourth.WillAbandon(Outcome(EncodeStatus.Abandoned));
+            port.WillRemoveScratch(CleanupOutcome.Removed);
+            VideoProcessingAnswer resumed = subject.ProcessVideo(
+                Processing(cut, Other, "job-4", "attempt-4"), CancellationToken.None);
+            Assert.Equal(VideoProcessingStatus.Pending, resumed.Status);
+            Assert.Equal(VideoPendingReason.AttemptEnded, resumed.Pending);
+            Assert.Equal(CleanupOutcome.Removed, resumed.Scratch);
+            Assert.Equal(1, fourth.AbandonCalls);
+            Assert.Equal(1, fourth.EncodeCalls);
+            Assert.Equal(0, fourth.FinalizeCalls);
+            Assert.Equal(4, port.BeginCalls);
+            Assert.Equal(4, admission.ReleaseCalls);
+            Assert.Null(slot.ReadActive());
+
+            //◇ A late ending: the body completed while this caller's delivery lapsed, so the owner reserves
+            //◇  that one reply and only the SAME operation can take it.
+            var fifth = new EncoderSessionPort();
+            host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
+            admission.WillDecide(Start());
+            admission.WillAcquire(Hold());
+            port.WillBegin(Outcome(EncodeStatus.Started), fifth);
+            fifth.WillSlice(Written(EncodeStatus.Unresumable, 0, false));
+            port.WillRetainCompletedAbandon(Outcome(EncodeStatus.Abandoned));
+            VideoProcessingAnswer late = subject.ProcessVideo(
+                Processing(cut, Other, "job-5", "attempt-5"), CancellationToken.None);
+            Assert.Equal(VideoProcessingStatus.Pending, late.Status);
+            Assert.Equal(VideoPendingReason.NativeTail, late.Pending);
+            Assert.True(port.RetainedReplyHeld, "the arrangement did not actually reserve this owner, so "
+                + "nothing below would be about a retained reply at all");
+            Assert.Equal(0, port.RetainedDeliveries);
+            Assert.Equal(1, fifth.AbandonCalls);
+            Assert.NotNull(slot.ReadActive());
+            Assert.Equal(4, admission.ReleaseCalls);
+
+            port.WillRemoveScratch(CleanupOutcome.Removed);
+            VideoProcessingAnswer taken = subject.ProcessVideo(
+                Processing(cut, Other, "job-5", "attempt-5"), CancellationToken.None);
+            Assert.Equal(VideoProcessingStatus.Pending, taken.Status);
+            Assert.Equal(VideoPendingReason.AttemptEnded, taken.Pending);
+            Assert.Equal(CleanupOutcome.Removed, taken.Scratch);
+            Assert.Equal(2, fifth.AbandonCalls);
+            Assert.Equal(1, port.RetainedDeliveries);
+            Assert.False(port.RetainedReplyHeld);
+            Assert.Equal(1, fifth.EncodeCalls);
+            Assert.Equal(5, port.BeginCalls);
+            Assert.Equal(5, admission.ReleaseCalls);
+            Assert.Null(slot.ReadActive());
+
+            //◇ Custody really ended every time, so a different job runs its own whole course to Verified on
+            //◇  this same instance rather than meeting a slot an ended attempt never gave up.
+            var healthy = new EncoderSessionPort();
+            WillRunHealthy(port, admission, host, healthy, new ContentBinding(4096, Digest), Hold());
+            VideoProcessingAnswer verified = subject.ProcessVideo(
+                Processing(cut, Other, "job-6", "attempt-6"), CancellationToken.None);
+            Assert.Equal(VideoProcessingStatus.Verified, verified.Status);
+            Assert.Equal(VideoPendingReason.None, verified.Pending);
+            Assert.Equal(6, port.BeginCalls);
+            Assert.Equal(1, healthy.EncodeCalls);
+            Assert.Equal(1, healthy.FinalizeCalls);
+            Assert.Equal(0, healthy.AbandonCalls);
+            Assert.Equal(6, admission.ReleaseCalls);
+        }
+
+        //◆ The same owed ending from the other phase this session can report it in: a finalize that cannot
+        //◆  resume. The ending is an Abandon of that same session in the same turn, and the finalize this
+        //◆  attempt had already established is never submitted again.
+        [Fact]
+        public void ProcessVideo_OwesTheSameEndingWhenItsFinalizeCannotResume_WithoutReissuingThatFinalize()
+        {
+            var port = new EncoderPort();
+            var admission = new AdmissionPort();
+            var host = new HostObservationPort();
+            var session = new EncoderSessionPort();
+            var slot = new EncodeJobSlot();
+            var subject = new EncodingAttempt(port, admission, host, slot, new ManualClock());
+            MonotonicCut cut = Live();
+            ExclusionAnswer hold = Hold();
+
+            host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
+            admission.WillDecide(Start());
+            admission.WillAcquire(hold);
+            port.WillBegin(Outcome(EncodeStatus.Started), session);
+            session.WillSlice(Written(EncodeStatus.Started, 1, true));
+            session.WillFinalize(Outcome(EncodeStatus.Unresumable));
+            session.WillAbandon(Outcome(EncodeStatus.Abandoned));
+            port.WillRemoveScratch(CleanupOutcome.Removed);
+
+            VideoProcessingAnswer ended = subject.ProcessVideo(Processing(cut), CancellationToken.None);
+
+            Assert.Equal(VideoProcessingStatus.Pending, ended.Status);
+            Assert.Equal(VideoPendingReason.AttemptEnded, ended.Pending);
+            Assert.Equal(CleanupOutcome.Removed, ended.Scratch);
+            Assert.Null(ended.IrrecoverableReason);
+            Assert.Null(ended.VerifiedOutput);
+            //◇ One finalize, one ending, one slice: the established phase was not replayed and the
+            //◇  verification this attempt never earned was never decoded.
+            Assert.Equal(1, session.FinalizeCalls);
+            Assert.Equal(1, session.AbandonCalls);
+            Assert.Equal(1, session.EncodeCalls);
+            Assert.Equal(1, port.BeginCalls);
+            Assert.Equal(0, port.DecodeCalls);
+            Assert.Equal(1, port.CleanupCalls);
+            Assert.Equal(Scratch, port.CleanedLocator);
+            Assert.False(port.LiveSessionHeld);
+            Assert.Null(slot.ReadActive());
+            Assert.False(slot.InCall);
+            Assert.Equal(1, admission.ReleaseCalls);
+            Assert.Same(hold, admission.LastReleased);
+        }
+
         //◆ A second execution with the same job ID is Busy; only the original attempt resumes, without another Begin.
         [Fact]
         public void ProcessVideo_UnfinishedCallRetainsExactAttemptAndExclusion()
