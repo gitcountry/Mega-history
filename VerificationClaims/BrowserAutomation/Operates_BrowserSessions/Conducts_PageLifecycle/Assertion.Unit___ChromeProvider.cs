@@ -391,6 +391,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             });
         }
 
+        //◆ The page itself establishes and witnesses the caret before typing, exactly as a real authored page
+        //◆  placing a caret for an edit-in-place control would: focus plus setSelectionRange on load is ordinary
+        //◆  DOM behaviour, not a harness device. An HTML value attribute alone fixes the text but not the caret,
+        //◆  so asserting a specific insertion point without first establishing one is a precondition defect, not
+        //◆  a provider fact.
         //◆ The case is written to fail if the mapping is ever changed to a value-setting fill: a fill
         //◆  replaces the whole control text regardless of any caret, and raises one input event with no keydown or
         //◆  keyup at all.
