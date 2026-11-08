@@ -5,7 +5,7 @@ description: Review a coherent Mega production-and-test freeze for architectural
 
 # Review a Mega responsibility freeze
 
-Start at [the shared entry](../../START.md). Review the exact source and governing promises, not just the builder's summary. Save your own conclusion before opening another independent verdict; disclose an earlier read. This grants no implementation or merge authority.
+Start at [the shared entry](../../../Guide.Orientation___Mega.md#develop-mega). Review the exact source and governing promises, not just the builder's summary. Save your own conclusion before opening another independent verdict; disclose an earlier read. This grants no implementation or merge authority.
 
 ## Core checklist
 

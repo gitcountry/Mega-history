@@ -34,6 +34,25 @@ If an operator clears a known obstruction after the worker has drained, use the 
 
 Final unchanged-candidate reviews, the combined media/process/performance and 18-invocation/three-runner courses, and actual laptop receiving remain separate acceptance gates. The small showcase does not replace them.
 
+## Develop Mega
+
+The current task supplies authorization and the exact workspace and starting freeze. Saved instructions and passing checks do not authorize implementation.
+
+**How this repo differs:** the source program is the Blueprint — ownership paths, names and file roles, types, offered/required declarations, composition and project references. Join tests make selected semantic obligations executable; they do not replace the full contract. [Source comments](CONVENTIONS.md#source-comments-specification-and-rationale) carry the binding rules or nonobvious rationale that the rest of the Blueprint cannot express.
+
+Start here, then read only the relevant authorities:
+
+| Need | Source |
+|---|---|
+| What Mega must do | [Contract.Behavior___Product.md](Contract.Behavior___Product.md), then the reached operation contracts and their specification in source |
+| Where code belongs and what it may use | [CONVENTIONS.md](CONVENTIONS.md), source ownership/exclusions, actual project references and [CHECKS.md](CHECKS.md) |
+| What a test may claim, share and run | [Test design standards](BUILD-PLAYBOOK.md#test-design-standards), the owed case intent in each test home and [behavior research](#research-inputs) |
+| Why the necessary design is sufficient | [Engineering basis and minimal sufficiency](BUILD-PLAYBOOK.md#engineering-basis-and-minimal-sufficiency), with per-file applicability in CONVENTIONS |
+| How work advances and is reviewed | [BUILD-PLAYBOOK.md](BUILD-PLAYBOOK.md) |
+| Actual local commands and proof limits | [COMMAND-ROUTE.md](DevelopmentPractice/COMMAND-ROUTE.md) |
+
+For an authorized owner-local code/regression change, follow [BUILD-PLAYBOOK.md](BUILD-PLAYBOOK.md) directly. For an independent coherent freeze or consequential contract/oracle change, use [mega-review-responsibility-freeze](DevelopmentPractice/AgentSkills/mega-review-responsibility-freeze/SKILL.md).
+
 ## Origin
 
 This repository was formed on 2026-10-24 under owner decisions D34 and D35 ("the new rewrite should not carry over old Mega"). Its source is the manifest-bound, newly designed rebuild set at `D:/MT/mega-window-disclosure212` (612 inputs; manifest sha256 `bcd6be01…`). That set is the rebuild's fresh design, not the old Mega codebase. Nothing was taken from the old checkout, its history, configuration, outputs, corpora or test harness, and no earlier rehearsal body was imported.
@@ -52,6 +71,8 @@ This repository was formed on 2026-10-24 under owner decisions D34 and D35 ("the
 | Guidance | entry pages, conventions, checks, test standards, playbook, command route, two skills; new: this page, `DevelopmentPractice/RESEARCH.md`, `DevelopmentPractice/INITIAL-WORK.md`, `.gitignore` | edited for the clean start |
 | Left out | candidate origin and evidence summaries, the old initial-work and regression pages, research snapshots (7 inputs) | research is linked by path and hash in [Research inputs](#research-inputs) below |
 
+Later, [Research inputs](#research-inputs) replaced the research page. [BUILD-PLAYBOOK.md](BUILD-PLAYBOOK.md) now carries startup and owner-local change guidance. The independent-review skill remains.
+
 The design set's 409 owed production bodies became 436. The 27 added are the converted bodies above. The per-file classification, hashes, transformation scripts and comment dispositions are startup evidence kept outside the repository.
 
 ### Test-infrastructure provenance and exclusions
@@ -68,6 +89,8 @@ The naming revision renamed `guard` to `ArchitectureChecks`, `tools` to `BuildVe
 `Controls_TestTime`, `ProcessControl` to `Controls_TestProcesses`). Responsibility paths and their
 projects follow the current [conventions](CONVENTIONS.md); Git retains the original formation inputs.
 No production behavior or test oracle was imported or implemented by this naming revision.
+
+Later, each Markdown page was given one job and a `Family.Role___Concept` name, as source files are. The repository front page, `DevelopmentPractice/START.md` and the `CLAUDE.md`/`AGENTS.md` pointers became this page; `PRODUCT.md`, `COMMAND-LINE.md`, `JENKINS-EVIDENCE.md`, `FORMAT-JSON-V2.md` and `SETTINGS-FILE-V1.md` became the five `Contract.*` pages. No product promise changed with a name.
 
 ### Research inputs
 
@@ -86,5 +109,3 @@ Research informs an owner outside the repository; it is not a second Blueprint, 
 Use the case design's `families` to find relevant observations and their `donor`/`unadjudicated_sources`. Its historical UNBOUND label does not mean a file has no proposed owner. Current source declarations settle renamed or split subjects, and CASE-DELTAS records later corrections. Do not update the snapshot's old role vocabulary to make it look current.
 
 The research holds 314 unique legacy references across 24 groups that are not yet fully adjudicated; it does not prove exhaustive preservation. The donors stay read-only and available until their cases are adjudicated in the new owner. If a cited donor is unavailable, report the missing evidence before accepting that owner's preservation claim. [BUILD-PLAYBOOK.md](BUILD-PLAYBOOK.md) owns, once, the duties for actually using this material (rebuild rather than import, GIGA/kill-claim composition); it is not restated here.
-
-Start at [DevelopmentPractice/START.md](DevelopmentPractice/START.md).
