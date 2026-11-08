@@ -20,15 +20,9 @@ All of these are NotConfigurable: NoWarn, pragma and severity configuration do n
 | Rule | Meaning |
 |---|---|
 | MEGA001 | one skeleton node per compilation; identity from the source path; fails closed |
-| MEGA002 | governed references |
-| MEGA003 | construction surfaces used only by their composer |
-| MEGA004 | box public surface exposes no unit type |
+| MEGA002, MEGA003, MEGA004, MEGA006, MEGA008, MEGA009, MEGA010 | governed references; construction surfaces used only by their composer; box public surface exposes no unit type; friendship only to the unit's own test assembly; test markers agree with their arrangement; unit-test exports carry no private authority; no reuse of another assertion class. Each diagnostic's own title/message already states its exact claim — see [BoundaryGuard.cs](ArchitectureChecks/BoundaryGuard.cs) lines 56-58, 60, 62-64 |
 | MEGA005 | unit public types only in offered, value or wiring roles; **a box API compiles only `Surface.Offered` and `Value.Data` files** (repair 63, whatever its Compile items say; probe `role.api-mechanism`, violation c13). A box composition compiling a non-wiring file is already refused by MEGA001 identity (`role.composition-value`) |
-| MEGA006 | friendship only to the unit's own test assembly |
-| MEGA007 | a unit uses only the Contracts it receives or offers, including laundered casts |
-| MEGA008 | test markers agree with their arrangement |
-| MEGA009 | unit-test exports carry no private authority |
-| MEGA010 | no reuse of another assertion class, within or across assemblies; a class's own helpers remain allowed |
+| MEGA007 | a unit uses only the Contracts it receives or offers; resolved symbols, so casts, `is`/`as`, aliases, generic arguments and object-mediated casts cannot launder around it |
 | MEGA017 | every comment in an authored C# source is a whole line matching `^\s*//[◆◇] +\S` and at most 120 source-character columns, including indentation (CONVENTIONS, Source comments); bare `//`, `/* */`, `///` and trailing comments are refused. One implementation (`CommentGrammar`) reads every tree under the two roots, authored assembly-attribute files included; every `.cs` under `ArchitectureChecks/`, through the guard self-check; and every `TestData` specimen, parsed and never compiled. Only build-generated fragments outside those folders are skipped, each admitted at its exact path (by `build.ps1` for a skeleton compilation, by the guard for its self-check). Meaning stays review; a comment in disabled preprocessor text or directive message text (`#region`, `#warning`, `#error`) is not seen |
 
 - **Facts:** LINK001 and EDGE001, collected by `build.ps1` into `links.json` and `edges.json`.
