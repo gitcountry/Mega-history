@@ -83,9 +83,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ The admission closure freezes on its FIRST closer, including a closer that established no observation
-        //◆ at all: the phase that same closure advances is what makes "closed with nothing established"
-        //◆ distinguishable from "never closed", so a later closer carrying a real reading is refused the slot.
+        //◆ LifecycleStanding.CloseAdmission's own first-closer/phase-advance rule, including an unestablished
+        //◆ first closure.
         //◇ Driven at this owner's own state, because the gate and the monotonic phase that carry this law are its
         //◇ own; the End course below proves the same freeze through the public operation a caller actually drives.
         //◇ A bare standing is its whole subject here: this law needs no activation, record port or ending pass,
