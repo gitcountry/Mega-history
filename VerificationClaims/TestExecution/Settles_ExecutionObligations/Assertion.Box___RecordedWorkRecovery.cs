@@ -345,9 +345,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 + sources.Status);
             var jobs = new List<VideoJob>();
             if (sources.Evidence == null) return jobs;
-            IEvidenceFactReader reader;
-            RecordReadStatus opened = facts.Read.OpenEvidence(root, sources.Evidence, out reader, out _, out _, Cut(),
-                CancellationToken.None);
+            RecordReadStatus opened = facts.Read.OpenEvidence(root, sources.Evidence, out IEvidenceFactReader reader,
+                out _, out _, Cut(), CancellationToken.None);
             Assert.True(opened == RecordReadStatus.Read, "the record's evidence reader answered " + opened);
             try
             {

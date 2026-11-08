@@ -162,9 +162,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             SourceRead sources = offer.Read.ReadSources(arrangement.Root, binding, arrangement.Cut(),
                 CancellationToken.None);
             Assert.Equal(RecordReadStatus.Read, sources.Status);
-            ICommandFactReader reader;
             Assert.Equal(RecordReadStatus.Read, offer.Read.OpenCommands(arrangement.Root, sources.Commands,
-                out reader, arrangement.Cut(), CancellationToken.None));
+                out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
             arrangement.Retain(reader);
             CommandPage page = reader.ReadNext(20, arrangement.MaximumRowBytes * 4, arrangement.Cut(),
                 CancellationToken.None);
@@ -259,9 +258,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, after.Status);
                 Assert.Equal(heldSample.Prefix.End, after.Evidence.End);
-                IEvidenceFactReader evidenceReader;
                 Assert.Equal(RecordReadStatus.Read, held.Read.OpenEvidence(arrangement.Root, after.Evidence,
-                    out evidenceReader, out _, out _, arrangement.Cut(), CancellationToken.None));
+                    out IEvidenceFactReader evidenceReader, out _, out _, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(evidenceReader);
                 EvidencePage samples = evidenceReader.ReadNext(20, arrangement.MaximumRowBytes * 4,
                     arrangement.Cut(), CancellationToken.None);

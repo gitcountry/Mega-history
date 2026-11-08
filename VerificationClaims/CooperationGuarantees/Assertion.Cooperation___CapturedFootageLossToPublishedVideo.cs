@@ -398,9 +398,8 @@ namespace Mega.Tests.CooperationGuarantees
             SourceRead sources = facts.Read.ReadSources(course.Root, course.Binding, course.Cut(),
                 CancellationToken.None);
             Assert.Equal(RecordReadStatus.Read, sources.Status);
-            IEvidenceFactReader reader;
             Assert.Equal(RecordReadStatus.Read, facts.Read.OpenEvidence(course.Root, sources.Evidence,
-                out reader, out _, out _, course.Cut(), CancellationToken.None));
+                out IEvidenceFactReader reader, out _, out _, course.Cut(), CancellationToken.None));
             var rows = ImmutableArray.CreateBuilder<RecordedEvidence>();
             try
             {

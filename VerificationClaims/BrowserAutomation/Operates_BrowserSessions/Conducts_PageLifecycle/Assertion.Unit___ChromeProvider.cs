@@ -2696,13 +2696,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     new RecordingIngress(), TimeProvider.System, () => null);
                 try
                 {
-                    IProviderPage page;
                     ImmutableArray<ProcessRef> members;
                     string code;
                     ProviderDiagnostics diagnostics;
                     Assert.Equal(ProviderStatus.Failed, provider.Open(Terms(), Scope,
                         new SessionRef("exec-provider", "session-1", 1), Cut(Budget), CancellationToken.None,
-                        out page, out members, out code, out diagnostics));
+                        out IProviderPage page, out members, out code, out diagnostics));
                     Assert.Equal("witness-asset-absent", code);
                     Assert.Null(page);
                     Assert.Empty(members);

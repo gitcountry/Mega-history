@@ -110,10 +110,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     ReviewFacts.Artifact(4, "art-4", "job-4"), ReviewFacts.Artifact(5, "art-5", "job-5"),
                     ReviewFacts.Artifact(6, "art-6", "job-6"), ReviewFacts.Artifact(7, "art-7", "job-7")),
                 FactBytes);
-            IReviewRead boundedRead;
-            IReviewRetirement boundedRetirement;
-            UnitFactory.Create(ReviewFacts.Root(), foldSource, new UnconsultedAssessments(), new UnconsultedAssessments(),
-                new ReviewReadLimits(1, 3, 2, 65536, 4, 1024), TimeProvider.System, out boundedRead, out boundedRetirement);
+            UnitFactory.Create(ReviewFacts.Root(), foldSource, new UnconsultedAssessments(),
+                new UnconsultedAssessments(), new ReviewReadLimits(1, 3, 2, 65536, 4, 1024), TimeProvider.System,
+                out IReviewRead boundedRead, out IReviewRetirement boundedRetirement);
 
             ReviewFilter retainedOnly = ReviewFacts.RetainedOnly();
             ReviewSlice refused = boundedRead.ReadReview(
@@ -201,10 +200,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     ReviewFacts.Progress(6, "job-6", JobStanding.Processing),
                     ReviewFacts.WindowWithShortage(7, "win-7", 1)),
                 FactBytes);
-            IReviewRead read;
-            IReviewRetirement retirement;
             UnitFactory.Create(ReviewFacts.Root(), source, new UnconsultedAssessments(), new UnconsultedAssessments(),
-                new ReviewReadLimits(1, 128, 64, 262144, 8, 8192), TimeProvider.System, out read, out retirement);
+                new ReviewReadLimits(1, 128, 64, 262144, 8, 8192), TimeProvider.System, out IReviewRead read,
+                out IReviewRetirement retirement);
 
             ReviewSlice slice = read.ReadReview(
                 new ReadReviewRequest(binding, ReviewFacts.Unconstrained(), 64, 262144, null, cut), CancellationToken.None);
@@ -272,10 +270,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     ReviewFacts.FailedResult(1, "adm-1", EffectiveClassification.Blocking, 0, true)),
                 ImmutableArray.Create(ReviewFacts.Gap(0, "gap-0")),
                 FactBytes, 0, RecordReadStatus.Incomplete, RecordFault.IncompleteTail, true, 0, -1);
-            IReviewRead read;
-            IReviewRetirement retirement;
             UnitFactory.Create(ReviewFacts.Root(), source, new UnconsultedAssessments(), new UnconsultedAssessments(),
-                new ReviewReadLimits(1, 64, 20, 65536, 4, 1024), TimeProvider.System, out read, out retirement);
+                new ReviewReadLimits(1, 64, 20, 65536, 4, 1024), TimeProvider.System, out IReviewRead read,
+                out IReviewRetirement retirement);
 
             ReviewSlice slice = read.ReadReview(
                 new ReadReviewRequest(binding, ReviewFacts.Unconstrained(), 20, 65536, null, cut), CancellationToken.None);
@@ -336,10 +333,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 ImmutableArray.Create(ReviewFacts.Activation(0, FrozenSoftFailureMaximum)),
                 ImmutableArray.Create(ReviewFacts.Window(0, "win-big", ReviewFacts.MaximumFramesPerWindow)),
                 FactBytes);
-            IReviewRead wideRead;
-            IReviewRetirement wideRetirement;
             UnitFactory.Create(ReviewFacts.Root(), wide, new UnconsultedAssessments(), new UnconsultedAssessments(),
-                new ReviewReadLimits(1, 4, 2, 65536, 2, 1024), TimeProvider.System, out wideRead, out wideRetirement);
+                new ReviewReadLimits(1, 4, 2, 65536, 2, 1024), TimeProvider.System, out IReviewRead wideRead,
+                out IReviewRetirement wideRetirement);
 
             ReviewFilter filter = ReviewFacts.Unconstrained();
             ReviewSlice first = wideRead.ReadReview(
@@ -373,10 +369,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     ReviewFacts.Result(3, "adm-3")),
                 ImmutableArray.Create(ReviewFacts.Gap(0, "gap-0")),
                 FactBytes, 0, RecordReadStatus.Read, RecordFault.None, true, 1, -1);
-            IReviewRead read;
-            IReviewRetirement retirement;
             UnitFactory.Create(ReviewFacts.Root(), source, new UnconsultedAssessments(), new UnconsultedAssessments(),
-                new ReviewReadLimits(1, 64, 20, 65536, 2, 1024), TimeProvider.System, out read, out retirement);
+                new ReviewReadLimits(1, 64, 20, 65536, 2, 1024), TimeProvider.System, out IReviewRead read,
+                out IReviewRetirement retirement);
 
             ReviewFilter filter = ReviewFacts.Unconstrained();
             ReviewSlice expired = read.ReadReview(
@@ -422,12 +417,10 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 ReviewFacts.Artifact(0, "art-0", "job-0"), ReviewFacts.Artifact(1, "art-1", null));
             ReviewFilter filter = ReviewFacts.Unconstrained();
 
-            IReviewRead read;
-            IReviewRetirement retirement;
-            UnitFactory.Create(ReviewFacts.Root(),
-                CountedRecordSource.Healthy(commands, evidence, commandFacts, evidenceFacts, FactBytes),
-                new UnconsultedAssessments(), new UnconsultedAssessments(),
-                new ReviewReadLimits(1, 64, 2, 65536, 2, 1024), TimeProvider.System, out read, out retirement);
+            UnitFactory.Create(ReviewFacts.Root(), CountedRecordSource.Healthy(commands, evidence, commandFacts,
+                evidenceFacts, FactBytes), new UnconsultedAssessments(), new UnconsultedAssessments(),
+                new ReviewReadLimits(1, 64, 2, 65536, 2, 1024), TimeProvider.System, out IReviewRead read,
+                out IReviewRetirement retirement);
             ReviewSlice page = read.ReadReview(
                 new ReadReviewRequest(binding, filter, 2, 65536, null, cut), CancellationToken.None);
             Assert.NotNull(page.After);
@@ -443,12 +436,10 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 new ReadReviewRequest(binding, ReviewFacts.VideoOutputOnly(), 2, 65536, page.After, cut), CancellationToken.None));
 
             //◆ A rewritten chain digest on the same stream: the original is changed, so the token cannot bind.
-            IReviewRead changedRead;
-            IReviewRetirement changedRetirement;
-            UnitFactory.Create(ReviewFacts.Root(),
-                CountedRecordSource.Healthy(ReviewFacts.WithOtherDigest(commands), evidence, commandFacts, evidenceFacts, FactBytes),
-                new UnconsultedAssessments(), new UnconsultedAssessments(),
-                new ReviewReadLimits(1, 64, 2, 65536, 2, 1024), TimeProvider.System, out changedRead, out changedRetirement);
+            UnitFactory.Create(ReviewFacts.Root(), CountedRecordSource.Healthy(ReviewFacts.WithOtherDigest(commands),
+                evidence, commandFacts, evidenceFacts, FactBytes), new UnconsultedAssessments(),
+                new UnconsultedAssessments(), new ReviewReadLimits(1, 64, 2, 65536, 2, 1024), TimeProvider.System,
+                out IReviewRead changedRead, out IReviewRetirement changedRetirement);
             Refused(changedRead.ReadReview(
                 new ReadReviewRequest(binding, filter, 2, 65536, page.After, cut), CancellationToken.None));
 
@@ -479,10 +470,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             //◆ An incomplete tail reported beside a usable Commands prefix.
             CountedRecordSource damaged = new CountedRecordSource(commands, evidence, commandFacts, evidenceFacts,
                 FactBytes, 0, RecordReadStatus.Incomplete, RecordFault.IncompleteTail, true, 0, -1);
-            IReviewRead damagedRead;
-            IReviewRetirement damagedRetirement;
             UnitFactory.Create(ReviewFacts.Root(), damaged, new UnconsultedAssessments(), new UnconsultedAssessments(),
-                limits, TimeProvider.System, out damagedRead, out damagedRetirement);
+                limits, TimeProvider.System, out IReviewRead damagedRead, out IReviewRetirement damagedRetirement);
             ReviewSlice tail = damagedRead.ReadReview(
                 new ReadReviewRequest(binding, filter, 20, 65536, null, cut), CancellationToken.None);
 
@@ -502,10 +491,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             //◆ handle's custody is honored anyway.
             CountedRecordSource unavailable = new CountedRecordSource(commands, evidence, commandFacts, evidenceFacts,
                 FactBytes, 0, RecordReadStatus.Read, RecordFault.None, false, 0, -1);
-            IReviewRead unavailableRead;
-            IReviewRetirement unavailableRetirement;
-            UnitFactory.Create(ReviewFacts.Root(), unavailable, new UnconsultedAssessments(), new UnconsultedAssessments(),
-                limits, TimeProvider.System, out unavailableRead, out unavailableRetirement);
+            UnitFactory.Create(ReviewFacts.Root(), unavailable, new UnconsultedAssessments(),
+                new UnconsultedAssessments(), limits, TimeProvider.System, out IReviewRead unavailableRead,
+                out IReviewRetirement unavailableRetirement);
             ReviewSlice lost = unavailableRead.ReadReview(
                 new ReadReviewRequest(binding, filter, 20, 65536, null, cut), CancellationToken.None);
 
@@ -546,10 +534,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             ReviewFilter filter = ReviewFacts.Unconstrained();
             CountedRecordSource source = CountedRecordSource.Healthy(commands, evidence, commandFacts,
                 evidenceFacts, FactBytes);
-            IReviewRead read;
-            IReviewRetirement retirement;
             UnitFactory.Create(ReviewFacts.Root(), source, new UnconsultedAssessments(), new UnconsultedAssessments(),
-                new ReviewReadLimits(1, 64, 2, 65536, 8, 8192), TimeProvider.System, out read, out retirement);
+                new ReviewReadLimits(1, 64, 2, 65536, 8, 8192), TimeProvider.System, out IReviewRead read,
+                out IReviewRetirement retirement);
 
             //◆ Commands' own two timeline rows fill this 2-item page exactly as its own stream reaches a clean
             //◆ End, so Evidence is never opened this page: the known Commands rows still come back, and the
@@ -616,10 +603,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     ReviewFacts.Progress(5, "job-5", JobStanding.Irrecoverable),
                     ReviewFacts.SessionDiagnosticsWithSession(6, "diag-5", "sess-B")),
                 FactBytes);
-            IReviewRead read;
-            IReviewRetirement retirement;
             UnitFactory.Create(ReviewFacts.Root(), source, new UnconsultedAssessments(), new UnconsultedAssessments(),
-                new ReviewReadLimits(1, 128, 64, 262144, 8, 8192), TimeProvider.System, out read, out retirement);
+                new ReviewReadLimits(1, 128, 64, 262144, 8, 8192), TimeProvider.System, out IReviewRead read,
+                out IReviewRetirement retirement);
 
             //◆ Roles reaches the index alone. The other four groups keep their related rows — a trigger retained
             //◆ under an index-only constraint is the regression this case exists to prevent. The still row is a
@@ -702,10 +688,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 ImmutableArray.Create(ReviewFacts.Result(0, "adm-0")),
                 ImmutableArray.Create(ReviewFacts.SessionDiagnosticsWithSession(0, "diag-0", null)),
                 FactBytes);
-            IReviewRead read;
-            IReviewRetirement retirement;
             UnitFactory.Create(ReviewFacts.Root(), source, new UnconsultedAssessments(), new UnconsultedAssessments(),
-                new ReviewReadLimits(1, 128, 64, 262144, 8, 8192), TimeProvider.System, out read, out retirement);
+                new ReviewReadLimits(1, 128, 64, 262144, 8, 8192), TimeProvider.System, out IReviewRead read,
+                out IReviewRetirement retirement);
 
             ReviewSlice slice = read.ReadReview(new ReadReviewRequest(binding, ReviewFacts.Unconstrained(), 64,
                 262144, null, cut), CancellationToken.None);
@@ -745,12 +730,10 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 
             //◆ Independent positive control first: the same facts and the same configuration, with no fact whose
             //◆ recorded extent exceeds the page, read whole. So what follows is caused by the extent, not the shape.
-            IReviewRead controlRead;
-            IReviewRetirement controlRetirement;
-            UnitFactory.Create(ReviewFacts.Root(),
-                CountedRecordSource.Healthy(commands, evidence, commandFacts, evidenceFacts, FactBytes),
-                new UnconsultedAssessments(), new UnconsultedAssessments(),
-                new ReviewReadLimits(1, 64, 20, 65536, 2, 1024), TimeProvider.System, out controlRead, out controlRetirement);
+            UnitFactory.Create(ReviewFacts.Root(), CountedRecordSource.Healthy(commands, evidence, commandFacts,
+                evidenceFacts, FactBytes), new UnconsultedAssessments(), new UnconsultedAssessments(),
+                new ReviewReadLimits(1, 64, 20, 65536, 2, 1024), TimeProvider.System, out IReviewRead controlRead,
+                out IReviewRetirement controlRetirement);
             ReviewSlice control = controlRead.ReadReview(
                 new ReadReviewRequest(binding, filter, 20, 65536, null, cut), CancellationToken.None);
             Assert.Equal(ReviewStatus.Found, control.Status);
@@ -762,10 +745,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             //◆ folded from the first page.
             CountedRecordSource refusing = new CountedRecordSource(commands, evidence, commandFacts, evidenceFacts,
                 FactBytes, 0, RecordReadStatus.Read, RecordFault.None, true, 0, 2);
-            IReviewRead read;
-            IReviewRetirement retirement;
             UnitFactory.Create(ReviewFacts.Root(), refusing, new UnconsultedAssessments(), new UnconsultedAssessments(),
-                new ReviewReadLimits(1, 64, 20, 65536, 2, 1024), TimeProvider.System, out read, out retirement);
+                new ReviewReadLimits(1, 64, 20, 65536, 2, 1024), TimeProvider.System, out IReviewRead read,
+                out IReviewRetirement retirement);
 
             ReviewSlice refused = read.ReadReview(
                 new ReadReviewRequest(binding, filter, 20, 65536, null, cut), CancellationToken.None);
@@ -803,10 +785,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             //◆ bound honestly reported, not a lost row.
             CountedRecordSource roomy = new CountedRecordSource(commands, evidence, commandFacts, evidenceFacts,
                 FactBytes, 0, RecordReadStatus.Read, RecordFault.None, true, 0, 2);
-            IReviewRead roomyRead;
-            IReviewRetirement roomyRetirement;
             UnitFactory.Create(ReviewFacts.Root(), roomy, new UnconsultedAssessments(), new UnconsultedAssessments(),
-                new ReviewReadLimits(1, 64, 20, 2097152, 2, 524288), TimeProvider.System, out roomyRead, out roomyRetirement);
+                new ReviewReadLimits(1, 64, 20, 2097152, 2, 524288), TimeProvider.System, out IReviewRead roomyRead,
+                out IReviewRetirement roomyRetirement);
             ReviewSlice fitted = roomyRead.ReadReview(
                 new ReadReviewRequest(binding, filter, 20, 2097152, null, cut), CancellationToken.None);
             Assert.Equal(ReviewStatus.Found, fitted.Status);
@@ -920,10 +901,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     ReviewFacts.Result(1, "adm-1"), ReviewFacts.Result(2, "adm-2")),
                 ImmutableArray.Create(ReviewFacts.Gap(0, "gap-0")),
                 FactBytes, 2, RecordReadStatus.Read, RecordFault.None, true, 0, -1);
-            IReviewRead read;
-            IReviewRetirement retirement;
             UnitFactory.Create(ReviewFacts.Root(), source, new UnconsultedAssessments(), new UnconsultedAssessments(),
-                new ReviewReadLimits(1, 64, 20, 65536, 4, 1024), TimeProvider.System, out read, out retirement);
+                new ReviewReadLimits(1, 64, 20, 65536, 4, 1024), TimeProvider.System, out IReviewRead read,
+                out IReviewRetirement retirement);
 
             //◆ The rows are valid, but the read cannot claim a clean close, so it is Partial with an I/O fault, and
             //◆ the Evidence groups it never reached stay unknown rather than empty.
@@ -1114,10 +1094,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             //◆ The discriminating counterexample: the same rows with one entry less must overflow, so this budget is
             //◆ actually charged per entity rather than being wide enough to make the claim vacuous.
             CountedRecordSource tight = CountedRecordSource.Healthy(commands, evidence, commandFacts, evidenceFacts, FactBytes);
-            IReviewRead tightRead;
-            IReviewRetirement tightRetirement;
             UnitFactory.Create(ReviewFacts.Root(), tight, new RecordedAssessments(), new RecordedAssessments(),
-                new ReviewReadLimits(2, 3, 64, 65536, 8, 4096), TimeProvider.System, out tightRead, out tightRetirement);
+                new ReviewReadLimits(2, 3, 64, 65536, 8, 4096), TimeProvider.System, out IReviewRead tightRead,
+                out IReviewRetirement tightRetirement);
 
             ReviewAnswer overflowed = tightRead.OpenReview(new OpenReviewRequest(binding, cut), CancellationToken.None);
             Assert.Equal(ReviewStatus.Unavailable, overflowed.Status);
@@ -1145,10 +1124,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             CountedRecordSource source = CountedRecordSource.Healthy(commands, evidence, commandFacts,
                 evidenceFacts, FactBytes);
             RecordedAssessments assessments = new RecordedAssessments();
-            IReviewRead read;
-            IReviewRetirement retirement;
-            UnitFactory.Create(ReviewFacts.Root(), source, assessments, assessments,
-                new ReviewReadLimits(2, 4, 64, 65536, 8, 4096), TimeProvider.System, out read, out retirement);
+            UnitFactory.Create(ReviewFacts.Root(), source, assessments, assessments, new ReviewReadLimits(2, 4, 64,
+                65536, 8, 4096), TimeProvider.System, out IReviewRead read, out IReviewRetirement retirement);
 
             read.OpenReview(new OpenReviewRequest(binding, cut), CancellationToken.None);
 
@@ -1185,10 +1162,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             CountedRecordSource source = CountedRecordSource.Healthy(commands, evidence,
                 ImmutableArray.Create(rows.ToArray()), ImmutableArray.Create<RecordedEvidence>(), FactBytes);
             RecordedAssessments assessments = new RecordedAssessments();
-            IReviewRead read;
-            IReviewRetirement retirement;
-            UnitFactory.Create(ReviewFacts.Root(), source, assessments, assessments,
-                new ReviewReadLimits(2, 64, 64, 65536, 32, 16384), TimeProvider.System, out read, out retirement);
+            UnitFactory.Create(ReviewFacts.Root(), source, assessments, assessments, new ReviewReadLimits(2, 64, 64,
+                65536, 32, 16384), TimeProvider.System, out IReviewRead read, out IReviewRetirement retirement);
 
             ReviewAnswer answer = read.OpenReview(new OpenReviewRequest(binding, cut), CancellationToken.None);
             Assert.Equal(ReviewStatus.Found, answer.Status);
@@ -1258,10 +1233,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             //◆ Twenty-six facts of 256 bytes each: the prefix the second page must replay to reach item twenty-one
             //◆ is twenty-one facts, or 5376 bytes, well past the 3072 that page is allowed to spend.
             CountedRecordSource opening = CountedRecordSource.Healthy(commands, evidence, commandFacts, evidenceFacts, FactBytes);
-            IReviewRead openRead;
-            IReviewRetirement openRetirement;
             UnitFactory.Create(ReviewFacts.Root(), opening, new RecordedAssessments(), new RecordedAssessments(),
-                new ReviewReadLimits(2, 64, 64, 65536, 4, 1024), TimeProvider.System, out openRead, out openRetirement);
+                new ReviewReadLimits(2, 64, 64, 65536, 4, 1024), TimeProvider.System, out IReviewRead openRead,
+                out IReviewRetirement openRetirement);
 
             ReviewAnswer answer = openRead.OpenReview(new OpenReviewRequest(binding, cut), CancellationToken.None);
             Assert.Equal(ReviewStatus.Found, answer.Status);
@@ -1272,10 +1246,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             //◆ A fresh consumer over the same fixed pair, because a continuation binds the prefixes and not a
             //◆ retained reader: its own counters then measure this one resumed page and nothing before it.
             CountedRecordSource resuming = CountedRecordSource.Healthy(commands, evidence, commandFacts, evidenceFacts, FactBytes);
-            IReviewRead resumeRead;
-            IReviewRetirement resumeRetirement;
             UnitFactory.Create(ReviewFacts.Root(), resuming, new RecordedAssessments(), new RecordedAssessments(),
-                new ReviewReadLimits(2, 64, 64, 3072, 4, 1024), TimeProvider.System, out resumeRead, out resumeRetirement);
+                new ReviewReadLimits(2, 64, 64, 3072, 4, 1024), TimeProvider.System, out IReviewRead resumeRead,
+                out IReviewRetirement resumeRetirement);
 
             ReviewFailureItemsPage next = resumeRead.ReadFailureItems(new ReadReviewFailureItemsRequest(binding,
                 answer.Overview.Source, 64, 3072, answer.FailureItems.After, cut), CancellationToken.None);
@@ -1305,10 +1278,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             //◆ The other side of the same law: an allowance that cannot fit even one fact reaches no new ground, so
             //◆ it offers no page, no total and no continuation. An After here would replay this prefix forever.
             CountedRecordSource starved = CountedRecordSource.Healthy(commands, evidence, commandFacts, evidenceFacts, FactBytes);
-            IReviewRead starvedRead;
-            IReviewRetirement starvedRetirement;
             UnitFactory.Create(ReviewFacts.Root(), starved, new RecordedAssessments(), new RecordedAssessments(),
-                new ReviewReadLimits(2, 64, 64, 65536, 4, 1024), TimeProvider.System, out starvedRead, out starvedRetirement);
+                new ReviewReadLimits(2, 64, 64, 65536, 4, 1024), TimeProvider.System, out IReviewRead starvedRead,
+                out IReviewRetirement starvedRetirement);
 
             ReviewFailureItemsPage stalled = starvedRead.ReadFailureItems(new ReadReviewFailureItemsRequest(binding,
                 answer.Overview.Source, 64, 128, answer.FailureItems.After, cut), CancellationToken.None);
@@ -1322,10 +1294,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             //◆ A failure page answers items, a total and a position, none of which needs a retained entity. With an
             //◆ entry budget of one, the overview over this very source must refuse while the failure page must not.
             CountedRecordSource narrow = CountedRecordSource.Healthy(commands, evidence, commandFacts, evidenceFacts, FactBytes);
-            IReviewRead narrowRead;
-            IReviewRetirement narrowRetirement;
             UnitFactory.Create(ReviewFacts.Root(), narrow, new RecordedAssessments(), new RecordedAssessments(),
-                new ReviewReadLimits(2, 1, 64, 65536, 4, 1024), TimeProvider.System, out narrowRead, out narrowRetirement);
+                new ReviewReadLimits(2, 1, 64, 65536, 4, 1024), TimeProvider.System, out IReviewRead narrowRead,
+                out IReviewRetirement narrowRetirement);
 
             ReviewAnswer overflowed = narrowRead.OpenReview(new OpenReviewRequest(binding, cut), CancellationToken.None);
             Assert.Equal(ReviewStatus.Unavailable, overflowed.Status);
@@ -1357,10 +1328,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 ReviewFacts.ResourceGap(2, "g-2"), ReviewFacts.ResourceGap(3, "g-3"));
 
             CountedRecordSource opening = CountedRecordSource.Healthy(commands, evidence, commandFacts, evidenceFacts, FactBytes);
-            IReviewRead openRead;
-            IReviewRetirement openRetirement;
             UnitFactory.Create(ReviewFacts.Root(), opening, new RecordedAssessments(), new RecordedAssessments(),
-                new ReviewReadLimits(2, 16, 2, 65536, 8, 4096), TimeProvider.System, out openRead, out openRetirement);
+                new ReviewReadLimits(2, 16, 2, 65536, 8, 4096), TimeProvider.System, out IReviewRead openRead,
+                out IReviewRetirement openRetirement);
             ReviewAnswer answer = openRead.OpenReview(new OpenReviewRequest(binding, cut), CancellationToken.None);
             Assert.Equal(ReviewStatus.Found, answer.Status);
             Assert.Equal(2, answer.FailureItems.Items.Length);
@@ -1391,10 +1361,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             //◆ is retained to retirement. One concurrent slot, so the retained handle is what blocks the next read.
             CountedRecordSource owing = new CountedRecordSource(commands, evidence, commandFacts, evidenceFacts,
                 FactBytes, 1, RecordReadStatus.Read, RecordFault.None, true, 0, -1);
-            IReviewRead owingRead;
-            IReviewRetirement owingRetirement;
             UnitFactory.Create(ReviewFacts.Root(), owing, new UnconsultedAssessments(), new UnconsultedAssessments(),
-                new ReviewReadLimits(1, 16, 64, 65536, 8, 4096), TimeProvider.System, out owingRead, out owingRetirement);
+                new ReviewReadLimits(1, 16, 64, 65536, 8, 4096), TimeProvider.System, out IReviewRead owingRead,
+                out IReviewRetirement owingRetirement);
 
             ReviewFailureItemsPage owed = owingRead.ReadFailureItems(new ReadReviewFailureItemsRequest(binding,
                 original, 64, 65536, answer.FailureItems.After, cut), CancellationToken.None);
@@ -1423,10 +1392,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             //◆ Healthy recovery through a fresh reader over the same fixed pair and the same original cursor: the
             //◆ remaining two failures and the whole pair's own total, so nothing was consumed or lost.
             CountedRecordSource healthy = CountedRecordSource.Healthy(commands, evidence, commandFacts, evidenceFacts, FactBytes);
-            IReviewRead healthyRead;
-            IReviewRetirement healthyRetirement;
             UnitFactory.Create(ReviewFacts.Root(), healthy, new UnconsultedAssessments(), new UnconsultedAssessments(),
-                new ReviewReadLimits(1, 16, 64, 65536, 8, 4096), TimeProvider.System, out healthyRead, out healthyRetirement);
+                new ReviewReadLimits(1, 16, 64, 65536, 8, 4096), TimeProvider.System, out IReviewRead healthyRead,
+                out IReviewRetirement healthyRetirement);
             ReviewFailureItemsPage recovered = healthyRead.ReadFailureItems(new ReadReviewFailureItemsRequest(binding,
                 original, 64, 65536, answer.FailureItems.After, cut), CancellationToken.None);
             Assert.Equal(ReviewStatus.Found, recovered.Status);
@@ -1449,10 +1417,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         private static ReviewFailureItemsPage Stalled(CountedRecordSource source, ExecutionBinding binding,
             ReviewSource original, string after, MonotonicCut cut, int pageItems)
         {
-            IReviewRead read;
-            IReviewRetirement retirement;
             UnitFactory.Create(ReviewFacts.Root(), source, new UnconsultedAssessments(), new UnconsultedAssessments(),
-                new ReviewReadLimits(2, 16, pageItems, 65536, 8, 4096), TimeProvider.System, out read, out retirement);
+                new ReviewReadLimits(2, 16, pageItems, 65536, 8, 4096), TimeProvider.System, out IReviewRead read,
+                out IReviewRetirement retirement);
             ReviewFailureItemsPage page = read.ReadFailureItems(
                 new ReadReviewFailureItemsRequest(binding, original, 64, 65536, after, cut), CancellationToken.None);
             Assert.True(page.Items.IsDefault, "a page that established nothing offered an item list");
@@ -1475,10 +1442,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     ReviewFacts.FailedResultWithTerminal(1, "adm-1", TerminalOutcome.Failed)),
                 ImmutableArray.Create(ReviewFacts.ResourceGap(0, "gap-res")), FactBytes);
             RecordedAssessments assessments = new RecordedAssessments();
-            IReviewRead read;
-            IReviewRetirement retirement;
-            UnitFactory.Create(ReviewFacts.Root(), source, assessments, assessments,
-                new ReviewReadLimits(2, 16, 64, 65536, 8, 4096), TimeProvider.System, out read, out retirement);
+            UnitFactory.Create(ReviewFacts.Root(), source, assessments, assessments, new ReviewReadLimits(2, 16, 64,
+                65536, 8, 4096), TimeProvider.System, out IReviewRead read, out IReviewRetirement retirement);
 
             ReviewAnswer answer = read.OpenReview(new OpenReviewRequest(binding, cut), CancellationToken.None);
             Assert.Equal(ReviewStatus.Found, answer.Status);
@@ -1515,10 +1480,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 ReviewFacts.Commands(binding, 512, 0), ReviewFacts.Evidence(binding, 0, 0),
                 ImmutableArray.Create(ReviewFacts.ActivationWithoutSettings(0)), ImmutableArray.Create<RecordedEvidence>(), FactBytes);
             RecordedAssessments unknownAssessments = new RecordedAssessments();
-            IReviewRead unknownRead;
-            IReviewRetirement unknownRetirement;
             UnitFactory.Create(ReviewFacts.Root(), noSettings, unknownAssessments, unknownAssessments,
-                new ReviewReadLimits(2, 16, 64, 65536, 8, 4096), TimeProvider.System, out unknownRead, out unknownRetirement);
+                new ReviewReadLimits(2, 16, 64, 65536, 8, 4096), TimeProvider.System, out IReviewRead unknownRead,
+                out IReviewRetirement unknownRetirement);
             ReviewAnswer unknownAnswer = unknownRead.OpenReview(new OpenReviewRequest(binding, cut), CancellationToken.None);
             Assert.Equal(ReviewStatus.Found, unknownAnswer.Status);
             Assert.NotNull(unknownAnswer.Overview.Activation);
@@ -1548,10 +1512,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 ImmutableArray.Create<RecordedEvidence>(), FactBytes, 0, RecordReadStatus.Read, RecordFault.None,
                 true, 0, -1, ReviewFacts.Finalized(evidence), commands);
             RecordedAssessments assessments = new RecordedAssessments();
-            IReviewRead read;
-            IReviewRetirement retirement;
-            UnitFactory.Create(ReviewFacts.Root(), source, assessments, assessments,
-                new ReviewReadLimits(2, 16, 64, 65536, 8, 4096), TimeProvider.System, out read, out retirement);
+            UnitFactory.Create(ReviewFacts.Root(), source, assessments, assessments, new ReviewReadLimits(2, 16, 64,
+                65536, 8, 4096), TimeProvider.System, out IReviewRead read, out IReviewRetirement retirement);
 
             ReviewAnswer answer = read.OpenReview(new OpenReviewRequest(binding, cut), CancellationToken.None);
             Assert.Equal(ReviewStatus.Found, answer.Status);
@@ -1583,10 +1545,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 ImmutableArray<RecordedCommand>.Empty, ImmutableArray<RecordedEvidence>.Empty, FactBytes, 0,
                 RecordReadStatus.Absent, RecordFault.Missing, true, 0, -1);
             RecordedAssessments assessments = new RecordedAssessments();
-            IReviewRead read;
-            IReviewRetirement retirement;
-            UnitFactory.Create(ReviewFacts.Root(), absent, assessments, assessments,
-                new ReviewReadLimits(2, 16, 64, 65536, 8, 4096), TimeProvider.System, out read, out retirement);
+            UnitFactory.Create(ReviewFacts.Root(), absent, assessments, assessments, new ReviewReadLimits(2, 16, 64,
+                65536, 8, 4096), TimeProvider.System, out IReviewRead read, out IReviewRetirement retirement);
 
             ReviewAnswer answer = read.OpenReview(new OpenReviewRequest(binding, cut), CancellationToken.None);
 
@@ -1620,10 +1580,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 
             //◆ Cancelled before the first page is folded: the reader was already acquired, so it must still close.
             CountedRecordSource cancelledSource = CountedRecordSource.Healthy(commands, evidence, commandFacts, evidenceFacts, FactBytes);
-            IReviewRead cancelledRead;
-            IReviewRetirement cancelledRetirement;
-            UnitFactory.Create(ReviewFacts.Root(), cancelledSource, new RecordedAssessments(), new RecordedAssessments(),
-                new ReviewReadLimits(2, 16, 64, 65536, 8, 4096), TimeProvider.System, out cancelledRead, out cancelledRetirement);
+            UnitFactory.Create(ReviewFacts.Root(), cancelledSource, new RecordedAssessments(),
+                new RecordedAssessments(), new ReviewReadLimits(2, 16, 64, 65536, 8, 4096), TimeProvider.System,
+                out IReviewRead cancelledRead, out IReviewRetirement cancelledRetirement);
             CancellationTokenSource cancelled = new CancellationTokenSource();
             cancelled.Cancel();
             ReviewAnswer stopped = cancelledRead.OpenReview(new OpenReviewRequest(binding, cut), cancelled.Token);
@@ -1638,10 +1597,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             //◆ A lapsed source page is not an end of source: it stops the fold and offers no overview.
             CountedRecordSource lapsedSource = new CountedRecordSource(commands, evidence, commandFacts, evidenceFacts,
                 FactBytes, 0, RecordReadStatus.Read, RecordFault.None, true, 1, -1);
-            IReviewRead lapsedRead;
-            IReviewRetirement lapsedRetirement;
             UnitFactory.Create(ReviewFacts.Root(), lapsedSource, new RecordedAssessments(), new RecordedAssessments(),
-                new ReviewReadLimits(2, 16, 64, 65536, 8, 4096), TimeProvider.System, out lapsedRead, out lapsedRetirement);
+                new ReviewReadLimits(2, 16, 64, 65536, 8, 4096), TimeProvider.System, out IReviewRead lapsedRead,
+                out IReviewRetirement lapsedRetirement);
             ReviewAnswer lapsed = lapsedRead.OpenReview(new OpenReviewRequest(binding, cut), CancellationToken.None);
             Assert.Equal(ReviewStatus.Expired, lapsed.Status);
             Assert.Null(lapsed.Overview);
@@ -1652,10 +1610,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             //◆ the pair: capacity, with no count and no coverage offered as a partial one.
             CountedRecordSource oversizedSource = new CountedRecordSource(commands, evidence, commandFacts, evidenceFacts,
                 FactBytes, 0, RecordReadStatus.Read, RecordFault.None, true, 0, 2);
-            IReviewRead oversizedRead;
-            IReviewRetirement oversizedRetirement;
-            UnitFactory.Create(ReviewFacts.Root(), oversizedSource, new RecordedAssessments(), new RecordedAssessments(),
-                new ReviewReadLimits(2, 16, 64, 65536, 8, 1024), TimeProvider.System, out oversizedRead, out oversizedRetirement);
+            UnitFactory.Create(ReviewFacts.Root(), oversizedSource, new RecordedAssessments(),
+                new RecordedAssessments(), new ReviewReadLimits(2, 16, 64, 65536, 8, 1024), TimeProvider.System,
+                out IReviewRead oversizedRead, out IReviewRetirement oversizedRetirement);
             ReviewAnswer oversized = oversizedRead.OpenReview(new OpenReviewRequest(binding, cut), CancellationToken.None);
             Assert.Equal(ReviewStatus.Unavailable, oversized.Status);
             Assert.Equal(ReviewFault.Capacity, oversized.Fault);
@@ -1684,10 +1641,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             CountedRecordSource source = new CountedRecordSource(commands, evidence, commandFacts, evidenceFacts,
                 FactBytes, 1, RecordReadStatus.Read, RecordFault.None, true, 0, -1);
             RecordedAssessments assessments = new RecordedAssessments();
-            IReviewRead read;
-            IReviewRetirement retirement;
-            UnitFactory.Create(ReviewFacts.Root(), source, assessments, assessments,
-                new ReviewReadLimits(1, 16, 64, 65536, 8, 4096), TimeProvider.System, out read, out retirement);
+            UnitFactory.Create(ReviewFacts.Root(), source, assessments, assessments, new ReviewReadLimits(1, 16, 64,
+                65536, 8, 4096), TimeProvider.System, out IReviewRead read, out IReviewRetirement retirement);
 
             ReviewAnswer answer = read.OpenReview(new OpenReviewRequest(binding, cut), CancellationToken.None);
             Assert.Equal(ReviewStatus.Partial, answer.Status);
@@ -1718,10 +1673,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             //◆ Healthy next use: a fresh consumer over the same fixed pair reads it whole and cleanly, so the first
             //◆ consumer's owed custody did not consume the source.
             CountedRecordSource healthy = CountedRecordSource.Healthy(commands, evidence, commandFacts, evidenceFacts, FactBytes);
-            IReviewRead nextRead;
-            IReviewRetirement nextRetirement;
             UnitFactory.Create(ReviewFacts.Root(), healthy, new RecordedAssessments(), new RecordedAssessments(),
-                new ReviewReadLimits(1, 16, 64, 65536, 8, 4096), TimeProvider.System, out nextRead, out nextRetirement);
+                new ReviewReadLimits(1, 16, 64, 65536, 8, 4096), TimeProvider.System, out IReviewRead nextRead,
+                out IReviewRetirement nextRetirement);
             ReviewAnswer clean = nextRead.OpenReview(new OpenReviewRequest(binding, cut), CancellationToken.None);
             Assert.Equal(ReviewStatus.Found, clean.Status);
             Assert.Equal(2L, clean.Overview.Counts.Timeline);
@@ -1747,10 +1701,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 
             CountedRecordSource source = CountedRecordSource.Healthy(commands, evidence,
                 ImmutableArray.Create(ReviewFacts.Activation(0, FrozenSoftFailureMaximum)), evidenceFacts, FactBytes);
-            IReviewRead read;
-            IReviewRetirement retirement;
             UnitFactory.Create(ReviewFacts.Root(), source, new UnconsultedAssessments(), new UnconsultedAssessments(),
-                new ReviewReadLimits(2, 16, 2, 65536, 8, 4096), TimeProvider.System, out read, out retirement);
+                new ReviewReadLimits(2, 16, 2, 65536, 8, 4096), TimeProvider.System, out IReviewRead read,
+                out IReviewRetirement retirement);
 
             ReviewSource original = new ReviewSource(commands, evidence, false);
             SeriesAnswer first = read.ReadSeries(
@@ -1815,10 +1768,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             CountedRecordSource source = CountedRecordSource.Healthy(commands, evidence,
                 ImmutableArray.Create(ReviewFacts.Activation(0, FrozenSoftFailureMaximum)),
                 ImmutableArray.Create(ReviewFacts.Artifact(0, "art-1", "job-1")), FactBytes);
-            IReviewRead read;
-            IReviewRetirement retirement;
             UnitFactory.Create(ReviewFacts.Root(), source, new UnconsultedAssessments(), new UnconsultedAssessments(),
-                new ReviewReadLimits(2, 16, 64, 65536, 8, 4096), TimeProvider.System, out read, out retirement);
+                new ReviewReadLimits(2, 16, 64, 65536, 8, 4096), TimeProvider.System, out IReviewRead read,
+                out IReviewRetirement retirement);
             ContentBinding accepted = new ContentBinding(1024, "sha-art-1");
 
             //◆ A raw video input frame is producer scratch: visibly unqualified, and refused before the source is

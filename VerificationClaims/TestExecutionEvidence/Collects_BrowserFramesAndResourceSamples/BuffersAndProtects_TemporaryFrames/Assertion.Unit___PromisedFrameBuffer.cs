@@ -28,11 +28,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             arrangement.Run(() =>
             {
                 var rules = new FramingRules();
-                IFrameSink sink;
-                IFrameProtection protection;
-                IWindowFrames windows;
-                IFramePoolRetirement retirement;
-                arrangement.Pool(rules, out sink, out protection, out windows, out retirement);
+                arrangement.Pool(rules, out IFrameSink sink, out IFrameProtection protection, out IWindowFrames windows,
+                    out IFramePoolRetirement retirement);
                 //◆ Three forty-byte frames fill a hundred-and-twenty-byte bound exactly, and one standing
                 //◆  protection covers all three, so the bound is what must refuse a fourth.
                 ActivationSnapshot activation = arrangement.Activation(8, 120L, 400, 100L);
@@ -82,11 +79,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             var arrangement = new FramePoolArrangement("borrow-race");
             arrangement.Run(() =>
             {
-                IFrameSink sink;
-                IFrameProtection protection;
-                IWindowFrames windows;
-                IFramePoolRetirement retirement;
-                arrangement.Pool(new FramingRules(), out sink, out protection, out windows, out retirement);
+                arrangement.Pool(new FramingRules(), out IFrameSink sink, out IFrameProtection protection,
+                    out IWindowFrames windows, out IFramePoolRetirement retirement);
                 Assert.Equal(ProtectionStanding.Protected,
                     protection.Begin(arrangement.Activation(8, 120L, 400, 100L), arrangement.Cut()).Standing);
                 var foreign = arrangement.Command("foreign");
@@ -113,11 +107,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             var arrangement = new FramePoolArrangement("boundary-hold");
             arrangement.Run(() =>
             {
-                IFrameSink sink;
-                IFrameProtection protection;
-                IWindowFrames windows;
-                IFramePoolRetirement retirement;
-                arrangement.Pool(new FramingRules(), out sink, out protection, out windows, out retirement);
+                arrangement.Pool(new FramingRules(), out IFrameSink sink, out IFrameProtection protection,
+                    out IWindowFrames windows, out IFramePoolRetirement retirement);
                 Assert.Equal(ProtectionStanding.Protected,
                     protection.Begin(arrangement.Activation(8, 120L, 400, 100L), arrangement.Cut()).Standing);
                 var foreign = arrangement.Command("foreign");
@@ -150,11 +141,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             arrangement.Run(() =>
             {
                 var rules = new FramingRules();
-                IFrameSink sink;
-                IFrameProtection protection;
-                IWindowFrames windows;
-                IFramePoolRetirement retirement;
-                arrangement.Pool(rules, out sink, out protection, out windows, out retirement);
+                arrangement.Pool(rules, out IFrameSink sink, out IFrameProtection protection, out IWindowFrames windows,
+                    out IFramePoolRetirement retirement);
                 ActivationSnapshot activation = arrangement.Activation(8, 120L, 400, 100L);
                 Assert.Equal(ProtectionStanding.Protected,
                     protection.Begin(activation, arrangement.Cut()).Standing);
@@ -221,11 +209,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             arrangement.Run(() =>
             {
                 var rules = new FramingRules();
-                IFrameSink sink;
-                IFrameProtection protection;
-                IWindowFrames windows;
-                IFramePoolRetirement retirement;
-                arrangement.Pool(rules, out sink, out protection, out windows, out retirement);
+                arrangement.Pool(rules, out IFrameSink sink, out IFrameProtection protection, out IWindowFrames windows,
+                    out IFramePoolRetirement retirement);
                 ActivationSnapshot activation = arrangement.Activation(16, 4000L, 400, 100L);
                 Assert.Equal(ProtectionStanding.Protected,
                     protection.Begin(activation, arrangement.Cut()).Standing);
@@ -306,11 +291,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             arrangement.Run(() =>
             {
                 var rules = new FramingRules();
-                IFrameSink sink;
-                IFrameProtection protection;
-                IWindowFrames windows;
-                IFramePoolRetirement retirement;
-                arrangement.Pool(rules, out sink, out protection, out windows, out retirement);
+                arrangement.Pool(rules, out IFrameSink sink, out IFrameProtection protection, out IWindowFrames windows,
+                    out IFramePoolRetirement retirement);
                 //◆ Four forty-byte frames fit the hundred-and-sixty-byte bound exactly, so a promise that
                 //◆  charged or copied its frames a second time would leave no room for the fourth.
                 ActivationSnapshot activation = arrangement.Activation(4, 160L, 400, 100L);
@@ -364,11 +346,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             arrangement.Run(() =>
             {
                 var rules = new FramingRules();
-                IFrameSink sink;
-                IFrameProtection protection;
-                IWindowFrames windows;
-                IFramePoolRetirement retirement;
-                arrangement.Pool(rules, out sink, out protection, out windows, out retirement);
+                arrangement.Pool(rules, out IFrameSink sink, out IFrameProtection protection, out IWindowFrames windows,
+                    out IFramePoolRetirement retirement);
                 ActivationSnapshot activation = arrangement.Activation(8, 4000L, 400, 100L);
                 Assert.Equal(ProtectionStanding.Protected,
                     protection.Begin(activation, arrangement.Cut()).Standing);
@@ -471,11 +450,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             arrangement.Run(() =>
             {
                 var rules = new FramingRules();
-                IFrameSink sink;
-                IFrameProtection protection;
-                IWindowFrames windows;
-                IFramePoolRetirement retirement;
-                arrangement.Pool(rules, out sink, out protection, out windows, out retirement);
+                arrangement.Pool(rules, out IFrameSink sink, out IFrameProtection protection, out IWindowFrames windows,
+                    out IFramePoolRetirement retirement);
                 //◆ Four forty-byte frames are the whole retention and twenty offers exceed it five times over,
                 //◆  so every count below is the frozen policy's own, not a number read back off the pool.
                 ActivationSnapshot activation = arrangement.Activation(4, 160L, 400, 100L);
@@ -525,11 +501,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             arrangement.Run(() =>
             {
                 var rules = new FramingRules();
-                IFrameSink sink;
-                IFrameProtection protection;
-                IWindowFrames windows;
-                IFramePoolRetirement retirement;
-                arrangement.Pool(rules, out sink, out protection, out windows, out retirement);
+                arrangement.Pool(rules, out IFrameSink sink, out IFrameProtection protection, out IWindowFrames windows,
+                    out IFramePoolRetirement retirement);
                 //◆ The byte bound alone is binding here, at four forty-byte frames of a ten-frame count, so a
                 //◆  capacity freed twice would show as room this bound does not have.
                 ActivationSnapshot activation = arrangement.Activation(10, 160L, 400, 100L);
@@ -620,11 +593,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             arrangement.Run(() =>
             {
                 var rules = new FramingRules();
-                IFrameSink sink;
-                IFrameProtection protection;
-                IWindowFrames windows;
-                IFramePoolRetirement retirement;
-                arrangement.Pool(rules, out sink, out protection, out windows, out retirement);
+                arrangement.Pool(rules, out IFrameSink sink, out IFrameProtection protection, out IWindowFrames windows,
+                    out IFramePoolRetirement retirement);
                 //◆ Room for every frame, so nothing below turns on capacity.
                 ActivationSnapshot activation = arrangement.Activation(16, 4000L, 400, 100L);
                 Assert.Equal(ProtectionStanding.Protected,
@@ -681,11 +651,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             arrangement.Run(() =>
             {
                 var rules = new FramingRules();
-                IFrameSink sink;
-                IFrameProtection protection;
-                IWindowFrames windows;
-                IFramePoolRetirement retirement;
-                arrangement.Pool(rules, out sink, out protection, out windows, out retirement);
+                arrangement.Pool(rules, out IFrameSink sink, out IFrameProtection protection, out IWindowFrames windows,
+                    out IFramePoolRetirement retirement);
                 //◆ Three outstanding extents at most, which is the only bound these assertions turn on.
                 ActivationSnapshot activation = arrangement.Activation(16, 4000L, 400, 100L, 3);
                 Assert.Equal(ProtectionStanding.Protected,
@@ -739,11 +706,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             arrangement.Run(() =>
             {
                 var rules = new FramingRules();
-                IFrameSink sink;
-                IFrameProtection protection;
-                IWindowFrames windows;
-                IFramePoolRetirement retirement;
-                arrangement.Pool(rules, out sink, out protection, out windows, out retirement);
+                arrangement.Pool(rules, out IFrameSink sink, out IFrameProtection protection, out IWindowFrames windows,
+                    out IFramePoolRetirement retirement);
                 //◆ Three forty-byte frames of capacity and a hundred-byte declared bound, so each refusal
                 //◆  below has exactly one cause.
                 ActivationSnapshot activation = arrangement.Activation(3, 120L, 400, 100L);
@@ -823,12 +787,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(new long[] { 7000L, 3000L, 4000L, 5000L }, SourceTicks(again));
                 //◆ A pool that observed no refusal answers a stable Empty, which is not the missing answer of
                 //◆  a pool whose custody has not ended.
-                IFrameSink quietSink;
-                IFrameProtection quietProtection;
-                IWindowFrames quietWindows;
-                IFramePoolRetirement quietRetirement;
-                arrangement.Pool(new FramingRules(), out quietSink, out quietProtection, out quietWindows,
-                    out quietRetirement);
+                arrangement.Pool(new FramingRules(), out IFrameSink quietSink, out IFrameProtection quietProtection,
+                    out IWindowFrames quietWindows, out IFramePoolRetirement quietRetirement);
                 Assert.Equal(ProtectionStanding.Protected,
                     quietProtection.Begin(activation, arrangement.Cut()).Standing);
                 Assert.True(quietRetirement.ReadLosses().IsDefault);
@@ -853,11 +813,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 //◇ reentrant call at a real port boundary on the offering thread: it is not an operating-system
                 //◇ stall and not a parallel-thread race, and it establishes only the ordering asserted here.
                 var rules = new FramingRules();
-                IFrameSink sink;
-                IFrameProtection protection;
-                IWindowFrames windows;
-                IFramePoolRetirement retirement;
-                arrangement.Pool(rules, out sink, out protection, out windows, out retirement);
+                arrangement.Pool(rules, out IFrameSink sink, out IFrameProtection protection, out IWindowFrames windows,
+                    out IFramePoolRetirement retirement);
                 ActivationSnapshot activation = arrangement.Activation(8, 4000L, 400, 100L);
                 Assert.Equal(ProtectionStanding.Protected,
                     protection.Begin(activation, arrangement.Cut()).Standing);
@@ -902,12 +859,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 //◆  exactly once: neither a retirement nor a fixed summary may be reported while an admitted
                 //◆  offer still has its own observed refusal to record.
                 var refusingRules = new FramingRules();
-                IFrameSink refusedSink;
-                IFrameProtection refusedProtection;
-                IWindowFrames refusedWindows;
-                IFramePoolRetirement refusedRetirement;
-                arrangement.Pool(refusingRules, out refusedSink, out refusedProtection, out refusedWindows,
-                    out refusedRetirement);
+                arrangement.Pool(refusingRules, out IFrameSink refusedSink, out IFrameProtection refusedProtection,
+                    out IWindowFrames refusedWindows, out IFramePoolRetirement refusedRetirement);
                 Assert.Equal(ProtectionStanding.Protected,
                     refusedProtection.Begin(activation, arrangement.Cut()).Standing);
                 CaptureStanding refusedAsk = CaptureStanding.Started;
