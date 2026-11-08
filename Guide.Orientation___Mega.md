@@ -46,12 +46,12 @@ Start here, then read only the relevant authorities:
 |---|---|
 | What Mega must do | [Contract.Behavior___Product.md](Contract.Behavior___Product.md), then the reached operation contracts and their specification in source |
 | Where code belongs and what it may use | [Guide.Rules___SourceAndTests.md](Guide.Rules___SourceAndTests.md), source ownership/exclusions and actual project references |
-| What a test may claim, share and run | [Test design standards](BUILD-PLAYBOOK.md#test-design-standards), the owed case intent in each test home and [behavior research](#research-inputs) |
-| Why the necessary design is sufficient | [Engineering basis and minimal sufficiency](BUILD-PLAYBOOK.md#engineering-basis-and-minimal-sufficiency), with per-file applicability in [Source comments](Guide.Rules___SourceAndTests.md#source-comments-specification-and-rationale) |
-| How work advances and is reviewed | [BUILD-PLAYBOOK.md](BUILD-PLAYBOOK.md) |
-| Actual local commands and proof limits | [COMMAND-ROUTE.md](DevelopmentPractice/COMMAND-ROUTE.md) |
+| What a test may claim, share and run | [Test design standards](Guide.Procedure___ChangeProofAndReview.md#test-design-standards), the owed case intent in each test home and [behavior research](#research-inputs) |
+| Why the necessary design is sufficient | [Engineering basis and minimal sufficiency](Guide.Procedure___ChangeProofAndReview.md#engineering-basis-and-minimal-sufficiency), with per-file applicability in [Source comments](Guide.Rules___SourceAndTests.md#source-comments-specification-and-rationale) |
+| How work advances and is reviewed | [Guide.Procedure___ChangeProofAndReview.md](Guide.Procedure___ChangeProofAndReview.md) |
+| Actual local commands and proof limits | [Commands](Guide.Procedure___ChangeProofAndReview.md#commands) |
 
-For an authorized owner-local code/regression change, follow [BUILD-PLAYBOOK.md](BUILD-PLAYBOOK.md) directly. For an independent coherent freeze or consequential contract/oracle change, use [mega-review-responsibility-freeze](DevelopmentPractice/AgentSkills/mega-review-responsibility-freeze/SKILL.md).
+For an authorized owner-local code/regression change, follow [Guide.Procedure___ChangeProofAndReview.md](Guide.Procedure___ChangeProofAndReview.md) directly. For an independent coherent freeze or consequential contract/oracle change, use its [Review](Guide.Procedure___ChangeProofAndReview.md#review) section.
 
 ## Origin
 
@@ -71,7 +71,7 @@ This repository was formed on 2026-10-24 under owner decisions D34 and D35 ("the
 | Guidance | entry pages, conventions, checks, test standards, playbook, command route, two skills; new: this page, `DevelopmentPractice/RESEARCH.md`, `DevelopmentPractice/INITIAL-WORK.md`, `.gitignore` | edited for the clean start |
 | Left out | candidate origin and evidence summaries, the old initial-work and regression pages, research snapshots (7 inputs) | research is linked by path and hash in [Research inputs](#research-inputs) below |
 
-Later, [Research inputs](#research-inputs) replaced the research page. [BUILD-PLAYBOOK.md](BUILD-PLAYBOOK.md) now carries startup and owner-local change guidance. The independent-review skill remains.
+Later, [Research inputs](#research-inputs) replaced the research page, the playbook took over the startup and owner-local change guidance, and the independent-review skill stayed.
 
 The design set's 409 owed production bodies became 436. The 27 added are the converted bodies above. The per-file classification, hashes, transformation scripts and comment dispositions are startup evidence kept outside the repository.
 
@@ -90,7 +90,7 @@ The naming revision renamed `guard` to `ArchitectureChecks`, `tools` to `BuildVe
 projects follow the current [rules](Guide.Rules___SourceAndTests.md#files-and-roots); Git retains the original formation inputs.
 No production behavior or test oracle was imported or implemented by this naming revision.
 
-Later, each Markdown page was given one job and a `Family.Role___Concept` name, as source files are. The repository front page, `DevelopmentPractice/START.md` and the `CLAUDE.md`/`AGENTS.md` pointers became this page; `PRODUCT.md`, `COMMAND-LINE.md`, `JENKINS-EVIDENCE.md`, `FORMAT-JSON-V2.md` and `SETTINGS-FILE-V1.md` became the five `Contract.*` pages; `CONVENTIONS.md` and `CHECKS.md` became `Guide.Rules___SourceAndTests.md`. No product promise changed with a name.
+Later, each Markdown page was given one job and a `Family.Role___Concept` name, as source files are. The repository front page, `DevelopmentPractice/START.md` and the `CLAUDE.md`/`AGENTS.md` pointers became this page; `PRODUCT.md`, `COMMAND-LINE.md`, `JENKINS-EVIDENCE.md`, `FORMAT-JSON-V2.md` and `SETTINGS-FILE-V1.md` became the five `Contract.*` pages; `CONVENTIONS.md` and `CHECKS.md` became `Guide.Rules___SourceAndTests.md`; `BUILD-PLAYBOOK.md`, `DevelopmentPractice/COMMAND-ROUTE.md` and the review skill became `Guide.Procedure___ChangeProofAndReview.md`. No product promise changed with a name.
 
 ### Research inputs
 
@@ -108,4 +108,4 @@ Research informs an owner outside the repository; it is not a second Blueprint, 
 
 Use the case design's `families` to find relevant observations and their `donor`/`unadjudicated_sources`. Its historical UNBOUND label does not mean a file has no proposed owner. Current source declarations settle renamed or split subjects, and CASE-DELTAS records later corrections. Do not update the snapshot's old role vocabulary to make it look current.
 
-The research holds 314 unique legacy references across 24 groups that are not yet fully adjudicated; it does not prove exhaustive preservation. The donors stay read-only and available until their cases are adjudicated in the new owner. If a cited donor is unavailable, report the missing evidence before accepting that owner's preservation claim. [BUILD-PLAYBOOK.md](BUILD-PLAYBOOK.md) owns, once, the duties for actually using this material (rebuild rather than import, GIGA/kill-claim composition); it is not restated here.
+The research holds 314 unique legacy references across 24 groups that are not yet fully adjudicated; it does not prove exhaustive preservation. The donors stay read-only and available until their cases are adjudicated in the new owner. If a cited donor is unavailable, report the missing evidence before accepting that owner's preservation claim. [Guide.Procedure___ChangeProofAndReview.md](Guide.Procedure___ChangeProofAndReview.md) owns, once, the duties for actually using this material (rebuild rather than import, GIGA/kill-claim composition); it is not restated here.
