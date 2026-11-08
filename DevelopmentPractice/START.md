@@ -1,6 +1,6 @@
 # Mega development: start here
 
-This is the one development entry. **How this repo differs:** the source program is the Blueprint — ownership paths, names and file roles, types, offered/required declarations, composition and project references.
+This is the one development entry. **How this repo differs:** the source program is the Blueprint — ownership paths, names and file roles, types, offered/required declarations, composition and project references. Join tests make selected semantic obligations executable; they do not replace the full contract.
 
 Use this entry, then read only the relevant authorities:
 
