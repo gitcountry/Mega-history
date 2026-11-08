@@ -9,8 +9,7 @@ using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    //◆ used only by Encodes_EvidenceVideos's box composition or this unit's own unit test
-    //◆  (boundary guard MEGA003); each call builds new instances and forwards no operation.
+    //◆ Each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
         //◆ One attempt owner serves both offers, so the work contract and its retirement act on the exact
