@@ -147,9 +147,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
 
         //◆ The reachable partial start: this call binds before it opens ingress, so a delivery start that
         //◆  fails operationally leaves a binding whose ingress was never opened. Read must then publish no active
-        //◆  configuration, because the one reader of that answer decides from it whether to hand those bounds to a
-        //◆  provider — and nothing here was ever able to admit a frame. The binding is deliberately kept, not
-        //◆  undone: retirement is what closes this state, and it closes it with no invented loss and no mark.
+        //◆  configuration, because nothing here was ever able to admit a frame. The binding is deliberately kept,
+        //◆  not undone: retirement is what closes this state, and it closes it with no invented loss and no mark.
         //◆ Proof limit: the failure is a scripted port throw. The production loop fails this way on an
         //◆  operational thread-start failure, where it rolls its own state back to terminal Stopped and rethrows,
         //◆  so this case establishes this stream's control flow and NOT that an OS thread start can fail. The

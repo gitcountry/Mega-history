@@ -209,9 +209,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         }
 
         //◇ AwaitOffers answers at the offer's ENTRY, before the callback runs.
-        //◇ Proof limit: another thread must complete a queue operation while this sink call is acting, so a
-        //◇  delivery holding the queue gate across the offer leaves the probe unfinished and fails the case. A
-        //◇  bounded wait on a probe that never finished is this case's cleanup request, not evidence that it ended.
+        //◇ Proof limit: a delivery holding the queue gate across the offer leaves the probe unfinished and
+        //◇  fails the case. A bounded wait on a probe that never finished is this case's cleanup request, not
+        //◇  evidence that it ended.
         [Fact]
         public void Start_CallsTheSinkOutsideTheQueueGate()
         {
