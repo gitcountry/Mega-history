@@ -126,15 +126,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 kind, message, 0, At(receiptTick));
         }
 
-        //◆ The same callback with no clock reading obtained for it, which must stay absent rather than acquire
-        //◆ an invented time on the way to the record.
-        internal static SessionDiagnosticEvent DiagnosticWithoutTime(long sequence, string sessionId,
-            int occurrence, string kind, string message)
-        {
-            return new SessionDiagnosticEvent(sequence, new SessionRef(ExecutionId, sessionId, occurrence),
-                kind, message, 0, null);
-        }
-
         internal static CommandReference Command(string admissionId, long sequence)
         { return new CommandReference(ExecutionId, admissionId, sequence); }
 

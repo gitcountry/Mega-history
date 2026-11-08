@@ -24,7 +24,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private WindowDecision _onEnd;
         private WindowDecision _onExecutionBoundary;
         private Action _beforeExecutionBoundaryAnswer;
-        private ImmutableArray<VideoJob> _jobs = ImmutableArray<VideoJob>.Empty;
+        private readonly ImmutableArray<VideoJob> _jobs = ImmutableArray<VideoJob>.Empty;
 
         internal WindowRuleCalls(CaptureLifecycleArrangement.Calls journal)
         {
@@ -49,7 +49,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal List<ImmutableArray<ProtectionSpec>> HeldAtBoundary { get; }
         internal List<ObservationTime> BoundaryObservations { get; }
         internal List<ImmutableArray<WindowFact>> Merged { get; }
-        internal int OnStartCalls { get { return OperationStarts.Count; } }
         internal int OnEndCalls { get { return Ends.Count; } }
         internal int OnExecutionBoundaryCalls { get { return BoundaryObservations.Count; } }
 
@@ -63,11 +62,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         {
             _beforeExecutionBoundaryAnswer = other;
         }
-
-        internal void AnswerJobs(ImmutableArray<VideoJob> jobs) { _jobs = jobs; }
-
-        //◆ The union's unestablished answer: a default array, which is not a healthy empty job set.
-        internal void AnswerNoJobSet() { _jobs = default(ImmutableArray<VideoJob>); }
 
         public ProtectionSpec OnStart(CaptureTerms terms, TimeSpan lineTimeout, ObservationTime operationStart)
         {

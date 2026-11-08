@@ -13,7 +13,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
     internal sealed class HostObservationPort : IHostObservation
     {
         private readonly List<MachineSampleResult> _samples = new List<MachineSampleResult>();
-        private Exception _sampleFault;
 
         internal int SampleCalls { get; private set; }
         internal string SampledRoot { get; private set; }
@@ -24,9 +23,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◆ One answer per later SampleMachine call, in the order the case adds them.
         internal void WillSample(MachineSampleResult answer) { _samples.Add(answer); }
 
-        //◆ The next SampleMachine call escapes with exactly this fault, once.
-        internal void WillFailSample(Exception thrown) { _sampleFault = thrown; }
-
         public MachineSampleResult SampleMachine(MachineSampleRequest request, CancellationToken cancellation)
         {
             SampleCalls++;
@@ -34,12 +30,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             SampledPrevious = request == null ? null : request.Previous;
             SampledOwnProcessesPresent = request != null && !request.OwnProcesses.IsDefault;
             SampledOwnProcessCount = SampledOwnProcessesPresent ? request.OwnProcesses.Length : -1;
-            if (_sampleFault != null)
-            {
-                Exception thrown = _sampleFault;
-                _sampleFault = null;
-                throw thrown;
-            }
             if (_samples.Count == 0) throw new InvalidOperationException("this case scripted no machine sample");
             MachineSampleResult answer = _samples[0];
             _samples.RemoveAt(0);
