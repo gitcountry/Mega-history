@@ -123,10 +123,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
 
         //◆ The reserved private namespace is omitted, and nothing else is: a dot-prefixed name can never be an
         //◆ execution identity, so observing one makes an ordinary root's every pass disclose a refused read
-        //◆ instead of a complete healthy listing. This root holds the three real producing namespaces this
-        //◆ product actually creates beside its executions, including this unit's own exclusion directory when
-        //◆ it is configured under the root, and two real executions. Only the executions come back, the page is
-        //◆ positively complete, and the cursor is a real name rather than a private one.
+        //◆ instead of a complete healthy listing. This root holds this unit's own exclusion directory when it
+        //◆ is configured under the root, two further dot-prefixed names standing for this product's other
+        //◆ reserved namespaces, and two real executions. Only the executions come back, the page is positively
+        //◆ complete, and the cursor is a real name rather than a private one.
         //◇ A name that is malformed for any other reason is deliberately still enumerated: "has space" is not
         //◇ a lawful execution identity either, but hiding it here would hide a genuinely wrong folder instead
         //◇ of leaving it to be read, refused and disclosed by its own validator.
