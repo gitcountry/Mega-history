@@ -1046,12 +1046,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         private static void Eventually(Func<bool> condition, string what)
         {
-            DateTime deadline = DateTime.UtcNow + ArmedTimerClock.Watchdog;
-            while (!condition())
-            {
-                if (DateTime.UtcNow >= deadline) throw new TimeoutException(what);
-                Thread.Sleep(20);
-            }
+            if (!Within(condition)) throw new TimeoutException(what);
         }
 
         //◇ B1 observes the contained members after the Open and after the completed navigation, each on its own held
