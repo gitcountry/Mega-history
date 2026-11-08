@@ -44,8 +44,6 @@ namespace Mega.Tests.ProductGoals
         internal static int Run(string runnerImage, string fixtureAssembly, string stepsPath, string reportPath, int stepsBudgetMs)
         {
             string[] steps = File.ReadAllLines(stepsPath);
-            string workersPath, afterPath;
-            bool armed = NextTestReleaseObservation.TryParseAfterRunner(steps, out workersPath, out afterPath);
             var start = new ProcessStartInfo(runnerImage, "-r fitSharp.Slim.Service.Runner " + Quote(fixtureAssembly) + " 1")
             {
                 UseShellExecute = false,
@@ -63,208 +61,186 @@ namespace Mega.Tests.ProductGoals
                 using (Process runner = Process.Start(start))
                 {
                     var budget = Stopwatch.StartNew();
-                    using (var nextRelease = NextTestReleaseObservation.IsNeeded(steps) ? new NextTestReleaseObservation(runner.Id, runnerImage, () => Left(budget, stepsBudgetMs, int.MaxValue), report.Add) : null)
                     using (var heldPayload = HeldPayloadWorkerInterruption.IsNeeded(steps) ? new HeldPayloadWorkerInterruption(runner.Id, runnerImage, () => Left(budget, stepsBudgetMs, int.MaxValue), report.Add, (image, mode, ownedRoot) => KillObservedWorker(image, mode, ownedRoot, exitedMember)) : null)
                     {
-                        Exception primary = null;
                         string fault = null;
                         bool runnerKilled = false;
                         bool exited = false;
                         int? exitCode = null;
-                        try
+                        Task<string> errors = runner.StandardError.ReadToEndAsync();
+                        report.Add("runner " + Number(runner.Id) + " " + Number(CreatedTicks(runner.Handle)));
+                        Stream input = runner.StandardInput.BaseStream;
+                        Stream output = runner.StandardOutput.BaseStream;
+                        string handshake = Bounded(() => Handshake(output), Left(budget, stepsBudgetMs, AnswerBoundMs), out fault);
+                        report.Add("handshake " + ChildText.Encode(handshake));
+                        if (fault == null)
                         {
-                            if (armed) report.Add(NextTestReleaseObservation.ArmedLine(workersPath, afterPath));
-                            Task<string> errors = runner.StandardError.ReadToEndAsync();
-                            report.Add("runner " + Number(runner.Id) + " " + Number(CreatedTicks(runner.Handle)));
-                            Stream input = runner.StandardInput.BaseStream;
-                            Stream output = runner.StandardOutput.BaseStream;
-                            string handshake = Bounded(() => Handshake(output), Left(budget, stepsBudgetMs, AnswerBoundMs), out fault);
-                            report.Add("handshake " + ChildText.Encode(handshake));
-                            if (fault == null)
+                            int id = 0;
+                            string clockDomain = null;
+                            List<SlimMember> observed = null;
+                            var table = new List<List<string>>();
+                            foreach (string step in steps)
                             {
-                                int id = 0;
-                                string clockDomain = null;
-                                List<SlimMember> observed = null;
-                                var table = new List<List<string>>();
-                                foreach (string step in steps)
+                                string[] parts = step.Split(' ');
+                                if (parts[0] == "observe-clock")
                                 {
-                                    string[] parts = step.Split(' ');
-                                    if (parts[0] == "observe-clock")
-                                    {
-                                        if (parts.Length != 2 || string.IsNullOrEmpty(ChildText.Decode(parts[1])))
-                                            throw new InvalidDataException("observe-clock needs one nonempty label");
-                                        if (clockDomain == null) clockDomain = Guid.NewGuid().ToString("N");
-                                        long stamp = Stopwatch.GetTimestamp();
-                                        report.Add("driver-clock " + parts[1] + " " + ChildText.Encode(clockDomain) + " " +
-                                            ChildText.Encode(Number(stamp)) + " " + ChildText.Encode(Number(Stopwatch.Frequency)));
-                                        continue;
-                                    }
-                                    if (parts[0] == "observe")
-                                    {
-                                        observed = Observe(runner, report);
-                                        continue;
-                                    }
-                                    if (parts[0] == "pause")
-                                    {
-                                        int pause = int.Parse(ChildText.Decode(parts[1]), NumberStyles.None, CultureInfo.InvariantCulture);
-                                        if (pause > Left(budget, stepsBudgetMs, int.MaxValue)) { fault = "the steps budget cannot hold a " + Number(pause) + " ms pause"; break; }
-                                        System.Threading.Thread.Sleep(pause);
-                                        continue;
-                                    }
-                                    if (parts[0] == "await-marker")
-                                    {
-                                        if (parts.Length != 4) throw new InvalidDataException("await-marker needs an owned marker path, the expected nonce and a bound in milliseconds");
-                                        int markerBound = int.Parse(ChildText.Decode(parts[3]), NumberStyles.None, CultureInfo.InvariantCulture);
-                                        string barrier = AwaitMarker(ChildText.Decode(parts[1]), ChildText.Decode(parts[2]), Math.Min(markerBound, Left(budget, stepsBudgetMs, int.MaxValue)), report);
-                                        if (barrier != null) { fault = barrier; break; }
-                                        continue;
-                                    }
-                                    if (parts[0] == "kill-host")
-                                    {
-                                        report.Add(KillHost(runner.Id, ChildText.Decode(parts[1])));
-                                        continue;
-                                    }
-                                    //◆ Arms the one owned host observer from here on, for a host that both
-                                    //◆  appears and exits inside a later single call, where await-host-exit
-                                    //◆  can no longer select anything. It observes only; it starts, ends and
-                                    //◆  signals nothing.
-                                    if (parts[0] == "watch-host-exit")
-                                    {
-                                        if (parts.Length != 3) throw new InvalidDataException("watch-host-exit needs the host image and a bound in milliseconds");
-                                        hostWatch.Arm(runner.Id, ChildText.Decode(parts[1]),
-                                            int.Parse(ChildText.Decode(parts[2]), NumberStyles.None, CultureInfo.InvariantCulture),
-                                            () => Left(budget, stepsBudgetMs, int.MaxValue));
-                                        continue;
-                                    }
-                                    if (parts[0] == "await-host-exit")
-                                    {
-                                        if (parts.Length != 3) throw new InvalidDataException("await-host-exit needs the host image and a bound in milliseconds");
-                                        int exitBound = int.Parse(ChildText.Decode(parts[2]), NumberStyles.None, CultureInfo.InvariantCulture);
-                                        report.Add(AwaitHostExit(runner.Id, ChildText.Decode(parts[1]), Math.Min(exitBound, Left(budget, stepsBudgetMs, int.MaxValue)), awaitedHost));
-                                        continue;
-                                    }
-                                    if (parts[0] == "kill-runner")
-                                    {
-                                        if (parts.Length != 1 || runnerKilled) throw new InvalidDataException("kill-runner is one exact owned-runner stimulus");
-                                        long birth = CreatedTicks(runner.Handle);
-                                        if (birth <= 0 || !Members().Contains(runner.Id) || WaitForSingleObject(runner.Handle, 0) != 258)
-                                            throw new InvalidOperationException("the exact owned runner was not established live");
-                                        int bound = Left(budget, stepsBudgetMs, RunnerExitBoundMs);
-                                        if (bound <= 0 || !TerminateProcess(runner.Handle, KilledExitCode) || WaitForSingleObject(runner.Handle, (uint)bound) != 0)
-                                            throw new InvalidOperationException("the owned runner's termination was not observed");
-                                        uint code;
-                                        if (!GetExitCodeProcess(runner.Handle, out code)) throw new InvalidOperationException("the owned runner's exit code was unavailable");
-                                        long exit;
-                                        if (CreatedTicks(runner.Handle, out exit) != birth || exit <= 0) throw new InvalidOperationException("the owned runner's exit occurrence was unavailable");
-                                        report.Add("killed " + Number(runner.Id) + " " + Number(birth) + " " + Number(code));
-                                        report.Add("runner-exit-occurrence " + Number(exit));
-                                        runnerKilled = true;
-                                        continue;
-                                    }
-                                    if (parts[0] == "kill-observed-browser")
-                                    {
-                                        report.Add(KillObservedBrowser(observed, ChildText.Decode(parts[1]), exitedMember));
-                                        continue;
-                                    }
-                                    if (parts[0] == "next-release-checkpoint")
-                                    {
-                                        if (parts.Length != 3) throw new InvalidDataException("next-release-checkpoint needs a phase and owned report path");
-                                        nextRelease.Checkpoint(ChildText.Decode(parts[1]), ChildText.Decode(parts[2]));
-                                        continue;
-                                    }
-                                    if (parts[0] == "hold-payload")
-                                    {
-                                        if (parts.Length != 5) throw new InvalidDataException("hold-payload needs an owned report path and the case's run, test and attempt labels");
-                                        heldPayload.Hold(ChildText.Decode(parts[1]), ChildText.Decode(parts[2]), ChildText.Decode(parts[3]), ChildText.Decode(parts[4]));
-                                        continue;
-                                    }
-                                    if (parts[0] == "interrupt-held-worker")
-                                    {
-                                        if (parts.Length != 2) throw new InvalidDataException("interrupt-held-worker needs one owned report path");
-                                        heldPayload.Interrupt(ChildText.Decode(parts[1]));
-                                        continue;
-                                    }
-                                    if (parts[0] == "next-release-after-runner") continue;
-                                    //◆ One row of the table the next call-table sends; nothing crosses yet. A cell
-                                    //◆  is any text but null, because Slim carries no null cell and substituting
-                                    //◆  empty text would hide which cell the author meant.
-                                    if (parts[0] == "table-row")
-                                    {
-                                        var cells = new List<string>();
-                                        for (int i = 1; i < parts.Length; i++)
-                                        {
-                                            string cell = ChildText.Decode(parts[i]);
-                                            if (cell == null) throw new InvalidDataException("a table cell cannot be null");
-                                            cells.Add(cell);
-                                        }
-                                        table.Add(cells);
-                                        continue;
-                                    }
-                                    var instruction = new List<string> { "i" + Number(++id) };
-                                    //◆ Trailing fields, when present, decode and forward unchanged as the stock
-                                    //◆  Slim make's own constructor arguments; an exact zero-field "make"/
-                                    //◆  "make-as instance" still sends no argument, so every existing noarg
-                                    //◆  caller is unchanged.
-                                    if (parts[0] == "make")
-                                    {
-                                        instruction.AddRange(new[] { "make", Instance, FixtureType });
-                                        for (int i = 1; i < parts.Length; i++) instruction.Add(ChildText.Decode(parts[i]));
-                                    }
-                                    else if (parts[0] == "make-as")
-                                    {
-                                        if (parts.Length < 2) throw new InvalidDataException("make-as needs one ordinary Slim instance name");
-                                        instruction.AddRange(new[] { "make", ChildText.Decode(parts[1]), FixtureType });
-                                        for (int i = 2; i < parts.Length; i++) instruction.Add(ChildText.Decode(parts[i]));
-                                        report.Add("next-make " + parts[1]);
-                                    }
-                                    //◆ One call whose single argument is the accumulated table, sent as a real
-                                    //◆  nested Slim list: a list item whose own text is a list IS that nested list
-                                    //◆  (stock Document.Read recurses on the item text), so the same List encoder
-                                    //◆  serves both levels and no cell text is reinterpreted on the way out. The
-                                    //◆  rows are consumed, so a later call-table sends its own table only.
-                                    else if (parts[0] == "call-table")
-                                    {
-                                        if (parts.Length != 3) throw new InvalidDataException("call-table needs one instance and one method");
-                                        var rows = new List<string>();
-                                        foreach (List<string> row in table) rows.Add(List(row));
-                                        table.Clear();
-                                        instruction.AddRange(new[] { "call", ChildText.Decode(parts[1]), ChildText.Decode(parts[2]), List(rows) });
-                                        report.Add("next-call " + parts[1] + " " + parts[2]);
-                                    }
-                                    else if (parts[0] == "call-as")
-                                    {
-                                        if (parts.Length < 3) throw new InvalidDataException("call-as needs an instance and method");
-                                        instruction.AddRange(new[] { "call", ChildText.Decode(parts[1]) });
-                                        for (int i = 2; i < parts.Length; i++) instruction.Add(ChildText.Decode(parts[i]));
-                                        report.Add("next-call " + parts[1] + " " + parts[2]);
-                                    }
-                                    else
-                                    {
-                                        instruction.AddRange(new[] { "call", Instance });
-                                        for (int i = 1; i < parts.Length; i++) instruction.Add(ChildText.Decode(parts[i]));
-                                    }
-                                    string result = Bounded(() => Exchange(input, output, instruction), Left(budget, stepsBudgetMs, AnswerBoundMs), out fault);
-                                    if (fault != null) break;
-                                    report.Add("answer " + ChildText.Encode(result));
+                                    if (parts.Length != 2 || string.IsNullOrEmpty(ChildText.Decode(parts[1])))
+                                        throw new InvalidDataException("observe-clock needs one nonempty label");
+                                    if (clockDomain == null) clockDomain = Guid.NewGuid().ToString("N");
+                                    long stamp = Stopwatch.GetTimestamp();
+                                    report.Add("driver-clock " + parts[1] + " " + ChildText.Encode(clockDomain) + " " +
+                                        ChildText.Encode(Number(stamp)) + " " + ChildText.Encode(Number(Stopwatch.Frequency)));
+                                    continue;
                                 }
+                                if (parts[0] == "observe")
+                                {
+                                    observed = Observe(runner, report);
+                                    continue;
+                                }
+                                if (parts[0] == "pause")
+                                {
+                                    int pause = int.Parse(ChildText.Decode(parts[1]), NumberStyles.None, CultureInfo.InvariantCulture);
+                                    if (pause > Left(budget, stepsBudgetMs, int.MaxValue)) { fault = "the steps budget cannot hold a " + Number(pause) + " ms pause"; break; }
+                                    System.Threading.Thread.Sleep(pause);
+                                    continue;
+                                }
+                                if (parts[0] == "await-marker")
+                                {
+                                    if (parts.Length != 4) throw new InvalidDataException("await-marker needs an owned marker path, the expected nonce and a bound in milliseconds");
+                                    int markerBound = int.Parse(ChildText.Decode(parts[3]), NumberStyles.None, CultureInfo.InvariantCulture);
+                                    string barrier = AwaitMarker(ChildText.Decode(parts[1]), ChildText.Decode(parts[2]), Math.Min(markerBound, Left(budget, stepsBudgetMs, int.MaxValue)), report);
+                                    if (barrier != null) { fault = barrier; break; }
+                                    continue;
+                                }
+                                if (parts[0] == "kill-host")
+                                {
+                                    report.Add(KillHost(runner.Id, ChildText.Decode(parts[1])));
+                                    continue;
+                                }
+                                //◆ Arms the one owned host observer from here on, for a host that both
+                                //◆  appears and exits inside a later single call, where await-host-exit
+                                //◆  can no longer select anything. It observes only; it starts, ends and
+                                //◆  signals nothing.
+                                if (parts[0] == "watch-host-exit")
+                                {
+                                    if (parts.Length != 3) throw new InvalidDataException("watch-host-exit needs the host image and a bound in milliseconds");
+                                    hostWatch.Arm(runner.Id, ChildText.Decode(parts[1]),
+                                        int.Parse(ChildText.Decode(parts[2]), NumberStyles.None, CultureInfo.InvariantCulture),
+                                        () => Left(budget, stepsBudgetMs, int.MaxValue));
+                                    continue;
+                                }
+                                if (parts[0] == "await-host-exit")
+                                {
+                                    if (parts.Length != 3) throw new InvalidDataException("await-host-exit needs the host image and a bound in milliseconds");
+                                    int exitBound = int.Parse(ChildText.Decode(parts[2]), NumberStyles.None, CultureInfo.InvariantCulture);
+                                    report.Add(AwaitHostExit(runner.Id, ChildText.Decode(parts[1]), Math.Min(exitBound, Left(budget, stepsBudgetMs, int.MaxValue)), awaitedHost));
+                                    continue;
+                                }
+                                if (parts[0] == "kill-runner")
+                                {
+                                    if (parts.Length != 1 || runnerKilled) throw new InvalidDataException("kill-runner is one exact owned-runner stimulus");
+                                    long birth = CreatedTicks(runner.Handle);
+                                    if (birth <= 0 || !Members().Contains(runner.Id) || WaitForSingleObject(runner.Handle, 0) != 258)
+                                        throw new InvalidOperationException("the exact owned runner was not established live");
+                                    int bound = Left(budget, stepsBudgetMs, RunnerExitBoundMs);
+                                    if (bound <= 0 || !TerminateProcess(runner.Handle, KilledExitCode) || WaitForSingleObject(runner.Handle, (uint)bound) != 0)
+                                        throw new InvalidOperationException("the owned runner's termination was not observed");
+                                    uint code;
+                                    if (!GetExitCodeProcess(runner.Handle, out code)) throw new InvalidOperationException("the owned runner's exit code was unavailable");
+                                    long exit;
+                                    if (CreatedTicks(runner.Handle, out exit) != birth || exit <= 0) throw new InvalidOperationException("the owned runner's exit occurrence was unavailable");
+                                    report.Add("killed " + Number(runner.Id) + " " + Number(birth) + " " + Number(code));
+                                    report.Add("runner-exit-occurrence " + Number(exit));
+                                    runnerKilled = true;
+                                    continue;
+                                }
+                                if (parts[0] == "kill-observed-browser")
+                                {
+                                    report.Add(KillObservedBrowser(observed, ChildText.Decode(parts[1]), exitedMember));
+                                    continue;
+                                }
+                                if (parts[0] == "hold-payload")
+                                {
+                                    if (parts.Length != 5) throw new InvalidDataException("hold-payload needs an owned report path and the case's run, test and attempt labels");
+                                    heldPayload.Hold(ChildText.Decode(parts[1]), ChildText.Decode(parts[2]), ChildText.Decode(parts[3]), ChildText.Decode(parts[4]));
+                                    continue;
+                                }
+                                if (parts[0] == "interrupt-held-worker")
+                                {
+                                    if (parts.Length != 2) throw new InvalidDataException("interrupt-held-worker needs one owned report path");
+                                    heldPayload.Interrupt(ChildText.Decode(parts[1]));
+                                    continue;
+                                }
+                                //◆ One row of the table the next call-table sends; nothing crosses yet. A cell
+                                //◆  is any text but null, because Slim carries no null cell and substituting
+                                //◆  empty text would hide which cell the author meant.
+                                if (parts[0] == "table-row")
+                                {
+                                    var cells = new List<string>();
+                                    for (int i = 1; i < parts.Length; i++)
+                                    {
+                                        string cell = ChildText.Decode(parts[i]);
+                                        if (cell == null) throw new InvalidDataException("a table cell cannot be null");
+                                        cells.Add(cell);
+                                    }
+                                    table.Add(cells);
+                                    continue;
+                                }
+                                var instruction = new List<string> { "i" + Number(++id) };
+                                //◆ Trailing fields, when present, decode and forward unchanged as the stock
+                                //◆  Slim make's own constructor arguments; an exact zero-field "make"/
+                                //◆  "make-as instance" still sends no argument, so every existing noarg
+                                //◆  caller is unchanged.
+                                if (parts[0] == "make")
+                                {
+                                    instruction.AddRange(new[] { "make", Instance, FixtureType });
+                                    for (int i = 1; i < parts.Length; i++) instruction.Add(ChildText.Decode(parts[i]));
+                                }
+                                else if (parts[0] == "make-as")
+                                {
+                                    if (parts.Length < 2) throw new InvalidDataException("make-as needs one ordinary Slim instance name");
+                                    instruction.AddRange(new[] { "make", ChildText.Decode(parts[1]), FixtureType });
+                                    for (int i = 2; i < parts.Length; i++) instruction.Add(ChildText.Decode(parts[i]));
+                                    report.Add("next-make " + parts[1]);
+                                }
+                                //◆ One call whose single argument is the accumulated table, sent as a real
+                                //◆  nested Slim list: a list item whose own text is a list IS that nested list
+                                //◆  (stock Document.Read recurses on the item text), so the same List encoder
+                                //◆  serves both levels and no cell text is reinterpreted on the way out. The
+                                //◆  rows are consumed, so a later call-table sends its own table only.
+                                else if (parts[0] == "call-table")
+                                {
+                                    if (parts.Length != 3) throw new InvalidDataException("call-table needs one instance and one method");
+                                    var rows = new List<string>();
+                                    foreach (List<string> row in table) rows.Add(List(row));
+                                    table.Clear();
+                                    instruction.AddRange(new[] { "call", ChildText.Decode(parts[1]), ChildText.Decode(parts[2]), List(rows) });
+                                    report.Add("next-call " + parts[1] + " " + parts[2]);
+                                }
+                                else if (parts[0] == "call-as")
+                                {
+                                    if (parts.Length < 3) throw new InvalidDataException("call-as needs an instance and method");
+                                    instruction.AddRange(new[] { "call", ChildText.Decode(parts[1]) });
+                                    for (int i = 2; i < parts.Length; i++) instruction.Add(ChildText.Decode(parts[i]));
+                                    report.Add("next-call " + parts[1] + " " + parts[2]);
+                                }
+                                else
+                                {
+                                    instruction.AddRange(new[] { "call", Instance });
+                                    for (int i = 1; i < parts.Length; i++) instruction.Add(ChildText.Decode(parts[i]));
+                                }
+                                string result = Bounded(() => Exchange(input, output, instruction), Left(budget, stepsBudgetMs, AnswerBoundMs), out fault);
+                                if (fault != null) break;
+                                report.Add("answer " + ChildText.Encode(result));
                             }
-                            if (fault == null && !runnerKilled) Send(input, Encoding.ASCII.GetBytes("bye"));
-                            else if (fault != null) report.Add("transport " + ChildText.Encode(fault));
-                            input.Close();
-                            exited = runner.WaitForExit(RunnerExitBoundMs);
-                            exitCode = exited ? (int?)runner.ExitCode : null;
-                            report.Add("stderr " + ChildText.Encode(errors.Wait(ErrorReadBoundMs) ? errors.Result : null));
-                            report.Add("runner-exit " + (exitCode.HasValue ? Number(exitCode.Value) : "none"));
                         }
-                        catch (Exception failure)
-                        {
-                            primary = failure;
-                            throw;
-                        }
-                        finally
-                        {
-                            if (armed) nextRelease.RunAfterRunner(workersPath, afterPath, primary, fault, exited, exitCode);
-                        }
+                        if (fault == null && !runnerKilled) Send(input, Encoding.ASCII.GetBytes("bye"));
+                        else if (fault != null) report.Add("transport " + ChildText.Encode(fault));
+                        input.Close();
+                        exited = runner.WaitForExit(RunnerExitBoundMs);
+                        exitCode = exited ? (int?)runner.ExitCode : null;
+                        report.Add("stderr " + ChildText.Encode(errors.Wait(ErrorReadBoundMs) ? errors.Result : null));
+                        report.Add("runner-exit " + (exitCode.HasValue ? Number(exitCode.Value) : "none"));
                     }
                 }
                 int left = Drain();

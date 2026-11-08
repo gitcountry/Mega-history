@@ -23,7 +23,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal interface IReviewOutput
     {
-        bool OutputAttempted { get; }
         OutputStageStatus Begin(string view, OutputFormat format, MonotonicCut cut, CancellationToken cancellation);
         void Locate(LocateRequest request, LocateAnswer answer, int exit);
         void Overview(OpenReviewRequest request, ReviewAnswer answer, int exit);
@@ -39,7 +38,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         OutputPublishStatus Publish();
         //◆ Lends the verified stage once to the destination owner. Written requires its complete no-replace move.
         OutputWriteStatus PublishFile(string directory, string fileName);
-        OutputRetirement Abandon(MonotonicCut cut, CancellationToken cancellation);
         OutputRetirement Retire(MonotonicCut cut, CancellationToken cancellation);
     }
     internal enum OutputStageStatus { Opened, Verified, Refused, Unavailable, Expired, Cancelled }
