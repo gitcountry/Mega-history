@@ -58,12 +58,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         internal void ScriptProgressAnswers(params FactWriteAnswer[] answers) { _progressAnswers = answers; }
 
-        //◆ The host identity this execution's accepted activation recorded, scripted here because the course
-        //◆  that replays the activation is the one the subject itself constructs.
+        //◆ Scripted here because the course that replays the activation is the one the subject itself
+        //◆  constructs.
         internal void ScriptActivationHost(ParticipantIdentity host) { _activationHost = host; }
 
-        //◆ Whether the NEXT course handed out replays an activation that froze no capture terms. A case states
-        //◆  it before the subject constructs that course and clears it before constructing an independent
+        //◆ Scripted before the subject constructs that course and cleared before constructing an independent
         //◆  healthy one, so one arrangement holds both.
         internal void ScriptUnresolvedPolicy(bool unresolved) { _policyUnresolved = unresolved; }
 
