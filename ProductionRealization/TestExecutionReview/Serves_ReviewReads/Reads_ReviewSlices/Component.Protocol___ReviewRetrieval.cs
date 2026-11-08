@@ -194,8 +194,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 
         private ReviewSlice Read(ReadReviewRequest request, CancellationToken cancellation)
         {
-            if (this.limits.MaximumFoldEntries <= 0 || this.limits.MaximumPageItems <= 0
-                || this.limits.MaximumPageBytes <= 0 || this.limits.SourcePageFacts <= 0 || this.limits.SourcePageBytes <= 0)
+            if (!PositiveLimits())
                 return Empty(ReviewStatus.Refused, ReviewFault.Invalid,
                     "the configured review read limits are not positive", null, request.Filter);
             SourceRead sources = this.record.ReadSources(this.readRoot, request.Binding, request.Cut, cancellation);
@@ -205,10 +204,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             ReviewSource source = Selected(sources);
             //◆ Damage reported beside a readable Commands prefix keeps the Commands rows: it is reported as the
             //◆ fold's stop reason below, never as an empty healthy Evidence source.
-            bool commandsUsable = source.Commands != null
-                && (sources.Status == RecordReadStatus.Read || sources.Status == RecordReadStatus.Incomplete
-                    || sources.Status == RecordReadStatus.Unavailable);
-            if (!commandsUsable)
+            if (!CommandsUsable(sources, source))
                 return Empty(SourceStatus(sources.Status), SourceFault(sources.Status, sources.Fault),
                     "the bound source is not readable: " + sources.Status, source, request.Filter);
 
