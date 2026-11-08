@@ -37,8 +37,8 @@ Start with measured small-scope concurrency and named native/media exclusions, t
 
 ## Gate events and release of work
 
-Review at a coherent implementation-plus-test freeze, before consumers rely on a requirement/contract/owner/capability/profile/oracle change, at a real joined/locality result, and at product release. These are events to combine sensibly, not four paid passes per file. Required uncertainty is unresolved work, not an approval. Source names and a passed compiler cannot prove semantic fit.
+Review at a coherent implementation-plus-test freeze, before consumers rely on a requirement/contract/owner/capability/profile/oracle change, at a real joined/locality result, and at product release. These are events to combine sensibly, not four paid passes per file. Required uncertainty is unresolved work, not an approval. Source names and a passed compiler cannot prove semantic fit. Repair a discovered boundary miss before dependent expansion.
 
-An actual bounded redesign keeps this same gate: the lead freezes the source skeleton; a nonbuilder reviews the actual source and recipe before anything is built in the new root, and the structural bootstrap checks then run on that freeze and are reported. Earlier whole-candidate reviews and rehearsal passes do not transfer to this repository, and these rules cannot approve their own weakening.
+For a bounded redesign that needs a new skeleton, freeze and independently review the affected skeleton and its boundary/recipe before dependent implementation relies on it; run the checks due to the affected scope. Earlier whole-candidate reviews and rehearsal passes do not transfer to this repository, and these rules cannot approve their own weakening.
 
 PRODUCT acceptance later needs the shipping entries and retained behavior, actual provider/process/OS/media/queue/kill/recovery proof, real next-test progress, locality, operational measurements and laptop/Jenkins/company-environment commissioning at the relevant scope. These are named obligations, not claims already established by the skeleton or a small rehearsal. No date or agent consensus starts production.
