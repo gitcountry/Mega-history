@@ -7,7 +7,6 @@ using System.Linq;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames;
 using Mega.TestExecution.Keeps_ExecutionFacts;
-using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Xunit;
 

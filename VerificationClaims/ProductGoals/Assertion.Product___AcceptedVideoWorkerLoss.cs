@@ -10,7 +10,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
-using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 using Xunit;
 
 namespace Mega.Tests.ProductGoals

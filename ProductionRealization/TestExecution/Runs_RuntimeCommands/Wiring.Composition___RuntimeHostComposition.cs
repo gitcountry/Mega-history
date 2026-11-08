@@ -2,11 +2,7 @@
 //◆ Best-known arts: composition root; least authority; explicit resource ownership.
 //◇ Minimal sufficiency: read roots receive no writer, encoder, qualification or process-control capability.
 using System;
-using System.Threading;
-using System.Collections.Immutable;
-using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
-using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Controls_OwnedProcesses;

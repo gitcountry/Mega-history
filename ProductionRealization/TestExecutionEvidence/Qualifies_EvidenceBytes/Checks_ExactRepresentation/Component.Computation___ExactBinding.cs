@@ -1,7 +1,6 @@
 //◆ Checks read outcome, length, byte bound and digest against the producer binding.
 //◆ Best-known arts: content-addressed identity; fail-closed validation.
 //◇ Minimal sufficiency: one exact-byte check; a hash never stands in for format validation.
-using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.SharedPrimitives.Computes_ValueDigests;
 

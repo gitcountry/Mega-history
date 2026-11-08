@@ -1,5 +1,4 @@
 //◆ A correlated channel request frame and the reply observation that answers it.
-using System.Collections.Generic;
 using System.Collections.Immutable;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests

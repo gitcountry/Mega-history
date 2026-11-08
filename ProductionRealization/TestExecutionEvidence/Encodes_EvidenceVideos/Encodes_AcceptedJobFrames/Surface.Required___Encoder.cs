@@ -2,14 +2,10 @@
 //◆ Best-known arts: explicit resource ownership; immutable verification hold; callback and thread join.
 //◇ Minimal sufficiency: one native attempt and scoped files replace catalog reads or a managed-memory estimate system.
 using System;
-using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
-using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.SharedPrimitives.Binds_ContentBytes;
-using Mega.TestExecution.Keeps_ExecutionFacts;
-using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {

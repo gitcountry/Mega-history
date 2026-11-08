@@ -1,11 +1,5 @@
 //◆ The exact attempt still holding native custody, or observed physical retirement.
-using System;
-using System.Collections.Immutable;
-using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
-using Mega.SharedPrimitives.Binds_ContentBytes;
-using Mega.TestExecution.Keeps_ExecutionFacts;
-using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
 {
     public enum VideoRetirementStatus { Retired, Owed, Expired, Cancelled, Failed }

@@ -2,14 +2,8 @@
 //◆ Best-known arts: composition root; interface segregation; ownership-driven cleanup.
 //◇ Minimal sufficiency: one stalled native owner stays retained while another independent execution may progress.
 using System;
-using System.Collections.Immutable;
-using System.Threading;
-using Mega.SharedPrimitives.Calculates_MonotonicCuts;
-using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
-using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.TestExecution.Keeps_ExecutionFacts;
-using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;

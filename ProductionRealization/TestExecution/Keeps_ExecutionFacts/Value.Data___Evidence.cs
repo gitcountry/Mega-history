@@ -1,9 +1,7 @@
 //◆ Promised capture, resource, merged job and qualified-output facts without catalog or copied frame registries.
 using System;
 using System.Collections.Immutable;
-using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
-using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 

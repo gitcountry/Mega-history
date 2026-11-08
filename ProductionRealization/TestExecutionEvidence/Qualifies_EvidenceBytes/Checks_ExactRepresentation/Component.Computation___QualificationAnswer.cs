@@ -1,7 +1,6 @@
 //◆ Forms qualification results without claiming a representation defect for an unknown answer.
 //◆ Best-known arts: explicit result types; fail-closed construction.
 //◇ Minimal sufficiency: one result rule; no unqualified fallback representation.
-using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
 {
