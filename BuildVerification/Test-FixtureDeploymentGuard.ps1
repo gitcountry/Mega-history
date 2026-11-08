@@ -26,7 +26,7 @@ foreach ($tool in $dotnet, $csc) { if (-not (Test-Path -LiteralPath $tool -PathT
 $references = @('mscorlib.dll', 'System.dll', 'System.Core.dll') | ForEach-Object { Join-Path $framework $_ }
 
 # The real site: assembly name, namespace and the pinned folder BoundaryGuard requires for this exact
-# assembly name (PinnedFixtureAssembly -> PinnedFixtureFolder, ComponentGuard.cs:43-45). Every production case
+# assembly name (PinnedFixtureAssembly -> PinnedFixtureFolder, BoundaryGuard.cs:43-45). Every production case
 # below is placed there, with the one owning *.Entry.csproj the placement check looks for when the compiled
 # assembly name is this exact pinned name; the test case mirrors the same folder under the test root with the
 # non-Entry csproj its own TestBox placement expects.
