@@ -5,8 +5,7 @@ using System;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames
 {
-    //◆ used only by Operates_BrowserSessions's box composition or this unit's own unit test
-    //◆  (boundary guard MEGA003); each call builds new instances and forwards no operation.
+    //◆ Each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
         //◆ one bounded screencast stream over one queue State shared with its delivery Lifetime, offered to
