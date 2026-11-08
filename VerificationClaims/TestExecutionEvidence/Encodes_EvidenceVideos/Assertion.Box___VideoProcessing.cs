@@ -310,8 +310,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
                 string published = EncodesEvidenceVideosSetup.PublishCopy(job, relative,
                     encoded.VerifiedOutput.Locator);
 
-                //◆ No foreign file is written: Contained refuses the `..` segment on the path string alone,
-                //◆  before any binding check or native call, so this leg needs nothing on disk to reach it.
+                //◆ No foreign file is written: with this request's own binding otherwise valid, Contained
+                //◆  refuses the `..` segment on the path string alone before any native call, so this leg
+                //◆  needs nothing on disk to reach it.
                 escapingPath = job.Offer.Processing.VerifyExisting(
                     EncodesEvidenceVideosSetup.Verification(job, TimeProvider.System, escapingRelative),
                     CancellationToken.None);
