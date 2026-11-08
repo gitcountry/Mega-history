@@ -654,8 +654,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 FactWriteAnswer written = CommitFact(PendingCommandKind.Lifecycle, null, observed, null, null,
                     observed, loss.Sequence, cut, cancellation);
                 if (written == null || !Accepted(written.Status)) return false;
-                //◆ Only an accepted boundary fact moves the cursor, and only forward over that exact sequence.
-                _state.AdvanceBoundaryCursor(loss.Sequence);
             }
             return true;
         }
