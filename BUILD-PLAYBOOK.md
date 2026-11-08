@@ -230,7 +230,7 @@ Rebuild coupled test implementations to the new boundaries; retain approved case
 | Existing run admission | Named cross-host resource exclusions, bounded acquisition and capacity. Runner-local controls cannot do this alone. |
 | AI review and targeted runtime challenges | Claim/name/oracle agreement, composition honesty, helper coherence, missing cases and observed parallel independence. No complete-coverage claim from review alone. |
 
-No new analyzer is required to adopt these standards. Additional machine checks need a concrete valuable misuse, narrow scope, valid positive/negative controls and a check that existing tooling is insufficient. Prefer resolved symbols for semantic API checks and simple build checks for paths/membership. No general correctness prover, effect framework or per-test metadata DSL.
+No new analyzer is required to adopt these standards; a new machine check still needs the concrete misuse and insufficient-tooling bar in [Common basis and review contract](#common-basis-and-review-contract), plus narrow scope and valid positive/negative controls. Prefer resolved symbols for semantic API checks and simple build checks for paths/membership.
 
 ### Governing sources and limits
 

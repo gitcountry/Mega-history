@@ -703,9 +703,6 @@ H applies to the obligation to make bounds explicit and keep them fixed for an e
 | Durable execution-fact count | **10,000 facts per execution**; this is a separate count, not permission for each command to add 10,000 facts |
 | Durable record size | **256 KiB** base record limit; current framed records permit **524,800 bytes**. The older guide's blanket 256-KiB description is incomplete; neither is a whole-execution storage limit |
 | Investigation lookup page | Ordinary listed payload lengths consume the selected byte budget in [COMMAND-LINE.md](ProductionRealization/TestExecution/Runs_RuntimeCommands/COMMAND-LINE.md#review-selection); oversized items may still appear as metadata explicitly marked over-bound, without fetching their payload, and continuation is explicit |
-| Operation timeout | Default **10 seconds**, configurable **100 ms–90 seconds** |
-| Whole-execution deadline | Default **20 minutes**, permitted override **20 seconds–20 minutes** |
-| Soft-failure continuation | Default **4**; override **0–4**; failure **N + 1** terminates |
 
 Additional operational rules:
 
