@@ -435,9 +435,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             return _decisions[_proposed.Count <= _decisions.Count
                 ? _proposed.Count - 1 : _decisions.Count - 1];
         }
-
-        public bool HasSupportedFailure(OutcomeFacts facts)
-        { throw new InvalidOperationException("this increment's recovery classifies no supported failure itself"); }
     }
 
     //◆ Scripts the received window union: the jobs one merge derives, or an unestablished default.
