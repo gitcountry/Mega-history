@@ -106,9 +106,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //◆  to the known root.
     //◆ This is a birth-time property of a launch and nothing else: a later registration or an observed exit
     //◆  never makes a process contained-from-birth, and Contained never means registered.
-    //◆ Covers two named populations only: the launched Chrome tree here and one purpose-authenticated SDK
-    //◆  driver in ProviderCloseOutcome.Done. No coverage of arbitrary future SDK descendants is claimed; a new
-    //◆  process-producing route prices and proves its own custody first.
+    //◆ Describes the launched Chrome tree only. One purpose-authenticated SDK driver's own exit is a
+    //◆  separate population: it is owned by ProviderCloseOutcome.Done's exact authenticated-driver exit, never
+    //◆  by this value. No coverage of arbitrary future SDK descendants is claimed; a new process-producing
+    //◆  route prices and proves its own custody first.
     //◇ For the only current implementor every launch is submitted with OwnedJob, so it answers None or
     //◇  Contained and Partial is unreachable through it; the value is kept because a provider that submits an
     //◇  uncontained launch must have somewhere truthful to say so.
