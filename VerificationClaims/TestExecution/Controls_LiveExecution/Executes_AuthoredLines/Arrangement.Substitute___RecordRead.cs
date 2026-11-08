@@ -49,7 +49,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             _facts.Add(new RecordedCommand(2, CommandFactKind.Result, null,
                 new CommandFact(admission, CommandStage.Completed, null,
                     new ObjectiveResult(kind, null), UncertaintyKind.None, null, continuation, 0, 2),
-                null, terminal, null, null, null, null, null, null));
+                null, terminal, null, null, null, null, null));
         }
 
         internal void ScriptIssuance(CommandAdmission admission, string attemptId)
@@ -58,7 +58,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 new CommandFact(admission, CommandStage.Issued,
                     new EffectIssuance(attemptId, EffectReason.First, "scripted", 1), null,
                     UncertaintyKind.None, null, ContinuationKind.Continue, 0, 1),
-                null, null, null, null, null, null, null, null));
+                null, null, null, null, null, null, null));
         }
 
         public ActivationRead ReadActivation(StorageRoot readRoot, ExecutionBinding binding, MonotonicCut cut,

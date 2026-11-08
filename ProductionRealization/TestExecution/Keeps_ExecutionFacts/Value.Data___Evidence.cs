@@ -32,6 +32,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             JobProgress,
             QualifiedArtifact,
             InputAbsence,
+            //◆ A reserved format slot: no fact carries it, and removing it would shift every later kind's code.
             TailRepair,
             //◆ Added last so every existing kind keeps its own code; an Evidence frame already on disk still
             //◆  decodes to the same family it always did.

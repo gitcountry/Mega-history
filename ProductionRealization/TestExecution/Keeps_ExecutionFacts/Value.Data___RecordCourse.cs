@@ -235,29 +235,4 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         public string Reason { get; }
         public ObservationTime Observed { get; }
     }
-
-    public sealed class TailRepairFact
-    {
-        public TailRepairFact(
-            string identity,
-            long incompleteFrom,
-            long previousLength,
-            RecordPrefix retained,
-            string reason,
-            ObservationTime observed)
-        {
-            Identity = identity;
-            IncompleteFrom = incompleteFrom;
-            PreviousLength = previousLength;
-            Retained = retained;
-            Reason = reason;
-            Observed = observed;
-        }
-        public string Identity { get; }
-        public long IncompleteFrom { get; }
-        public long PreviousLength { get; }
-        public RecordPrefix Retained { get; }
-        public string Reason { get; }
-        public ObservationTime Observed { get; }
-    }
 }
