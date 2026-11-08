@@ -53,7 +53,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         private const string StagePrefix = ".staging-";
         //◆ One payload is copied in steps of this size, so no artifact is ever held whole in memory.
         private const int CopyStepBytes = 64 * 1024;
-        private const string Digits = "0123456789abcdef";
 
         private readonly StorageRoot _root;
         private readonly TimeProvider _time;
@@ -628,7 +627,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                         if (copyTo != null) copyTo.Write(step, 0, got);
                     }
                     sha.TransformFinalBlock(step, 0, 0);
-                    digest = Hex(sha.Hash);
+                    digest = sha.Hash == null ? string.Empty : HexText.Of(sha.Hash);
                 }
                 if (read != accepted.Length)
                     return (copyTo != null ? "the source holds " : "holds ")
@@ -659,18 +658,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             try { File.Delete(target); }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
-        }
-
-        private static string Hex(byte[] hash)
-        {
-            if (hash == null) return string.Empty;
-            char[] text = new char[hash.Length * 2];
-            for (int i = 0; i < hash.Length; i++)
-            {
-                text[2 * i] = Digits[hash[i] >> 4];
-                text[2 * i + 1] = Digits[hash[i] & 0xF];
-            }
-            return new string(text);
         }
 
         //◆ The only admitted retained payloads are the exact rules their own producers declare, the still

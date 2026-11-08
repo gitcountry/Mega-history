@@ -14,6 +14,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Computes_ValueDigests;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.SharedPrimitives.Binds_ContentBytes;
@@ -945,7 +946,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     _decodeHash.TransformBlock(chunk, 0, read, null, 0);
                 }
                 _decodeHash.TransformFinalBlock(chunk, 0, 0);
-                _decodeBinding = new ContentBinding(_decodeLength, Hex(_decodeHash.Hash));
+                _decodeBinding = new ContentBinding(_decodeLength, HexText.Of(_decodeHash.Hash));
             }
             //◆ Every sample occupies at least one byte, so the held file's own length bounds the
             //◆  expansion as tightly as the requested count plus the one sample that would already be excess.
@@ -1116,14 +1117,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             try { Marshal.ReleaseComObject(reference); reference = null; }
             catch (Exception failure) { _decodeCleanup.Add(failure); }
         }
-        private static string Hex(byte[] digest)
-        {
-            const string Digits = "0123456789abcdef";
-            var text = new StringBuilder(digest.Length * 2);
-            for (int i = 0; i < digest.Length; i++) text.Append(Digits[digest[i] >> 4]).Append(Digits[digest[i] & 0xF]);
-            return text.ToString();
-        }
-
         private enum NativeStep { Opening, Slice, Finalize, Abandon, Decode, Retire }
 
         //◆ A completed reply is retained for its exact operation - key, step, argument and session - and is
@@ -1942,7 +1935,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     return Composed.Unavailable;
                 }
                 string digest;
-                using (var hash = new SHA256Managed()) digest = Hex(hash.ComputeHash(buffer));
+                using (var hash = new SHA256Managed()) digest = HexText.Of(hash.ComputeHash(buffer));
                 if (!string.Equals(digest, content.Sha256, StringComparison.OrdinalIgnoreCase))
                 {
                     failure = "the frame file's own bytes are not its accepted content binding";

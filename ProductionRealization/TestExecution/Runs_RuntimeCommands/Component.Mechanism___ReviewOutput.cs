@@ -10,6 +10,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Computes_ValueDigests;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.SharedPrimitives.Binds_ContentBytes;
@@ -200,7 +201,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             catch (IOException) { CleanupStage(); return OutputStageStatus.Unavailable; }
             //◆ The expected digest is exactly the bytes Emit actually wrote, finalized once; no second render.
             _writeHash.TransformFinalBlock(new byte[0], 0, 0);
-            string expectedDigest = Hex(_writeHash.Hash);
+            string expectedDigest = HexText.Of(_writeHash.Hash);
             _writeHash.Dispose();
             _writeHash = null;
             try { _stage.Seek(0, SeekOrigin.Begin); }
@@ -228,7 +229,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     verified = verified + got;
                 }
                 readback.TransformFinalBlock(buffer, 0, 0);
-                readbackDigest = Hex(readback.Hash);
+                readbackDigest = HexText.Of(readback.Hash);
             }
             if (!string.Equals(readbackDigest, expectedDigest, StringComparison.Ordinal))
             {
@@ -365,18 +366,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private CutEnd End(MonotonicCut cut, CancellationToken cancellation)
         {
             return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
-        }
-
-        private static string Hex(byte[] hash)
-        {
-            const string Digits = "0123456789abcdef";
-            char[] hex = new char[hash.Length * 2];
-            for (int i = 0; i < hash.Length; i++)
-            {
-                hex[2 * i] = Digits[hash[i] >> 4];
-                hex[2 * i + 1] = Digits[hash[i] & 0xF];
-            }
-            return new string(hex);
         }
 
         //◆ Every native write is admitted against the original cut and the received output bound before it

@@ -3,7 +3,7 @@
 //◇ Minimal sufficiency: one grammar; only the declared sample cadence defaults.
 using System;
 using System.Collections.Immutable;
-using System.Security.Cryptography;
+using Mega.SharedPrimitives.Computes_ValueDigests;
 
 namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_DeployedSettingsFile
 {
@@ -58,7 +58,7 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
         internal static PolicyResolutionResult Validate(SettingsSnapshot snapshot, PolicyResolutionRequest request)
         {
             byte[] bytes = snapshot.Bytes;
-            string digest = Sha256Hex(bytes);
+            string digest = HexText.Sha256Of(bytes);
             int start = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? 3 : 0;
             if (StartsWithAscii(bytes, start, RetiredHeader)) return Refused(digest, InvalidSettingsReason.OldFormat);
             char[] chars = Decode(bytes, start);
@@ -394,23 +394,6 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
                 if (next < min || next > max) return 0;
             }
             return trailing + 1;
-        }
-
-        private static string Sha256Hex(byte[] bytes)
-        {
-            byte[] hash;
-            using (var sha = new SHA256Managed())
-            {
-                hash = sha.ComputeHash(bytes);
-            }
-            const string Digits = "0123456789abcdef";
-            char[] hex = new char[hash.Length * 2];
-            for (int i = 0; i < hash.Length; i++)
-            {
-                hex[2 * i] = Digits[hash[i] >> 4];
-                hex[2 * i + 1] = Digits[hash[i] & 0xF];
-            }
-            return new string(hex);
         }
 
         private static PolicyResolutionResult Refused(string digest, InvalidSettingsReason reason)
