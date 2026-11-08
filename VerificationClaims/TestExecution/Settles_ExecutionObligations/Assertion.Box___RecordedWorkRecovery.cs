@@ -24,8 +24,8 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 {
-    //◆ BoundedWorkDispatchTest owns missed/Busy kick discovery; FactDrivenRecoveryTest and WorkFilesUnitTest own
-    //◆ held-course custody, verified completion before selective input removal and crash-convergent publication.
+    //◆ BoundedWorkDispatchTest owns missed/Busy kick discovery; FactDrivenRecoveryTest owns held-course custody
+    //◆ and verified completion; WorkFilesUnitTest owns selective input removal and crash-convergent publication.
     //◆ RecoverAcceptedEvidenceProductTest owns the real killed-owner course.
     public sealed class RecordedWorkRecoveryTest
     {
