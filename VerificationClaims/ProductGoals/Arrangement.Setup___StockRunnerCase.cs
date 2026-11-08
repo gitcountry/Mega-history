@@ -379,8 +379,8 @@ namespace Mega.Tests.ProductGoals
             string report = Path.Combine(_root, "slim-report-" + run + ".txt");
             File.WriteAllLines(stepsPath, steps);
             if (reportReady != null) reportReady(report);
-            string line = Quoted(FixtureEntryChild.ExecutablePath) + " slim " + Quoted(Path.Combine(Deployment, "Runner.exe")) + " " + Quoted(Path.Combine(Deployment, FixtureAssembly)) + " " + Quoted(stepsPath) + " " + Quoted(report)
-                + (stepsBudgetMsArgument == null ? "" : " " + Quoted(stepsBudgetMsArgument));
+            string line = JobLaunch.Quote(FixtureEntryChild.ExecutablePath) + " slim " + JobLaunch.Quote(Path.Combine(Deployment, "Runner.exe")) + " " + JobLaunch.Quote(Path.Combine(Deployment, FixtureAssembly)) + " " + JobLaunch.Quote(stepsPath) + " " + JobLaunch.Quote(report)
+                + (stepsBudgetMsArgument == null ? "" : " " + JobLaunch.Quote(stepsBudgetMsArgument));
             JobLaunchResult launch = JobLaunch.RunWithEnvironment(line, _root, environment, Path.Combine(_root, "slim-" + run + ".out"), Path.Combine(_root, "slim-" + run + ".err"), boundMs);
             string[] reported = Shared(report).Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries);
             string error = Shared(Path.Combine(_root, "slim-" + run + ".err"));
@@ -402,8 +402,8 @@ namespace Mega.Tests.ProductGoals
             int run = ++_runs;
             string stdout = Path.Combine(_root, "command-" + run + ".out");
             string stderr = Path.Combine(_root, "command-" + run + ".err");
-            var line = new StringBuilder(Quoted(RuntimeImage));
-            foreach (string argument in arguments) line.Append(' ').Append(Quoted(argument));
+            var line = new StringBuilder(JobLaunch.Quote(RuntimeImage));
+            foreach (string argument in arguments) line.Append(' ').Append(JobLaunch.Quote(argument));
             JobLaunchResult result = JobLaunch.RunWithEnvironment(line.ToString(), _root, environment, stdout, stderr, ReviewBoundMs);
             return new CommandRun(result, Shared(stdout), Shared(stderr));
         }
@@ -439,22 +439,6 @@ namespace Mega.Tests.ProductGoals
             using (FileStream stream = File.OpenRead(path))
                 actual = string.Concat(hash.ComputeHash(stream).Select(b => b.ToString("x2", CultureInfo.InvariantCulture)));
             if (actual != sha256) throw new InvalidOperationException("the pinned image " + path + " has SHA-256 " + actual);
-        }
-
-        //◆ The standard Windows argument quoting that CommandLineToArgvW and the CLR invert exactly.
-        private static string Quoted(string argument)
-        {
-            if (argument.Length > 0 && argument.IndexOfAny(new[] { ' ', '\t', '"' }) < 0) return argument;
-            var text = new StringBuilder("\"");
-            int slashes = 0;
-            foreach (char c in argument)
-            {
-                if (c == '\\') { slashes++; continue; }
-                text.Append('\\', c == '"' ? slashes * 2 + 1 : slashes);
-                slashes = 0;
-                text.Append(c);
-            }
-            return text.Append('\\', slashes * 2).Append('"').ToString();
         }
 
     }
