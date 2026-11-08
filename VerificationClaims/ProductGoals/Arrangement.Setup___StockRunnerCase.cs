@@ -71,15 +71,6 @@ namespace Mega.Tests.ProductGoals
     {
         internal const string FixtureAssembly = "Mega.Automation.RunnerIntegration.dll";
 
-        //◆ Retain a short full-GUID publication root and record its path in the case diagnostics.
-        internal string NewRetainedPublicationRoot()
-        {
-            string leaf = "mp-" + Convert.ToBase64String(Guid.NewGuid().ToByteArray()).TrimEnd('=').Replace('/', '_').Replace('+', '-');
-            string root = Path.Combine(Path.GetTempPath(), leaf);
-            File.WriteAllText(NewFile("retained-recovery-publication-root.txt"), root, new UTF8Encoding(false));
-            Directory.CreateDirectory(root);
-            return root;
-        }
         private const string EntryOutput = "Exposes_FitSharpFixture.Entry";
         //◆ The host package's own folder name, the name the stage and this build's output both give it, and the
         //◆  name the fixture derives beside its own package. Independent of production's own two constants.

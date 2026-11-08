@@ -204,13 +204,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             _threadNames.Add(what);
         }
 
-        //◆ Records something the case itself observed about its own cleanup, so it reaches the one boundary
-        //◆  that reports primary and cleanup together instead of being thrown over the primary.
-        internal void ReportCleanupFault(string fault)
-        {
-            _cleanupFaults.Add(fault);
-        }
-
         //◆ Attempts to end every owned native thread with its own bounded cut, independently of the product
         //◆  cut a case was exercising. A retirement that does not answer Retired, or that throws, is RECORDED and
         //◆  its owner STAYS REGISTERED: unsettled native custody remains observable and is retried by the next
@@ -265,18 +258,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 }
                 if (settled) { _owned.RemoveAt(i); _clocks.RemoveAt(i); }
             }
-        }
-
-        //◆ What owned cleanup actually observed, in order. Never emptied by a failed attempt.
-        internal string[] CleanupFaults()
-        {
-            return _cleanupFaults.ToArray();
-        }
-
-        //◆ How many owners still hold native custody this arrangement could not settle.
-        internal int UnsettledOwners()
-        {
-            return _owned.Count;
         }
 
         //◆ The case's own cleanup boundary, called with whatever its body threw, so the primary fault and

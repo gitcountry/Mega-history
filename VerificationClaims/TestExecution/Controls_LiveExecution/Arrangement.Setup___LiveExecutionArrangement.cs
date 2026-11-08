@@ -68,8 +68,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         //◆ directory removal: the readers are still closed and the run is still retired and joined below, so
         //◆ no owner is left holding native custody because a case failed.
         internal bool RetainRecordsForDiagnosis { get; set; }
-        //◆ Where those retained records are, for a failure report to name.
-        internal string RecordsPath { get { return _base; } }
         internal string InvocationId { get; }
         internal ExecutionBinding Binding { get; }
         internal TimeProvider Clock { get; }

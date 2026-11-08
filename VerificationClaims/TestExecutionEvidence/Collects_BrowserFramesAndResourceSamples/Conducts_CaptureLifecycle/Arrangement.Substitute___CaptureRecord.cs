@@ -21,7 +21,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private readonly List<FactWriteStatus> _stillScript = new List<FactWriteStatus>();
         private readonly List<FactWriteStatus> _sampleScript = new List<FactWriteStatus>();
         private readonly List<FactWriteStatus> _closeScript = new List<FactWriteStatus>();
-        private readonly List<FactWriteStatus> _jobScript = new List<FactWriteStatus>();
         private readonly object _gate = new object();
         private ManualResetEventSlim _entered;
         private ManualResetEventSlim _release;
@@ -65,8 +64,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal void ScriptSample(params FactWriteStatus[] statuses) { Script(_sampleScript, statuses); }
 
         internal void ScriptClose(params FactWriteStatus[] statuses) { Script(_closeScript, statuses); }
-
-        internal void ScriptJob(params FactWriteStatus[] statuses) { Script(_jobScript, statuses); }
 
         //◆ Throws ONE known operational storage failure at this received boundary, before anything is
         //◆  retained, and behaves normally afterwards. A real record owner's own file layer is where such a
@@ -228,7 +225,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         {
             lock (_gate) { Jobs.Add(job); }
             _journal.Note("record.job");
-            return Answer(_jobScript, Jobs.Count);
+            return Answer(null, Jobs.Count);
         }
 
         private static void Script(List<FactWriteStatus> script, FactWriteStatus[] statuses)

@@ -1115,12 +1115,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
     //◆  script an unestablished Self, which is the honest absence recovery must not replace with a guess.
     internal sealed class ScriptedProcessRead : IOwnedProcessRead
     {
-        private readonly List<string> _scopes = new List<string>();
         private ProcessRef _self = new ProcessRef(4242,
             new DateTimeOffset(2026, 11, 1, 12, 0, 0, TimeSpan.Zero),
             new OwnedScope("exec-01", OwnedScopeKind.Execution));
-
-        internal IList<string> Scopes { get { return _scopes; } }
 
         internal void ScriptNoSelf() { _self = null; }
 
@@ -1132,7 +1129,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         public OwnedMembers ReadMembers(OwnedScope scope)
         {
-            _scopes.Add(scope == null ? null : scope.ScopeId);
             return new OwnedMembers(_self, ImmutableArray<ProcessRef>.Empty);
         }
     }

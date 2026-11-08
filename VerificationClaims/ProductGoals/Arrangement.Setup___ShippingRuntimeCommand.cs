@@ -163,20 +163,6 @@ namespace Mega.Tests.ProductGoals
             return true;
         }
 
-        //◆ An absent absolute path under owned platform TEMP; actual native admission determines supported use.
-        internal string AbsentShortPath()
-        {
-            string parent = Path.GetTempPath().TrimEnd('\\');
-            for (int attempt = 0; attempt < 32; attempt++)
-            {
-                string path = Path.Combine(parent, Guid.NewGuid().ToString("N").Substring(0, 8));
-                try { File.GetAttributes(path); }
-                catch (FileNotFoundException) { return path; }
-                catch (DirectoryNotFoundException) { return path; }
-            }
-            throw new IOException("could not select an absent publication path");
-        }
-
         //◆ CreateDirectory's native create-new answer owns the directory; an existing file or directory
         //◆  is never adopted or later deleted. Retry only name collisions, before any product operation begins.
         internal static string NewDirectory(string parent, int leafLength, string prefix)
