@@ -390,10 +390,9 @@ namespace Mega.Tests.ProductGoals
         //◆  the route an operator actually has. The authored-row oracle below therefore stands over the
         //◆  concatenated pages: a missing row, a repeated page or a foreign row still fails it.
         //◆ Progress is bounded, because a route that never terminates must fail here rather than read for
-        //◆  ever: every page admits at least one further item and answers a strictly later continuation, a
-        //◆  repeated continuation is refused outright, and the whole record of one authored table cannot need
-        //◆  more pages than the table has rows - eight pages of the default twenty rows hold 160 against the
-        //◆  twenty-odd this table records.
+        //◆  ever: an empty or repeated continuation is refused outright, and the read fails once it has
+        //◆  followed as many pages as the authored row array holds without reaching the null continuation -
+        //◆  eight pages of the default twenty rows hold 160 against the twenty-odd this table records.
         //◆ Scope is this one execution and activation on every request, and the route itself refuses a
         //◆  continuation that does not name the exact bound source and filter, so a page answering for
         //◆  anything else arrives as a status this read never accepts.
