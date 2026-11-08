@@ -35,8 +35,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Calibrate real PredecessorUnsettled before the origin's own release, then execute a healthy successor
-        //◆ on the same runner; real original-cut holds retain exact loss timing. Pending video stays independent;
-        //◆ origin exclusion, not an unlocked source copy, proves release.
+        //◆ on the same runner; origin exclusion, not an unlocked source copy, proves release.
         [Fact]
         public void NextTestRelease_StartsNextTestOnlyAfterPredecessorReleased()
         {
