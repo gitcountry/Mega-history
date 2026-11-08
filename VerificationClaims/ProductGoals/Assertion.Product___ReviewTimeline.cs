@@ -1,4 +1,4 @@
-//◆ Declares owed portable selected-source investigation and current command-row/coverage field checks.
+//◆ Checks the OfflineReview CLI's locate/rows/failures/series/overview/evidence views: paging, corruption, capacity.
 //◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
 //◇ Minimal sufficiency: One exact selected source pair avoids cached republished bundles.
 using System;

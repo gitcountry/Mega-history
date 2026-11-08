@@ -1,4 +1,4 @@
-//◆ Declares owed exact one-slot native custody cases without retained-job registries.
+//◆ Checks exact one-slot native custody cases without retained-job registries.
 //◆ Best-known arts: owner-local contract cases; independent observations; healthy progression.
 //◇ Minimal sufficiency: explicit owed cases replace obsolete private arrangements, not their useful guarantees.
 using System;
