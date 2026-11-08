@@ -163,7 +163,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         private static MissingExtent Gap(long from, long to, bool known)
         {
-            var obligation = new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure);
             return new MissingExtent(Point(from, known), Point(to, known), "test extent");
         }
 
