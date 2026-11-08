@@ -1,4 +1,4 @@
-#◆ Exercises the actual boundary/component analyzers against isolated header and specimen controls.
+﻿#◆ Exercises the actual boundary/component analyzers against isolated header and specimen controls.
 #◆ Best-known arts: differential positive/negative controls; isolated compiler inputs.
 #◇ Minimal sufficiency: one small compiler harness; no test framework or product process.
 param([string]$OutName = 'out-engineering-headers', [string]$Dotnet = $(if ($env:DOTNET_ROOT) { Join-Path $env:DOTNET_ROOT 'dotnet.exe' } else { Join-Path $env:USERPROFILE '.dotnet/dotnet.exe' }))
