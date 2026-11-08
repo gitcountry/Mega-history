@@ -494,8 +494,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         private readonly List<PublicationFact> _publications = new List<PublicationFact>();
         private readonly List<RecordPrefix> _copies = new List<RecordPrefix>();
         private readonly List<string> _stages = new List<string>();
-        private FactWriteAnswer _finalizeAnswer;
-        private SourceRead _copyAnswer;
         private RecordOpenAnswer _open;
         private RecordCloseAnswer _close;
         private FactWriteAnswer _write = new FactWriteAnswer(FactWriteStatus.Committed, RecordFault.None, null);
@@ -579,10 +577,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         {
             return new FactWriteAnswer(FactWriteStatus.Refused, RecordFault.Busy, null);
         }
-
-        internal void ScriptFinalize(FactWriteAnswer answer) { _finalizeAnswer = answer; }
-
-        internal void ScriptCopy(SourceRead answer) { _copyAnswer = answer; }
 
         internal void ScriptClose(RecordCloseAnswer close) { _close = close; }
 
@@ -848,7 +842,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 || finalized.Terminal.Kind != _acceptedTerminal.Kind
                 || !string.Equals(finalized.Terminal.FactId, _acceptedTerminal.FactId))
                 return new FactWriteAnswer(FactWriteStatus.Refused, RecordFault.ForeignBinding, null);
-            if (_finalizeAnswer != null) return _finalizeAnswer;
             //◆ The record's own post-append Commands boundary, which is what the publication must then use.
             return new FactWriteAnswer(_write.Status, _write.Fault,
                 OpenedBinding == null ? null : PrefixFor(OpenedBinding, RecordStream.Commands));
@@ -871,7 +864,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         {
             _copies.Add(commands);
             _stages.Add(stage == null ? null : stage.Identity);
-            if (_copyAnswer != null) return _copyAnswer;
             return new SourceRead(RecordReadStatus.Read, RecordFault.None, commands, evidence, null, null);
         }
 
@@ -1357,8 +1349,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             _publishedPayloads.AddRange(dispositions);
         }
 
-        internal void ScriptStageRemoval(Disposition removal) { _stageRemoval = removal; }
-
         internal void ScriptNamespaces(params OutputPublicationStanding[] standings)
         {
             _namespaceStandings.Clear();
@@ -1373,18 +1363,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             _stagedPayloads.AddRange(standings);
         }
 
-        internal void ScriptNoScratch() { _scratch = null; }
-
-        internal void ScriptNoCandidate() { _candidate = null; }
-
-        internal void ScriptNoReplace(OutputPublicationAnswer answer) { _noReplace = answer; }
-
-        internal void ScriptStage(StorageRoot stage) { _stage = stage; }
-
         internal void ScriptNamespace(OutputPublicationStanding standing) { _namespaceStanding = standing; }
-
-        //◆ The arrangement where a removal establishes nothing, so no absence is recorded for that frame.
-        internal void ScriptNoRemoval() { _removeNothing = true; }
 
         public StorageRoot PublicationStage(ActivationSnapshot activation, string destination)
         {
