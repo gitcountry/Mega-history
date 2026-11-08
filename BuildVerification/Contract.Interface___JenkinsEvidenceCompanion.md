@@ -146,7 +146,7 @@ ActivationAbsent/Unavailable/NotLocated) and `answer.overview.completeness`, rea
 Pending/Partial readiness is disclosed exactly as read, never forced to Published. Cleanup
 (`course.gates.automationArtifactsCleanup`) is the course's own stock-runner drain/dispose truth,
 unrelated to any of the three above. Each layer's structured fields -- `overview`, the ResourceSeries
-`series.json` samples/gaps, and `process`/`fitSharp` -- live exactly where FORMAT-JSON-V2.md's
+`series.json` samples/gaps, and `process`/`fitSharp` -- live exactly where Contract.Format___OfflineReviewJson.md's
 `overview`/`series` views place them; an unestablished or Unknown field there is a disclosed limit, never
 itself a cause of anything. The deterministic `run/<runId>/tests/<nameKey>/index.html` front door and the
 per-run immutable `run/<runId>/**` archive above are the only navigation this needs; no artifact-root
@@ -167,7 +167,7 @@ replay exercises this actual producer format; it does not establish shipping-ent
 coverage.
 A timeline row's diagnostics are read from either its command's own observations
 or, when no command owns it, the row's own sibling unassigned-diagnostics record
-(FORMAT-JSON-V2.md); both carry the identical `{kind,message,omittedBytes,observed}`
+(Contract.Format___OfflineReviewJson.md); both carry the identical `{kind,message,omittedBytes,observed}`
 diagnostic shape and the same HTTP admission.
 
 Each tool-report `commands[]` row retains one logical command reference and its

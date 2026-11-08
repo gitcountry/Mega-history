@@ -2,7 +2,7 @@
 
 > Development integration candidate. Focused desktop proofs exist; final release and laptop acceptance are still open.
 
-Mega is a Windows browser automation and evidence system for supported Chrome test instructions. [PRODUCT.md](PRODUCT.md) is the approved behavior.
+Mega is a Windows browser automation and evidence system for supported Chrome test instructions. [Contract.Behavior___Product.md](Contract.Behavior___Product.md) is the approved behavior.
 
 The implementation includes browser automation, process ownership and recovery, background video encoding, structured execution evidence and public review reads. Selected desktop courses exercise real process loss, merged footage and GIGA business flows. This does not establish that every declared test passes, that all runtime profiles fit, or that the receiving laptop is accepted. [Origin](#origin) records historical provenance.
 
@@ -30,7 +30,7 @@ A certificate warning for the optional Jenkins plugin update-site check can appe
 
 For a failed GIGA build, open the URL on the build console line beginning `MEGA_GIGA_HUMAN`. In the archive browser, click the `giga-index.html` filename to open the evidence index. Jenkins's adjacent View action can display its HTML source.
 
-If an operator clears a known obstruction after the worker has drained, use the configured runtime with `--mega-recover EXECUTION ACTIVATION` for the exact binding. Use [final wait](ProductionRealization/TestExecution/Runs_RuntimeCommands/COMMAND-LINE.md#modes) on that same binding to check readiness. A successful kick establishes that a worker was admitted or was already active. A generic `FinalizeOwed` result does not identify an obstruction.
+If an operator clears a known obstruction after the worker has drained, use the configured runtime with `--mega-recover EXECUTION ACTIVATION` for the exact binding. Use [final wait](ProductionRealization/TestExecution/Runs_RuntimeCommands/Contract.Interface___RuntimeCommandLine.md#modes) on that same binding to check readiness. A successful kick establishes that a worker was admitted or was already active. A generic `FinalizeOwed` result does not identify an obstruction.
 
 Final unchanged-candidate reviews, the combined media/process/performance and 18-invocation/three-runner courses, and actual laptop receiving remain separate acceptance gates. The small showcase does not replace them.
 
@@ -48,7 +48,7 @@ This repository was formed on 2026-10-24 under owner decisions D34 and D35 ("the
 | Purpose-built tooling | guard, `build.ps1`, `tools/`, shared targets, `global.json` | reviewed executable inputs; comment-only changes bound separately |
 | Test facilities | TimeControl's neutral clock with its calibration, and ProcessControl's owned-Job launcher used by the acceptance runner | executable lines exact; comments follow the rule; executable infrastructure, not product proof |
 | Guard specimen | `TestData/IllegalReach.cs`, never compiled | exact |
-| Requirements | PRODUCT.md | exact |
+| Requirements | PRODUCT.md, now [Contract.Behavior___Product.md](Contract.Behavior___Product.md) | exact |
 | Guidance | entry pages, conventions, checks, test standards, playbook, command route, two skills; new: this page, `DevelopmentPractice/RESEARCH.md`, `DevelopmentPractice/INITIAL-WORK.md`, `.gitignore` | edited for the clean start |
 | Left out | candidate origin and evidence summaries, the old initial-work and regression pages, research snapshots (7 inputs) | research is linked by path and hash in [Research inputs](#research-inputs) below |
 

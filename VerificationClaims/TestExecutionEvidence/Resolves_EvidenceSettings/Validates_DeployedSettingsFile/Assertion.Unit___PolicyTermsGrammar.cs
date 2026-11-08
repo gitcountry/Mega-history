@@ -381,7 +381,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             var folder = new DirectoryInfo(output);
             while (folder != null && !folder.Name.StartsWith("out-", StringComparison.Ordinal)) folder = folder.Parent;
             Assert.True(folder != null && folder.Parent != null, "no out-* folder above " + output);
-            string page = Path.Combine(folder.Parent.FullName, "ProductionRealization", "TestExecutionEvidence", "Resolves_EvidenceSettings", "Validates_DeployedSettingsFile", "SETTINGS-FILE-V1.md");
+            string page = Path.Combine(folder.Parent.FullName, "ProductionRealization", "TestExecutionEvidence", "Resolves_EvidenceSettings", "Validates_DeployedSettingsFile", "Contract.Format___EvidenceSettingsFile.md");
             string text = File.ReadAllText(page, new UTF8Encoding(false, true)).Replace("\r\n", "\n");
             int open = text.IndexOf("```text\n", StringComparison.Ordinal);
             int close = text.IndexOf("```", open + 8, StringComparison.Ordinal);

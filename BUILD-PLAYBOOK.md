@@ -1,6 +1,6 @@
 # Build and review procedure
 
-This is the build and review procedure for this repository. [PRODUCT.md](PRODUCT.md) owns behavior; source contracts/Blueprint declarations and project references own structure; [CONVENTIONS.md](CONVENTIONS.md), [CHECKS.md](CHECKS.md) and [Test design standards](#test-design-standards) each own their concern. [DevelopmentPractice/START.md](DevelopmentPractice/START.md) is the shared entry.
+This is the build and review procedure for this repository. [Contract.Behavior___Product.md](Contract.Behavior___Product.md) owns behavior; source contracts/Blueprint declarations and project references own structure; [CONVENTIONS.md](CONVENTIONS.md), [CHECKS.md](CHECKS.md) and [Test design standards](#test-design-standards) each own their concern. [DevelopmentPractice/START.md](DevelopmentPractice/START.md) is the shared entry.
 
 No private chat is required. If an assignment omits a consequential starting identity, requirement, input or permission, establish it from current sources or ask the lead while continuing independent allowed work. Product requirements, source rules and task state each have one owner. Research outside the repository, including earlier rehearsal code, informs a disputed point or a regression; it is never copied in or treated as a certificate.
 
