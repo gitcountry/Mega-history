@@ -1,4 +1,4 @@
-//◆ Declares owed original-cut waiting under delayed or undelivered timer callbacks.
+//◆ Checks original-cut waiting under delayed or undelivered timer callbacks.
 //◆ Best-known arts: controlled logical time; deterministic callback delivery.
 //◇ Minimal sufficiency: One owned poll pause needs no scheduler or whole-machine quiet test.
 using System;

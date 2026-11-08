@@ -1,4 +1,4 @@
-//◆ Checks version 5 exact bytes, null/present shape, bounds and malformed/trailing refusal.
+//◆ Checks this channel's exact wire grammar bytes, null/present shape, bounds and malformed/trailing refusal.
 //◆ Best-known arts: independent golden vectors; adversarial decoder tests.
 //◇ Minimal sufficiency: literal wire expectations, not encoder-generated decisive answers.
 using System;

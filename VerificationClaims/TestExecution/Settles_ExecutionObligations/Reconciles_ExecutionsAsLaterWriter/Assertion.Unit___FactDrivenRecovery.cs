@@ -1,4 +1,4 @@
-//◆ Proves the later writer's course custody and open standings; declares the owed recovery decisions.
+//◆ Proves the later writer's course custody and open standings.
 //◆ Best-known arts: idempotency testing; deterministic fault injection; narrow collaboration.
 //◇ Minimal sufficiency: One accepted-fact fold replaces catalog, census, projection and grant adapters.
 using System;
@@ -25,7 +25,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 {
     //◆ Proof scope: course taking, retention, the course's own open standing and Retire's observed closes, over
     //◆ a controlled record course. A scripted answer is no native exclusion and no released handle, so the real
-    //◆ later-writer custody stays a real-Record claim elsewhere. Classification onwards is owed and throws.
+    //◆ later-writer custody stays a real-Record claim elsewhere.
     public sealed class FactDrivenRecoveryTest
     {
         //◆ Crash after windows/closure and before job append; recovery derives the same JobIds through the
@@ -859,8 +859,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         //◆ One forward fold over the accepted evidence prefix forms exactly the closed capture's jobs through
         //◆  the received union and appends each once, before the remaining recovery stages stay owed.
-        //◆ This proves rebuilt durable jobs only. It is not a settled Reconcile: the call still throws its owed
-        //◆  remaining-recovery branch, and the course stays retained.
+        //◆ This proves rebuilt durable jobs only, and the course stays retained.
         [Fact]
         public void ReconcileExecution_RebuildsEachClosedCaptureJobOnce_FromOneForwardEvidenceFold()
         {

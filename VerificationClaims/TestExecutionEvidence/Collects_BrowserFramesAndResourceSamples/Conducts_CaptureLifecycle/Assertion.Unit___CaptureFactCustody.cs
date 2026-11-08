@@ -1,4 +1,4 @@
-//◆ Declares owed bounded pending promises and original uncertain values.
+//◆ Checks bounded pending promises and original uncertain values.
 //◆ Best-known arts: bounded backpressure; deterministic fault injection.
 //◇ Minimal sufficiency: Required windows/stills take priority without a batch or producer platform.
 using System;

@@ -1,4 +1,4 @@
-//◆ Declares owed pure assessment of promised evidence and unknown coverage.
+//◆ Checks pure assessment of promised evidence and unknown coverage.
 //◆ Best-known arts: decision-table testing; independent expected values.
 //◇ Minimal sufficiency: One assessment serves Worker and Review without a finalization cycle.
 using System;
