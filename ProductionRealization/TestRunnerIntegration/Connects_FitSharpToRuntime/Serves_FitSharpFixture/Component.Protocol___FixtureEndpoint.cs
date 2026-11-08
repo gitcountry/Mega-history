@@ -214,7 +214,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆ After activation: vocabulary refusal, translation, one frame under row budget, strict answer decoding.
         //◆ Unknown/malformed/Undelivered/lost means Unestablished/Stop; local or OverBound refusal is Refused/Stop.
         //◆ Timeout is Expired/Stop. Once Stop is answered, later rows are refused locally; no uncertain effect replays.
-        //◆ The one closed Login spelling is the sole bounded-course branch (FitSharpVocabulary.IsLoginCourse);
+        //◆ The one closed Login spelling is the sole bounded-course branch (CompanyRowVocabulary.IsLoginCourse);
         //◆  every other row keeps this exact single-line fast path, with no list allocated for it.
         public ScriptRowAnswer Execute(ScriptRowRequest request, CancellationToken cancellation)
         {
@@ -223,7 +223,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (_rowsStopped) return Stop(LineStatus.Refused, "an earlier row stopped the script; nothing was sent");
             string refusal = FitSharpVocabulary.Refusal(request);
             if (refusal != null) return Stop(LineStatus.Refused, refusal);
-            if (FitSharpVocabulary.IsLoginCourse(request)) return ExecuteLoginCourse(request, cancellation);
+            if (CompanyRowVocabulary.IsLoginCourse(request)) return ExecuteLoginCourse(request, cancellation);
             MonotonicCut cut = Stamp(request.Budget);
             AuthoredLine line = FitSharpVocabulary.Translate(request);
             return SendLine(line, cut, cancellation);
@@ -241,7 +241,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆  Status, Message and ObservedValue are preserved; an already-stopping result is returned as named.
         private ScriptRowAnswer ExecuteLoginCourse(ScriptRowRequest request, CancellationToken cancellation)
         {
-            ImmutableArray<LoginCourseStep> steps = FitSharpVocabulary.TranslateLoginCourse(request);
+            ImmutableArray<LoginCourseStep> steps = CompanyRowVocabulary.TranslateLoginCourse(request);
             ScriptRowAnswer result = null;
             for (int at = 0; at < steps.Length; at++)
             {
