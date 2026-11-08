@@ -11,11 +11,19 @@ using System.Text;
 using System.Text.Json;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Mega.Tests.ProductGoals
 {
     public sealed class AcceptedVideoWorkerLossProductTest
     {
+        private readonly ITestOutputHelper _output;
+
+        public AcceptedVideoWorkerLossProductTest(ITestOutputHelper output)
+        {
+            _output = output;
+        }
+
         private const string CoursePage = "AcceptedVideoWorkerLoss";
         private const string CourseGroup = "Loss";
         private const string SlimException = "__EXCEPTION__:";
@@ -227,6 +235,8 @@ namespace Mega.Tests.ProductGoals
                 "--format", "json");
             Assert.True(overview.Launch.NormalCompletion && overview.Launch.SingleProcess, overview.Describe());
             Assert.Equal(0, overview.Launch.ExitCode);
+            string overviewTriggers;
+            string overviewPrefixes;
             using (JsonDocument document = JsonDocument.Parse(overview.Output))
             {
                 JsonElement answer = document.RootElement.GetProperty("answer");
@@ -252,10 +262,21 @@ namespace Mega.Tests.ProductGoals
                 //◆  and an evidence gap. So the participant rows asserted above added no original loss and
                 //◆  requested no further footage, and this execution's only promised video stays the one its
                 //◆  authored failure asked for.
-                //◇ The expectation is this case's own: exactly one row of its three fails, no deadline passed,
-                //◇ the job completed and nothing recorded a gap. A participant row re-kinded to a boundary
-                //◇ observation at the runtime-host boundary would be counted here and fail this literal.
-                Assert.Equal("1", body.GetProperty("counts").GetProperty("triggers").GetString());
+                //◆ That count is carried to the rows read below rather than compared to a literal here: the
+                //◆  trigger rows themselves stand in that read, so the tally is reconciled to the rows
+                //◆  actually witnessed - this one scenario trigger, plus every further trigger shown there to
+                //◆  be the product truthfully disclosing a missed resource-sampling interval of this same
+                //◆  execution. The prefix pair is carried with it, because reconciling two reads is sound only
+                //◆  while both bind the same finalized Commands and Evidence prefixes.
+                //◇ The exact literal "1" was this case's own expectation of a QUIET host, not a claim about
+                //◇ the product: on a contended host the sampler really does miss a 1000 ms interval, and the
+                //◇ Required ResourceSeries obligation then records a Missing gap and the EvidenceDegradation
+                //◇ trigger that discloses it. Nothing about this execution's own work changes, so that is a
+                //◇ statement about the host. Every other classifier is still refused below: a participant row
+                //◇ re-kinded to a boundary observation, a passed deadline or an irrecoverable job is neither
+                //◇ the scenario's own class nor a qualifying degradation, and fails there.
+                overviewTriggers = body.GetProperty("counts").GetProperty("triggers").GetString();
+                overviewPrefixes = BoundPrefixes(body.GetProperty("source"));
                 JsonElement local = body.GetProperty("localPublication");
                 Assert.NotEqual(JsonValueKind.Null, local.ValueKind);
                 Assert.Equal("Verified", local.GetProperty("standing").GetString());
@@ -273,6 +294,15 @@ namespace Mega.Tests.ProductGoals
             {
                 JsonElement answer = document.RootElement.GetProperty("answer");
                 CompletePage(answer);
+                //◆ The trigger rows read where they actually stand, and the overview's unbounded tally
+                //◆  reconciled to them: exactly one scenario trigger, and beside it nothing but qualifying
+                //◆  degradations. This page binds the same finalized Commands and Evidence prefixes the
+                //◆  overview bound, so the count and the rows are statements about one record.
+                Assert.Equal(overviewPrefixes, BoundPrefixes(answer.GetProperty("source")));
+                int degradations = QualifyingDegradations(answer, execution);
+                _output.WriteLine("AVWL degradation triggers: "
+                    + degradations.ToString(CultureInfo.InvariantCulture));
+                Assert.Equal((1 + degradations).ToString(CultureInfo.InvariantCulture), overviewTriggers);
                 JsonElement jobs = answer.GetProperty("jobs");
                 Assert.Equal(1, jobs.GetArrayLength());
                 JsonElement entry = jobs[0];
@@ -758,6 +788,97 @@ namespace Mega.Tests.ProductGoals
         {
             Assert.Equal("Found", answer.GetProperty("status").GetString());
             Assert.Equal(JsonValueKind.Null, answer.GetProperty("after").ValueKind);
+        }
+
+        //◆ The exact Commands and Evidence prefixes an answer bound, as the record's own source rows. The
+        //◆  operational tail is deliberately left out: it lies past the finalized boundary and grows with the
+        //◆  publication reports this execution exists to produce, while every row, trigger, gap and count
+        //◆  compared across two reads here is folded from these two prefixes alone.
+        private static string BoundPrefixes(JsonElement source)
+        {
+            return source.GetProperty("commands").GetRawText() + "\n"
+                + source.GetProperty("evidence").GetRawText();
+        }
+
+        //◆ The trigger rows of this execution, named one at a time instead of counted: EXACTLY ONE scenario
+        //◆  trigger, of the ContinuedFailure class a ContinuationPermitted row's failure produces, linked by
+        //◆  its own command reference to this execution and to the one admission identity the authored row
+        //◆  that fails on purpose carries. That is this execution's only promised video, and the participant
+        //◆  rows asserted elsewhere add no original loss and request no further footage.
+        //◆ Every OTHER trigger must be an EvidenceDegradation standing for one qualifying gap: a gap this
+        //◆  same page carries, recorded on the ResourceSeries of this execution, of kind Missing. Returns how
+        //◆  many of those there were, so the caller reconciles the unbounded tally to witnessed rows.
+        //◆ Nothing is counted blindly. A gap no trigger names is not counted at all; a trigger naming a gap
+        //◆  this page does not carry, naming more than one, or carrying any other class fails here, as does a
+        //◆  second scenario trigger or none.
+        //◇ The resource sampler names its gap "resource-gap-<execution>" (ResourceSampling's own naming), so
+        //◇ the degradation's link to THIS execution is read from the record rather than assumed from the
+        //◇ binding this read was scoped by.
+        private static int QualifyingDegradations(JsonElement answer, string execution)
+        {
+            //◆ Row 2 is the row this case authors wrong on purpose, so its admission is the one the scenario
+            //◆  trigger must name; AuthoredResults reads the same row's Failed result from this same page.
+            const int failingRow = 2;
+            string failing = AdmissionOfAuthoredRow(answer, failingRow);
+            var carried = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+            foreach (JsonElement gap in answer.GetProperty("gaps").EnumerateArray())
+                carried[gap.GetProperty("identity").GetString()] = gap;
+            int scenario = 0;
+            int degradations = 0;
+            foreach (JsonElement trigger in answer.GetProperty("triggers").EnumerateArray())
+            {
+                string classed = trigger.GetProperty("class").GetString();
+                Assert.False(string.IsNullOrEmpty(trigger.GetProperty("identity").GetString()),
+                    "a trigger of class " + classed + " carries no identity of its own");
+                if (classed == "ContinuedFailure")
+                {
+                    JsonElement command = trigger.GetProperty("command");
+                    Assert.NotEqual(JsonValueKind.Null, command.ValueKind);
+                    Assert.Equal(execution, command.GetProperty("executionId").GetString());
+                    Assert.Equal(failing, command.GetProperty("admissionId").GetString());
+                    scenario++;
+                    continue;
+                }
+                Assert.Equal("EvidenceDegradation", classed);
+                JsonElement named = trigger.GetProperty("gapIds");
+                Assert.NotEqual(JsonValueKind.Null, named.ValueKind);
+                Assert.Equal(1, named.GetArrayLength());
+                string identity = named[0].GetString();
+                JsonElement gap;
+                Assert.True(carried.TryGetValue(identity, out gap),
+                    "the degradation trigger names a gap this page does not carry: " + identity);
+                Assert.Equal("resource-gap-" + execution, identity);
+                Assert.Equal("ResourceSeries", gap.GetProperty("source").GetString());
+                Assert.Equal("Missing", gap.GetProperty("kind").GetString());
+                degradations++;
+            }
+            Assert.True(scenario == 1, "this execution carries " + scenario.ToString(CultureInfo.InvariantCulture)
+                + " ContinuedFailure triggers, not the one its authored failure asks for");
+            return degradations;
+        }
+
+        //◆ The one admission identity this page carries for an authored row. AuthoredResults already refuses a
+        //◆  row admitted twice; this names that single identity so a trigger's own command reference is
+        //◆  matched against the admission rather than against a row number.
+        private static string AdmissionOfAuthoredRow(JsonElement answer, int row)
+        {
+            var identities = new List<string>();
+            foreach (JsonElement entry in answer.GetProperty("timeline").EnumerateArray())
+            {
+                JsonElement command = entry.GetProperty("command");
+                if (command.ValueKind == JsonValueKind.Null) continue;
+                JsonElement admission = command.GetProperty("admission");
+                if (admission.ValueKind == JsonValueKind.Null) continue;
+                if (admission.GetProperty("meaning").GetProperty("row").GetInt32() != row) continue;
+                string identity = admission.GetProperty("reference").GetProperty("admissionId").GetString();
+                if (!identities.Contains(identity)) identities.Add(identity);
+            }
+            Assert.True(identities.Count == 1, "authored row " + row.ToString(CultureInfo.InvariantCulture)
+                + " carries " + identities.Count.ToString(CultureInfo.InvariantCulture)
+                + " distinct admission identities");
+            Assert.False(string.IsNullOrEmpty(identities[0]), "authored row "
+                + row.ToString(CultureInfo.InvariantCulture) + " was admitted without an identity");
+            return identities[0];
         }
 
         //◆ The one indexed raw input that is this held file, and the window carrying it must be one this job
