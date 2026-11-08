@@ -790,9 +790,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         //◆ RESTORES the original Product law (baf9c6d2:Assertion.Product___ReviewTimeline.cs:641-705,
         //◆ OfflineReview_RowsRefusesExcessFoldMetadataAndResumesWithinConfiguredLimit) including the duty a
         //◆ Commands-row relocation could not discriminate: the fold is charged BEFORE the availability filter
-        //◆ decides visibility (ProjectArtifact admits the fold at ReviewRetrieval.cs:681, then Keep applies the
-        //◆ filter at :682-693), so hidden metadata still costs bounded work. Eight real artifact facts exist;
-        //◆ ProjectArtifact always records ArtifactAvailability.Unknown (also asserted above at line 211), and
+        //◆ decides visibility (ProjectArtifact admits the fold at ReviewRetrieval.cs:675, then Keep applies the
+        //◆ filter at :677-688), so hidden metadata still costs bounded work. Eight real artifact facts exist;
+        //◆ ProjectArtifact always records ArtifactAvailability.Unknown (also asserted above at line 213), and
         //◆ Unknown() excludes an Unknown item from any non-empty Availability filter before Matches ever runs
         //◆ (Component.Computation___ReviewSelection.cs:52,71) - so a Retained selection shows none of them, by
         //◆ the filter alone, never by a small fold happening to starve the page first.
