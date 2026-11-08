@@ -545,10 +545,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.False(Assert.Single(facts.Polls).Satisfied);
         }
 
-        //◆ A pure read has no expected value, so its outcome comes from the observation's own shape: exactly one
-        //◆ detail with exactly one cell, that cell Observed with any text -- the empty string included -- or, for
-        //◆ an attribute read only, positively Absent. Every other settled shape is this read's own Failed, and an
-        //◆ unsettled provider answer stays CompletionUnknown.
+        //◆ A pure read's outcome comes from the observation's own shape: exactly one detail with exactly one
+        //◆ cell, that cell Observed with any text -- the empty string included -- or, for an attribute read only,
+        //◆ positively Absent. Every other settled shape is this read's own Failed, and an unsettled provider
+        //◆ answer stays CompletionUnknown.
         //◇ Each case differs from its neighbour in one scripted fact, so a qualification that collapsed empty into
         //◇ absent, read a missing target as an absence, or accepted a cell count it never asked for would show
         //◇ here. The target-missing case is the one the provider itself reports as Completed, which is why
@@ -1147,13 +1147,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 CancellationToken.None).Conclusion);
         }
 
-        //◆ A single observation whose own pattern evaluation established nothing leaves the conclusion
-        //◆ UNESTABLISHED, under both polarities, even though the provider's part of the read completed. The
-        //◆ page was read; what the row asked about it was never decided, so this is not the operation's own
-        //◆ negative and the single-observation shortcut must not make it one.
-        //◆ The literal laws it must not weaken are checked beside it: a literal mismatch on one observation is
-        //◆ still a settled Failed, and a flagged position whose cell read NO text is still the unread cell it
-        //◆ always was, which a single observation still settles.
+        //◆ The literal laws a single observation must not weaken are checked here too: a literal mismatch on
+        //◆ one observation is still a settled Failed, and a flagged position whose cell read NO text is still
+        //◆ the unread cell it always was, which a single observation still settles.
         //◇ The real engine's own ceiling ends the evaluation while the operation cut is still wide open, so the
         //◇ unestablished answer is the engine's cap rather than the operation's expiry -- which is exactly the
         //◇ state in which a settled negative would have been wrong. The pattern is a real catastrophic
@@ -1212,13 +1208,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ImmutableArray.Create("^rea.y$"), false), CancellationToken.None).Conclusion);
         }
 
-        //◆ The budget ending does not decide what a pattern never decided. A verification whose own read asked
-        //◆ the engine about a position and had nothing established there concludes NOTHING when its cut expires:
-        //◆ the page was read and the value observed, but what the row asked of it was never settled, so a
-        //◆ mismatch at expiry would be a claim no evaluation supports.
-        //◆ A WAIT is no exception. WaitExpired is not neutral on its own: what an expiry means is the authored
-        //◆ line's own policy, and under every WaitIntent but Neutral that policy reduces WaitExpired to a
-        //◆ definite failure -- so an engine that answered nothing would arrive there as a proven negative.
+        //◆ A WAIT is not exempt from an undecided pattern at expiry either: WaitExpired is not neutral on its
+        //◆ own, and under every WaitIntent but Neutral the authored line's own policy reduces it to a definite
+        //◆ failure -- so an engine that answered nothing would arrive there as a proven negative.
         //◆ The literal expiry law beside it is untouched, which is the behaviour real runs depend on: a literal
         //◆ verification that expired is Failed whether its value mismatched OR would have matched, and a
         //◆ literal wait that expired is still WaitExpired. Every leg still states the expired budget itself,
@@ -1307,11 +1299,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 interval, world.Cut(bound), selection, false, MatchRule.OrdinalEquals, false, flags);
         }
 
-        //◆ The reading that closes a pattern evaluation is taken AFTER the engine, and if it cannot be taken
-        //◆ there is no reading -- not the one from before the engine ran. Falling back to that earlier one would
-        //◆ decide this operation's cut from a clock taken before real external work, so a budget that has in
-        //◆ fact lapsed could be read as remaining and the comparison concluded as though it were in time.
-        //◆ An unreadable clock is already this box's own unknown, and it still carries the observation it made.
         //◇ Only the reading after the engine is scripted unreadable, and the threshold is calibrated from the
         //◇ count observed INSIDE the observe call, so the case does not depend on counting the reads this
         //◇ Protocol makes before it. The pattern genuinely matches the observed value, so the same request with
@@ -1487,10 +1474,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◆ A selector count is admitted on the three reading intents and nowhere else, with the authored count
         //◆ each of them does or does not carry, and only ever compared by exact equality. The negated polarity
         //◆ belongs to its comparing intents alone: a pure read compares nothing, so a negated one is refused.
-        //◆ The authored count must be the one spelling this box's provider answers in, so a leading zero, a
-        //◆ sign, a space, a separator, a non-digit and an Int32 overflow are each refused with nothing
-        //◆ dispatched -- a value the provider could never answer would otherwise poll to a settled negative and
-        //◆ read as a real count mismatch.
         //◇ Every refusal is checked against the scripted port, so one admitted and quietly ignored would show
         //◇ as a dispatch here rather than as a passing assertion.
         [Fact]
@@ -1577,10 +1560,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     MatchRule.OrdinalEquals, true), CancellationToken.None).Status);
         }
 
-        //◆ A selector count is decided by an OBSERVED COUNT, not by a completed call: a missing target, a cell
-        //◆ carrying no text and an unreadable evaluation each establish no number, so none of them is this
-        //◆ operation's negative and none of them becomes a pass under the negated polarity either. That is the
-        //◆ whole reason zero is a counted value rather than an absence -- an absence is not a zero.
+        //◆ A missing target, a cell carrying no text and an unreadable evaluation each establish no number,
+        //◆ so none of them is this operation's negative and none of them becomes a pass under the negated
+        //◆ polarity either. That is the whole reason zero is a counted value rather than an absence -- an
+        //◆ absence is not a zero.
         //◇ The two completed-but-countless shapes answer the existing unestablished path rather than Failed.
         //◇ They were asserted as Failed when only the provider's status was consulted; a completed call that
         //◇ answered no count supports neither "this many" nor "not this many".
@@ -1807,14 +1790,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◆ A definite provider FAILURE on a count has settled something, and it is not a count: the provider
-        //◆ states it could not carry the evaluation out, which is an inability to observe. So the conclusion is
-        //◆ Unobservable, carrying the observations the read did make, and it is the same conclusion whether the
-        //◆ cut had lapsed or not -- only BudgetExpired differs, because that is a fact about the budget rather
-        //◆ than about the count. The same provider answer must not mean one thing inside the budget and another
-        //◆ at its edge, which is what it did when the expiry branch reached it first.
-        //◆ Every other intent keeps the Failed a provider failure has always given it; this is the counting
-        //◆ kind's own conclusion and nothing else reaches it.
+        //◆ The conclusion is Unobservable, carrying the observations the read did make. The same provider
+        //◆ answer must not mean one thing inside the budget and another at its edge, which is what it did when
+        //◆ the expiry branch reached it first.
         //◇ Three legs, one variable: whether the cut had lapsed when the failure was answered, and whether the
         //◇ read is a count at all. The expired leg advances the clock inside the observe call, so the failure
         //◇ and the expiry are coincident rather than ordered -- the case in which the old answer flipped.
