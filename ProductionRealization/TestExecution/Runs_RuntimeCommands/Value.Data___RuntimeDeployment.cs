@@ -79,9 +79,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         internal const int ProfileReviewSourcePageFacts = 2048;
         //◆ At least ProfileMaximumRowBytes, and for one reason: a review source page that cannot hold one
         //◆ stored row stops with Capacity and is never retried wider (ReviewRetrieval's configured-page no-fit),
-        //◆ so any row the Record legally admits must fit one source page. The previously supplied 65,536 was
-        //◆ below the 1 MiB row bound and below a legal diagnostics fact's own retained-byte allowance, which
-        //◆ made a legitimately written large row unreadable; this keeps the max-row obligation provable.
+        //◆ so any row the Record legally admits must fit one source page; this keeps the max-row obligation
+        //◆ provable.
         internal const long ProfileReviewSourcePageBytes = ProfileMaximumRowBytes;
         //◆ Output working buffer and total output ceiling, likewise the largest the supported courses use: the
         //◆ ceiling bounds how much an operator read may emit, so a lower one would refuse a report that is

@@ -1792,8 +1792,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         { return new MonotonicCut(_time.GetTimestamp(), EndingPassBudget); }
 
         //◆ A fresh own budget for one optional diagnostics pull, stamped per pass like the ending cut above. It
-        //◆ is never the live execution cut: that one has the whole 20 minutes still to run, so handing it to a
-        //◆ record append would hand over a budget this optional write has no business holding.
+        //◆ is never the live execution cut: that one still has this execution's own REQ-021 duration to run,
+        //◆ so handing it to a record append would hand over a budget this optional write has no business holding.
         private MonotonicCut OwnDiagnosticsCut()
         { return new MonotonicCut(_time.GetTimestamp(), DiagnosticsPassBudget); }
 
