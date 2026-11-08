@@ -127,7 +127,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
         //◆ The operator's shared-worker command for this exact execution, with that execution's own root and
         //◆  identities, and this attempt's one cut. The caller's frozen idle bound is carried as the optional
         //◆  IDLE_MS; an absent one is omitted, which selects the worker's documented idle default
-        //◆  (COMMAND-LINE). This owner freezes no bound of its own and reads no setting to supply one.
+        //◆  (Contract.Interface___RuntimeCommandLine.md). This owner freezes no bound of its own and reads no setting
+        //◆  to supply one.
         private IndependentLaunchRequest Attempt(ExecutionBinding binding, TimeSpan? idleBound)
         {
             ImmutableArray<string> command = idleBound.HasValue
@@ -139,9 +140,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
         }
 
         //◆ Whether the command can carry this bound exactly as the shared-worker argument grammar admits it: a
-        //◆  nonnegative whole number of milliseconds (COMMAND-LINE IDLE_MS). A finer bound is refused rather
-        //◆  than rounded, because a rounded value is not the one its caller froze. The grammar's own ceiling
-        //◆  needs no arm here: it is long.MaxValue / TimeSpan.TicksPerMillisecond, which no TimeSpan exceeds.
+        //◆  nonnegative whole number of milliseconds (Contract.Interface___RuntimeCommandLine.md IDLE_MS). A finer
+        //◆  bound is refused rather than rounded, because a rounded value is not the one its caller froze. The
+        //◆  grammar's own ceiling needs no arm here: it is long.MaxValue / TimeSpan.TicksPerMillisecond, which no
+        //◆  TimeSpan exceeds.
         private static bool Expressible(TimeSpan? idleBound)
         {
             if (!idleBound.HasValue) return true;

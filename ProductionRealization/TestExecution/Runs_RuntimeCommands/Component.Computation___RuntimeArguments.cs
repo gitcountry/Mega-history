@@ -22,7 +22,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private const long DefaultWaitPollMs = 1000;
 
         //◆ One selected mode per invocation; an unrecognized reserved flag or a positional shape the selected
-        //◆ mode does not declare refuses here, before any root is constructed (COMMAND-LINE.md).
+        //◆ mode does not declare refuses here, before any root is constructed
+        //◆ (Contract.Interface___RuntimeCommandLine.md).
         public static RuntimeInvocation Parse(string[] arguments)
         {
             if (arguments == null) throw new ArgumentException("no arguments were supplied");
@@ -42,7 +43,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         }
 
         //◆ Exactly LaunchBootstrap.ArgumentCount positions: endpoint, positive PID, nonnegative start ticks and a
-        //◆ 64 lowercase hex digest, carried unchanged for the private host to present (COMMAND-LINE.md).
+        //◆ 64 lowercase hex digest, carried unchanged for the private host to present
+        //◆ (Contract.Interface___RuntimeCommandLine.md).
         private static RuntimeInvocation ParseLive(string[] arguments)
         {
             if (arguments.Length != LaunchBootstrap.ArgumentCount)
@@ -62,7 +64,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         }
 
         //◆ ROOT's shape is validated here; the configured-origin equality it names is RunWorker's own
-        //◆ dispatch-time comparison against WorkerRootArgument (COMMAND-LINE.md).
+        //◆ dispatch-time comparison against WorkerRootArgument (Contract.Interface___RuntimeCommandLine.md).
         private static RuntimeInvocation ParseSharedWorker(string[] arguments)
         {
             if (arguments.Length != 4 && arguments.Length != 5)
@@ -95,8 +97,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 null, null, null, ImmutableArray<RequestedExecution>.Empty, TimeSpan.Zero, TimeSpan.Zero, null);
         }
 
-        //◆ VIEW selects the required fields (COMMAND-LINE.md Review selection); Locate alone accepts an empty
-        //◆ selection, and Evidence alone restricts --role to AdmittedStill or VideoOutput.
+        //◆ VIEW selects the required fields (Contract.Interface___RuntimeCommandLine.md Review selection); Locate alone
+        //◆ accepts an empty selection, and Evidence alone restricts --role to AdmittedStill or VideoOutput.
         private static RuntimeInvocation ParseReview(string[] arguments)
         {
             if (arguments.Length < 2) throw new ArgumentException(ReviewFlag + " requires a VIEW");
@@ -477,7 +479,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             throw new ArgumentException("unknown --availability");
         }
 
-        //◆ DOMAIN:TICK split on the last colon (COMMAND-LINE.md); the stored coordinate carries no UTC reading.
+        //◆ DOMAIN:TICK split on the last colon (Contract.Interface___RuntimeCommandLine.md); the stored coordinate
+        //◆ carries no UTC reading.
         private static ObservationTime ParseRepresented(string text)
         {
             int lastColon = -1;

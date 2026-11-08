@@ -134,8 +134,8 @@ namespace Mega.Tests.ProductGoals
             Assert.False(string.IsNullOrEmpty(activationId));
 
             //◆ Final wait selects one execution as a single "--execution EXECUTION ACTIVATION" pair and accepts
-            //◆  no "--activation" flag of its own (COMMAND-LINE.md, Final wait); the Review views below are the
-            //◆  grammar that takes the two separate flags.
+            //◆  no "--activation" flag of its own (Contract.Interface___RuntimeCommandLine.md, Final wait); the Review
+            //◆  views below are the grammar that takes the two separate flags.
             string report = runnerCase.NewFile("boundary-final-wait-report.txt");
             CommandRun finalWait = runnerCase.Command(environment, "--mega-final-wait", "--report-file", report,
                 "--execution", executionId, activationId,

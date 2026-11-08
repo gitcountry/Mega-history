@@ -266,10 +266,11 @@ namespace Mega.Tests.ProductGoals
         //◆  element with no text.
         internal string Page { get { return new Uri(Path.Combine(_root, "site", "page.html")).AbsoluteUri; } }
 
-        //◆ The first shipping journey's scoped terms: the PRODUCT Bounds profile values, the operational
-        //◆  admission defaults (start below 90, pause at 95), no FailureVideo or VerificationStills obligation (so no
-        //◆  frame buffer begins; the resource series is unconditional), and a zero worker idle bound so the shared
-        //◆  worker censuses once more and exits instead of lingering.
+        //◆ The first shipping journey's scoped terms: the selected profile values
+        //◆  (BuildVerification/evidence.settings.default), the operational admission defaults (start below 90, pause at
+        //◆  95), no FailureVideo or VerificationStills obligation (so no frame buffer begins; the resource series is
+        //◆  unconditional), and a zero worker idle bound so the shared worker censuses once more and exits instead of
+        //◆  lingering.
         internal static readonly string[] EvidenceSettings =
         {
             "MEGA-EVIDENCE-SETTINGS-V1",

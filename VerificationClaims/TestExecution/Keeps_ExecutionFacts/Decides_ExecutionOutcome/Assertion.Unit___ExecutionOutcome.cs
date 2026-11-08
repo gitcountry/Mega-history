@@ -159,7 +159,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
                 new TerminalBasis(BasisKind.Lifecycle, factId));
         }
 
-        //◆ Expected precedence comes from PRODUCT and literal input facts, never the rule under test.
+        //◆ Expected precedence comes from Contract.Behavior___Product.md and literal input facts, never the rule under
+        //◆ test.
         [Fact]
         public void Propose_PreservesAcceptedTerminalAcrossLaterNormalEndAndFailure()
         {

@@ -310,8 +310,8 @@ namespace Mega.Tests.ProductGoals
         private const string Void = "/__VOID__/";
 
         //◆ The two window terms of the profile this case deploys, as the frozen rule reads them: the lead-in
-        //◆  SETTINGS-FILE-V1 fixes at exactly 10000 ms, and the 90000 ms active-protection maximum deployed
-        //◆  below. Every expected extent here is these two numbers plus the record's own observations.
+        //◆  Contract.Format___EvidenceSettingsFile.md fixes at exactly 10000 ms, and the 90000 ms active-protection
+        //◆  maximum deployed below. Every expected extent here is these two numbers plus the record's own observations.
         private const long LeadInTicks = 10000L * TimeSpan.TicksPerMillisecond;
         private const long ActiveMaximumTicks = 90000L * TimeSpan.TicksPerMillisecond;
 

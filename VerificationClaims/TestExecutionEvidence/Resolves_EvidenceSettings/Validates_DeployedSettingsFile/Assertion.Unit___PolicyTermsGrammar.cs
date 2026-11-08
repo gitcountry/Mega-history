@@ -373,7 +373,8 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             Assert.Equal(PolicyResolutionStatus.Resolved, PolicyTermsGrammar.Validate(new SettingsSnapshot(SettingsReadStatus.Read, other), new PolicyResolutionRequest("mega-evidence-terms/v2", new MonotonicCut(0, TimeSpan.FromSeconds(1)))).Status);
         }
 
-        //◇ SETTINGS-FILE-V1.md is located from this assembly's isolated output, which lies under the source root.
+        //◇ Contract.Format___EvidenceSettingsFile.md is located from this assembly's isolated output, which lies under
+        //◇ the source root.
         [Fact]
         public void Validate_ResolvesTheDocumentedExample()
         {

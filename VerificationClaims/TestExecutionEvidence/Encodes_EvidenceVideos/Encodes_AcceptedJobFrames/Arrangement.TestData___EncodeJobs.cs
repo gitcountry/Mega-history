@@ -11,8 +11,8 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
     //◆ Every value here is written out by the case, never computed from the subject. The specification and
-    //◆  capture terms are the frozen product profile of PRODUCT's settings table, so a case that depends on a
-    //◆  frozen bound depends on the actual one.
+    //◆  capture terms are the frozen product profile of BuildVerification/evidence.settings.default, so a case that
+    //◆  depends on a frozen bound depends on the actual one.
     //◇ SourceTick differs from ReceiptTick throughout, as in the timeline cases, so a body that read the
     //◇  source time instead of the receipt tick would be caught rather than silently accepted.
     //◇ Composition only: no file is written here, so a case that needs actual bytes asks the owned-roots

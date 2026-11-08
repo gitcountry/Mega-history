@@ -383,7 +383,7 @@ function Http-Projection($Reads,$Occurrence) {
  $markers=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
  $raw=[Collections.Generic.List[object]]::new();$rejected=[Collections.Generic.List[object]]::new();$rows=[Collections.Specialized.OrderedDictionary]::new([StringComparer]::Ordinal);$hasRows=$false;$unreadRows=$false
  # A V2 row carries its diagnostics either on its command's own observations or, when no command
- # owns it, on the row's own sibling unassigned-diagnostics record (FORMAT-JSON-V2.md); both share
+ # owns it, on the row's own sibling unassigned-diagnostics record (Contract.Format___OfflineReviewJson.md); both share
  # this one admission path so an orphaned HTTP diagnostic is never silently skipped.
  function Record-Diagnostics($Diagnostics,$Session,$DiagnosticsCollection,$Carrier,$CommandStage,$Uncertainty,$MeaningSession,$SlotPath,$Read,$Index) {
   if($null -eq $Diagnostics){return}

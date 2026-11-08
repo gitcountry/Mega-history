@@ -32,7 +32,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆ the deployment layout the startup port admits, never from an image leaf or a per-run root, and this
         //◆ Entry neither creates the file nor falls back when it is absent.
         internal const string EvidenceSettingsSuffix = ".evidence.settings";
-        //◆ PRODUCT idle shutdown: omitted IDLE_MS selects 60s inactivity, never a pending-job expiry.
+        //◆ Contract.Interface___RuntimeCommandLine.md Modes: omitted IDLE_MS selects 60s inactivity, never a
+        //◆ pending-job expiry.
         internal const int InitialWorkerIdleSeconds = 60;
 
         //◆ The supported desktop profile: the finite internal values this program selects together with its
@@ -41,7 +42,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆ are unchanged, only the operator environment read is gone. They are current source-derived finite
         //◆ values, NOT measured guarantees about any particular host.
         //◇ Queued workers retain their place until Run acquisition, so no queue expiry appears here; the
-        //◇ retired MEGA_WORKER_WAITER_TIMEOUT_MS is ignored, never aliased or repurposed (COMMAND-LINE.md).
+        //◇ retired MEGA_WORKER_WAITER_TIMEOUT_MS is ignored, never aliased or repurposed
+        //◇ (Contract.Interface___RuntimeCommandLine.md).
         internal const int ProfileViewportWidth = 960;
         internal const int ProfileViewportHeight = 600;
         internal static readonly TimeSpan ProfileExchangeBudget = TimeSpan.FromMilliseconds(30000);

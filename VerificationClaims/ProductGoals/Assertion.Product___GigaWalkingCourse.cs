@@ -585,7 +585,8 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ The real --mega-final-wait invocation over the same execution/activation, proving accepted
-        //◆ source and verified local final review (COMMAND-LINE.md exit 0), not merely a GIGA-side COMPLETED claim.
+        //◆ source and verified local final review (Contract.Interface___RuntimeCommandLine.md exit 0), not merely a
+        //◆ GIGA-side COMPLETED claim.
         private static void AssertFinalWait(CourseTranscript transcript)
         {
             Assert.True(transcript.Truth("final-wait-complete"), "the shipping final-wait process did not cleanly complete");

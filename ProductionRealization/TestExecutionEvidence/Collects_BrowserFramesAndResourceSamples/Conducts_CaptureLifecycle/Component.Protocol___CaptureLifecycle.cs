@@ -107,7 +107,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆  pending value was owned before its submission and an unknown append's extent is left standing.
         //◆ The requested failure extent is never narrowed here. The window keeps the pure rule's own
         //◆  coordinates and the pool's own Missing carries whatever could not be borrowed, including a whole
-        //◆  wanted extent nothing covered (PRODUCT:732); no capture-start floor or first-frame clip exists.
+        //◆  wanted extent nothing covered (Contract.Behavior___Product.md Bounds); no capture-start floor or
+        //◆  first-frame clip exists.
         public CaptureAnswer RecordCommandBoundary(CommandReference command,
             BoundaryPhase phase,
             TriggerClass? triggerClass,
@@ -588,7 +589,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆  pool preserves the request and declares what it could not borrow, so a window whose lead-in or
         //◆  whose whole wanted extent precedes any captured frame is recorded with that full extent and a
         //◆  visible Missing, never clipped, floored to another event's coordinate, or dropped for a bare
-        //◆  Degraded. Narrowing it here would relocate the rule and destroy the disclosure PRODUCT:732 needs.
+        //◆  Degraded. Narrowing it here would relocate the rule and destroy the disclosure
+        //◆  Contract.Behavior___Product.md Bounds needs.
         private string PromiseWindow(CommandReference command, ProtectionSpec protection, BoundaryPhase phase,
             TriggerClass triggerClass, EvidenceObligation obligation, ObservationTime observed, long mark,
             MonotonicCut cut, CancellationToken cancellation, ref bool appended, ref bool unknown)

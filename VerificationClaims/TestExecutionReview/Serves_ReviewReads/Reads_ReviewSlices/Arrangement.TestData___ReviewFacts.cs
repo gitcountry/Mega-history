@@ -14,7 +14,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 {
     internal static class ReviewFacts
     {
-        //◆ PRODUCT: maximum frames per protected window. One window can therefore exceed any sane page bound.
+        //◆ The selected max-frames-per-window (BuildVerification/evidence.settings.default). One window can therefore
+        //◆ exceed any sane page bound.
         internal const int MaximumFramesPerWindow = 404;
 
         internal static StorageRoot Root() { return new StorageRoot("C:/MW/t/rs32/read-root"); }

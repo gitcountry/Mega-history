@@ -1077,7 +1077,8 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ A real V2 row carries HTTP diagnostics on its own sibling unassigned-diagnostics record, not
-        //◆ nested inside a fabricated command (FORMAT-JSON-V2.md's UnassignedDiagnostics/TimelineEntry
+        //◆ nested inside a fabricated command (Contract.Format___OfflineReviewJson.md's
+        //◆ UnassignedDiagnostics/TimelineEntry
         //◇ shape; ReviewOutput.cs's JUnassignedDiagnostics/JTimelineEntry are its real source).
         private static JsonObject RowsEnvelope(string executionId, string activationId, JsonArray diagnostics,
             string wrongBindingExecutionId = null, int schemaVersion = 2)

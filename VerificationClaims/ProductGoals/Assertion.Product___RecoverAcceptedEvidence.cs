@@ -20,8 +20,8 @@ namespace Mega.Tests.ProductGoals
         //◆ The program's OWN reconciliation pass budget, written here independently of source so the relation
         //◆  this case relies on is stated rather than read back: the observed-life floor must sit above it.
         private const int PassBudgetMs = 30000;
-        //◆ COMMAND-LINE IDLE_MS: a shared worker launched with no idle argument lingers on its documented
-        //◆  operational default of 60 s, which is what governs the kicked worker's own life below.
+        //◆ Contract.Interface___RuntimeCommandLine.md IDLE_MS: a shared worker launched with no idle argument lingers
+        //◆  on its documented operational default of 60 s, which is what governs the kicked worker's own life below.
         private const int IdleDefaultMs = 60000;
         //◆ A watch bound that lets a drained worker reach that idle default and end by itself, and one that
         //◆  also holds a real encode and publication before the lingering worker ends.

@@ -346,9 +346,9 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ The shared worker's ROOT argument must equal the configured canonical origin root before any
-        //◆ dispatch (COMMAND-LINE.md). Both paths here exist and are admitted, so this refusal is the equality
-        //◆ itself rather than a path admission: the publication root is a real local directory of this case and
-        //◆ is still not this worker's data root, and the CLI never overrides the configured one.
+        //◆ dispatch (Contract.Interface___RuntimeCommandLine.md). Both paths here exist and are admitted, so this
+        //◆ refusal is the equality itself rather than a path admission: the publication root is a real local directory
+        //◆ of this case and is still not this worker's data root, and the CLI never overrides the configured one.
         [Fact]
         public void SharedWorker_RefusesWithExit2BeforeAnyDispatch_WhenRootIsNotTheConfiguredOriginRoot()
         {
@@ -432,8 +432,9 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Real PublishFile through the whole FinalWait pipeline: a fresh report is created (never a parent,
-        //◆ never adopting an existing name), carries the exact COMMAND-LINE.md exit line, and a second call
-        //◆ at the same path is refused (CreateNew's own AlreadyExists) rather than silently overwriting it.
+        //◆ never adopting an existing name), carries the exact Contract.Interface___RuntimeCommandLine.md exit line,
+        //◆ and a second call at the same path is refused (CreateNew's own AlreadyExists) rather than silently
+        //◆ overwriting it.
         [Fact]
         public void FinalWait_WritesANewReportAndRefusesToOverwriteIt_WhenTheSelectionIsExplicitlyEmpty()
         {

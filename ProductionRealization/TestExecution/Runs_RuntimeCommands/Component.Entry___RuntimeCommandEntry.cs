@@ -18,7 +18,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal static class RuntimeCommandEntry
     {
-        //◆ Exit codes mirror COMMAND-LINE.md: 2 is every refusal before root/native admission.
+        //◆ Exit codes mirror Contract.Interface___RuntimeCommandLine.md: 2 is every refusal before root/native
+        //◆ admission.
         private const int RefusedExit = 2;
         //◆ The two refusal boundaries a reader can act on differently: a command line this program does not
         //◆ accept, and a deployment location it will not admit. Fixed text, chosen here and never derived from
@@ -89,7 +90,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return RefusedExit;
         }
 
-        //◆ Reads the selected mode's own required deployment inputs (COMMAND-LINE.md Deployment table) once.
+        //◆ Reads the selected mode's own required deployment inputs (Contract.Interface___RuntimeCommandLine.md
+        //◆ Deployment table) once.
         //◆ Exactly three MEGA settings are read, each a storage destination or the host's pinned browser, plus
         //◆ the standard process TEMP; every other value this program needs is its own selected profile at
         //◆ RuntimeDeployment, and the two locations that used to be configured are derived from the supported
@@ -233,11 +235,12 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             finally { root.Exit.AwaitRetired(); }
         }
 
-        //◆ ROOT must equal the configured canonical origin root before dispatch (COMMAND-LINE.md). It is
-        //◆ admitted through the very port that canonicalized the configured root, so the comparison is canonical
-        //◆ against canonical rather than raw text against a canonical path; a ROOT that is not an existing local
-        //◆ physical path, or names a different root, refuses with exit 2 before any root is constructed. The
-        //◆ argument never overrides the configured path: it is only ever compared with it.
+        //◆ ROOT must equal the configured canonical origin root before dispatch
+        //◆ (Contract.Interface___RuntimeCommandLine.md). It is admitted through the very port that canonicalized the
+        //◆ configured root, so the comparison is canonical against canonical rather than raw text against a canonical
+        //◆ path; a ROOT that is not an existing local physical path, or names a different root, refuses with exit 2
+        //◆ before any root is constructed. The argument never overrides the configured path: it is only ever compared
+        //◆ with it.
         //◆ IDLE_MS is this launch's own frozen value; its absence selects the product's operational idle
         //◆ default, and a present zero means census once more and stop. It is not read from any setting.
         //◆ The paced loop itself belongs to the WorkerCourse Lifetime, because this kind may hold no
@@ -272,8 +275,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆ a refused request. Readiness remains the observation route, not this answer.
         //◆ This mode freezes no per-execution idle linger: it resolves no evidence policy, and the requested
         //◆ execution's own frozen terms are not an input here, so the kick is given none and the worker it
-        //◆ launches lingers for its documented operational default (COMMAND-LINE IDLE_MS). An omitted value is
-        //◆ stated as one, never filled with a zero or another root's budget.
+        //◆ launches lingers for its documented operational default (Contract.Interface___RuntimeCommandLine.md
+        //◆ IDLE_MS). An omitted value is stated as one, never filled with a zero or another root's budget.
         private static int RunRecovery(RuntimeInvocation invocation, RuntimeDeployment deployment, TimeProvider time,
             Guid clockContext)
         {
@@ -332,9 +335,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 
         //◆ The one shared binding resolution for every exact-execution view and FinalWait: DiscoverActivation
         //◆ reads the execution's own header at the physical DataRoot and returns its real original binding,
-        //◆ since a copied source's logical root is never the current physical path (COMMAND-LINE.md). Resolved
-        //◆ only when that header actually names the requested execution and activation; a foreign match is
-        //◆ refused, never silently served. Locate is unaffected: it scans by folder, never resolves one binding.
+        //◆ since a copied source's logical root is never the current physical path
+        //◆ (Contract.Interface___RuntimeCommandLine.md). Resolved only when that header actually names the requested
+        //◆ execution and activation; a foreign match is refused, never silently served. Locate is unaffected: it scans
+        //◆ by folder, never resolves one binding.
         private static bool TryResolveBinding(ReviewRoot root, RuntimeDeployment deployment, string executionId,
             string activationId, MonotonicCut cut, out ExecutionBinding binding, out ActivationRead discovery)
         {

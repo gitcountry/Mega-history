@@ -224,8 +224,8 @@ namespace Mega.Tests.ProductGoals
         //◆  default deadline. An observer (started from the reportReady callback, before launch) reads
         //◆  the public record from a healthy connection before Dispose, asserting only what must precede
         //◆  it: the already accepted Failed/Deadline terminal and its own duration settings. The host's
-        //◆  own earlier running connection is not promised to close itself (PRODUCT.md:383/O74); Dispose
-        //◆  is what actually ends it.
+        //◆  own earlier running connection is not promised to close itself (Contract.Behavior___Product.md REQ-021,
+        //◆  O74); Dispose is what actually ends it.
         //◆ Readiness, the two closed jobs, their qualified MP4s, reclamation and the resource series are
         //◆  background work no fixed pause can establish, so they are read only after Dispose, through
         //◆  the existing shipping --mega-final-wait course; the observer is joined on every path.

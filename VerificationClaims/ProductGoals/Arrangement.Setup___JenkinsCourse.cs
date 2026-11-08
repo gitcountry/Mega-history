@@ -424,7 +424,8 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ The public export's plain string or {encoding:"utf16le-base64",data} tag, decoded to the exact
-        //◆  original UTF-16 text (matches JENKINS-EVIDENCE.md's Text() rule and ChildText's own scheme).
+        //◆  original UTF-16 text (matches Contract.Interface___JenkinsEvidenceCompanion.md's Text() rule and
+        //◆  ChildText's own scheme).
         internal static string DecodeText(JsonElement value)
         {
             if (value.ValueKind == JsonValueKind.Null) return null;
@@ -464,7 +465,7 @@ namespace Mega.Tests.ProductGoals
     }
 
     //◆ The manifest completion object every occurrence's own fitSharp/process field needs, built once per
-    //◆  JobLaunchResult (Check-Completion in JENKINS-EVIDENCE.md's companion tool).
+    //◆  JobLaunchResult (Check-Completion in Contract.Interface___JenkinsEvidenceCompanion.md's companion tool).
     internal static class JenkinsCourseCompletion
     {
         internal static System.Text.Json.Nodes.JsonObject Of(JobLaunchResult launch)

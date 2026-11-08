@@ -60,9 +60,9 @@ namespace Mega.Tests.ProductGoals
         //◆ it, so exit 3 is a positive observation rather than a race this case happened to win.
         private const string OwedWaitSeconds = "30";
         private const string ReadyWaitSeconds = "30";
-        //◆ COMMAND-LINE: --mega-recover takes EXECUTION ACTIVATION and no idle argument, so the worker it
-        //◆ launches lingers on its documented 60 s operational default; this watch bound lets that worker
-        //◆ reclaim, finalize, publish and then end by itself.
+        //◆ Contract.Interface___RuntimeCommandLine.md: --mega-recover takes EXECUTION ACTIVATION and no idle argument,
+        //◆ so the worker it launches lingers on its documented 60 s operational default; this watch bound lets that
+        //◆ worker reclaim, finalize, publish and then end by itself.
         private const int RecoveryWatchMs = 180000;
 
         //◆ This case's own waits. Each one bounds a positively observed rendezvous, never a scheduling guess.

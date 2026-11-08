@@ -804,8 +804,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ The requested failure extent is what the record must show (REQ-027, PRODUCT:732): capture records it
-        //◆ whole and makes every uncovered part visible instead of narrowing it or dropping the window.
+        //◆ The requested failure extent is what the record must show (REQ-027; Contract.Behavior___Product.md Bounds):
+        //◆ capture records it whole and makes every uncovered part visible instead of narrowing it or dropping the
+        //◆ window.
         //◇ The pure rule expressly assumes no capture start, and the pool already preserves the request while
         //◇ declaring what it could not borrow, so clipping here would relocate that rule and hide the missing
         //◇ interval.

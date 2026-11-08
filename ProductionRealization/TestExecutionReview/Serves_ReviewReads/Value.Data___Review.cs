@@ -193,8 +193,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
     //◆  alone is never a cross-stream address — each stream keeps its own independent sequence space starting
     //◆  from the same zero, so an Evidence diagnostics row and a Commands row can share one Position value while
     //◆  naming two different frames. Stream is the one field that keeps that pair honest.
-    //◇ FORMAT-JSON-V2 and this row's own human-label/source-field rendering belong to the separate RuntimeOutput
-    //◇ owner (05); this field only carries the typed (stream, position) coordinate, never its rendering.
+    //◇ Contract.Format___OfflineReviewJson.md and this row's own human-label/source-field rendering belong to the
+    //◇ separate RuntimeOutput owner (05); this field only carries the typed (stream, position) coordinate, never its
+    //◇ rendering.
     public sealed class TimelineEntry
     {
         public TimelineEntry(

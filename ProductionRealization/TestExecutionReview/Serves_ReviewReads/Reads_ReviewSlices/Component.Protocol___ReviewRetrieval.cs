@@ -24,8 +24,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         private const int SeriesView = 2;
         //◆ An artifact lookup returns no page and mints no continuation, so its fold names no paging view at all.
         private const int NoPagedView = -1;
-        //◆ FORMAT-JSON-V2: the overview carries the first bounded failure page of at most twenty rows, and its own
-        //◆ total and continuation disclose the rest; a full page never means the complete case.
+        //◆ Contract.Format___OfflineReviewJson.md: the overview carries the first bounded failure page of at most
+        //◆ twenty rows, and its own total and continuation disclose the rest; a full page never means the complete
+        //◆ case.
         private const int OverviewFailurePage = 20;
 
         private readonly StorageRoot readRoot;
@@ -418,8 +419,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             }
         }
 
-        //◆ FORMAT-JSON-V2: Final selects the accepted Finalized row's exact Commands prefix and that row's fixed
-        //◆ Evidence prefix; a live view labels itself nonfinal over one actual observed pair.
+        //◆ Contract.Format___OfflineReviewJson.md: Final selects the accepted Finalized row's exact Commands prefix and
+        //◆ that row's fixed Evidence prefix; a live view labels itself nonfinal over one actual observed pair.
         //◆ The finalized selection also carries the record's own current Commands prefix as its operational bound,
         //◆  because the operational tail the record appends after that boundary -- the publication reports this
         //◆  execution exists to produce -- lies past it and is otherwise unreachable to every reader. The stable

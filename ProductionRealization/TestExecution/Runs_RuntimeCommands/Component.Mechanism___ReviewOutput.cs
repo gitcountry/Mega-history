@@ -21,8 +21,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal sealed class ReviewOutput : IReviewOutput
     {
-        //◆ JSON output is ASCII-safe by construction (FORMAT-JSON-V2.md), so UTF8 encoding of the text this
-        //◆ owner builds never differs from its ASCII bytes; this is the one native transfer encoding.
+        //◆ JSON output is ASCII-safe by construction (Contract.Format___OfflineReviewJson.md), so UTF8 encoding of the
+        //◆ text this owner builds never differs from its ASCII bytes; this is the one native transfer encoding.
         private static readonly UTF8Encoding Utf8NoBom = new UTF8Encoding(false, true);
         private readonly IOperatorOutputFile _destination;
         private readonly string _stageRoot;
@@ -138,8 +138,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             else WriteEvidenceText(request, answer, outputPath, written, exit);
         }
 
-        //◇ FinalWait's report grammar is fixed by COMMAND-LINE.md's exit table, not FORMAT-JSON-V2's view
-        //◇ schema, so it renders the same fixed text whatever format was requested.
+        //◇ FinalWait's report grammar is fixed by Contract.Interface___RuntimeCommandLine.md's exit table, not
+        //◇ Contract.Format___OfflineReviewJson.md's view schema, so it renders the same fixed text whatever format was
+        //◇ requested.
         public void FinalWait(FinalWaitRequest request, FinalWaitAnswer answer)
         {
             if (_stage == null || answer == null) return;
@@ -807,8 +808,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 }
             }
             Emit("traversalComplete: " + (answer.TraversalComplete ? "true" : "false") + "\n");
-            //◆ The COMMAND-LINE --after grammar: "1:" or "0:" for CleanSoFar, then the exact AfterFolder,
-            //◆ code-unit for code-unit, so this printed line is itself a valid copyable token.
+            //◆ The Contract.Interface___RuntimeCommandLine.md --after grammar: "1:" or "0:" for CleanSoFar, then the
+            //◆ exact AfterFolder, code-unit for code-unit, so this printed line is itself a valid copyable token.
             if (answer.After == null) Emit("after: none\n");
             else Emit("after: " + (answer.After.CleanSoFar ? "1:" : "0:") + (answer.After.AfterFolder ?? "") + "\n");
             if (!answer.UnreadableFolders.IsDefault)
