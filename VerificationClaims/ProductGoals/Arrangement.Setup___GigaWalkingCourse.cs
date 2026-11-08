@@ -376,21 +376,6 @@ namespace Mega.Tests.ProductGoals
                 return reader.ReadToEnd();
         }
 
-        //◆ One recording command actually ran to its own normal completion; a command the course never
-        //◆  reached is not completed, so an unreached read never counts as a recorded observation.
-        private static bool Completed(CommandRun run)
-        {
-            return run != null && run.Launch.NormalCompletion && run.Launch.ExitCode == 0;
-        }
-
-        //◆ The compact echo of the two end answers this course recorded, each verbatim and unclassified,
-        //◆  so GIGA's captured output carries what was observed without this file judging it.
-        private static string Summary(SlimRun run, int rows)
-        {
-            if (run.Answers.Length < rows + 4) return "unreached (" + Number(run.Answers.Length) + " recorded answers)";
-            return run.Answers[rows + 2].Split('\r', '\n')[0] + " | retirement answer " + run.Answers[rows + 3];
-        }
-
         //◆ Precondition: GIGA's two arguments are this course's own application. The run identity is
         //◆  GIGA's own pattern, and the URI is exactly the walking-green OR walking-soft application URI its
         //◆  launcher builds for this identity (both map to readyDelayMs=0; walking-delay's own nonzero delay is
@@ -616,11 +601,6 @@ namespace Mega.Tests.ProductGoals
         private static string Css(string testId)
         {
             return "[data-testid='" + testId + "']";
-        }
-
-        private static string Read(CommandRun run)
-        {
-            return (run.Launch.RootExitEstablished ? Number(run.Launch.ExitCode) : "unknown") + " " + Said(run.Launch.NormalCompletion);
         }
 
         private static string Said(bool fact)
