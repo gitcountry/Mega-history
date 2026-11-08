@@ -127,9 +127,10 @@ namespace Mega.Tests.ProductGoals
         //◇ smallest value the setting admitted, no traversal completed within the observed bound, the worker was
         //◇ still running when its own Job closed, and the folders it never reached stood exactly as they were.
         //◇ That budget is now the program's own internal value, so no Product arrangement can vary it and the
-        //◇ comparison is unrepresentable here. The LAW is unchanged and is owed at the dispatcher's own scope:
-        //◇ one focused case in Assertion.Unit___BoundedWorkDispatch, a controlled cut too small to finish a pass
-        //◇ followed by a healthy pass that does, with nothing settled beyond what the cut pass actually reached.
+        //◇ comparison is unrepresentable here. The LAW is unchanged and now exists at the dispatcher's own
+        //◇ scope: the focused case RunDispatch_StopsAtAGenuinelyLapsedCut_AndAFreshCutOverTheSamePageThenProgresses
+        //◇ in Assertion.Unit___BoundedWorkDispatch, a controlled cut too small to finish a pass followed by a
+        //◇ healthy pass that does, with nothing settled beyond what the cut pass actually reached.
         //◇ That file and WorkDispatch/RunDispatchRequest are P09's; this note is the explicit map, and this
         //◇ removal's acceptance depends on P09's reviewed proof of that equivalent, never on a compile.
         //◇ Its comparative caveats carry over and must not be softened: the small value's status is comparative,
