@@ -120,19 +120,12 @@ namespace Mega.Tests.ProductGoals
         //◇ CAPABILITY REMOVED, law relocated - RecoverAcceptedEvidence_BoundsOneDispatchPassByItsConfiguredBudget_
         //◇ WhenOnlyThatValueDecidesWhetherOneTraversalCompletes is retired from Product scope here, and nothing
         //◇ weaker stands in for it. Its whole subject WAS the public configurability of the reconciliation pass
-        //◇ budget: it ran two shared workers over one root of 2000 ordinary folders, both under the same frozen
-        //◇ zero IDLE_MS so the stopping rule was pinned to "stop on the first complete quiet census", differing
-        //◇ in exactly one input - the accepted budget. With a value a traversal finishes inside, the worker
-        //◇ completed one pass, certified the root quiet and exited 0 in LESS than one of those budgets; with the
-        //◇ smallest value the setting admitted, no traversal completed within the observed bound, the worker was
-        //◇ still running when its own Job closed, and the folders it never reached stood exactly as they were.
-        //◇ That budget is now the program's own internal value, so no Product arrangement can vary it and the
-        //◇ comparison is unrepresentable here. The LAW is unchanged and now exists at the dispatcher's own
-        //◇ scope: the focused case RunDispatch_StopsAtAGenuinelyLapsedCut_AndAFreshCutOverTheSamePageThenProgresses
-        //◇ in Assertion.Unit___BoundedWorkDispatch, a controlled cut too small to finish a pass followed by a
+        //◇ budget, which is now the program's own internal value, so no Product arrangement can vary it and the
+        //◇ comparison is unrepresentable here.
+        //◇ The LAW is unchanged and now exists at the dispatcher's own scope: the focused case
+        //◇ RunDispatch_StopsAtAGenuinelyLapsedCut_AndAFreshCutOverTheSamePageThenProgresses in
+        //◇ Assertion.Unit___BoundedWorkDispatch, a controlled cut too small to finish a pass followed by a
         //◇ healthy pass that does, with nothing settled beyond what the cut pass actually reached.
-        //◇ That file and WorkDispatch/RunDispatchRequest are P09's; this note is the explicit map, and this
-        //◇ removal's acceptance depends on P09's reviewed proof of that equivalent, never on a compile.
         //◇ Its comparative caveats carry over and must not be softened: the small value's status is comparative,
         //◇ not a platform guarantee; a platform that ever finishes a pass inside it must make that case FAIL
         //◇ rather than be weakened or retried; a bounded observation says a worker was still running at a bound,
