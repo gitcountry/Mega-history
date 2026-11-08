@@ -106,4 +106,4 @@ The owner's clean architecture/test requirements need trustworthy names/roles/di
 
 ## Deleted groups
 
-Enforces_SingleExecutionWriter, Maintains_ExecutionRecord old persistence, Maintains_EvidenceInventory and Publishes_SealedReviewBundles do not get new 'best art' wrappers to preserve them. Their required guarantees are assigned above. The direct330-reference/96-consumer cutover inventory is temporary change evidence, not a permanent ownership map.
+Enforces_SingleExecutionWriter, Maintains_ExecutionRecord old persistence, Maintains_EvidenceInventory and Publishes_SealedReviewBundles do not get new 'best art' wrappers to preserve them. Their required guarantees are assigned above.
