@@ -103,7 +103,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆   Refused, Unavailable, Expired and Cancelled from the course's own Open are reported as themselves.
         //◆   Expired or Cancelled before the course was taken means nothing was taken and nothing opened.
         //◆   Unavailable carrying a NAMED owed set is that obligation still owed and NOT advanceable by any
-        //◆    later pass of this worker: it waits on an input only a producer records (ROOT-HOST392/393).
+        //◆    later pass of this worker: it waits on an input only a producer records.
         //◆ NativeCustodyOwed is true from the moment this execution's course is retained until a Close has
         //◆  actually observed both streams closed, so a failed Open still leaves its custody disclosed.
         //◆ Settled means this execution's facts are reconciled, finalized and published. Pending names the one
@@ -2218,9 +2218,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 ? RefusalName(result.Refusal) : QualificationName(result.Status);
         }
 
-        //◆ The completeness inputs, every one of them read from this execution's own frozen activation policy
-        //◆  and the two folds this pass already performed. Nothing here is inferred from an absence: an
-        //◆  unestablished count or closure stays null so the shared assessor decides it.
+        //◆ The completeness inputs: every row from this execution's own frozen activation policy and the two
+        //◆  folds this pass performed, plus two facts THIS caller states — sources complete and finalized —
+        //◆  because both walks reached their accepted end and this assessment is only ever taken to decide a
+        //◆  finalization. Nothing is inferred from an absence: an unestablished count or closure stays null so
+        //◆  the shared assessor decides it.
         private static CompletenessFacts Facts(ActivationSnapshot activation, FoldedEvidence evidence,
             FoldedCommands folded, ImmutableArray<VideoJob> jobs)
         {

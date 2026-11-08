@@ -253,7 +253,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  B1's.
         //◇ A browser-side close would end the connection in a way this file cannot tell from a crash.
         //◆ retiredScope and retired are the caller's relayed owned-process answer, or null — see this
-        //◆  interface's own Retire for the two evidence routes and their refused substitutes. They change
+        //◆  interface's own Retire for the three evidence routes and their refused substitutes. They change
         //◆  nothing below: every SDK stop, disconnect, quiet join and callback count is reached exactly as it
         //◆  is without them.
         public ProviderCloseOutcome Retire(OwnedScope retiredScope, RetireOwnedResult retired, MonotonicCut cut, CancellationToken cancellation)
@@ -1512,7 +1512,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         }
 
         //◆ Done only when this provider started no driver, or the exact registered driver's exit was
-        //◆  observed, by either of ScopeRetiredTheDriver's two routes, or — for a driver this provider
+        //◆  observed, by either of its two routes — this provider's own pin release below, or the relayed fact
+        //◆  ScopeRetiredTheDriver decides — or, for a driver this provider
         //◆  authenticated and B1 did not adopt — by its own retained pin below. The observation is latched, so a
         //◆  later retry does not turn an established exit back into an unknown one.
         //◆ The relayed fact is read before this provider's own pin release because the two are the same
@@ -3247,7 +3248,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
 
             //◆ best effort, never throwing: reports a frame message that could not be completed as a
-            //◆  provider Degradation (see OnCastMessage). With no session there is nothing to name, so nothing is
+            //◆  provider Degradation (see OnCastFrame). With no session there is nothing to name, so nothing is
             //◆  reported.
             private void ReportUnprocessedFrame(SessionRef session, bool handedToIngress)
             {
