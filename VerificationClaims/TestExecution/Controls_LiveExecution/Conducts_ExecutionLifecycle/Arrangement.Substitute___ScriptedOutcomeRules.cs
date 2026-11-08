@@ -40,9 +40,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             return _decisions.Count > 0 ? _decisions.Dequeue() : StandingDecision;
         }
 
-        public bool HasSupportedFailure(OutcomeFacts facts)
-        { throw new NotSupportedException("The lifecycle never classifies a supported failure itself."); }
-
         //◆ A faithful passive mapping of the accepted fact's OWN fields, so these cases can observe what this
         //◆ unit does with a projection without this double inventing one. It reads only what the fact already
         //◆ carries: no classification is decided, no stage or result is chosen, no session or observation time
