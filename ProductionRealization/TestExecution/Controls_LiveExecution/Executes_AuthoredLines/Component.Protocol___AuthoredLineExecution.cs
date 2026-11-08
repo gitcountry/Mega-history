@@ -113,9 +113,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             if (standing == LineReplayStanding.Conflict)
                 return Answer(LineStatus.Refused, "this request id already answered a different authored line");
 
-            //◆ The one current request is frozen before its first admission submit, so a matching re-ask re-drives
-            //◆ that same proposal and its own owed facts and then presents their actual answer. It never allocates
-            //◆ another sequence, prepares against newer ambient values, restamps a cut or dispatches again.
             LineReplayStanding pendingStanding = _state.ReadPendingRequest(binding, requestId, line);
             if (pendingStanding == LineReplayStanding.Conflict)
                 return Answer(LineStatus.Refused, "this request id is pending for a different authored line");
