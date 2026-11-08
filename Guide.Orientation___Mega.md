@@ -38,16 +38,16 @@ Final unchanged-candidate reviews, the combined media/process/performance and 18
 
 The current task supplies authorization and the exact workspace and starting freeze. Saved instructions and passing checks do not authorize implementation.
 
-**How this repo differs:** the source program is the Blueprint — ownership paths, names and file roles, types, offered/required declarations, composition and project references. Join tests make selected semantic obligations executable; they do not replace the full contract. [Source comments](CONVENTIONS.md#source-comments-specification-and-rationale) carry the binding rules or nonobvious rationale that the rest of the Blueprint cannot express.
+**How this repo differs:** the source program is the Blueprint — ownership paths, names and file roles, types, offered/required declarations, composition and project references. Join tests make selected semantic obligations executable; they do not replace the full contract. [Source comments](Guide.Rules___SourceAndTests.md#source-comments-specification-and-rationale) carry the binding rules or nonobvious rationale that the rest of the Blueprint cannot express.
 
 Start here, then read only the relevant authorities:
 
 | Need | Source |
 |---|---|
 | What Mega must do | [Contract.Behavior___Product.md](Contract.Behavior___Product.md), then the reached operation contracts and their specification in source |
-| Where code belongs and what it may use | [CONVENTIONS.md](CONVENTIONS.md), source ownership/exclusions, actual project references and [CHECKS.md](CHECKS.md) |
+| Where code belongs and what it may use | [Guide.Rules___SourceAndTests.md](Guide.Rules___SourceAndTests.md), source ownership/exclusions and actual project references |
 | What a test may claim, share and run | [Test design standards](BUILD-PLAYBOOK.md#test-design-standards), the owed case intent in each test home and [behavior research](#research-inputs) |
-| Why the necessary design is sufficient | [Engineering basis and minimal sufficiency](BUILD-PLAYBOOK.md#engineering-basis-and-minimal-sufficiency), with per-file applicability in CONVENTIONS |
+| Why the necessary design is sufficient | [Engineering basis and minimal sufficiency](BUILD-PLAYBOOK.md#engineering-basis-and-minimal-sufficiency), with per-file applicability in [Source comments](Guide.Rules___SourceAndTests.md#source-comments-specification-and-rationale) |
 | How work advances and is reviewed | [BUILD-PLAYBOOK.md](BUILD-PLAYBOOK.md) |
 | Actual local commands and proof limits | [COMMAND-ROUTE.md](DevelopmentPractice/COMMAND-ROUTE.md) |
 
@@ -87,10 +87,10 @@ The exact-input statements above describe bootstrap commit `bcdd95b8f8b451fd6f90
 The naming revision renamed `guard` to `ArchitectureChecks`, `tools` to `BuildVerification`,
 `Support` to `SharedPrimitives`, and `Facilities` to `TestFacilities` (`TimeControl` to
 `Controls_TestTime`, `ProcessControl` to `Controls_TestProcesses`). Responsibility paths and their
-projects follow the current [conventions](CONVENTIONS.md); Git retains the original formation inputs.
+projects follow the current [rules](Guide.Rules___SourceAndTests.md#files-and-roots); Git retains the original formation inputs.
 No production behavior or test oracle was imported or implemented by this naming revision.
 
-Later, each Markdown page was given one job and a `Family.Role___Concept` name, as source files are. The repository front page, `DevelopmentPractice/START.md` and the `CLAUDE.md`/`AGENTS.md` pointers became this page; `PRODUCT.md`, `COMMAND-LINE.md`, `JENKINS-EVIDENCE.md`, `FORMAT-JSON-V2.md` and `SETTINGS-FILE-V1.md` became the five `Contract.*` pages. No product promise changed with a name.
+Later, each Markdown page was given one job and a `Family.Role___Concept` name, as source files are. The repository front page, `DevelopmentPractice/START.md` and the `CLAUDE.md`/`AGENTS.md` pointers became this page; `PRODUCT.md`, `COMMAND-LINE.md`, `JENKINS-EVIDENCE.md`, `FORMAT-JSON-V2.md` and `SETTINGS-FILE-V1.md` became the five `Contract.*` pages; `CONVENTIONS.md` and `CHECKS.md` became `Guide.Rules___SourceAndTests.md`. No product promise changed with a name.
 
 ### Research inputs
 

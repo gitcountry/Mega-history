@@ -9,7 +9,7 @@ Start at [the shared entry](../../../Guide.Orientation___Mega.md#develop-mega). 
 
 ## Core checklist
 
-Scan all seven for changed code, tests, helpers and newly reached code; depth follows risk. When a new producer or consumer reaches an existing seam, the unchanged other side's handling of its values is in scope: trace it or label the join unproved. No mandatory N/A entries or per-test form. CONVENTIONS and BUILD-PLAYBOOK retain the detailed rules.
+Scan all seven for changed code, tests, helpers and newly reached code; depth follows risk. When a new producer or consumer reaches an existing seam, the unchanged other side's handling of its values is in scope: trace it or label the join unproved. No mandatory N/A entries or per-test form. Guide.Rules___SourceAndTests.md and BUILD-PLAYBOOK retain the detailed rules.
 
 | Check | Question to settle |
 |---|---|

@@ -1,6 +1,6 @@
 # Build and review procedure
 
-This is the build and review procedure for this repository. [Contract.Behavior___Product.md](Contract.Behavior___Product.md) owns behavior; source contracts/Blueprint declarations and project references own structure; [CONVENTIONS.md](CONVENTIONS.md), [CHECKS.md](CHECKS.md) and [Test design standards](#test-design-standards) each own their concern. [Guide.Orientation___Mega.md](Guide.Orientation___Mega.md#develop-mega) is the shared entry.
+This is the build and review procedure for this repository. [Contract.Behavior___Product.md](Contract.Behavior___Product.md) owns behavior; source contracts/Blueprint declarations and project references own structure; [Guide.Rules___SourceAndTests.md](Guide.Rules___SourceAndTests.md) and [Test design standards](#test-design-standards) each own their concern. [Guide.Orientation___Mega.md](Guide.Orientation___Mega.md#develop-mega) is the shared entry.
 
 No private chat is required. If an assignment omits a consequential starting identity, requirement, input or permission, establish it from current sources or ask the lead while continuing independent allowed work. Product requirements, source rules and task state each have one owner. Research outside the repository, including earlier rehearsal code, informs a disputed point or a regression; it is never copied in or treated as a certificate.
 
@@ -24,7 +24,7 @@ A second occurrence of a defect class prompts examination of the owning mechanis
 
 ## Engineering basis and minimal sufficiency
 
-Apply these established principles to actual responsibilities. CONVENTIONS owns the per-file header rule; this section holds shared rationale once. File headers state the local application and omitted unnecessary machinery, not copied essays. This is required design guidance, not a certificate that owed bodies or current source already conform.
+Apply these established principles to actual responsibilities. [Source comments](Guide.Rules___SourceAndTests.md#source-comments-specification-and-rationale) owns the per-file header rule; this section holds shared rationale once. File headers state the local application and omitted unnecessary machinery, not copied essays. This is required design guidance, not a certificate that owed bodies or current source already conform.
 
 ### Common basis and review contract
 
@@ -146,7 +146,7 @@ Each owning freeze adjudicates its assigned earlier behavior cases before accept
 
 ## Test design standards
 
-Test and helper comments follow the single role-based header and symbol rule in [CONVENTIONS.md](CONVENTIONS.md#source-comments-specification-and-rationale). The header describes actual scope and necessary technique; a throwing owed Fact is intent, never coverage. No second test-specific comment catalogue applies.
+Test and helper comments follow the single role-based header and symbol rule in [Guide.Rules___SourceAndTests.md](Guide.Rules___SourceAndTests.md#source-comments-specification-and-rationale). The header describes actual scope and necessary technique; a throwing owed Fact is intent, never coverage. No second test-specific comment catalogue applies.
 
 Standards derived from the October21 source-backed review and later rehearsals, reconciled with the current marker and SDK route. They are not executed coverage. The assignment defines the permitted work. Use ordinary source/review/run evidence, with no compulsory per-test checklist, sidecar ledger, new framework or scheduler.
 
