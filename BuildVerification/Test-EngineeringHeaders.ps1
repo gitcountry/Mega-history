@@ -198,6 +198,6 @@ $results = Join-Path $out 'results.json'
 & $Dotnet (Join-Path $harness 'bin/Debug/net10.0/HeaderControls.dll') $out $results 2>&1 | Tee-Object -FilePath (Join-Path $out 'controls.log')
 $exit = $LASTEXITCODE
 if ($exit -ne 0) { throw "Header controls failed; inspect $results" }
-$cases = @(Get-Content -Raw -LiteralPath $results | ConvertFrom-Json)
+$cases = @((Get-Content -Raw -LiteralPath $results | ConvertFrom-Json))
 if ($cases.Count -ne 57 -or @($cases | Where-Object {-not $_.Passed}).Count) { throw 'Missing or failed control result' }
 Write-Output "PASS $($cases.Count) actual-analyzer controls; $results"
