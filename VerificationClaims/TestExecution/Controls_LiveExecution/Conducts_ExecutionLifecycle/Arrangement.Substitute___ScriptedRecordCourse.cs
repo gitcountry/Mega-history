@@ -318,7 +318,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         {
             _sequence++;
             _rows.Add(new RecordedCommand(_sequence, kind, activation, command, lifecycle, terminal, closure,
-                handoff, null, null, null, null));
+                handoff, null, null, null));
         }
 
         private long NextRevision()

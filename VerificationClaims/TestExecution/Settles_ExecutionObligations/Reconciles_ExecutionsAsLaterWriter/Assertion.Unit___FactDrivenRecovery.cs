@@ -2153,9 +2153,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Single(video.Encodes);
 
             var artifactRow = new RecordedEvidence(5, EvidenceFactKind.QualifiedArtifact, null, null, null,
-                null, null, null, null, artifact, null, null);
+                null, null, null, null, artifact, null);
             var completionRow = new RecordedEvidence(6, EvidenceFactKind.JobProgress, null, null, null,
-                null, null, null, completed, null, null, null);
+                null, null, null, completed, null, null);
             Settling(read, JobRow(4, next), artifactRow, completionRow);
             recovery.ReconcileExecution(request, CancellationToken.None);
 
@@ -2728,7 +2728,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 ObservedEffect.None, TerminalDeliveryStanding.None, participant.Role, participant, null,
                 Finding(8000000L), null, null, OwnClosureScope.None, null, null, 1L);
             return new RecordedCommand(sequence, CommandFactKind.Lifecycle, null, null, fact, null, null, null,
-                null, null, null, null);
+                null, null, null);
         }
 
         //◆ One Commands row carrying an actual authored fact verbatim, so a convergence case folds back exactly
@@ -2736,7 +2736,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         private static RecordedCommand LifecycleRow(long sequence, LifecycleFact fact)
         {
             return new RecordedCommand(sequence, CommandFactKind.Lifecycle, null, null, fact, null, null, null,
-                null, null, null, null);
+                null, null, null);
         }
 
         //◆ One reading in the HOST reader's own clock domain, deliberately not this worker's, so a case can
@@ -2976,7 +2976,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 "profile-digest", null, null, false, null, ImmutableArray<FrameReference>.Empty,
                 ImmutableArray<MissingExtent>.Empty);
             return new RecordedEvidence(sequence, EvidenceFactKind.Window, null, window, null, null, null, null,
-                null, null, null, null);
+                null, null, null);
         }
 
         //◆ One accepted window with its own promised frames, which is what makes a reclamation decidable: an
@@ -2989,7 +2989,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 null, null, false, null, ImmutableArray.Create(frames),
                 ImmutableArray<MissingExtent>.Empty);
             return new RecordedEvidence(sequence, EvidenceFactKind.Window, null, window, null, null, null, null,
-                null, null, null, null);
+                null, null, null);
         }
 
         private static RecordedEvidence CaptureClosedRow(long sequence, ImmutableArray<string> windowIds)
@@ -2997,13 +2997,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var closed = new CaptureClosure("capture-01", 1, null, CaptureClosureReason.Ended, windowIds,
                 ImmutableArray<string>.Empty, ImmutableArray<string>.Empty);
             return new RecordedEvidence(sequence, EvidenceFactKind.CaptureClosed, closed, null, null, null, null,
-                null, null, null, null, null);
+                null, null, null, null);
         }
 
         private static RecordedEvidence GapRow(long sequence, GapFact gap)
         {
             return new RecordedEvidence(sequence, EvidenceFactKind.Gap, null, null, null, null, gap, null,
-                null, null, null, null);
+                null, null, null);
         }
 
         //◆ One real gap row of its own named shape, independent of any encoder selection: no field this case
@@ -3032,7 +3032,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         private static RecordedEvidence JobRow(long sequence, VideoJob job)
         {
             return new RecordedEvidence(sequence, EvidenceFactKind.Job, null, null, null, null, null, job,
-                null, null, null, null);
+                null, null, null);
         }
 
         private static VideoJob Job(string jobId)
@@ -3159,7 +3159,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var progress = new JobProgress(jobId, attemptId, standing, null, null, "its own original reason",
                 output, null);
             return new RecordedEvidence(sequence, EvidenceFactKind.JobProgress, null, null, null, null, null, null,
-                progress, null, null, null);
+                progress, null, null);
         }
 
         //◆ One session-diagnostics row of this execution's own Evidence prefix, carrying that observer's own
@@ -3171,7 +3171,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var seen = new UnassignedDiagnostics(identity, Session("session-1", 1),
                 ImmutableArray.Create(held), DiagnosticsCollection.Observed, diagnostics, 0, 0, true, 1, null);
             return new RecordedEvidence(sequence, EvidenceFactKind.SessionDiagnostics, null, null, null, null,
-                null, null, null, null, null, null, seen);
+                null, null, null, null, null, seen);
         }
 
         //◆ One observed input absence this execution's prefix already records, so a frame it names is no longer
@@ -3181,7 +3181,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var absence = new InputAbsence(frameId, "frames/" + frameId + ".jpg", jobId, Disposition.Absent,
                 "removed after its own accepted completion", null);
             return new RecordedEvidence(sequence, EvidenceFactKind.InputAbsence, null, null, null, null, null,
-                null, null, null, absence, null);
+                null, null, null, absence);
         }
 
         //◆ One qualified artifact row of this execution's own Evidence prefix, under its own admitted rule and
@@ -3192,7 +3192,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var artifact = new QualifiedArtifact(artifactId, jobId, null, representation, ruleId, relativePath,
                 PublishedBytes(), "source-digest", null);
             return new RecordedEvidence(sequence, EvidenceFactKind.QualifiedArtifact, null, null, null, null, null,
-                null, null, artifact, null, null);
+                null, null, artifact, null);
         }
 
         //◆ One recorded recording closure of this execution's own Commands prefix, as its own producer or an
@@ -3201,7 +3201,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         {
             var closure = new RecordingClosure(identity, new TerminalBasis(BasisKind.Lifecycle, "cause-1"), null);
             return new RecordedCommand(sequence, CommandFactKind.RecordingClosed, null, null, null, null, closure,
-                null, null, null, null, null);
+                null, null, null, null);
         }
 
         //◆ The ONE coherent prior world a lost configured-rename reply actually leaves behind, stated across
@@ -3258,7 +3258,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         {
             var still = new StillFact(stillId, null, null, Frame(frameId));
             return new RecordedEvidence(sequence, EvidenceFactKind.Still, null, null, still, null, null, null,
-                null, null, null, null);
+                null, null, null);
         }
 
         private static RecordedCommand FinalizedRow(long sequence, string identity)
@@ -3266,7 +3266,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var finalized = new FinalizedFact(identity, new TerminalBasis(BasisKind.Lifecycle, "cause-1"), null,
                 EvidenceCompleteness.Complete, ObservedEffect.Unknown, null);
             return new RecordedCommand(sequence, CommandFactKind.Finalized, null, null, null, null, null, null,
-                null, finalized, null, null);
+                finalized, null, null);
         }
 
         private static RecordedCommand PublicationRow(long sequence, PublicationScope scope,
@@ -3275,7 +3275,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var publication = new PublicationFact("recovered-published-exec-01", null, null, scope, Destination,
                 standing, "its own recorded standing", null);
             return new RecordedCommand(sequence, CommandFactKind.Publication, null, null, null, null, null, null,
-                null, null, publication, null);
+                null, publication, null);
         }
 
         private static FrameReference Frame(string frameId)
@@ -3305,7 +3305,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         {
             CommandFactKind kind = fact.Stage == CommandStage.Uncertain ? CommandFactKind.Uncertainty
                 : fact.Result != null ? CommandFactKind.Result : CommandFactKind.Admission;
-            return new RecordedCommand(sequence, kind, null, fact, null, null, null, null, null, null, null, null);
+            return new RecordedCommand(sequence, kind, null, fact, null, null, null, null, null, null, null);
         }
 
         //◆ One recorded lifecycle row, naming a command or naming none, with the terminal latched on it where
@@ -3317,7 +3317,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 BoundaryObservationKind.None, ObservedEffect.None, TerminalDeliveryStanding.None, null, null,
                 named, null, null, null, OwnClosureScope.None, null, null, 1L);
             return new RecordedCommand(sequence, CommandFactKind.Lifecycle, null, null, fact, terminal, null, null,
-                null, null, null, null);
+                null, null, null);
         }
 
         //◆ One accepted terminal of this execution, elected FROM the cause it names. A real terminal's basis

@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using System.Threading;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Computes_ValueDigests;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.TestExecution.Keeps_ExecutionFacts;
@@ -153,7 +154,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     if (taken <= 0) return ChangedLength(filled);
                     filled += taken;
                 }
-                digest = Sha256Hex(bytes);
+                digest = HexText.Sha256Of(bytes);
             }
             else
             {
@@ -176,7 +177,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                         scanned += taken;
                     }
                     sha.TransformFinalBlock(block, 0, 0);
-                    digest = Hex(sha.Hash);
+                    digest = HexText.Of(sha.Hash);
                 }
             }
             before = End(cut, cancellation);
@@ -318,28 +319,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             catch (NotSupportedException) { return false; }
             catch (PathTooLongException) { return false; }
             catch (System.Security.SecurityException) { return false; }
-        }
-
-        private static string Sha256Hex(byte[] bytes)
-        {
-            byte[] hash;
-            using (var sha = new SHA256Managed())
-            {
-                hash = sha.ComputeHash(bytes);
-            }
-            return Hex(hash);
-        }
-
-        private static string Hex(byte[] hash)
-        {
-            const string Digits = "0123456789abcdef";
-            char[] hex = new char[hash.Length * 2];
-            for (int i = 0; i < hash.Length; i++)
-            {
-                hex[2 * i] = Digits[hash[i] >> 4];
-                hex[2 * i + 1] = Digits[hash[i] & 0xF];
-            }
-            return new string(hex);
         }
 
         private CutEnd End(MonotonicCut cut, CancellationToken cancellation)
