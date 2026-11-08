@@ -289,9 +289,10 @@ public static class JobLaunch
         finally { LocalFree(list); }
     }
 
-    //◆ The standard Windows argument quoting that CommandLineToArgvW and the CLR invert exactly. The one home
-    //◆  for it, except Assertion.Product___GigaWalkingCourse.cs's own byte-identical copy: Invoke-JenkinsCampaign.ps1
-    //◆  hashes that file as the Jenkins oracle, so its bytes are evidence identity, not a duplicate to fold in here.
+    //◆ The standard Windows argument quoting that CommandLineToArgvW and the CLR invert exactly.
+    //◆ Assertion.Product___GigaWalkingCourse.cs keeps its own copy of this body deliberately:
+    //◆  Invoke-JenkinsCampaign.ps1 -Course Giga hashes that file as the Jenkins oracle, so its bytes are
+    //◆  evidence identity rather than a duplicate to fold in here.
     public static string Quote(string argument)
     {
         if (argument.Length > 0 && argument.IndexOfAny(new[] { ' ', '\t', '"' }) < 0) return argument;
