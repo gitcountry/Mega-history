@@ -211,10 +211,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
         }
 
-        //◆ A passive copy of exactly the extents this owner holds right now, in hold order: what an
-        //◆  execution-level boundary may draw physical context from. It is a read of the same retained
-        //◆  protections commands already own, so no second collection tracks them and the frozen MaxWindows
-        //◆  the pool enforces bounds this copy too. Empty is an actual answer of none.
+        //◆ A passive copy of the extents this owner retains right now, in hold order: what an execution-level
+        //◆  boundary may draw physical context from. A Start retains its row before the pool answers it, and a
+        //◆  refusal drops that row again afterward, so this copy's presence alone is not proof the pool ever
+        //◆  accepted that extent. Empty is an actual answer of none.
         internal ImmutableArray<ProtectionSpec> HeldProtections()
         {
             lock (_gate)
