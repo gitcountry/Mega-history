@@ -602,8 +602,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             internal string JobId { get; }
             internal string AttemptId { get; }
             internal string Scratch { get; }
-            //◆ The exact facts this attempt authored and has not had acknowledged, held as authored so a retry
-            //◆  submits the same payload under the same identity instead of a newer instant.
             internal QualifiedArtifact Artifact { get; }
             internal JobProgress Completion { get; }
         }
@@ -646,12 +644,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             //◆  streams are two separate native readers: one owed close never stands for the other's.
             //◇ Held opaquely and never called here, exactly as the evidence cursor is.
             internal ICommandFactReader CommandCursor { get; }
-            //◆ The standing of the one native open this course accepted, so a later pass resumes it.
             internal RecordOpenAnswer Opened { get; }
             //◆ The one media attempt key this course still holds, or none.
             internal MediaAttempt Attempt { get; }
-            //◆ The observation this course's own recording closure was first authored with, held until that
-            //◆  closure is acknowledged so a same-tenure retry submits the identical payload.
             internal ObservationTime Closure { get; }
             internal RecordPrefix CleanupPrefix { get; }
             internal bool Withheld { get; }
