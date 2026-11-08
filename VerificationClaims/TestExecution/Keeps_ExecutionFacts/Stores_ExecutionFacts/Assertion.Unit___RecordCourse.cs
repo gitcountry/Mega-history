@@ -2117,9 +2117,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A job definition persists after the capture it unions has closed, keeps all six of its supplied fields
-        //◆ verbatim through close and reopen, converges on its own key for an exact retry without adding a row, and
-        //◆ conflicts on a changed payload. The persisted definition is the whole record of owed background video:
         private static void OpenRecovery(RecordCourseArrangement arrangement, ref IRecordControl control,
             out IRecordCommands commands, out IRecordCapture capture, out IRecordWork work, out IRecordRead read)
         {
@@ -2130,6 +2127,9 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 arrangement.Cut(), CancellationToken.None).Status);
         }
 
+        //◆ A job definition persists after the capture it unions has closed, keeps all six of its supplied fields
+        //◆ verbatim through close and reopen, converges on its own key for an exact retry without adding a row, and
+        //◆ conflicts on a changed payload. The persisted definition is the whole record of owed background video:
         //◆ no pending marker accompanies it.
         //◇ Every field is authored by this case, including the canonical identity and window set, because the pure
         //◇ window-union rule owns those and Record only preserves them. Nothing here expects Record to have
