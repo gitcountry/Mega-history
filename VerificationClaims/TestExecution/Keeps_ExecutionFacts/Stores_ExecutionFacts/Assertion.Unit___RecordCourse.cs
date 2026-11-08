@@ -1175,12 +1175,9 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Committed, bound.Status);
                 Assert.NotNull(bound.Prefix);
                 Assert.Equal(RecordStream.Commands, bound.Prefix.Stream);
-                //◆ Independently counted committed Commands rows after the Commands stream head (seq0): Activate(1),
-                //◆ Admit(2), RecordLifecycle("life-1")(3), BindHandoff("handoff-1")(4). Every repeat or refused
-                //◆ call above (life-1 retry, life-2 foreign, the wrong-Evidence handoff) converges or is refused
-                //◆ before WriteRow and appends nothing. The committed RecordSample and RecordSessionDiagnostics
-                //◆ rows belong to the Evidence stream, which keeps its own head and its own sequence space, so
-                //◆ they add nothing to this count.
+                //◆ Committed Commands rows after the stream head (seq0): Activate(1), Admit(2),
+                //◆ RecordLifecycle("life-1")(3), BindHandoff("handoff-1")(4); every repeat or refused call above
+                //◆ (life-1 retry, life-2 foreign, the wrong-Evidence handoff) appends nothing.
                 Assert.Equal(4L, bound.Prefix.LastSequence);
 
                 //◆ The writer still holds Commands, so a real origin probe cannot witness a release.
@@ -1999,9 +1996,9 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 arrangement.Retain(reader);
                 EvidencePage page = reader.ReadNext(20, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
                     CancellationToken.None);
-                //◆ Independently counted committed Evidence facts after the head: window-a(1), still-a(2), gap-a(3),
-                //◆ tick-a(4), capture-1(5), gap-late(6), tick-b(7), tick-c(8). Every refused or converged call in
-                //◆ between appends nothing.
+                //◆ Committed Evidence facts after the head: window-a(1), still-a(2), gap-a(3), tick-a(4),
+                //◆ capture-1(5), gap-late(6), tick-b(7), tick-c(8); every refused or converged call between
+                //◆ appends nothing.
                 Assert.Equal(8, page.Facts.Length);
                 RecordedEvidence stored = page.Facts[4];
                 Assert.Equal(EvidenceFactKind.CaptureClosed, stored.Kind);
@@ -2170,8 +2167,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Committed, defined.Status);
                 Assert.Equal(RecordFault.None, defined.Fault);
                 Assert.Equal(RecordStream.Evidence, defined.Prefix.Stream);
-                //◆ Independently counted committed Evidence facts: window-j1(1), window-j2(2), capture-j(3),
-                //◆ job-1(4), after the Evidence stream head at sequence 0.
+                //◆ Committed Evidence facts after the head (seq0): window-j1(1), window-j2(2), capture-j(3),
+                //◆ job-1(4).
                 Assert.Equal(4L, defined.Prefix.LastSequence);
 
                 //◆ An exact retry converges and adds no row: the accepted sequence does not move.
@@ -2419,10 +2416,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Committed, bound.Status);
                 Assert.Equal(RecordFault.None, bound.Fault);
                 Assert.Equal(RecordStream.Commands, bound.Prefix.Stream);
-                //◆ Independently counted committed Commands rows after the stream head (seq0): Activate(1),
-                //◆ Admit(2), CloseRecording(3), BindHandoff(4). Every refusal above appends nothing, and the
-                //◆ committed RecordSample and RecordSessionDiagnostics belong to the Evidence stream's own
-                //◆ sequence space.
+                //◆ Committed Commands rows after the stream head (seq0): Activate(1), Admit(2), CloseRecording(3),
+                //◆ BindHandoff(4); every refusal above appends nothing.
                 Assert.Equal(4L, bound.Prefix.LastSequence);
 
                 //◆ An exact retry of each converges on its own accepted row, across the closed gate.
@@ -2535,7 +2530,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 FactWriteAnswer firstA = work.RecordProgress(arrangement.Progress(JobId, "attempt-A",
                     JobStanding.Processing, "encoder started", none), arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Committed, firstA.Status);
-                //◆ Independently counted: window-p(1), capture-p(2), the job definition(3), so this lands at 4.
+                //◆ window-p(1), capture-p(2), the job definition(3): this lands at 4.
                 Assert.Equal(4L, firstA.Prefix.LastSequence);
                 FactWriteAnswer secondA = work.RecordProgress(arrangement.Progress(JobId, "attempt-A",
                     JobStanding.Processing, "half the frames muxed", none), arrangement.Cut(),
@@ -2599,10 +2594,9 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     CancellationToken.None).Status);
                 Assert.True(reopened.Close(arrangement.Cut(), CancellationToken.None).EvidenceClosed);
 
-                //◆ Independently counted committed Evidence facts after the head: window-p(1), capture-p(2), the
-                //◆ job definition(3), attempt A's two observations(4,5), attempt B's observation(6), the one
-                //◆ terminal(7) and the post-settlement observation(8). Every retry and conflict above, and every
-                //◆ call after the reopen, appends nothing.
+                //◆ Committed Evidence facts after the head: window-p(1), capture-p(2), the job definition(3),
+                //◆ attempt A's two observations(4,5), attempt B's observation(6), the terminal(7), the
+                //◆ post-settlement observation(8); every retry/conflict and every call after reopen appends nothing.
                 SourceRead sources = reopenedRead.ReadSources(arrangement.Root, arrangement.Binding,
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, sources.Status);
@@ -2764,8 +2758,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 arrangement.Retain(reader);
                 EvidencePage page = reader.ReadNext(30, arrangement.MaximumRowBytes * 16, arrangement.Cut(),
                     CancellationToken.None);
-                //◆ Independently counted: window-q(1), capture-q(2), job-lost(3), job-done(4), still-1(5),
-                //◆ art-q(6), job-lost terminal(7), job-done terminal(8), frame-3(9), tick-q(10).
+                //◆ window-q(1), capture-q(2), job-lost(3), job-done(4), still-1(5), art-q(6), job-lost terminal(7),
+                //◆ job-done terminal(8), frame-3(9), tick-q(10).
                 Assert.Equal(10, page.Facts.Length);
 
                 //◆ The still's unknown reported parts stayed unknown, and no job was invented for it.
@@ -5592,8 +5586,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 FactWriteAnswer settled = work.Finalize(arrangement.Finalized("final-AT", basis, null,
                     EvidenceCompleteness.Owed), arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Committed, settled.Status);
-                //◆ Independently counted committed Commands rows after the head: Activate(1), Admit(2), Result(3),
-                //◆ CloseRecording(4), Finalize(5). Every refusal above appended nothing.
+                //◆ Committed Commands rows after the head: Activate(1), Admit(2), Result(3), CloseRecording(4),
+                //◆ Finalize(5); every refusal above appended nothing.
                 Assert.Equal(5L, settled.Prefix.LastSequence);
                 //◆ Finalizing opened no Evidence stream to find out whether one existed.
                 Assert.False(File.Exists(arrangement.EvidencePath));
@@ -6111,11 +6105,10 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ Review14's chosen challenge, pinned: Finalize's own answer is this stream's acknowledgement of the
-        //◆ submission, not the stable boundary. An exact retry after a Publication row has grown Commands answers
-        //◆ Existing carrying that GROWN current extent, while the stable finalized boundary stays exactly what
-        //◆ ReadSources().FinalizedCommands always was. No behaviour changed here: this pins the ack-prefix meaning
-        //◆ the fixed comment now states.
+        //◆ Finalize's own answer is this stream's acknowledgement of the submission, not the stable boundary. An
+        //◆ exact retry after a Publication row has grown Commands answers Existing carrying that GROWN current
+        //◆ extent, while the stable finalized boundary stays exactly what ReadSources().FinalizedCommands
+        //◆ always was.
         [Fact]
         public void Finalize_ExactRetryAfterPublicationAcksTheCurrentPrefixNotTheStableBoundary()
         {
