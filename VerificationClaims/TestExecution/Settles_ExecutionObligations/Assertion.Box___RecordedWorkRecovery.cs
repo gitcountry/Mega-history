@@ -683,13 +683,17 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 OpenObservation reopen = prepared.Opens[1];
                 Assert.Equal(RecordOpenStatus.Opened, reopen.Status);
                 Assert.Equal(firstOpen.ExecutionId, reopen.ExecutionId);
+                Assert.Equal(released.Commands.SourceId, reopen.Commands.SourceId);
+                Assert.Equal(released.Commands.ChainDigest, reopen.Commands.ChainDigest);
                 Assert.Equal(released.Commands.End, reopen.End);
                 Assert.Equal(released.Commands.LastSequence, reopen.LastSequence);
 
-                Console.WriteLine("replay-probe rows=" + reopen.LastSequence + " bytes=" + reopen.End
+                string measurement = "replay-probe rows=" + reopen.LastSequence + " bytes=" + reopen.End
                     + " open1ms=" + firstOpen.Elapsed.TotalMilliseconds.ToString("F3")
                     + " open2ms(replay)=" + reopen.Elapsed.TotalMilliseconds.ToString("F3")
-                    + " pass3ms(context)=" + passElapsed.TotalMilliseconds.ToString("F3"));
+                    + " pass3ms(context)=" + passElapsed.TotalMilliseconds.ToString("F3");
+                Console.WriteLine(measurement);
+                File.WriteAllText(Path.Combine(Path.GetTempPath(), "g1-replay-measurement.txt"), measurement);
 
                 ReconcileAnswer closed = prepared.Worker.Recovery.Retire(Cut(), CancellationToken.None);
                 retired = true;
@@ -758,7 +762,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 long end = answer.Commands == null ? -1L : answer.Commands.End;
                 long lastSequence = answer.Commands == null ? -1L : answer.Commands.LastSequence;
                 if (binding.ExecutionId == _executionId)
-                    _opens.Add(new OpenObservation(elapsed, answer.Status, binding.ExecutionId, end, lastSequence));
+                    _opens.Add(new OpenObservation(elapsed, answer.Status, binding.ExecutionId, answer.Commands, end, lastSequence));
                 return answer;
             }
 
@@ -770,18 +774,20 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 
         private sealed class OpenObservation
         {
-            internal OpenObservation(TimeSpan elapsed, RecordOpenStatus status, string executionId, long end,
+            internal OpenObservation(TimeSpan elapsed, RecordOpenStatus status, string executionId, RecordPrefix commands, long end,
                 long lastSequence)
             {
                 Elapsed = elapsed;
                 Status = status;
                 ExecutionId = executionId;
+                Commands = commands;
                 End = end;
                 LastSequence = lastSequence;
             }
             internal TimeSpan Elapsed { get; }
             internal RecordOpenStatus Status { get; }
             internal string ExecutionId { get; }
+            internal RecordPrefix Commands { get; }
             internal long End { get; }
             internal long LastSequence { get; }
         }
