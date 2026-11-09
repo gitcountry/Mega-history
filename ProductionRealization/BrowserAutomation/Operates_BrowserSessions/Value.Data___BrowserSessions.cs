@@ -65,7 +65,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public ImmutableArray<DiagnosticEntry> Diagnostics { get; }
         public DiagnosticsCollection DiagnosticsCollection { get; }
         public SessionStatus Status { get; }
-        //◆ True when the supplied operation cut decided expiry at the closing reading.
+        //◆ as EffectFacts.BudgetExpired, decided from this establishment's own supplied cut.
         public bool BudgetExpired { get; }
         public SessionRef Session { get; }
         //◆ exact members established by this attempt, on any status; not proof that no other process
@@ -127,7 +127,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public ImmutableArray<DiagnosticEntry> Diagnostics { get; }
         public DiagnosticsCollection DiagnosticsCollection { get; }
         public SessionEndStatus Status { get; }
-        //◆ True when the supplied operation cut decided expiry at the closing reading.
+        //◆ as EffectFacts.BudgetExpired, decided from this end's own supplied cut.
         public bool BudgetExpired { get; }
         //◆ the provider's own code for the end, as SessionAnswer.ProviderCode; null when it gave none.
         public string ProviderCode { get; }

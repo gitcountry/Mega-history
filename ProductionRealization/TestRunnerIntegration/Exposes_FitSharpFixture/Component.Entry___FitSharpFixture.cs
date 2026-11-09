@@ -16,8 +16,8 @@ namespace Mega.Automation.RunnerIntegration
     //◆ FitNesse pins namespace, class, assembly and member names: Mega.Automation.RunnerIntegration.Mega.
     //◆ Visible refusals/failures throw ArgumentException naming the cause; FitSharp shows it on the row.
     //◆  DoTable is the one exception: it answers a typed code per row and throws only when the whole table is
-    //◆  refused before anything is sent. Every other public member, including the packed row member kept until
-    //◆  its callers migrate, throws as above.
+    //◆  refused before anything is sent. Every other public member, including the packed row member, throws
+    //◆  as above.
     //◇ FitSharp offers no cancellation, so calls forward CancellationToken.None.
     public sealed partial class Mega : IDisposable
     {

@@ -730,7 +730,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ A close request cannot report Retired until its own native reader has ended.
         //◆ Locate this course's own exact configured capacity by probing real writes under a FIXED-WIDTH admission
         //◆  id (never varying the id's own serialized length across probes, which would confound a one-dimensional
         //◆  diagnostic-length boundary), then prove ReadNext both refuses one byte short of that one row and

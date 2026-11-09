@@ -787,15 +787,13 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             return new RecordedEvidence(0, EvidenceFactKind.Gap, null, null, null, null, gap, null, null, null, null, null);
         }
 
-        //◆ RESTORES the original Product law (baf9c6d2:Assertion.Product___ReviewTimeline.cs:641-705,
-        //◆ OfflineReview_RowsRefusesExcessFoldMetadataAndResumesWithinConfiguredLimit) including the duty a
-        //◆ Commands-row relocation could not discriminate: the fold is charged BEFORE the availability filter
-        //◆ decides visibility (ProjectArtifact admits the fold at ReviewRetrieval.cs:681, then Keep applies the
-        //◆ filter at :682-693), so hidden metadata still costs bounded work. Eight real artifact facts exist;
-        //◆ ProjectArtifact always records ArtifactAvailability.Unknown (also asserted above at line 211), and
-        //◆ Unknown() excludes an Unknown item from any non-empty Availability filter before Matches ever runs
-        //◆ (Component.Computation___ReviewSelection.cs:52,71) - so a Retained selection shows none of them, by
-        //◆ the filter alone, never by a small fold happening to starve the page first.
+        //◆ The fold is charged BEFORE the availability filter decides visibility: ProjectArtifact's own
+        //◆ page.Admits call charges the fold, then Keep applies the filter, so hidden metadata still costs
+        //◆ bounded work. Eight real artifact facts exist; ProjectArtifact always records
+        //◆ ArtifactAvailability.Unknown (also asserted in ReadReview_PreservesTimelineIndexJobsTriggersAndGaps's
+        //◆ own Index assertions), and ReviewSelection's own Unknown excludes an Unknown item from any
+        //◆ non-empty Availability filter before Matches ever runs - so a Retained selection shows none of
+        //◆ them, by the filter alone, never by a small fold happening to starve the page first.
         //◇ Three legs over the EXACT SAME bound source and the SAME eight registered rows: a wide fold with
         //◇  no filter proves the eight rows really exist; the SAME wide fold WITH the Retained filter proves
         //◇  the filter alone hides them in one page; only then does fold 3 with that filter prove the hidden

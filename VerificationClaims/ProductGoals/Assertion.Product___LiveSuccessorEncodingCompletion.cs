@@ -208,8 +208,6 @@ namespace Mega.Tests.ProductGoals
                     }
                 }
 
-                //◆ An unattributed conflicting open of the exact frame this case holds arrived and is held
-                //◆  inside CreateFile: the OS fact an RWH oplock break proves, naming no opener.
                 Assert.True(course.AwaitConflictingFrameOpen(ConflictingOpenWait),
                     "no conflicting open of the held frame " + course.HeldFrame + " arrived");
 

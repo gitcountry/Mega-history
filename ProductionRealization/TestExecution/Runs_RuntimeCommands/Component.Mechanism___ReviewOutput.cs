@@ -1107,9 +1107,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 Emit("]");
             }
             Emit(",\"collection\":"); JStr(value.Collection.ToString());
-            //◆ Received/Dropped/DroppedBytes are the observer's own cumulative execution-wide totals at this
-            //◆ exact reading, never this row's own Session and never summed across rows here; CallbacksActing
-            //◆ is a live gauge at this reading, not a cumulative total (Value.Data___CommandResults.cs).
+            //◆ Received/Dropped/DroppedBytes/CallbacksActing: UnassignedDiagnostics's own meaning
+            //◆ (Value.Data___CommandResults.cs).
             Emit(",\"received\":"); JI64(value.Received);
             Emit(",\"dropped\":"); JI64(value.Dropped);
             Emit(",\"droppedBytes\":"); JI64(value.DroppedBytes);
@@ -1136,8 +1135,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Emit(",\"basis\":"); JTerminalBasis(value.Basis);
             Emit("}");
         }
-        //◆ Stream is rendered immediately beside Position: each stream keeps its own independent sequence
-        //◆ space starting from zero, so Position alone is never a cross-stream address (Value.Data___Review.cs).
+        //◆ Position is rendered beside Stream so neither is read alone (TimelineEntry, Value.Data___Review.cs).
         private void JTimelineEntry(TimelineEntry value)
         {
             if (value == null) { Emit("null"); return; }
@@ -1413,9 +1411,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     TimelineEntry entry = answer.Timeline[i];
                     Emit("  timeline: " + entry.Stream.ToString() + "#"
                         + entry.Position.ToString(CultureInfo.InvariantCulture) + "\n");
-                    //◆ Human coverage disclosure for a session-diagnostics row: the observer's own
-                    //◆ cumulative execution-wide totals and current callback gauge at this exact reading,
-                    //◆ never this row's own session total (Value.Data___CommandResults.cs).
+                    //◆ Coverage fields: UnassignedDiagnostics's own meaning (Value.Data___CommandResults.cs).
                     if (entry.Diagnostics != null)
                         Emit("    coverage: received=" + entry.Diagnostics.Received.ToString(CultureInfo.InvariantCulture)
                             + " dropped=" + entry.Diagnostics.Dropped.ToString(CultureInfo.InvariantCulture)

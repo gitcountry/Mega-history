@@ -220,7 +220,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return new RecoveryRoot(obligations.Kick, exit);
         }
         //◆ Read-only root: no writer, encoder, qualification, kick, recovery or owned-process capability is
-        //◆  constructed; the three ReviewReads unit retirements are the capability list ProcessExit joins.
+        //◆  constructed; the three ReviewReads unit retirements, plus output and outputFile themselves, are
+        //◆  the capability list ProcessExit joins.
         public static ReviewRoot CreateReview(RuntimeDeployment deployment, TimeProvider time)
         {
             ExecutionFactsOffer facts = ExecutionFactsBox.Create(time, deployment.Resources.MaximumRowBytes);

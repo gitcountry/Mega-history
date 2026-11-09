@@ -469,7 +469,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             //◆  rather than decode underneath a native owner, or end a tenure this route never took. Ending the
             //◆  attempt while a hold stands would let another job enter and run under THIS job's token - a
             //◆  token granted for this scope, which no admission ever granted that other job.
-            if (session != null || _hold != null || _discardVerdict != null)
+            if (session != null || _hold != null)
             {
                 _slot.Retain(asked, session);
                 return Answer(VideoProcessingStatus.Busy, VideoPendingReason.EncoderBusy);

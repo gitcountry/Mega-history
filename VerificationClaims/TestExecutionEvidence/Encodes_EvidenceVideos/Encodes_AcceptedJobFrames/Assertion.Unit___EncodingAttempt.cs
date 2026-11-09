@@ -1503,8 +1503,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◆  hold and the exact attempt both stay this owner's own, and the next retirement offers that very
         //◆  token again - so a forgotten token can never let a later retirement declare success over a
         //◆  collaborator that is in fact still holding.
-        //◇ As above, the throwing Release is a scripted port-boundary fault and no claim about the real
-        //◇  exclusion mechanism's own close behaviour.
         [Fact]
         public void Retire_EscapedReleaseClaimsNoRetirementAndOffersTheSameHoldAgain()
         {
@@ -1567,9 +1565,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◆  this owner, deliberately not dressed up as a healthy exit or a recoverable state, and this case
         //◆  asserts the limit rather than a resolution. A separate owner is unaffected, which is what keeps the
         //◆  limit this instance's own rather than the unit's.
-        //◇ The throwing Acquire is a scripted fault at that port's own boundary - all its contract permits a
-        //◇  caller to assume, since it promises nothing whatever about a throwing call. It is NOT observed stock
-        //◇  close or acquisition failure, and no claim is made here about the real exclusion mechanism.
         [Fact]
         public void ProcessVideo_EscapedAcquireLeavesAnUnknownTenureThatNeverRetiresOrReacquires()
         {
@@ -1690,7 +1685,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◆  under a standing hold is how another job would enter and run on THIS job's token, which its own
         //◆  admission never granted it for its own scope.
         //◇ The release cases that keep a session cannot reach this route at all, which is why it is its own.
-        //◇ The throwing Release is a scripted port-boundary fault, not observed stock failure.
         [Fact]
         public void ProcessVideo_EscapedReleaseWithNoSessionKeepsTheTokenAndRefusesEveryOtherRoute()
         {

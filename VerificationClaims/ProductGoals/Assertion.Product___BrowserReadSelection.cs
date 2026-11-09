@@ -525,9 +525,8 @@ namespace Mega.Tests.ProductGoals
             AssertPublished(runnerCase, environment, executionId, activationId);
         }
 
-        //◆ "Roster-Row-present" carries two real matches (id= and data-testid=) from page load, so
-        //◆  Appear's own observed count is genuinely 2. "Roster-Row-persistent" is a third, unrelated
-        //◆  element this page never removes, so Gone's own wait against it must really run out its budget.
+        //◆ Two real matches are what make Appear's own observed count genuinely 2; one persistent,
+        //◆  unrelated element is what makes Gone's own wait genuinely run out its budget.
         [Fact]
         public void StockRunner_WaitsForAppearWithMultipleMatches_ThenExpiresOnGoneForAPersistentTarget_WithHealthyRelease()
         {

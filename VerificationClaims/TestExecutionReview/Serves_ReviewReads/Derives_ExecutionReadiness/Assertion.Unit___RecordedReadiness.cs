@@ -108,12 +108,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 localPublication: localPublication, cleanup: cleanup, readRoot: readRoot);
         }
 
-        //◆ A finalized pair read at a root other than the one its binding was persisted for is a portable copy
-        //◆ read without its origin. The origin appends its publication report after the finalized boundary, so a
-        //◆ copy taken at that boundary cannot carry it and its absence says nothing about the origin's own
-        //◆ acknowledgement: that is unestablished acceptance, never this copy's outstanding work. At the origin's
-        //◆ own root the same absence stays truthfully owed, a recorded report stays evidence at either location,
-        //◆ and any other genuinely unsatisfied duty still decides the answer ahead of this unknown.
         [Fact]
         public void Derive_ReportsUnknownAcceptanceForACopyReadAwayFromItsOwnOriginRoot()
         {

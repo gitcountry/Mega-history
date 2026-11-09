@@ -16,8 +16,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         private RecordPrefix _commandsPrefix;
         private RecordPrefix _evidencePrefix;
         private TerminalSnapshot _terminal;
-        //◆ Set last by an acquiring open and cleared by retirement, through compare-and-set so the prefixes, rows and
-        //◆  handles that open established are published before any other stream's operation can read this as open.
+        //◆ Set last by an acquiring open and cleared by retirement, through an atomic exchange so the prefixes,
+        //◆  rows and handles that open established are published before any other stream's operation can read
+        //◆  this as open.
         private int _open;
         //◆ A submission that failed with that stream's own end unknown leaves that one stream unestablished: further
         //◆  appends to it would land after bytes nobody authenticated, so they are refused until a fresh open re-reads

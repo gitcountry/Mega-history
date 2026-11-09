@@ -51,6 +51,41 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
+        //◆ Peek returns the replacement's own exact fact and cut, independent of any stale mutation.
+        [Fact]
+        public void PendingStill_RejectsARetryAndNegativeSettlementForAReplacedOriginal()
+        {
+            var owner = new CaptureLifecycleArrangement("pending-still-original");
+            owner.Run(() =>
+            {
+                CapturePending pending = owner.Pending();
+                Assert.True(pending.Begin(owner.Activation(2), owner.Cut()));
+                StillFact original = OwedStill(owner, "adm-1");
+                MonotonicCut originalCut = new MonotonicCut(owner.Clock.GetTimestamp(), TimeSpan.FromSeconds(90));
+                Assert.True(pending.OweStill(original, originalCut));
+                pending.CountOwedStillUnwritten(original);
+                Assert.True(pending.SettleOwedStill(original, requireUnwritten: true));
+
+                StillFact replacement = OwedStill(owner, "adm-1");
+                MonotonicCut replacementCut = new MonotonicCut(owner.Clock.GetTimestamp(), TimeSpan.FromSeconds(150));
+                Assert.True(pending.OweStill(replacement, replacementCut));
+                StillFact peeked;
+                MonotonicCut peekedCut;
+                Assert.True(pending.PeekOwedStill(0, out peeked, out peekedCut));
+                Assert.Same(replacement, peeked);
+                Assert.Equal(replacementCut.EntryTimestamp, peekedCut.EntryTimestamp);
+                Assert.Equal(replacementCut.Bound, peekedCut.Bound);
+                Assert.NotEqual(originalCut.Bound, peekedCut.Bound);
+
+                Assert.False(pending.TryCountOwedStillSubmission(original));
+                pending.CountOwedStillUnwritten(original);
+                Assert.False(pending.SettleOwedStill(replacement, requireUnwritten: true));
+                pending.CountOwedStillUnwritten(replacement);
+                Assert.False(pending.SettleOwedStill(original, requireUnwritten: true));
+                Assert.True(pending.SettleOwedStill(replacement, requireUnwritten: true));
+            });
+        }
+
         //◆ Use actual finite limits with healthy admissible work; do not retroactively drop an accepted
         //◆ obligation.
         [Fact]
@@ -1197,7 +1232,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             var saturated = new CaptureLifecycleArrangement("still-owed-bound-full");
             saturated.Run(() =>
             {
-                //◆ The frozen bound is one record, and one original unknown sample already holds it.
+                //◆ The same shared bound as the window admission-custody case above: one record, held by
+                //◆  one original unknown sample.
                 ICaptureControl control = saturated.Capture();
                 saturated.Rules.AnswerOnStart(saturated.Protection(1000L, 100000L));
                 saturated.Pool.AnswerSelect(Borrowed(saturated, 1L));
@@ -1217,8 +1253,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     Boundary(control, saturated, first, BoundaryPhase.Start, null, false, 1500L).Standing);
                 CaptureAnswer unowned = Boundary(control, saturated, first, BoundaryPhase.EndFailed, null,
                     true, 5000L);
-                //◆ Known absence, not an unknown one: no record write for the value nothing could own, no
-                //◆  promised frame, and the extent ended ordinarily because nothing is owed for it.
+                //◆ The same known-absence shape as the window case above: no record write, no promised
+                //◆  frame, and the extent ends ordinarily because nothing is owed for it.
                 Assert.Equal(CaptureStanding.Degraded, unowned.Standing);
                 Assert.Contains("was not submitted at all", unowned.Reason);
                 Assert.Empty(saturated.Record.Stills);
@@ -1235,9 +1271,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(requirement == EvidenceRequirement.Optional ? 1 : 0,
                     saturated.Journal.Count("pool.release-optional"));
 
-                //◆ The owned original was not displaced to fund it: that exact sample instance, under its own
-                //◆  original cut, is what the next admission resubmits, and only once it settles does the
-                //◆  freed slot admit new work.
+                //◆ The same undisplaced-original custody as the window case above: that exact sample
+                //◆  instance and its own original cut are what the next admission resubmits.
                 Assert.Equal(SampleAdmissionStanding.Written, saturated.Series.Admission.Admit(
                     saturated.UnknownSample("tick-2", 2000L), saturated.Cut(),
                     CancellationToken.None).Standing);
@@ -1695,7 +1730,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 var cut = new MonotonicCut(arrangement.Clock.GetTimestamp(), TimeSpan.FromSeconds(1));
                 Assert.Equal(CaptureStanding.Owed, Boundary(control, arrangement, command,
                     BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, false, 5000L, cut).Standing);
-                //◆ A flush resubmits only while that cut runs, so this second call is the retry it answers.
                 Assert.Equal(SampleAdmissionStanding.Written, arrangement.Series.Admission.Admit(
                     arrangement.UnknownSample("tick-1", 6000L), arrangement.Cut(),
                     CancellationToken.None).Standing);
@@ -1742,7 +1776,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 var cut = new MonotonicCut(arrangement.Clock.GetTimestamp(), TimeSpan.FromSeconds(1));
                 Assert.Equal(CaptureStanding.Owed, Boundary(control, arrangement, command,
                     BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, false, 5000L, cut).Standing);
-                //◆ A flush resubmits only while that cut runs, so this second call is the retry it answers.
                 Assert.Equal(SampleAdmissionStanding.Written, arrangement.Series.Admission.Admit(
                     arrangement.UnknownSample("tick-1", 6000L), arrangement.Cut(),
                     CancellationToken.None).Standing);
@@ -2563,6 +2596,57 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Contains("asks for no footage", none.Reason);
                 Assert.Empty(unasked.Record.Windows);
                 Assert.Equal(0, unasked.Rules.OnExecutionBoundaryCalls);
+            });
+        }
+
+        //◆ Two authored commands can each hold their own extent at once. The copy an execution-level boundary
+        //◆  reads must forward both as the original retained references, in the exact order they were
+        //◆  retained - the one fact a single-row case can never discriminate.
+        [Fact]
+        public void HeldProtections_ForwardsTwoSimultaneouslyRetainedExtentsAsTheirOriginalReferencesInHoldOrder()
+        {
+            var arrangement = new CaptureLifecycleArrangement("held-protections-two");
+            arrangement.Run(() =>
+            {
+                ICaptureControl control = arrangement.Capture();
+                arrangement.Stream.AnswerAdmitted(42L);
+                ProtectionSpec first = arrangement.Protection(1000L, 100000L);
+                ProtectionSpec second = arrangement.Protection(2000L, 200000L);
+                WindowDecision requested = arrangement.Window(1000L, 9000L, false);
+                arrangement.Pool.AnswerSelect(Borrowed(arrangement, 1L));
+                arrangement.Rules.AnswerOnStart(first);
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(arrangement.Activation(64,
+                    CaptureLifecycleArrangement.Video(TriggerClass.ExecutionTimeout,
+                        EvidenceRequirement.Required),
+                    CaptureLifecycleArrangement.Video(TriggerClass.InterruptionOrBoundaryLoss,
+                        EvidenceRequirement.Required)), arrangement.Cut(), arrangement.Cut(),
+                    CancellationToken.None).Standing);
+
+                //◆ The first command's own Start retains its own row before the second command exists at all.
+                CommandReference first_ = arrangement.Command("adm-1", 1L);
+                Assert.Equal(CaptureStanding.Protected,
+                    Boundary(control, arrangement, first_, BoundaryPhase.Start, null, false, 1500L).Standing);
+
+                //◆ A second, distinct command retains its own row too: a second key is never refused by the
+                //◆  first command's own standing extent.
+                arrangement.Rules.AnswerOnStart(second);
+                CommandReference second_ = arrangement.Command("adm-2", 2L);
+                Assert.Equal(CaptureStanding.Protected,
+                    Boundary(control, arrangement, second_, BoundaryPhase.Start, null, false, 1600L).Standing);
+
+                arrangement.Rules.AnswerOnExecutionBoundary(requested);
+                Assert.Equal(CaptureStanding.Recorded, control.RecordExecutionBoundary(
+                    Deadline(arrangement, "life-deadline-two", 9000L), arrangement.Cut(),
+                    CancellationToken.None).Standing);
+
+                ImmutableArray<ProtectionSpec> held = arrangement.Rules.HeldAtBoundary[0];
+                Assert.Equal(2, held.Length);
+                //◆ Hold order is retain order: the first Start's own reference leads, the second's follows.
+                Assert.Same(first, held[0]);
+                Assert.Same(second, held[1]);
+                //◆ Isolated wrong-order control: a swapped read would fail here even though both references
+                //◆  are present, so this is an actual order witness and not merely a set-membership check.
+                Assert.NotSame(second, held[0]);
             });
         }
 

@@ -175,11 +175,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◆ It never terminates the driver: that process is the SDK's to end, and this call only waits out the
         //◆  exit the SDK's own disposal causes. Where the shipping box first requests a kill on every held pin, this
         //◆  is the weaker action with the same answer, named here rather than implied.
-        //◇ Until now this ignored the driver pin entirely and answered Retired on the Job root alone. No Unit
-        //◇  case could therefore present the provider with a pin that its own scope's retirement had already
-        //◇  released after an observed exit, which is the exact shape of the gap the real B1 join found. The 17
-        //◇  cases that retire the provider first are unaffected: their driver pin is already returned by then, so
-        //◇  there is nothing here to wait for.
         public RetireOwnedResult Retire(RetireOwnedRequest request, CancellationToken cancellation)
         {
             lock (_gate)

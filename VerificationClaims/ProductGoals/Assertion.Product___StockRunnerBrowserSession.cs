@@ -303,9 +303,7 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("make"),
                 StockRunnerCase.Step("call", "BeginExecution", "pf-attempt-1", "", "pf-invocation-1",
                     "pf-runner-1", "pf-script-1", "", "", ""),
-                //◆ The host handle is pinned here, while that process is alive: a later call alone finds an
-                //◆  already exited host and can only answer unavailable, which proves no exact exit. This step
-                //◆  is a SlimSteps report line, not a Slim answer, so it moves no answer index below.
+                //◆ This step is a SlimSteps report line, not a Slim answer, so it moves no answer index below.
                 StockRunnerCase.Step("await-host-exit", runnerCase.RuntimeImage, "200"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
                     "EstablishSession", runnerCase.Page),
@@ -389,8 +387,6 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("make"),
                 StockRunnerCase.Step("call", "BeginExecution", "pv-attempt-1", "", "pv-invocation-1",
                     "pv-runner-1", "pv-script-1", "", "", ""),
-                //◆ The host handle is pinned while that process is alive; a late-only reading finds an already
-                //◆  exited host and can only answer unavailable, which proves no exact exit.
                 StockRunnerCase.Step("await-host-exit", runnerCase.RuntimeImage, "200"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
                     "EstablishSession", new Uri(page).AbsoluteUri),

@@ -34,17 +34,30 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆  forgotten, and they are never selected or supplied again, because a refused removal cannot be told
         //◆  from a partial one. Only an established removal takes a frame out of the retained set.
         private readonly List<string> _pendingRemovals = new List<string>();
-        //◆ Active protected extents, index-aligned: one per authored command, each in its own clock domain. A
-        //◆  tick is compared only inside its own domain, so a foreign domain protects nothing and is never
+        //◆ One protected extent's own row: the authored command's key, the clock domain its ticks are
+        //◆  compared only within, and its tick range. A foreign domain protects nothing and is never
         //◆  measured against.
-        private readonly List<string> _protectionKeys = new List<string>();
-        private readonly List<string> _protectionDomains = new List<string>();
-        private readonly List<long> _protectionFrom = new List<long>();
-        private readonly List<long> _protectionTo = new List<long>();
-        //◆ Reservations whose frame is submitted and not yet retained or released, index-aligned. Their bytes
-        //◆  stay charged, because those bytes may still reach the disk.
-        private readonly List<long> _pendingSequences = new List<long>();
-        private readonly List<long> _pendingBytes = new List<long>();
+        private readonly struct ProtectedExtent
+        {
+            internal ProtectedExtent(string key, string domain, long from, long to)
+            { Key = key; Domain = domain; From = from; To = to; }
+            internal string Key { get; }
+            internal string Domain { get; }
+            internal long From { get; }
+            internal long To { get; }
+        }
+        //◆ Active protected extents: one row per authored command.
+        private readonly List<ProtectedExtent> _protections = new List<ProtectedExtent>();
+        //◆ One reservation's own row: the admitted sequence and its charged bytes, kept until the frame is
+        //◆  either retained or released. The bytes stay charged, because those bytes may still reach the disk.
+        private readonly struct Reservation
+        {
+            internal Reservation(long sequence, long bytes) { Sequence = sequence; Bytes = bytes; }
+            internal long Sequence { get; }
+            internal long Bytes { get; }
+        }
+        //◆ Reservations whose frame is submitted and not yet retained or released: one row per sequence.
+        private readonly List<Reservation> _reservations = new List<Reservation>();
         //◆ One fixed tally per actually observed refusal cause, in the order the final snapshot reports them.
         //◆  Four causes, constant space, no growing list and no entry for work that was never refused.
         private readonly Tally _full = new Tally();
@@ -129,8 +142,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 if (maxFrames < 1 || bytes > maxBytes) return false;
                 if (Retaining(frame.Sequence)) return false;
                 if (ChargedCount() >= maxFrames || _byteCharge + bytes > maxBytes) return false;
-                _pendingSequences.Add(frame.Sequence);
-                _pendingBytes.Add(bytes);
+                _reservations.Add(new Reservation(frame.Sequence, bytes));
                 _byteCharge += bytes;
                 return true;
             }
@@ -214,9 +226,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             {
                 int pending = IndexOfPending(frame.Sequence);
                 if (pending < 0) return;
-                _byteCharge -= _pendingBytes[pending];
-                _pendingSequences.RemoveAt(pending);
-                _pendingBytes.RemoveAt(pending);
+                _byteCharge -= _reservations[pending].Bytes;
+                _reservations.RemoveAt(pending);
                 if (IndexOfRetained(frame.Identity) >= 0) return;
                 _retained.Add(frame);
                 _byteCharge += frame.Content.Length;
@@ -231,9 +242,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             {
                 int pending = IndexOfPending(sequence);
                 if (pending < 0) return;
-                _byteCharge -= _pendingBytes[pending];
-                _pendingSequences.RemoveAt(pending);
-                _pendingBytes.RemoveAt(pending);
+                _byteCharge -= _reservations[pending].Bytes;
+                _reservations.RemoveAt(pending);
             }
         }
 
@@ -335,7 +345,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             _pinnedFrames++;
         }
 
-        internal int ActiveProtections { get { lock (_gate) { return _protectionKeys.Count; } } }
+        internal int ActiveProtections { get { lock (_gate) { return _protections.Count; } } }
 
         //◆ Holds one extent per authored command; a second extent for the same command is refused rather than
         //◆  widening or replacing the standing one, and so is one beyond maxExtents outstanding. A refusal adds
@@ -346,12 +356,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             {
                 if (!_started || _closed) return false;
                 if (toTick < fromTick) return false;
-                if (_protectionKeys.Count >= maxExtents) return false;
+                if (_protections.Count >= maxExtents) return false;
                 if (IndexOfProtection(key) >= 0) return false;
-                _protectionKeys.Add(key);
-                _protectionDomains.Add(clockDomain);
-                _protectionFrom.Add(fromTick);
-                _protectionTo.Add(toTick);
+                _protections.Add(new ProtectedExtent(key, clockDomain, fromTick, toTick));
                 return true;
             }
         }
@@ -378,10 +385,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 int at = IndexOfProtection(key);
                 if (at < 0) return false;
                 if (keepUnresolved) return true;
-                _protectionKeys.RemoveAt(at);
-                _protectionDomains.RemoveAt(at);
-                _protectionFrom.RemoveAt(at);
-                _protectionTo.RemoveAt(at);
+                _protections.RemoveAt(at);
                 return true;
             }
         }
@@ -498,7 +502,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆ Every helper below reads or writes the representation and is called only inside the monitor.
         private int ChargedCount()
         {
-            return _retained.Count + _pendingSequences.Count;
+            return _retained.Count + _reservations.Count;
         }
 
         private bool Evictable(FrameReference frame)
@@ -513,10 +517,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆  measured against it.
         private bool Overlapping(string clockDomain, long fromTick, long toTick)
         {
-            for (int i = 0; i < _protectionKeys.Count; i++)
+            for (int i = 0; i < _protections.Count; i++)
             {
-                if (_protectionDomains[i] != clockDomain) continue;
-                if (_protectionFrom[i] <= toTick && fromTick <= _protectionTo[i]) return true;
+                ProtectedExtent extent = _protections[i];
+                if (extent.Domain != clockDomain) continue;
+                if (extent.From <= toTick && fromTick <= extent.To) return true;
             }
             return false;
         }
@@ -589,10 +594,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             ObservationTime represented = frame.Represented;
             if (represented == null) return false;
             long tick = represented.ReceiptTick;
-            for (int i = 0; i < _protectionKeys.Count; i++)
+            for (int i = 0; i < _protections.Count; i++)
             {
-                if (_protectionDomains[i] != represented.ClockDomain) continue;
-                if (tick >= _protectionFrom[i] && tick <= _protectionTo[i]) return true;
+                ProtectedExtent extent = _protections[i];
+                if (extent.Domain != represented.ClockDomain) continue;
+                if (tick >= extent.From && tick <= extent.To) return true;
             }
             return false;
         }
@@ -605,13 +611,13 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
 
         private int IndexOfPending(long sequence)
         {
-            for (int i = 0; i < _pendingSequences.Count; i++) if (_pendingSequences[i] == sequence) return i;
+            for (int i = 0; i < _reservations.Count; i++) if (_reservations[i].Sequence == sequence) return i;
             return -1;
         }
 
         private int IndexOfProtection(string key)
         {
-            for (int i = 0; i < _protectionKeys.Count; i++) if (_protectionKeys[i] == key) return i;
+            for (int i = 0; i < _protections.Count; i++) if (_protections[i].Key == key) return i;
             return -1;
         }
     }

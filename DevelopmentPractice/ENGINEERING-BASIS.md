@@ -82,7 +82,7 @@ One actual native attempt owner; fail-closed artifact validation separate from t
 
 ### Why this is minimally sufficient
 
-REQ011/028 need usable profile-correct MP4, count/timing verification and exact qualified stills. Decode-back alone misses output profile/extra-track errors; structure alone misses unreadable samples/timing. Keep both properties and actual custody. Drop invented graph-memory admission, unused text qualifier and duplicate per-frame decode/segment walker; parser merging is optional, never a reason for losing a check. Prove real valid/bad bytes, actual resource failure versus definite corruption, a maximum legal job, output race/crash and native cleanup. OOM ambiguity stays visible.
+REQ011/028 need usable profile-correct MP4, count/timing verification and exact qualified stills. Decode-back alone misses output profile/extra-track errors; structure alone misses unreadable samples/timing. Keep both properties and actual custody. Drop invented graph-memory admission and duplicate per-frame decode/segment walker; parser merging is optional, never a reason for losing a check. Prove real valid/bad bytes, actual resource failure versus definite corruption, a maximum legal job, output race/crash and native cleanup. OOM ambiguity stays visible.
 
 ## Investigation and runtime presentation — Serves_ReviewReads and Runs_RuntimeCommands
 
@@ -106,4 +106,4 @@ The owner's clean architecture/test requirements need trustworthy names/roles/di
 
 ## Deleted groups
 
-Enforces_SingleExecutionWriter, Maintains_ExecutionRecord old persistence, Maintains_EvidenceInventory and Publishes_SealedReviewBundles do not get new 'best art' wrappers to preserve them. Their required guarantees are assigned above. The direct330-reference/96-consumer cutover inventory is temporary change evidence, not a permanent ownership map.
+Enforces_SingleExecutionWriter, Maintains_ExecutionRecord old persistence, Maintains_EvidenceInventory and Publishes_SealedReviewBundles do not get new 'best art' wrappers to preserve them. Their required guarantees are assigned above.

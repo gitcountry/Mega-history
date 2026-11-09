@@ -964,7 +964,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(0, union.Merges);
             Assert.Equal(0, offers.Created[0].DefinedJobs.Count);
             Assert.Equal(1, Assert.Single(read.Opened).Closes);
-            //◆ Root's oracle: an Incomplete fold cannot certify cleanup membership, so retirement withholds.
+            //◆ An Incomplete fold cannot certify cleanup membership, so retirement withholds.
             ReconcileAnswer retirement = recovery.Retire(Healthy(), CancellationToken.None);
             Assert.Equal(ReconcileStatus.Unavailable, retirement.Status);
             Assert.False(retirement.NativeCustodyOwed);
@@ -2019,10 +2019,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         //◇ The answer must not be Pending: the accepted activation is immutable and a later pass replays the
         //◇ same row, so an owed retirement would never end and ProcessExit's retirement loop would never
         //◇ return — the same worker hang this family already removed for a never-opened course.
-        //◇ The two closing assertions carry Root's provisional duty — disclose the cleanup debt. They are the
-        //◇ one pivot of this case: R05's result argues from the capture producers that no frame of such an
-        //◇ execution can exist, which would make this Settled with nothing claimed instead. Every assertion
-        //◇ above them holds either way, and the current body fails on those first.
+        //◇ Unresolved: whether such an execution can be proven to hold no frames at all, which would settle
+        //◇ with nothing claimed instead. The two closing assertions below are the conservative choice taken
+        //◇ until that is resolved -- disclose the cleanup debt -- and are what a resolution would flip.
         [Fact]
         public void Retire_EndsTheCourseWhoseActivationFrozeNoCaptureTerms_WithoutSweepingOnUnknownMembership()
         {
@@ -2057,7 +2056,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             //◆ Exactly one sweep, the healthy execution's own promised membership. The term-less execution was
             //◆  never swept, on an empty membership or any other.
             Assert.Equal(new[] { "frame-a", "frame-b" }, Assert.Single(cleanup.Swept));
-            //◇ Root's provisional duty, and this case's one pivot.
+            //◇ The conservative choice named above: disclosed rather than settled clean.
             Assert.Equal(ReconcileStatus.Unavailable, retired.Status);
             Assert.Equal(new[] { ReconcilePending.CleanupOwed }, retired.Pending);
         }

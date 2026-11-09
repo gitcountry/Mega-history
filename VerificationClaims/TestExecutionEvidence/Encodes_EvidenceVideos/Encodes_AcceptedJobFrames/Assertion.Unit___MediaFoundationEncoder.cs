@@ -1061,7 +1061,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 try
                 {
                     //◇ The real time provider, because this owner starts its real native thread and the
-                    //◇  arrangement's owned retirement must be able to reach its own bound.
+                    //◇  arrangement's owned retirement must be able to reach its own bound; a manual clock
+                    //◇  nothing advances would leave that bound unreachable.
                     TimeProvider time = TimeProvider.System;
                     var jpeg = new FramingRulesSubstitute();
                     MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
@@ -2919,7 +2920,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(EncodeStatus.Finalized, session.Finalize(Cut(time, 120), CancellationToken.None).Status);
                     Assert.Equal(EncoderRetirementStatus.Retired, producer.Retire(Cut(time, 120), CancellationToken.None).Status);
 
-                    //◇ The CASE publishes, because this component has no publication of its own.
                     const string PublishedName = "videos/out.mp4";
                     string published = roots.InExecution("exec-a", PublishedName);
                     Directory.CreateDirectory(Path.GetDirectoryName(published));
@@ -3177,7 +3177,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(EncodeStatus.Finalized, session.Finalize(Cut(time, 120), CancellationToken.None).Status);
                     Assert.Equal(EncoderRetirementStatus.Retired, producer.Retire(Cut(time, 120), CancellationToken.None).Status);
 
-                    //◇ The CASE publishes, because this component has no publication of its own.
                     const string PublishedName = "videos/out.mp4";
                     string published = roots.InExecution("exec-a", PublishedName);
                     Directory.CreateDirectory(Path.GetDirectoryName(published));
@@ -3292,7 +3291,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(EncoderRetirementStatus.Retired,
                         producer.Retire(Cut(time, 120), CancellationToken.None).Status);
 
-                    //◇ The CASE publishes, because this component has no publication of its own.
                     const string PublishedName = "videos/out.mp4";
                     byte[] publishedBytes = Published(roots, "exec-a", PublishedName, candidateScratch);
                     string published = roots.InExecution("exec-a", PublishedName);
@@ -3557,9 +3555,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 Exception primary = null;
                 try
                 {
-                    //◇ This case lets the owner start its real native thread, so the owner is given the real
-                    //◇  time provider: the arrangement's owned retirement is bounded by a cut stamped on this very
-                    //◇  provider, and a manual clock nothing advances would leave that bound unreachable.
+                    //◇ The real time provider, as above: this owner starts its real native thread and its
+                    //◇  own retirement must reach its bound, which a manual clock nothing advances would not.
                     TimeProvider clock = TimeProvider.System;
                     var jpeg = new FramingRulesSubstitute();
                     MediaFoundationEncoder encoder = roots.OwnedEncoder(clock, jpeg);

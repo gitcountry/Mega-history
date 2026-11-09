@@ -220,8 +220,8 @@ rewriting the carrier. Payload session/window identity remains its own fact.
 
 Command identity is the public `CommandReference` tuple: exact executionId,
 exact admissionId and Int64 sequence, as defined in
-`ProductionRealization/TestExecution/Maintains_ExecutionRecord/Value.Data___Commands.cs`
-and exported by `Runs_RuntimeCommands/Component.Mechanism___ReviewJson.cs`.
+`ProductionRealization/TestExecution/Keeps_ExecutionFacts/Value.Data___Commands.cs`
+and exported by `Runs_RuntimeCommands/Component.Mechanism___ReviewOutput.cs`.
 Repeated/overlapping pages of the same pinned state yield one logical command
 with every original export path/hash/timeline locator in `commands[].sources`.
 Object property order does not change content; array order and every value do.

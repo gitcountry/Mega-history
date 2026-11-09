@@ -682,13 +682,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(1, _queue.AdmittedFor(FrameSamples.Binding()));
         }
 
-        //◆ A bound queue whose ingress was never opened has no active configuration to publish: Reading
-        //◆  answers NotConfigured with no bounds, exactly as it does before any Bind, because what a reader of
-        //◆  that answer decides is whether to hand those bounds on. It is not a claim that no start was
-        //◆  attempted, and it hides nothing: the capture owner records its own failed start and the provider is
-        //◆  never asked while this stands, so no unconfirmed native event is invented anywhere.
-        //◆ The earlier answers keep their precedence over this one: a latched closing still answers Retired,
-        //◆  and another execution's id still answers OtherExecution whether or not ingress was ever opened.
         //◇ Activate before Bind does nothing (it needs the binding), which is what the first call here
         //◇  establishes; the second one opens ingress for the binding that exists by then.
         [Fact]

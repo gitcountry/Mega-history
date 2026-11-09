@@ -194,8 +194,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 
         private ReviewSlice Read(ReadReviewRequest request, CancellationToken cancellation)
         {
-            if (this.limits.MaximumFoldEntries <= 0 || this.limits.MaximumPageItems <= 0
-                || this.limits.MaximumPageBytes <= 0 || this.limits.SourcePageFacts <= 0 || this.limits.SourcePageBytes <= 0)
+            if (!PositiveLimits())
                 return Empty(ReviewStatus.Refused, ReviewFault.Invalid,
                     "the configured review read limits are not positive", null, request.Filter);
             SourceRead sources = this.record.ReadSources(this.readRoot, request.Binding, request.Cut, cancellation);
@@ -205,10 +204,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             ReviewSource source = Selected(sources);
             //◆ Damage reported beside a readable Commands prefix keeps the Commands rows: it is reported as the
             //◆ fold's stop reason below, never as an empty healthy Evidence source.
-            bool commandsUsable = source.Commands != null
-                && (sources.Status == RecordReadStatus.Read || sources.Status == RecordReadStatus.Incomplete
-                    || sources.Status == RecordReadStatus.Unavailable);
-            if (!commandsUsable)
+            if (!CommandsUsable(sources, source))
                 return Empty(SourceStatus(sources.Status), SourceFault(sources.Status, sources.Fault),
                     "the bound source is not readable: " + sources.Status, source, request.Filter);
 
@@ -265,9 +261,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 //◆ The frozen soft-failure allowance a command classification needs, taken from the Activation row
                 //◆ this same forward pass already delivers. One local immutable reference per read: no cache, and no
                 //◆ second activation read merely because a continuation skipped that row's output.
-                //◆ Trap: this holds only because every page walks the prefix from genesis. A resume-seek primitive
-                //◆ that skipped that walk must still establish the actual frozen Activation for the page, or every
-                //◆ ContinuationPermitted failure after the first page silently loses its class.
+                //◇ Trap: this holds only because every page walks the prefix from genesis.
                 int frozenMaximum = 0;
                 bool frozenKnown = false;
                 while (true)
@@ -806,10 +800,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             { status = ReviewStatus.Partial; fault = ReviewFault.None; }
             else
             { status = ReviewStatus.Found; fault = ReviewFault.None; }
-            //◆ The fold's own capacity exhaustion returns no rows but does return where to resume, so a fold budget
-            //◆ smaller than one fact's items can never make a position permanently unreadable. A source page that
-            //◆ cannot fit one fact gets no continuation at all: handing one back would promise progress the same
-            //◆ configured page cannot make.
+            //◆ Overflowed still returns where to resume, so a fold budget smaller than one fact's items can never
+            //◆ make a position permanently unreadable; the source no-fit case above gets none at all, because
+            //◆ handing one back would promise progress the same configured page cannot make.
             string after = page.Truncated && !sourceCapacity
                 ? ReviewSelection.EncodeAfter(RowsView, source, filter, page.CursorStream, page.CursorSequence, page.CursorOrdinal)
                 : null;
