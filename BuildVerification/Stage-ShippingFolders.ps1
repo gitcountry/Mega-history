@@ -736,10 +736,8 @@ try {
   }
 }
 catch { Fail $_.Exception.Message }
-# The fixture reads NO setting now; its shipping bars live in Assert-ShippingFixtureSurface so the controls can
-# exercise them directly instead of restating them. The manifest's fixture rows stay DERIVED from the source
-# through the same comment grammar as before rather than hardcoded empty: today that yields nothing because the
-# source names nothing, and if a marked setting ever returned, the bar above would refuse the stage first.
+# Derive the fixture's environment rows from its own source. They are empty because the fixture reads no
+# environment settings. Assert-ShippingFixtureSurface also checks the shared wire bound.
 try { Assert-ShippingFixtureSurface $fixtureSource } catch { Fail $_.Exception.Message }
 $fixtureNames = @{}
 foreach ($l in $fixtureSource) { if ($l -match 'const string (\w+) = "(MEGA_\w+)"') { $fixtureNames[$matches[2]] = $matches[1] } }
@@ -907,7 +905,7 @@ Line ""
 Line ("- This stage ships one immutable default for that active file, inside the stage and hash-verified like every other staged file: ``$EvidenceSettingsDefaultName`` (sha256 ``$evidenceDefaultSha256``), the exact bytes of the Example in ``Contract.Format___EvidenceSettingsFile.md`` - an initial supported desktop profile, not a measured guarantee for this or any particular host. Staging copies it to the active sibling path, ``$activeSettingsPath``, ONLY when that file is absent, and never overwrites bytes already there. Edit the active file freely between executions (close it before the next run starts); a run reads whatever is there at the time, an ongoing or recovered execution keeps the policy its own activation already froze, and this default is never a runtime fallback.")
 Line ("- This run: " + $(if ($activeSettingsCopied) { "the active file did not exist and was created from the shipped default." } else { "the active file already existed and was left untouched." }))
 Line ""
-Line "Every other finite value is INTERNAL: selected with the supported setup at ``RuntimeDeployment`` and at the fixture entry, no longer read from any environment variable. Removing that exposure removed no bound. The values that actually ship, read from source for this stage:"
+Line "The runtime and transport constants below are internal. The editable fixture file is described in section 5. These values are read from the owners that ship them:"
 Line ""
 Line "| owner | internal value | setting |"
 Line "|---|---|---|"
@@ -921,7 +919,13 @@ Line "The 24 retired names, together with the already retired ``MEGA_WORKER_WAIT
 Line ""
 Line "## 5. Settings of the FitSharp fixture (generated from Exposes_FitSharpFixture)"
 Line ""
-Line "**None.** The fixture reads no setting from the runner process environment, and nothing else either: no file, registry, PATH or current directory. Its five transport budgets are its own internal profile, the frame bound comes from the channel box, and the private host image is derived from the package it was loaded from. Its only startup refusal is that deployed image being absent or not an absolute drive path."
+Line "The fixture reads no environment settings. It reads one optional file, ``<stage>.fixture.settings``, beside the evidence settings file. Edit it before the next test; the fixture reads it once at Begin, before launching the runtime."
+Line ""
+Line '    MEGA-FIXTURE-SETTINGS-V1'
+Line '    login-step-timeout-ms=30000'
+Line '    end'
+Line ""
+Line "This example gives each of the seven early company Login steps 30 seconds. The allowed range is 100 to 90000 milliseconds. The toolbar readiness wait keeps its 60 seconds and ordinary rows keep their authored or ambient timeout. If the file is absent, early Login uses the ambient timeout. An unreadable or invalid file refuses Begin before launch."
 Line ""
 Line "Cross-side agreement (the two sides are deployed separately): the private host image is configured on neither side, so no value can name another stage's build, and the supported $wireBound-byte wire bound is published once by ``Connects_FitSharpToRuntime`` (``ChannelFraming.MaximumFrameBytes``) and taken from there by both entries, so the runner side and the host side can no longer be configured apart. The fixture starts the Entry image of the package staged beside its own, and Entry live and recovery run the Entry's own image in its own package; keep this stage's folders together and side by side, because that layout is what both sides name."
 Line ""
