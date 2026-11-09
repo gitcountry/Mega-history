@@ -622,6 +622,196 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             Removed(owned, Cleanup(null, new Task[0], null, producers));
         }
 
+        //◆ Scope:
+        //◆   Owns:       On the existing AssessedCompleteness NativeTail choreography above, prove the real,
+        //◆               later, extra Open that pass three alone must make, after this course's own real
+        //◆               WriterExcluded is observed, and report that one Open's own elapsed time as replay
+        //◆               cost. Whole-pass time is reported only as context, never asserted against it.
+        //◆   Excludes:   Any second kept-course scenario: a held course's own next pass already skips Open, so
+        //◆               the wrapped factory's own count across the one scenario above is the whole oracle.
+        //◇ Reason:
+        //◇   Choice:     Wrap only IRecordCourseFactory's returned IRecordControl, forwarding its Open and
+        //◇               Close to the real control unchanged; Commands, Capture and Work are the real
+        //◇               factory's own objects, never wrapped.
+        //◇   Because:    This observes the exact public seam the real reopen crosses, with no new product
+        //◇               file, no comparison scenario and no timing threshold.
+        [Fact]
+        public void Recovery_TimesTheActualReopenOpen_AfterRealWriterExcludedWhileANativeTailJobStaysPending()
+        {
+            const int HeavyRows = 49;
+            const int HeavyRowBytes = 4000;
+
+            TwoJobRoot prepared = Prepared(new AssessedCompleteness(), HeavyRows, HeavyRowBytes);
+            bool retired = false;
+            try
+            {
+                Swept(prepared);
+                Assert.Equal(1, prepared.Opens.Count);
+                OpenObservation firstOpen = prepared.Opens[0];
+                Assert.Equal(RecordOpenStatus.Opened, firstOpen.Status);
+                Assert.Equal(prepared.Target.ExecutionId, firstOpen.ExecutionId);
+
+                VideoJob[] jobs = JobsOf(prepared.TargetRecord, prepared.Root, prepared.Target);
+                string retainedJob = JobNaming(jobs, FirstWindowId);
+                prepared.Media.Ends(prepared.Target, retainedJob, VideoPendingReason.NativeTail,
+                    CleanupOutcome.Remaining);
+
+                DispatchSummary second = Swept(prepared);
+                Assert.Equal(DispatchStanding.Pending, second.Standing);
+                ReleaseRead released = Exclusion(prepared);
+                Assert.Equal(ReleaseReadStatus.WriterExcluded, released.Status);
+                Assert.NotNull(released.Commands);
+                Assert.True(second.NativeCustodyOwed);
+                //◆ Invariant:    A held course's own next pass skips Open. The real WriterExcluded just
+                //◆               observed above is the only reason a later Open could mean a reopen at all.
+                Assert.Equal(1, prepared.Opens.Count);
+
+                prepared.Media.Ends(prepared.Target, retainedJob, VideoPendingReason.AttemptEnded,
+                    CleanupOutcome.Removed);
+                long passStart = TimeProvider.System.GetTimestamp();
+                DispatchSummary third = Swept(prepared);
+                TimeSpan passElapsed = TimeProvider.System.GetElapsedTime(passStart);
+                Assert.Equal(DispatchStanding.Pending, third.Standing);
+
+                //◆ Meaning:
+                //◆   From:       A second, later Open, recorded only by the wrapping factory below, after the
+                //◆               real WriterExcluded read above, naming the identical execution and resuming
+                //◆               the identical real prefix the first Open itself reported.
+                //◆   Warrants:   Pass three really did reopen the writer; this is the real Open call
+                //◆               intercepted at its own public seam, not inferred from the work's text.
+                Assert.Equal(2, prepared.Opens.Count);
+                OpenObservation reopen = prepared.Opens[1];
+                Assert.Equal(RecordOpenStatus.Opened, reopen.Status);
+                Assert.Equal(firstOpen.ExecutionId, reopen.ExecutionId);
+                Assert.Equal(released.Commands.End, reopen.End);
+                Assert.Equal(released.Commands.LastSequence, reopen.LastSequence);
+
+                Console.WriteLine("replay-probe rows=" + reopen.LastSequence + " bytes=" + reopen.End
+                    + " open1ms=" + firstOpen.Elapsed.TotalMilliseconds.ToString("F3")
+                    + " open2ms(replay)=" + reopen.Elapsed.TotalMilliseconds.ToString("F3")
+                    + " pass3ms(context)=" + passElapsed.TotalMilliseconds.ToString("F3"));
+
+                ReconcileAnswer closed = prepared.Worker.Recovery.Retire(Cut(), CancellationToken.None);
+                retired = true;
+                Assert.Equal(ReconcileStatus.Settled, closed.Status);
+                Assert.Empty(prepared.Worker.Recovery.ReadRetainedBindings());
+                Assert.Equal(ReaderCloseStatus.Retired,
+                    prepared.Worker.DispatchRetirement.Retire(Cut(), CancellationToken.None).Status);
+
+                //◆ Invariant:    The sibling's real publication still reaches Completed on this same pass,
+                //◆               exactly as the unmodified choreography above proves; the Open wrapper changes
+                //◆               no outcome.
+                JobProgress completed = Assert.Single(ProgressOf(prepared.TargetRecord, prepared.Root,
+                    prepared.Target));
+                string sibling = JobNaming(jobs, SecondWindowId);
+                Assert.Equal(sibling, completed.JobId);
+                Assert.Equal(JobStanding.Completed, completed.Standing);
+            }
+            catch (Exception primary)
+            {
+                throw Reported(prepared, retired, primary);
+            }
+            Discarded(prepared, retired);
+        }
+
+        //◆ Scope:
+        //◆   Owns:       Forward every Create call to the real factory untouched, then wrap only the returned
+        //◆               IRecordControl so its own Open is timed and its exact answered binding/prefix kept,
+        //◆               and its Close reaches the real control unchanged.
+        //◆   Excludes:   Any claim about Commands, Capture or Work; those three are the real factory's own
+        //◆               objects.
+        private sealed class TimedOpenFactory : IRecordCourseFactory
+        {
+            private readonly IRecordCourseFactory _real;
+            private readonly List<OpenObservation> _opens = new List<OpenObservation>();
+
+            private readonly string _executionId;
+            internal TimedOpenFactory(IRecordCourseFactory real, string executionId)
+            { _real = real; _executionId = executionId; }
+
+            internal IReadOnlyList<OpenObservation> Opens { get { return _opens; } }
+
+            public void Create(out IRecordControl control, out IRecordCommands commands,
+                out IRecordCapture capture, out IRecordWork work)
+            {
+                IRecordControl realControl;
+                _real.Create(out realControl, out commands, out capture, out work);
+                control = new TimedOpenControl(realControl, _opens, _executionId);
+            }
+        }
+
+        private sealed class TimedOpenControl : IRecordControl
+        {
+            private readonly IRecordControl _real;
+            private readonly List<OpenObservation> _opens;
+
+            private readonly string _executionId;
+            internal TimedOpenControl(IRecordControl real, List<OpenObservation> opens, string executionId)
+            { _real = real; _opens = opens; _executionId = executionId; }
+
+            public RecordOpenAnswer Open(ExecutionBinding binding, RecordOpenPurpose purpose, MonotonicCut cut,
+                CancellationToken cancellation)
+            {
+                long start = TimeProvider.System.GetTimestamp();
+                RecordOpenAnswer answer = _real.Open(binding, purpose, cut, cancellation);
+                TimeSpan elapsed = TimeProvider.System.GetElapsedTime(start);
+                long end = answer.Commands == null ? -1L : answer.Commands.End;
+                long lastSequence = answer.Commands == null ? -1L : answer.Commands.LastSequence;
+                if (binding.ExecutionId == _executionId)
+                    _opens.Add(new OpenObservation(elapsed, answer.Status, binding.ExecutionId, end, lastSequence));
+                return answer;
+            }
+
+            public RecordCloseAnswer Close(MonotonicCut cut, CancellationToken cancellation)
+            {
+                return _real.Close(cut, cancellation);
+            }
+        }
+
+        private sealed class OpenObservation
+        {
+            internal OpenObservation(TimeSpan elapsed, RecordOpenStatus status, string executionId, long end,
+                long lastSequence)
+            {
+                Elapsed = elapsed;
+                Status = status;
+                ExecutionId = executionId;
+                End = end;
+                LastSequence = lastSequence;
+            }
+            internal TimeSpan Elapsed { get; }
+            internal RecordOpenStatus Status { get; }
+            internal string ExecutionId { get; }
+            internal long End { get; }
+            internal long LastSequence { get; }
+        }
+
+        //◆ Scope:
+        //◆   Owns:       Append one real admitted-then-failed command pair with a padded diagnostic message,
+        //◆               through the public Commands offer alone.
+        //◆   Excludes:   Issuance, uncertainty or a succeeding result: the timing probe above needs only bulk,
+        //◆               authenticated rows at a chosen size, not command-stage variety.
+        private static void HeavyCommandPair(ExecutionFactsOffer producer, ExecutionBinding binding,
+            string admissionId, int paddedMessageBytes, long tick)
+        {
+            var reference = new CommandReference(binding.ExecutionId, admissionId, 1L);
+            var meaning = new ProtectedCommandMeaning(admissionId, 1, CommandIntent.VerifyProperty,
+                "replay-probe command", "replay-probe target", "group-replay", "session-replay",
+                "input-digest-replay", WaitIntent.Verification, "page-replay", ImmutableArray<string>.Empty, null,
+                TimeSpan.FromSeconds(30), "authored", BrowserReadSelection.None);
+            var admission = new CommandAdmission(reference, meaning, EffectiveClassification.ContinuationPermitted,
+                Observed(tick), 1L);
+            Committed("admit", producer.Commands.Admit(admission, Cut(), CancellationToken.None).Write);
+            var observations = new CommandObservations("provider-replay", ImmutableArray<CommandDetail>.Empty,
+                ImmutableArray.Create(new ResultDiagnostic("timeout", new string('x', paddedMessageBytes), 0,
+                    Observed(tick + 10))),
+                DiagnosticsCollection.Observed, ImmutableArray<ResultPoll>.Empty, null, Observed(tick + 1), true,
+                true, TimeSpan.FromSeconds(5), Observed(tick + 11));
+            var result = new ObjectiveResult(ObjectiveResultKind.Failed, observations);
+            Committed("result", producer.Commands.RecordResult(reference, null, result, ContinuationKind.Continue,
+                0, null, Cut(), CancellationToken.None).Write);
+        }
+
         //◆ Duty:
         //◆   Actor:      The case.
         //◆   Do:         Release the held open, join both passes, then retire recovery and close each producer course.
@@ -1111,7 +1301,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             internal TwoJobRoot(string owned, string rootPath, StorageRoot root, ExecutionBinding target,
                 ExecutionBinding laterPage, ExecutionFactsOffer targetRecord, ExecutionFactsOffer laterRecord,
                 List<IRecordControl> producers, WorkerObligationsOffer worker,
-                EndsOneAttemptThenEncodes media)
+                EndsOneAttemptThenEncodes media, TimedOpenFactory opens)
             {
                 Owned = owned;
                 RootPath = rootPath;
@@ -1123,6 +1313,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Producers = producers;
                 Worker = worker;
                 Media = media;
+                Opens = opens.Opens;
             }
 
             internal string Owned { get; }
@@ -1135,6 +1326,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             internal List<IRecordControl> Producers { get; }
             internal WorkerObligationsOffer Worker { get; }
             internal EndsOneAttemptThenEncodes Media { get; }
+            //◇ Reason:
+            //◇   Choice:     Expose the wrapping factory's own captured Opens, not the factory itself.
+            //◇   Because:    Only the timing probe reads this; every other case here ignores it.
+            internal IReadOnlyList<OpenObservation> Opens { get; }
         }
 
         //◇ Reason:
@@ -1146,7 +1341,15 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◇   Choice:     Let one case supply the completeness assessor and default the rest.
         //◇   Because:    Only the case that must reach the materialization gate needs an established
         //◇               assessment. Every other case here is a stronger control without one.
-        private static TwoJobRoot Prepared(IEvidenceCompleteness assessed = null)
+        //◇ Reason:
+        //◇   Choice:     Default the heavy-row count and size to zero, and always wrap the worker's own course
+        //◇               factory.
+        //◇   Because:    Every existing case above needs only its own tiny fixture and never reads Opens; only
+        //◇               the timing probe below asks for a heavier, real authenticated prefix and the real
+        //◇               Open count. The wrapper forwards Open and Close unchanged, so wrapping unconditionally
+        //◇               changes no other case's own outcome.
+        private static TwoJobRoot Prepared(IEvidenceCompleteness assessed = null, int heavyRows = 0,
+            int heavyRowBytes = 0)
         {
             string owned = Path.Combine(Path.GetTempPath(), "mi31-box", "sibling-" + Token());
             string rootPath = Path.Combine(owned, "origin");
@@ -1160,15 +1363,16 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             var producers = new List<IRecordControl>();
             try
             {
-                ExecutionFactsOffer targetRecord = DepartedWithWindows(root, target, producers,
-                    Window(FirstWindowId, 100L, 600L), Window(SecondWindowId, 900L, 1400L));
-                ExecutionFactsOffer laterRecord = DepartedWithWindows(root, laterPage, producers,
+                ExecutionFactsOffer targetRecord = DepartedWithWindows(root, target, producers, heavyRows,
+                    heavyRowBytes, Window(FirstWindowId, 100L, 600L), Window(SecondWindowId, 900L, 1400L));
+                ExecutionFactsOffer laterRecord = DepartedWithWindows(root, laterPage, producers, 0, 0,
                     Window(FirstWindowId, 100L, 600L));
                 var media = new EndsOneAttemptThenEncodes();
                 ExecutionFactsOffer facts = ExecutionFactsBox.Create(TimeProvider.System, MaximumRowBytes);
+                var opens = new TimedOpenFactory(facts.Courses, target.ExecutionId);
                 var options = new WorkerOptions(root, Path.Combine(owned, "exclusion"), 1, null,
                     TimeProvider.System);
-                WorkerObligationsOffer worker = ExecutionObligationsBox.CreateWorker(options, facts.Courses,
+                WorkerObligationsOffer worker = ExecutionObligationsBox.CreateWorker(options, opens,
                     facts.Read, facts.Outcome, CaptureBox.CreateWindowUnion(),
                     CaptureBox.CreateCleanup(new CaptureOptions(root, TimeProvider.System)), media,
                     new UnstartedVideoRetirement(), new UnstartedQualification(),
@@ -1177,7 +1381,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.NotNull(worker.Recovery);
                 Assert.NotNull(worker.Dispatch);
                 return new TwoJobRoot(owned, rootPath, root, target, laterPage, targetRecord, laterRecord,
-                    producers, worker, media);
+                    producers, worker, media, opens);
             }
             catch (Exception primary)
             {
@@ -1361,8 +1565,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 
         //◆ Scope:        Create one real producer with the supplied accepted windows. Record its cause and closure,
         //◆               then release both streams without defining jobs.
+        //◇ Reason:
+        //◇   Choice:     Add the real heavy rows, when asked, right after the lifecycle row and before any
+        //◇               window, still ahead of this course's own accepted Capture end.
+        //◇   Because:    The timing probe needs them inside the fresh writer's own accepted Commands prefix,
+        //◇               not appended afterward.
         private static ExecutionFactsOffer DepartedWithWindows(StorageRoot root, ExecutionBinding binding,
-            List<IRecordControl> producers, params WindowFact[] windows)
+            List<IRecordControl> producers, int heavyRows, int heavyRowBytes, params WindowFact[] windows)
         {
             ExecutionFactsOffer producer = ExecutionFactsBox.Create(TimeProvider.System, MaximumRowBytes);
             producers.Add(producer.Control);
@@ -1372,6 +1581,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             Committed("activate", producer.Commands.Activate(Activation(binding), Cut(), CancellationToken.None));
             Committed("lifecycle", producer.Commands.RecordLifecycle(BoundaryCause(), null, Cut(),
                 CancellationToken.None));
+            for (int at = 0; at < heavyRows; at++)
+                HeavyCommandPair(producer, binding, "admission-replay-" + at, heavyRowBytes, 200L + 20L * at);
             var named = new string[windows.Length];
             for (int at = 0; at < windows.Length; at++)
             {
