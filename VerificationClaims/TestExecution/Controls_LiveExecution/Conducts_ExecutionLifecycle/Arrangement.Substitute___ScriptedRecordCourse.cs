@@ -60,6 +60,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal bool CommandsClosed { get; set; } = true;
         internal bool EvidenceClosed { get; set; } = true;
         internal RecordFault EvidenceReadFault { get; set; }
+        internal bool LoseNextHandoffAcknowledgment { get; set; }
         internal RecordOpenAnswer OpenAnswer { get; set; }
         internal TerminalSnapshot Latched { get { return _latched; } }
 
@@ -212,8 +213,15 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             //◇   Because:    The real Record hashes this field and conflicts on a changed same-key payload.
             FactWriteStatus status = Decide(KeyOf("handoff", handoff.Identity),
                 handoff.Identity + ":" + handoff.EvidenceFault);
-            if (Accepted(status))
+            if (status == FactWriteStatus.Committed)
+            {
                 Append(CommandFactKind.Handoff, null, null, null, _latched, null, handoff);
+                if (LoseNextHandoffAcknowledgment)
+                {
+                    LoseNextHandoffAcknowledgment = false;
+                    return new FactWriteAnswer(FactWriteStatus.Uncertain, RecordFault.IoFailure, null);
+                }
+            }
             return new FactWriteAnswer(status, FaultOf(status), CommandsPrefix());
         }
 
