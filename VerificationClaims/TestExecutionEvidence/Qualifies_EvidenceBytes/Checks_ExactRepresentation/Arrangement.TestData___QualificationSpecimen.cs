@@ -1,4 +1,4 @@
-//◆ Supplies closed requests, reads and producer bindings; performs no read, decode or clock access.
+//◆ Scope:        Supplies requests, read answers and producer bindings for closed cases.
 using System;
 using System.Security.Cryptography;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -12,11 +12,11 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
     {
         internal static readonly RepresentationBounds Roomy = new RepresentationBounds(1 << 20, 960, 600);
 
-        //◆ A locator these closed cases never open: each judges a request's shape, its binding against bytes it
-        //◆  already holds, or decoder facts, so the name only has to be present and rooted.
+        //◇ Reason:
+        //◇   Choice:     Use a present, rooted locator in the closed cases.
+        //◇   Because:    Their shape, binding and decoder-fact checks never open the path.
         internal const string UnreadLocator = @"C:\candidates\unread.jpg";
 
-        //◆ the producer's binding for exactly these bytes: their length and lowercase-hex SHA-256.
         internal static ContentBinding BindingOf(byte[] bytes)
         {
             return new ContentBinding(bytes.Length, Sha256Hex(bytes));

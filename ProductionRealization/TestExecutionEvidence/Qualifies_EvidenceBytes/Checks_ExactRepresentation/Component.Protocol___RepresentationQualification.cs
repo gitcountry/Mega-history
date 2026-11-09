@@ -1,4 +1,4 @@
-//◆ Qualifies one candidate snapshot using exact binding, grammar and decoder facts.
+//◆ Scope:        Qualifies one candidate snapshot using exact binding, grammar and decoder facts.
 //◆ Best-known arts: policy-mechanism separation; fail-closed validation.
 //◇ Minimal sufficiency: one snapshot per request; no cached qualification.
 using System;
@@ -7,17 +7,6 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
 {
-    //◆ Protocol: QualifyRepresentation, in order:
-    //◆  1 once retiring, Unavailable without reading or decoding;
-    //◆  2 RequestShape: its refusal is answered before anything is read or allocated;
-    //◆  3 no locator: Unavailable, never an empty candidate;
-    //◆  4 one read of at most Bounds.MaxBytes under the request's original cut (the Mechanism admits each step);
-    //◆  5 that one snapshot goes to shared framing and JpegFacts.BeforeDecode first, then, only when it refuses
-    //◆    nothing and the cut and cancellation still allow, one decode of exactly those bytes, and
-    //◆    JpegFacts.Decide over the facts;
-    //◆  6 the answer is decided elapsed first after the last step returned: a lapsed cut is Expired, else a withdrawn
-    //◆    caller is Cancelled, else the rule's answer. A completed read or decode never turns Expired or Cancelled
-    //◆    into a qualification or a defect.
     internal sealed class RepresentationQualification : IRepresentationQualification, IQualificationRetirement
     {
         private readonly ICandidateBytes _candidates;
@@ -46,9 +35,6 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             return Final(cut, cancellation, Jpeg(read, request, cancellation));
         }
 
-        //◆ Protocol: mark retiring (a later QualifyRepresentation answers Unavailable without decoding),
-        //◆  then ask the decoder it received: Retired gives Retired, Owed gives Owed, Expired gives Expired. The
-        //◆  physical tail stays on DecodedImage's own thread; nothing here waits beyond the cut.
         public QualificationRetirement Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             _retiring = true;
@@ -59,16 +45,15 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             return QualificationRetirement.Expired;
         }
 
-        //◆ RequestShape then ExactBinding admit the snapshot before the received framing rule is ever
-        //◆  asked, so a shape or binding defect never reaches it. Framing is synchronous and borrows those bytes
-        //◆  without retaining them. The decoder is not: an Unfinished decode deliberately keeps this exact
-        //◆  snapshot past this call's return, because its own native work is still acting on those very bytes,
-        //◆  and that is why the same array - never a second copy - is what both receive.
-        //◆ Only once both and JpegFacts.BeforeDecode refuse nothing is the original cut and
-        //◆  token re-read: still allowed submits one decode of exactly those bytes; otherwise nothing is
-        //◆  submitted and this call establishes no qualification of its own, leaving classification to Final.
-        //◆ JpegFacts.Decide judges the decoder's own facts against the same request and framing; it does not
-        //◆  redo this admission, which is why admission happens here and not inside it.
+        //◆ Duty:
+        //◆   When:       The request shape and exact binding admit the read.
+        //◆   Actor:      RepresentationQualification.
+        //◆   Do:         Submit the bounded byte array to framing. If framing accepts and the original cut and
+        //◆               cancellation permit, submit that same array once to native decode.
+
+        //◇ Reason:
+        //◇   Choice:     Share the one byte array with both ports.
+        //◇   Because:    Framing only borrows it. An unfinished decode can retain it while native work still acts.
         private QualificationResult Jpeg(CandidateRead read, QualificationRequest request, CancellationToken cancellation)
         {
             QualificationResult shape = RequestShape.Check(request);
@@ -84,6 +69,11 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             return JpegFacts.Decide(read, decoded, request, framing);
         }
 
+        //◆ Duty:
+        //◆   When:       Classifying a provisional answer after the last admitted step.
+        //◆   Actor:      RepresentationQualification.
+        //◆   Do:         Check the original cut first, then withdrawal. Return Expired or Cancelled before delivering
+        //◆               any qualification or defect the completed step might otherwise establish.
         private QualificationResult Final(MonotonicCut cut, CancellationToken cancellation, QualificationResult answer)
         {
             CutEnd end = Ended(cut, cancellation);

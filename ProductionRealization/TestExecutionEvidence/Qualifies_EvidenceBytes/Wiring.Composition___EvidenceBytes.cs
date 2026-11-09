@@ -1,4 +1,4 @@
-//◆ Construct pure JPEG framing and native representation qualification.
+//◆ Scope:        Construct pure JPEG framing and native representation qualification.
 //◆ Best-known arts: interface segregation; explicit composition.
 //◇ Minimal sufficiency: capture gets pure framing without constructing native decoders.
 using System;
@@ -12,8 +12,7 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
         public TimeProvider Time { get; }
     }
 
-    //◆ qualification for its callers, and the retirement of its native tail for the process root that
-    //◆  composed the box only.
+    //◆ Scope:        Qualification for callers and native-tail retirement for the process root that composes the box.
     public sealed class EvidenceBytesOffer
     {
         public EvidenceBytesOffer(IRepresentationQualification qualification, IQualificationRetirement retirement) { Qualification = qualification; Retirement = retirement; }

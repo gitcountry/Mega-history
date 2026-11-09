@@ -1,4 +1,4 @@
-//◆ Qualify one rooted candidate's exact bytes as the JPEG this unit's own rule admits.
+//◆ Scope:        Qualify one rooted candidate's exact bytes as the JPEG this unit's own rule admits.
 //◆ Best-known arts: exact content binding; fail-closed validation.
 //◇ Minimal sufficiency: qualification does not accept, publish, register or delete evidence.
 using System.Threading;
@@ -7,17 +7,38 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
 {
     public interface IRepresentationQualification
     {
-        //◆ QualifyRepresentation [REQ-011, REQ-029, REQ-007]: Qualify one locator's exact bounded bytes once,
-        //◆  against the producer's length and digest binding and the admitted JPEG layout, answering that
-        //◆  established status alone; never supply a raw fallback or trust a caller's qualification flag.
-        //◆ Qualified means the exact bytes read equal the producer binding (length and SHA-256) and meet
-        //◆  the admitted layout. Unavailable with Changed means a writer or an exclusive opener held the candidate when
-        //◆  it was opened, so stable exact bytes could not be held: retryable, never Qualified and never a
-        //◆  representation defect. The read excludes writers until it ends; Changed also answers, as a fail-closed
-        //◆  guard the exclusion should make unreachable, bytes that end before or continue past the length found at
-        //◆  open. A candidate altered despite the exclusion would differ from the producer digest and answer
-        //◆  BindingMismatch.
-        //◆ The exclusion is observed on local NTFS only; SMB, ReFS and other redirectors are unobserved.
+        //◆ QualifyRepresentation [REQ-011, REQ-029, REQ-007]
+        //◆ Duty:
+        //◆   Actor:      The qualification owner.
+        //◆   Do:         Qualify the locator's exact bounded bytes once against the producer length and digest and
+        //◆               admitted JPEG layout. Return only the established standing, with no raw fallback and
+        //◆               without relying on a caller's qualification flag.
+
+        //◆ Meaning:
+        //◆   From:       Qualified.
+        //◆   Warrants:   The exact bytes read matched the producer length and SHA-256 and met the admitted layout.
+
+        //◆ Meaning:
+        //◆   From:       Unavailable with Changed.
+        //◆   Warrants:   A writer or exclusive opener prevented a stable read, or the read disagreed with the length at
+        //◆               open through short or excess bytes. Retry remains possible.
+        //◆   Excludes:   A qualification or a representation defect.
+
+        //◆ Invariant:    The read excludes writers until it ends.
+
+        //◇ Reason:
+        //◇   Choice:     Report Changed for short or excess bytes.
+        //◇   Because:    A mismatch against the length at open leaves stable bytes unestablished, even if write
+        //◇               exclusion should make that outcome unreachable.
+
+        //◆ Meaning:
+        //◆   From:       A candidate altered despite exclusion.
+        //◆   Warrants:   A digest different from the producer binding establishes BindingMismatch.
+
+        //◇ Assumption:
+        //◇   Source:     Local NTFS observations.
+        //◇   Fact:       Writer exclusion is established on local NTFS. SMB, ReFS and other redirectors remain
+        //◇               unobserved.
         QualificationResult QualifyRepresentation(QualificationRequest request, CancellationToken cancellation);
     }
 }
