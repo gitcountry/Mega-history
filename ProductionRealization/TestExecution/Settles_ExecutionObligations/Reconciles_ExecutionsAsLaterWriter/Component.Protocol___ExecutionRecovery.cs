@@ -1859,7 +1859,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             }
             string attemptId;
             string scratch;
-            if (!_custody.TryReadAttempt(binding, job.JobId, out attemptId, out scratch))
+            string publishedPath;
+            ContentBinding expectedContent;
+            if (!_custody.TryReadAttempt(binding, job.JobId, out attemptId, out scratch, out publishedPath,
+                    out expectedContent))
             {
                 ProcessRef worker = Worker(binding);
                 if (worker == null)
@@ -1894,6 +1897,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     return null;
                 }
             }
+            if (publishedPath != null)
+                return VerifyPublished(binding, control, work, activation, evidence, job, attemptId, publishedPath,
+                    expectedContent, stamp, out appended, out owed, cut, cancellation);
             VideoProcessingAnswer encoded = _video.ProcessVideo(new ProcessVideoRequest(binding, job,
                 WindowsOf(evidence, job), LossesOf(evidence), activation.Policy.Terms.Video,
                 activation.Policy.Terms.Capture,
@@ -1991,18 +1997,16 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                         + " establish, so it was not verified and nothing was recorded for it";
                     return null;
                 }
-                VideoProcessingAnswer standing = _video.VerifyExisting(new VideoVerificationRequest(binding, job,
-                    WindowsOf(evidence, job), Specification(activation), Capture(activation), attemptId,
-                    published.RelativePath, cut), cancellation);
-                if (standing == null || standing.Status != VideoProcessingStatus.Verified
-                    || !SameBytes(standing.VerifiedOutput, candidate.Content))
+                if (!_custody.TrySetPublishedVerification(binding, control, job.JobId, attemptId, published.RelativePath,
+                        candidate.Content))
                 {
-                    owed = "an output of this execution's job already stands at its published name and is not"
-                        + " this attempt's own bytes, so nothing was overwritten and nothing was recorded";
+                    owed = "this execution's media attempt is not held, so no verification was submitted";
                     return null;
                 }
+                return VerifyPublished(binding, control, work, activation, evidence, job, attemptId,
+                    published.RelativePath, candidate.Content, stamp, out appended, out owed, cut, cancellation);
             }
-            else if (published.Standing != OutputPublicationStanding.Published)
+            if (published.Standing != OutputPublicationStanding.Published)
             {
                 owed = "this execution's encoded output was not published: its file surface answered "
                     + published.Reason;
@@ -2015,9 +2019,53 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     + " so no artifact or completion was recorded against one";
                 return null;
             }
-            //◆ Invariant:    Recorded output uses the observed published relative name and binding, never the scratch
-            //◆               locator.
-            ContentBinding delivered = published.Content != null ? published.Content : candidate.Content;
+            return RecordDelivered(binding, control, work, evidence, job, attemptId, published.RelativePath,
+                published.Content ?? candidate.Content, stamp, out appended, out owed, cut, cancellation);
+        }
+
+        //◆ Duty:
+        //◆   Actor:      Recovery.
+        //◆   Do:         Resume the held verification before asking for another encode. Only matching length and
+        //◆               digest authorize recording the published output.
+        private ReconcileAnswer VerifyPublished(ExecutionBinding binding, IRecordControl control, IRecordWork work,
+            ActivationSnapshot activation, FoldedEvidence evidence, VideoJob job, string attemptId, string relativePath,
+            ContentBinding expectedContent, ObservationTime stamp, out bool appended, out string owed,
+            MonotonicCut cut, CancellationToken cancellation)
+        {
+            appended = false;
+            owed = null;
+            VideoProcessingAnswer standing = _video.VerifyExisting(new VideoVerificationRequest(binding, job,
+                WindowsOf(evidence, job), Specification(activation), Capture(activation), attemptId,
+                relativePath, cut), cancellation);
+            if (standing == null || (standing.Status != VideoProcessingStatus.Verified
+                    && standing.Status != VideoProcessingStatus.Irrecoverable))
+            {
+                owed = standing == null
+                    ? "this execution's media surface gave no answer for its held published verification"
+                    : "this execution's published output is not verified yet: its media surface answered "
+                        + Named(standing);
+                return null;
+            }
+
+            _custody.TrySetPublishedVerification(binding, control, job.JobId, attemptId, null, null);
+            if (standing.Status == VideoProcessingStatus.Irrecoverable
+                || !SameBytes(standing.VerifiedOutput, expectedContent))
+            {
+                owed = "an output of this execution's job already stands at its published name and is not"
+                    + " this attempt's own bytes, so nothing was overwritten and nothing was recorded";
+                return null;
+            }
+            return RecordDelivered(binding, control, work, evidence, job, attemptId, relativePath, expectedContent,
+                stamp, out appended, out owed, cut, cancellation);
+        }
+
+        //◆ Invariant:    Record the published relative name and established binding, never the scratch locator.
+        private ReconcileAnswer RecordDelivered(ExecutionBinding binding, IRecordControl control, IRecordWork work,
+            FoldedEvidence evidence, VideoJob job, string attemptId, string relativePath, ContentBinding delivered,
+            ObservationTime stamp, out bool appended, out string owed, MonotonicCut cut, CancellationToken cancellation)
+        {
+            appended = false;
+            owed = null;
             string artifactId = MediaIdentity.VideoArtifact(binding, job, attemptId, delivered);
             string inputs = MediaIdentity.SourceInputs(WindowsOf(evidence, job));
             if (artifactId == null || inputs == null)
@@ -2037,7 +2085,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 artifact = durable != null
                     ? durable
                     : new QualifiedArtifact(artifactId, job.JobId, null, "Mp4",
-                        VideoRules.Mp4V1RuleId, published.RelativePath, delivered, inputs, stamp);
+                        VideoRules.Mp4V1RuleId, relativePath, delivered, inputs, stamp);
                 completion = new JobProgress(job.JobId, attemptId, JobStanding.Completed, null, null, null,
                     artifact, durable != null ? durable.Observed : stamp);
                 _custody.RememberPending(binding, control, job.JobId, artifact, completion);

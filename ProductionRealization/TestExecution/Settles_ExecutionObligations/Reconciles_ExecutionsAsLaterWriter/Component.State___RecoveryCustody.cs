@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
@@ -349,7 +350,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         }
 
         internal bool TryReadAttempt(ExecutionBinding binding, string jobId, out string attemptId,
-            out string scratch)
+            out string scratch, out string publishedPath, out ContentBinding expectedContent)
         {
             if (binding == null) throw new ArgumentNullException(nameof(binding));
             lock (_gate)
@@ -358,13 +359,41 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 {
                     if (!Same(_held[i].Binding, binding) || _held[i].Attempt == null) continue;
                     if (!string.Equals(_held[i].Attempt.JobId, jobId, StringComparison.Ordinal)) continue;
-                    attemptId = _held[i].Attempt.AttemptId;
-                    scratch = _held[i].Attempt.Scratch;
+                    MediaAttempt attempt = _held[i].Attempt;
+                    attemptId = attempt.AttemptId;
+                    scratch = attempt.Scratch;
+                    publishedPath = attempt.PublishedPath;
+                    expectedContent = attempt.ExpectedContent;
                     return true;
                 }
             }
             attemptId = null;
             scratch = null;
+            publishedPath = null;
+            expectedContent = null;
+            return false;
+        }
+
+        //◆ Duty:
+        //◆   Actor:      Recovery.
+        //◆   Do:         Keep the existing output locator and candidate binding on this exact attempt before
+        //◆               verification, and clear them only when that verification reaches a decisive answer.
+        internal bool TrySetPublishedVerification(ExecutionBinding binding, IRecordControl control, string jobId,
+            string attemptId, string publishedPath, ContentBinding expectedContent)
+        {
+            lock (_gate)
+            {
+                for (int i = 0; i < _held.Count; i++)
+                {
+                    if (!Same(_held[i].Binding, binding) || !ReferenceEquals(_held[i].Control, control)) continue;
+                    MediaAttempt held = _held[i].Attempt;
+                    if (held == null || !string.Equals(held.JobId, jobId, StringComparison.Ordinal)
+                        || !string.Equals(held.AttemptId, attemptId, StringComparison.Ordinal)) return false;
+                    _held[i] = _held[i].Attempting(new MediaAttempt(held.JobId, held.AttemptId, held.Scratch,
+                        held.Artifact, held.Completion, publishedPath, expectedContent));
+                    return true;
+                }
+            }
             return false;
         }
 
@@ -607,19 +636,23 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             }
 
             internal MediaAttempt(string jobId, string attemptId, string scratch, QualifiedArtifact artifact,
-                JobProgress completion)
+                JobProgress completion, string publishedPath = null, ContentBinding expectedContent = null)
             {
                 JobId = jobId;
                 AttemptId = attemptId;
                 Scratch = scratch;
                 Artifact = artifact;
                 Completion = completion;
+                PublishedPath = publishedPath;
+                ExpectedContent = expectedContent;
             }
             internal string JobId { get; }
             internal string AttemptId { get; }
             internal string Scratch { get; }
             internal QualifiedArtifact Artifact { get; }
             internal JobProgress Completion { get; }
+            internal string PublishedPath { get; }
+            internal ContentBinding ExpectedContent { get; }
         }
 
         private sealed class Held
