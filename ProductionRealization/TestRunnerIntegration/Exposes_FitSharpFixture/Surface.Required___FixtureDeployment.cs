@@ -4,13 +4,12 @@
 namespace Mega.Automation.RunnerIntegration
 {
     //◆ Scope:
-    //◆   Owns:       The private host image supplied by this fixture package's deployment.
+    //◆   Covers:     The private host image supplied by this fixture package's deployment.
     //◆   Excludes:   A caller-provided location or operator setting.
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       HostImage returning null.
-    //◆   Warrants:   The assembly location or its package parent could not be identified. Entry refuses startup and
-    //◆               substitutes no location.
-    //◆   Excludes:   An empty or partial image path.
+    //◆   Warrants:   The assembly location, package directory or stage parent was unavailable. Entry refuses
+    //◆               startup without an empty, partial or fallback image path.
     internal interface IFixtureDeployment
     {
         string HostImage();

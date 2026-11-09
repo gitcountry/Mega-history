@@ -13,7 +13,7 @@ using Mega.TestExecutionReview.Serves_ReviewReads;
 namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
 {
     //◆ Scope:
-    //◆   Owns:       Serve counted, predetermined folder pages.
+    //◆   Covers:     Serve counted, predetermined folder pages.
     //◆   Excludes:   Actual native enumeration.
     internal sealed class CountedExecutionFolders :
         Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions.IExecutionFolders

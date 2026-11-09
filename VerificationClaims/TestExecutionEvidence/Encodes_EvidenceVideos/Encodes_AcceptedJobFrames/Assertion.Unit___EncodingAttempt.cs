@@ -19,10 +19,10 @@ using Xunit;
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
     //◆ Scope:
-    //◆   Owns:       Exercise the real EncodingAttempt and EncodeJobSlot with scripted native responses and a manual
+    //◆   Covers:     Exercise the real EncodingAttempt and EncodeJobSlot with scripted native responses and a manual
     //◆               clock. Absent host and admission ports make use by verify-only or retirement routes fail.
     //◆   Excludes:   Media Foundation, filesystem, and real-process behavior.
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Use literal expected presentation and duration in container units.
     //◇   Because:    The expected values come from independent hand calculation under the declared conversion.
     public sealed class EncodingAttemptUnitTest
@@ -37,7 +37,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         private const long FreeDisk = 4294967296;
 
         //◆ Scope:
-        //◆   Owns:       Check the exact verified locator and observed binding.
+        //◆   Covers:     Check the exact verified locator and observed binding.
         //◆   Excludes:   Input deletion, record authority and durable completion.
         [Fact]
         public void ProcessVideo_ReturnsVerifiedCandidateWithoutPublishingOrRecordingCompletion()
@@ -83,12 +83,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.False(slot.InCall);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Observe the first job's live session before and after its terminal, then run a distinct job on
         //◇               the same instance.
         //◇   Because:    The scripted owner would refuse the distinct job if the first session remained held.
         //◆ Scope:
-        //◆   Owns:       Exercise release of the exact token and slot and admission of an independent successor.
+        //◆   Covers:     Exercise release of the exact token and slot and admission of an independent successor.
         //◆   Excludes:   Physical release by the real native owner.
         [Fact]
         public void ProcessVideo_ASecondDistinctJobCompletesOnTheSameInstanceAfterTheFirstTerminal()
@@ -240,7 +240,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(VideoProcessingStatus.Verified,
                 subject.ProcessVideo(Processing(cut), CancellationToken.None).Status);
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       An otherwise valid UNC scratch path.
             //◆   Warrants:   The request reaches machine observation; the earlier refusals concern path shape.
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
@@ -264,7 +264,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Change only a default versus explicitly empty Losses array in an otherwise valid request.
         //◇   Because:    It isolates loss presence. The default leg touches no collaborator and keeps no slot, while
         //◇               the empty control reaches a verified encode.
@@ -376,7 +376,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 subject.ProcessVideo(Processing(cut), CancellationToken.None).Pending);
             Assert.Null(admission.DecidedSample);
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The previous sample supplied after a no-start deferral.
             //◆   Warrants:   The prior reading belongs to this EncodingAttempt even after the slot was freed.
             Assert.Same(unreadableCpu, host.SampledPrevious);
@@ -468,7 +468,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         //◆ Scope:
-        //◆   Owns:       Keep the native-call name paired with the supplied HRESULT.
+        //◆   Covers:     Keep the native-call name paired with the supplied HRESULT.
         //◆   Excludes:   Inferring irrecoverable accepted inputs from startup uncertainty.
         [Fact]
         public void ProcessVideo_ObservedStartupFailurePreservesDiagnosticsAndAllowsFreshWork()
@@ -658,21 +658,21 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(0, session.AbandonCalls);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A scripted latched session refusal followed by established scratch absence.
         //◆   Warrants:   This turn submits the ending, returns the exact hold and frees the slot and phase.
         //◆               Pending/AttemptEnded is custody of this attempt only.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Unlatched Unavailable, unconfirmed scratch absence or removal still owed.
         //◆   Warrants:   Unlatched Unavailable keeps the resumable session. Unconfirmed absence reports Unknown.
         //◆               Removal still owed retains the exact attempt and reports Pending/NativeTail.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Record the owed ending before submission and explicitly observe the scripted retained reply
         //◇               and its delivery.
         //◇   Because:    A lapsed or late ending must resume exactly once without another opening, slice or finalize.
         //◇               Later independent jobs witness custody release.
         //◆ Scope:
-        //◆   Owns:       Model the documented retained-reply protocol with a controlled port.
+        //◆   Covers:     Model the documented retained-reply protocol with a controlled port.
         //◆   Excludes:   Media Foundation timing and the step from which a real tail originated.
         [Fact]
         public void ProcessVideo_EndsItsUnresumableSessionInThisTurnAndReleasesEverything_ThenResumesThatExactEndingWhenItLapsed()
@@ -789,7 +789,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 Assert.Equal(0, fourth.AbandonCalls);
                 Assert.Equal(cleaned, port.CleanupCalls);
                 Assert.Equal(3, admission.ReleaseCalls);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       A resumption while ending is owed.
                 //◆   Warrants:   The same key and scratch remain held.
                 Assert.Equal("attempt-4", slot.ReadActive().AttemptId);
@@ -967,7 +967,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(1, port.BeginCalls);
             Assert.Equal(1, admission.AcquireCalls);
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Change the retry's requested locator and windows.
             //◇   Because:    The decode must still use the attempt's first retained inputs and original scratch file.
             var content = new ContentBinding(4096, Digest);
@@ -989,12 +989,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(1, admission.ReleaseCalls);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold one completed Slice, Finalize or DecodeBack reply in the scripted encoder.
         //◇   Because:    Each case differs only in the retained step. Replaying an earlier step returns Busy and cannot
         //◇               reach a later retained answer.
         //◆ Scope:
-        //◆   Owns:       Observe an Unfinished delivery after a scripted completion, including positive reservation and
+        //◆   Covers:     Observe an Unfinished delivery after a scripted completion, including positive reservation and
         //◆               exact consumption.
         //◆   Excludes:   A still-acting body, real Media Foundation timing, and attribution of a real native tail to a
         //◆               particular step.
@@ -1028,7 +1028,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.NotNull(slot.ReadActive());
             Assert.Equal(0, admission.ReleaseCalls);
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The retained Finalize reply.
             //◆   Warrants:   Resume exact Finalize and then verification without replaying the slice.
             var content = new ContentBinding(4096, Digest);
@@ -1056,7 +1056,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(VideoProcessingStatus.Verified,
                 subject.ProcessVideo(Processing(cut, Execution, "job-2", "attempt-2"),
                     CancellationToken.None).Status);
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Assert the independent successor's own slice and finalize calls.
             //◇   Because:    Verified alone could pass after stale phase bypassed both calls and consumed a matching
             //◇               scripted decode.
@@ -1064,7 +1064,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(1, next.FinalizeCalls);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The retained DecodeBack reply.
         //◆   Warrants:   Resume that exact decode. Earlier slice or finalize cannot take it.
         [Fact]
@@ -1117,7 +1117,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Null(slot.ReadActive());
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Include the retained Slice as the positive control.
         //◇   Because:    The first resumed operation matches the retained reply here, while the identical initial
         //◇               resumption would stall on later phases.
@@ -1332,7 +1332,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(0, port.CleanupCalls);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use equal total and count with a wrong interior timing sample.
         //◇   Because:    A total-only comparison would verify it. The exact candidate stays available for later
         //◇               observation.
@@ -1386,7 +1386,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         //◆ Scope:
-        //◆   Owns:       Check an independently observed oversize candidate is refused and only its scratch is removed.
+        //◆   Covers:     Check an independently observed oversize candidate is refused and only its scratch is removed.
         //◆   Excludes:   Publishing, durable completion and disposal of worker-owned inputs.
         [Fact]
         public void ProcessVideo_OutputOverFrozenByteCapIsNeverVerified()
@@ -1447,7 +1447,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             var subject = new EncodingAttempt(port, null, null, slot, clock);
             MonotonicCut cut = new MonotonicCut(0L, TimeSpan.FromSeconds(30));
             var content = new ContentBinding(4096, "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d");
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       A one-second interval at timescale 4000.
             //◆   Warrants:   One sample at presentation zero with duration 4000.
             port.WillDecode(Decoded(DecodeBackStatus.Decoded, 1, content, 4000, new DecodedSample(0, 4000)));
@@ -1506,7 +1506,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         //◆ Scope:
-        //◆   Owns:       Observe pre-native refusal of incomplete identities, invalid path forms and unrepresentable
+        //◆   Covers:     Observe pre-native refusal of incomplete identities, invalid path forms and unrepresentable
         //◆               windows.
         //◆   Excludes:   Whether an otherwise complete binding names the native port's configured source root.
         [Fact]
@@ -1578,11 +1578,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         //◆ Scope:
-        //◆   Owns:       Observe exact per-call decode targets and returned custody through the scripted seam.
+        //◆   Covers:     Observe exact per-call decode targets and returned custody through the scripted seam.
         //◆               Unavailable cannot promote an earlier digest.
         //◆   Excludes:   Physical file sharing. The independent native held-read case checks one stable hash, parse and
         //◆               decode across write/delete contention.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use an earlier verified digest, unavailable and unfinished replies, then another healthy exact
         //◇               decode.
         //◇   Because:    The sequence separates fresh evidence from a stale digest and witnesses slot retention while
@@ -1640,13 +1640,13 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(6, port.DecodeCalls);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Throw once from the first terminal release and observe the exact token before a successful
         //◇               retry.
         //◇   Because:    The caller must keep the attempt and token until release returns. Dropping the token early
         //◇               could let later retirement claim success while exclusion still stands.
         //◆ Scope:
-        //◆   Owns:       Exercise the escaped admission-port contract.
+        //◆   Covers:     Exercise the escaped admission-port contract.
         //◆   Excludes:   A real FileStream close failure. The exclusion-custody retro16 probe reproduced no such
         //◆               ordinary failure.
         [Fact]
@@ -1743,7 +1743,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.False(slot.InCall);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Acquire throws without returning a token.
         //◆   Warrants:   The attempt's tenure remains unknown and no further acquisition is admitted. Retirement keeps
         //◆               that exact attempt and cannot claim Retired, even after the native join. A separate instance
@@ -1786,7 +1786,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(0, port.BeginCalls);
             Assert.NotNull(slot.ReadActive());
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Ask verification for the exact attempt with unknown acquisition.
             //◇   Because:    It must return without decode and preserve the original active object, or retirement could
             //◇               owe a replacement instead of the possibly held scope.
@@ -1848,7 +1848,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Null(freshSlot.ReadActive());
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Make the opening fail without a session, then let its scratch removal succeed and its hold
         //◇               release escape.
         //◇   Because:    The remaining exact hold alone must make verification Busy. Clearing the attempt would let a
@@ -1914,11 +1914,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Null(slot.ReadActive());
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Advance the manual clock or withdraw at the scripted release return.
         //◇   Because:    The test isolates this unit's elapsed-first delivery after established cleanup, without a
         //◇               sleep or an OS shim.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Release returns but the original retirement cut or token ends.
         //◆   Warrants:   This attempt remains held for later delivery, while the completed release is never replayed.
         [Fact]
@@ -2001,13 +2001,13 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Remove every other guard by arranging no session and a completed hold release before the late
         //◇               retirement answer.
         //◇   Because:    Closed admission alone must prevent fresh processing or verification from restarting work or
         //◇               discarding the terminal delivery.
         //◆ Scope:
-        //◆   Owns:       Exercise the port-boundary protocol.
+        //◆   Covers:     Exercise the port-boundary protocol.
         //◆   Excludes:   Native FileStream close behavior.
         [Fact]
         public void Retire_AfterLateCleanupWithNoSessionRefusesBothEntrancesAndStillDeliversOnce()
@@ -2166,11 +2166,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(1, port.DecodeCalls);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold an entered protocol call in a controlled port while the native port reports Retired.
         //◇   Because:    The protocol must observe its own turn still acting, even after the mechanism has joined.
         //◆ Scope:
-        //◆   Owns:       Exercise an owned rendezvous and slot interleaving.
+        //◆   Covers:     Exercise an owned rendezvous and slot interleaving.
         //◆   Excludes:   Media Foundation, host sampling and native exclusion implementation.
         [Fact]
         public void Retire_DoesNotRetireThisOwner_WhileItsOwnAdmittedCallStillActsPastTheNativeReturn()
@@ -2342,7 +2342,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         //◆ Scope:
-        //◆   Owns:       Script one complete healthy encode and matching decode.
+        //◆   Covers:     Script one complete healthy encode and matching decode.
         //◆   Excludes:   Scratch removal or publication.
         private static void WillRunHealthy(EncoderPort port, AdmissionPort admission, HostObservationPort host,
             EncoderSessionPort session, ContentBinding content, ExclusionAnswer hold)

@@ -3,7 +3,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
 {
     internal enum FrameDeliveryStart { Started, AlreadyStarted, Stopped }
 
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Joined
     //◆   Warrants:   The activity ended and no sink call acts. Delivered counts completed offer attempts including
     //◆               refusals and throws.

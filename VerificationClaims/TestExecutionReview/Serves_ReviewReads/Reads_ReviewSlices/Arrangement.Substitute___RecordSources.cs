@@ -33,7 +33,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         private int open;
 
         //◆ Scope:
-        //◆   Owns:       Assign independent recorded byte extents and model Owed close, transient expiry and configured
+        //◆   Covers:     Assign independent recorded byte extents and model Owed close, transient expiry and configured
         //◆               source no-fit. Supply an explicit finalized pair when the case needs publication.
         //◆   Excludes:   Native handle custody.
         internal CountedRecordSource(RecordPrefix commands, RecordPrefix evidence,
@@ -123,7 +123,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             this.Closes = this.Closes + 1;
             if (this.open > 0) this.open = this.open - 1;
         }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The named oversized sequence.
         //◆   Warrants:   Its recorded extent cannot fit the case's small source page.
         private long Extent(long sequence)
@@ -137,7 +137,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             this.commandExpiries = this.commandExpiries - 1;
             return true;
         }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Owed from the close substitute.
         //◆   Warrants:   The model keeps this handle for a later close attempt until it answers Retired.
         private ReaderCloseAnswer AnswerCommandClose()
@@ -269,7 +269,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
     }
 
     //◆ Scope:
-    //◆   Owns:       Capture the actual inputs from the overview fold and return recognizable values.
+    //◆   Covers:     Capture the actual inputs from the overview fold and return recognizable values.
     //◆   Excludes:   Classification owned by the assessment unit.
     internal sealed class RecordedAssessments : IEvidenceCompleteness, IReadinessRules
     {

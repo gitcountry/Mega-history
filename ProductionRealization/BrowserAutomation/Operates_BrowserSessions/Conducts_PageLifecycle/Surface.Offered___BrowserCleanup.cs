@@ -10,7 +10,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
     internal interface IBrowserCleanup
     {
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       RetainContext
         //◆   Warrants:   Keep the exact duty before setup or effect, visible to root retirement even if a later request
         //◆               fails. False means admission closed or a conflicting context.
@@ -19,7 +19,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆   Actor:      Cleanup owner
         //◆   Do:         Refuse conflicting context first. Close admission and request every independent stop with
         //◆               isolated failures. Start one retained activity regardless of caller cut or token.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Attempt ticket
         //◆   Warrants:   First activity attempt including this request. An unsettled attempt may end this caller’s wait
         //◆               as Owed while the activity continues.

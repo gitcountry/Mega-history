@@ -38,7 +38,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             var losses = new BoundaryLosses();
             Cleanup = new BrowserRetirement(Processes, Chrome, Operations, table, losses, Host, Clock);
             //◆ Scope:
-            //◆   Owns:       The real stateless local text-pattern mechanism.
+            //◆   Covers:     The real stateless local text-pattern mechanism.
             //◆   Excludes:   A scripted pattern verdict.
             Patterns = new TextPatternMatch();
             Pages = new PageLifecycle(Host, Frames, Chrome, Patterns, Record, Operations, Cleanup, table, losses, Launch, Clock);
@@ -140,7 +140,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
     }
 
     //◆ Scope:
-    //◆   Owns:       Per-case teardown only.
+    //◆   Covers:     Per-case teardown only.
     //◆   Excludes:   Shared mutable worlds, assertions or fixture deletion as product retirement proof.
     internal sealed class PageLifecycleCaseResources : IDisposable
     {

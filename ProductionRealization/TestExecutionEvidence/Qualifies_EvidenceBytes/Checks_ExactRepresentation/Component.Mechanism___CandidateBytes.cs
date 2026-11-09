@@ -24,7 +24,7 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
         }
 
         //◆ Scope:
-        //◆   Owns:       One fully qualified locator lexically beneath the allowed root.
+        //◆   Covers:     One fully qualified locator lexically beneath the allowed root.
         //◆   Excludes:   Resolution of reparse points inside the root.
         //◆ Duty:
         //◆   Actor:      The candidate reader.
@@ -36,12 +36,13 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             return Located(locator, byteCeiling, cut, cancellation);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A sharing or lock violation on open, or bytes that end early or extend past the held length.
         //◆   Warrants:   Changed because stable exact bytes could not be established.
-        //◆   Excludes:   Other open failures and read failures, including a locked range, which answer Unavailable
-        //◆               without bytes.
-        //◇ Assumption:
+        //◆ BoundInference:
+        //◆   From:       Other open failures or a read failure, including a locked range.
+        //◆   Warrants:   Unavailable without bytes.
+        //◇ CiteReliedOnFact:
         //◇   Source:     Observed local NTFS behavior with read sharing only.
         //◇   Fact:       The held handle denies writing, writable mapping, deletion and rename. An existing writable
         //◇               mapping prevents the stable open. Other file systems and redirectors remain unobserved.
@@ -77,7 +78,7 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The held length exceeds the caller's byte ceiling.
         //◆   Warrants:   OverBound before a candidate buffer is allocated.
         private CandidateRead Drain(FileStream stream, long ceiling, MonotonicCut cut, CancellationToken cancellation)

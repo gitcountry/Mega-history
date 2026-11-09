@@ -17,27 +17,27 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆   Do:         Use the exact owned launch or connection and open blank for capture before navigation
         //◆               (REQ-030). Keep SDK objects private. Keep partial or late setup until Retire joins it; publish
         //◆               the page only on Done before retirement.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Open members
-        //◆   Warrants:   Exact identities established through owned launch or pinned registration on any status.
-        //◆   Excludes:   Absence of another process, or identity from PID re-query.
-        //◆ Meaning:
+        //◆   Warrants:   Exact identities established through owned launch or pinned registration on any status. No
+        //◆               identity comes from a PID re-query.
+        //◆   LeavesOpen: Whether another process exists.
+        //◆ BoundInference:
         //◆   From:       Open diagnostics
         //◆   Warrants:   Returned span observation. Late attachment is Interrupted; registration never reached is
         //◆               NotCollected. Missing observation remains incomplete.
-        //◆   Excludes:   Later native-tail completion.
+        //◆   LeavesOpen: Whether a later native tail completes.
         ProviderStatus Open(BrowserLaunchTerms launch, OwnedScope scope, SessionRef session, MonotonicCut cut, CancellationToken cancellation, out IProviderPage page, out ImmutableArray<ProcessRef> members, out string providerCode, out ProviderDiagnostics diagnostics);
         //◆ Duty:
         //◆   Actor:      Provider
         //◆   Do:         Close Open admission and stop all admitted setup and subscriptions, including failed or late
         //◆               opens. Each retry uses its own cut without publishing late setup.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Done
-        //◆   Warrants:   SDK setup, tasks, callbacks, disposal and exact driver exit are joined. Close evidence
-        //◆               admission as the same decision. Earlier callbacks stay counted; the first loss-only disconnect
-        //◆               can still arrive.
-        //◆   Excludes:   A returned Dispose, NoPin, NotPresent, disconnect, foreign scope or unestablished ownership
-        //◆               list as exit proof.
+        //◆   Warrants:   SDK setup, tasks, callbacks, disposal and exact driver exit joined. Close evidence admission
+        //◆               in the same decision; earlier callbacks stay counted and the first loss-only disconnect
+        //◆               remains admissible. Dispose return, NoPin, NotPresent, disconnect, foreign scope or
+        //◆               unestablished ownership are insufficient exit witnesses.
         //◆ Precondition: For a registered driver require exact observed pin release or relayed Retired with present
         //◆               empty StillOwned from that exact scope kind and identity. For an authenticated unadopted
         //◆               driver require its pre-challenge retained pin to signal. An unidentified start stays owed.
@@ -50,30 +50,29 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆               scope and coverage rules belong to IBrowserSessions.ReadSessionDiagnostics.
         SessionDiagnosticsReading ReadSessionDiagnostics(long afterSequence);
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Owned profile leaves
-        //◆   Warrants:   Exclusive creation grants custody, including late/failed setup. Refused existing leaves remain
-        //◆               foreign.
-        //◆   Excludes:   Physical paths.
+        //◆   Warrants:   Exclusive creation grants custody, including late or failed setup. Refused existing leaves
+        //◆               remain foreign. The answer omits physical paths.
         ImmutableArray<BrowserProfileCleanup> ReadProfiles();
         //◆ Precondition: Provider, B1 scope, operations and uses joined with containment None or Contained.
         //◆ Duty:
         //◆   Actor:      Retirement activity
         //◆   Do:         Attempt each owned leaf once outside SDK accounting. Refuse observed reparse storage.
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Protected Windows storage
         //◇   Fact:       A directory swap between validation and native call remains outside this profile.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Retained
-        //◆   Warrants:   Passive returned refusal, partial result or uncertainty.
-        //◆   Excludes:   Absence or an active disk tail.
+        //◆   Warrants:   A passive returned refusal, partial result or uncertainty. No disk operation from this attempt
+        //◆               remains active.
+        //◆   LeavesOpen: Whether the leaf is absent.
         ImmutableArray<BrowserProfileCleanup> RemoveOwnedProfiles();
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       ReadDisconnect
-        //◆   Warrants:   First observed control loss and its receipt from Open onward, including before a page or
-        //◆               during retirement.
-        //◆   Excludes:   A disconnect positively attributable to the provider’s own close.
+        //◆   Warrants:   First observed control loss and its receipt from Open onward, including before page creation
+        //◆               or during retirement. Omit a disconnect positively attributable to own Close.
         ProviderDisconnect ReadDisconnect();
 
         //◆ Invariant:    Read nonblocking containment for submitted browser launches only. Driver exit belongs
@@ -81,13 +80,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         BrowserLaunchContainment ReadBrowserLaunchContainment();
     }
 
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Contained
-    //◆   Warrants:   Every submitted launch requested the scope’s OwnedJob. The whole Chrome tree is contained before
-    //◆               running or was never created. Under the supported profile B1 Retired establishes its exit and
-    //◆               release.
-    //◆   Excludes:   Later adoption or the SDK driver population.
-    //◆ Meaning:
+    //◆   Warrants:   Every submitted launch requested the scope’s OwnedJob. The whole Chrome tree was contained before
+    //◆               running or never created. Under the supported profile B1 Retired establishes tree exit and
+    //◆               release. This observation covers neither later adoption nor the SDK driver.
+    //◆ BoundInference:
     //◆   From:       Partial
     //◆   Warrants:   At least one launch lacked that guarantee. RetireBrowser stays Owed even if every known member
     //◆               exited.
@@ -109,26 +107,26 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆               completed step establishes delivery; an unsettled first step never establishes no effect.
         ProviderOperationOutcome Execute(CommandIntent intent, string authoredTarget, string value, MonotonicCut cut, CancellationToken cancellation);
         //◆ Invariant:    Provider observes the typed selection; expected values and comparison stay with Browser.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Observed attribute
         //◆   Warrants:   One cell with exact text, or an explicit Absent cell when the element exists without that
         //◆               attribute. Missing element has no cell; absent attribute name is refused.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       ChildElementCount
         //◆   Warrants:   One invariant decimal childElementCount cell for immediate element children. Zero is a value.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       SelectorMatchCount
         //◆   Warrants:   One invariant decimal selectorMatchCount cell before strict single-target checks, including
         //◆               hidden, zero and duplicate matches. A failed evaluation is unknown.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Visibility
         //◆   Warrants:   One visibility cell with observed true/false; absent or unknown is separate.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Text probe
-        //◆   Warrants:   Exactly one boolean full/partial cell for descendant-or-self normalized value or text,
-        //◆               equality or containment respectively. Supply both sides. Only completed evaluation establishes
-        //◆               false; missing has no cell, duplicates are refused, unreadable is unknown.
-        //◆   Excludes:   Matched node, candidate text or count.
+        //◆   Warrants:   One boolean cell for descendant-or-self normalized value or text, with full equality or
+        //◆               partial containment. Both probe sides are required. Only completed evaluation establishes
+        //◆               false. Missing has no cell, duplicates refuse, unreadable stays unknown. No matched node,
+        //◆               candidate text or count is returned.
         ProviderObservation Observe(BrowserReadSelection selection, string authoredTarget, MonotonicCut cut, CancellationToken cancellation);
         //◆ Duty:
         //◆   Actor:      Provider
@@ -141,10 +139,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆               count, source and receipt, even when no reservation was taken. Skip a duplicate/pending
         //◆               reservation or retired provider. Leave the ingress response unjudged; never retry or publish
         //◆               elsewhere.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Degradation admission
-        //◆   Warrants:   A report reached ingress.
-        //◆   Excludes:   Durable capture or any established count or extent.
+        //◆   Warrants:   A report reached ingress. The answer establishes no durable capture, count or extent.
         ScreencastOutcome Subscribe(FrameBounds bounds, SessionRef session, MonotonicCut cut, CancellationToken cancellation);
         //◆ Invariant:    Seal and return preceding HTTP-window facts, then start a bounded operation span without
         //◆               mutating the provider.
@@ -155,18 +152,17 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         ProviderCloseOutcome Unsubscribe(MonotonicCut cut, CancellationToken cancellation);
         ProviderCloseOutcome Close(MonotonicCut cut, CancellationToken cancellation);
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       ReadPageClosed
         //◆   Warrants:   First observed closure or crash with receipt. Suppress only a positively confirmed own Close
-        //◆               completion.
-        //◆   Excludes:   Attribution from concurrent Close or Retire.
+        //◆               completion. Concurrent Close or Retire alone cannot attribute cause.
         ProviderPageClosure ReadPageClosed();
     }
 
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Closed Open
-    //◆   Warrants:   Actual launched-browser closure or control loss before settlement; retain the loss.
-    //◆   Excludes:   Unobserved failure or unavailability.
+    //◆   Warrants:   Actual launched-browser closure or control loss before settlement; retain the loss. An unobserved
+    //◆               failure or unavailability cannot establish Closed.
     internal enum ProviderStatus { Done, Failed, Unknown, Expired, Closed }
     //◆ Invariant:    Completed and Failed are settled provider answers regardless of arrival time. Expired means
     //◆               unsettled at the cut. ConnectionLost and PageClosed name actual own-call loss; generic
@@ -180,12 +176,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         internal bool DeliveryObserved { get; }
         internal string ProviderCode { get; }
         internal ImmutableArray<DiagnosticEntry> Diagnostics { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Operation collection
-        //◆   Warrants:   HTTP diagnostic standing for this call’s span since BeginOperationSpan or the previous call.
-        //◆               Observed means attached and unbroken. Interrupted means collection was late, lost or
-        //◆               reattached. NotCollected means attachment never stood. Independent of operation status.
-        //◆   Excludes:   Session console or page-error coverage.
+        //◆   Warrants:   HTTP standing since BeginOperationSpan or the prior call. Observed means attached and
+        //◆               unbroken; Interrupted records late, lost or reattached collection; NotCollected means
+        //◆               attachment never stood. Standing is independent of operation status and covers no session
+        //◆               console or page errors.
         internal DiagnosticsCollection Collection { get; }
     }
 

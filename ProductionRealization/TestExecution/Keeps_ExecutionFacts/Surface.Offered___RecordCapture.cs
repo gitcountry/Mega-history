@@ -20,21 +20,20 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         //◆   Actor:      The gap producer.
         //◆   Do:         Append one Gap for an actual observed source or evidence loss, preserving its typed kind,
         //◆               extent and obligation.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An original recorded gap.
-        //◆   Warrants:   It may establish an EvidenceDegradation trigger when its observation qualifies. Origin is
-        //◆               independent of Kind.
-        //◆   Excludes:   Derived window shortage or unmet required coverage. Unknown and Withdrawn establish no
-        //◆               original degradation.
+        //◆   Warrants:   It may establish an EvidenceDegradation trigger when its observation qualifies. Origin
+        //◆               is independent of Kind. A derived window shortage or unmet required coverage is not
+        //◆               one, and Unknown and Withdrawn establish no original degradation.
         FactWriteAnswer RecordGap(GapFact gap, MonotonicCut cut, CancellationToken cancellation);
         //◆ Invariant:    Session diagnostics retains observed execution, session and receipt-time activity on Evidence
         //◆               without inventing command attribution.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Received, Dropped, DroppedBytes, CountsExact and CallbacksActing.
-        //◆   Warrants:   They come from the execution-wide observer's exact reading. The count scalars are cumulative,
-        //◆               CountsExact qualifies them and CallbacksActing is its current gauge. Even zero events and a
-        //◆               null session can carry an observed reading.
-        //◆   Excludes:   Per-batch totals or sums across Record rows.
+        //◆   Warrants:   They come from the execution-wide observer’s exact reading. The count scalars are
+        //◆               cumulative, CountsExact qualifies them and CallbacksActing is its current gauge. Even
+        //◆               zero events and a null session can carry an observed reading. They are never per-batch
+        //◆               totals or sums across Record rows.
         FactWriteAnswer RecordSessionDiagnostics(UnassignedDiagnostics diagnostics, MonotonicCut cut,
             CancellationToken cancellation);
         FactWriteAnswer CloseCapture(CaptureClosure closure, MonotonicCut cut, CancellationToken cancellation);

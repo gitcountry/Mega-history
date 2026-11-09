@@ -14,7 +14,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
     //◆               and its acquisition call both end.
     internal sealed class DispatchFilesRootSetup : IDisposable
     {
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use the expected Run filename independently of the subject's private constant.
         //◇   Because:    A renamed production file would leave the held file untouched and fail the case's positive
         //◇               arrival check.
@@ -58,7 +58,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         //◆   Do:         Hold the real Run file open with an unacknowledged Windows oplock and run the instance's
         //◆               AcquireRun on an owned thread. Release and join on every exit, reporting unsettled cleanup
         //◆               beside any primary failure.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Pre-create the Run file before taking the oplock.
         //◇   Because:    An exact existing file is needed for the hold. The break shows a conflicting open, and the
         //◇               call's independent completion signal identifies whether that acquisition remains pending.
@@ -80,10 +80,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             if (ended != null) throw new InvalidOperationException(ended);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The oplock break arrives within the observation bound.
-        //◆   Warrants:   Some conflicting native open reached this exact Run file and is stalled.
-        //◆   Excludes:   The identity of the conflicting opener.
+        //◆   Warrants:   A conflicting native open reached this exact Run file.
+        //◆   LeavesOpen: The opener's identity and whether the arranged acquisition is still pending.
         internal bool AwaitHeldRunOpen(TimeSpan timeout)
         {
             return _hold != null && _hold.WaitBreak(timeout);
@@ -111,7 +111,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 catch (Exception failure) { _thrown = failure; }
                 finally { _acquisitionEnded.Set(); }
             });
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Use a background thread for host-exit safety.
             //◇   Because:    It still requires an actual join before cleanup can remove files.
             _acquiring.IsBackground = true;

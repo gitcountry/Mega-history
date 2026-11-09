@@ -12,17 +12,18 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
         //◆   Actor:      The qualification owner.
         //◆   Do:         Prevent every new decode from starting from the first retirement call. Later qualification
         //◆               calls answer Unavailable.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Retired.
         //◆   Warrants:   Any held decode has returned and its native context was torn down on its own thread.
-        //◆   Excludes:   Treating an earlier Owed answer as completion without an observed join.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Owed.
-        //◆   Warrants:   A decode still acts after the caller's bounded observation.
-        //◆ Meaning:
+        //◆   Warrants:   This bounded observation delivered neither Retired nor Failed.
+        //◆   LeavesOpen: Whether the owner still acts or has already joined.
+        //◆ BoundInference:
         //◆   From:       Expired.
-        //◆   Warrants:   The cut lapsed before Owed or Retired could be established.
-        //◆ Meaning:
+        //◆   Warrants:   The elapsed cut controls delivery. This call reports neither Retired nor Failed.
+        //◆   LeavesOpen: Whether the owner has physically retired.
+        //◆ BoundInference:
         //◆   From:       Failed.
         //◆   Warrants:   The decode owner joined and an unsuccessful release left native custody held.
         //◆ Duty:
@@ -32,11 +33,11 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
         //◆ Duty:
         //◆   When:       A caller repeats retirement after Owed.
         //◆   Actor:      The qualification owner.
-        //◆   Do:         Report Retired once the held decode returns and teardown completes.
-        //◆ Meaning:
+        //◆   Do:         With an admitted observation, report Retired once the owner joins after clean teardown.
+        //◆ BoundInference:
         //◆   From:       Observed retirement outcomes.
         //◆   Warrants:   They describe custody at the bounded observation.
-        //◆   Excludes:   Whether a real platform decode can remain stuck permanently.
+        //◆   LeavesOpen: Whether a real platform decode can remain stuck permanently.
         QualificationRetirement Retire(MonotonicCut cut, CancellationToken cancellation);
     }
 }

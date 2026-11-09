@@ -10,24 +10,24 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings
         //◆ ResolvePolicy [REQ-035, REQ-045]
         //◆ Precondition: Null request throws ArgumentNullException. Null or empty RequiredSchema throws
         //◆               ArgumentException, both before I/O.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       NoConfiguredCoverage.
         //◆   Warrants:   The deployed file is positively absent in a reachable parent.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Resolved, Invalid or Incompatible.
         //◆   Warrants:   SHA-256 of the exact whole-file bytes. Only Resolved carries complete validated terms.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Invalid.
         //◆   Warrants:   Malformed settings or the retired layout reported as OldFormat.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Incompatible.
         //◆   Warrants:   Valid terms for a schema other than RequiredSchema.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Unavailable.
-        //◆   Warrants:   No whole snapshot of at most 64 KiB was established.
-        //◆   Excludes:   A digest, partial terms or an invented fallback.
+        //◆   Warrants:   No whole snapshot of at most 64 KiB was established, so the answer carries no
+        //◆               digest, no partial terms and no invented fallback.
         //◆ Invariant:    Only an omitted sample cadence defaults to one second.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Expired or Cancelled.
         //◆   Warrants:   The original cut lapsed or its token was withdrawn, with elapsed decided first.
         //◆ Duty:

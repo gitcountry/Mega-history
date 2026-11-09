@@ -48,7 +48,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
             Kick = new WorkKickSubstitute();
             ScriptStop = new ScriptStopSubstitute();
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Use the same real course's Evidence port.
             //◇   Because:    Only that join can establish where diagnostics were appended relative to Commands.
             RunControl = LiveExecutionBox.Create(Root, Clock, _facts.Control, Commands, _facts.Capture,
@@ -136,10 +136,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         internal DateTimeOffset Moment(int hour)
         { return new DateTimeOffset(2026, 10, 31, hour, 15, 0, 0, TimeSpan.FromHours(1)); }
 
-        //◆ Meaning:
-        //◆   From:       Typed read of this real Commands course.
-        //◆   Warrants:   What was durable. Observe the read's close and retain a reader whose close is unestablished.
-        //◆   Excludes:   The writer having received acknowledgement.
+        //◆ BoundInference:
+        //◆   From:       A typed read of the real Commands prefix.
+        //◆   Warrants:   The scanned rows are durable. Return them only after reader close; retain the reader if close
+        //◆               remains owed.
+        //◆   LeavesOpen: Whether the writer received acknowledgement.
         internal ImmutableArray<RecordedCommand> ReadCommandFacts()
         {
             MonotonicCut cut = Cut();
@@ -170,10 +171,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
             return ImmutableArray.Create(facts.ToArray());
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Read-only origin probe.
-        //◆   Warrants:   The scanned Commands prefix, followed by a deny-write open that needs the live writer's handle
-        //◆               released.
+        //◆   Warrants:   Record verifies the selected Commands prefix under a deny-write open. The live writer
+        //◆               must release its handle before that open can succeed.
         internal ReleaseRead ObserveReleasedHandoff()
         {
             MonotonicCut cut = Cut();
@@ -197,8 +198,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
             return ImmutableArray.Create(found.ToArray());
         }
 
-        //◆ Invariant:    Keep this read bounded. A case that exceeds its page budget fails rather than widening it
-        //◆               silently.
+        //◆ Invariant:    The Commands scan stops after 64 pages, even if the cursor has yet to return End.
         private const int MaximumPages = 64;
 
         private ReaderCloseAnswer Close(ICommandFactReader reader, MonotonicCut cut)

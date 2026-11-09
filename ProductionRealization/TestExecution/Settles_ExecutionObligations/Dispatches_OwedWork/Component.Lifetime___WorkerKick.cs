@@ -46,7 +46,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
                 if (_attempt != null) return new KickAnswer(KickStatus.Busy);
                 _attemptRequest = Attempt(binding, request.WorkerIdleBound);
                 var activity = new Thread(RunAttempt) { IsBackground = true, Name = "Mega owed-work kick launch" };
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Activity creation did not start.
                 //◆   Warrants:   No attempt was spent. A later kick or sweep can still hand off this work.
                 try { activity.Start(); }

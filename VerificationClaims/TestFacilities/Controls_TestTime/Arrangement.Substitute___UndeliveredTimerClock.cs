@@ -4,8 +4,7 @@
 
 namespace Mega.Tests.TestFacilities.Controls_TestTime
 {
-    //◆ Scope:        Uses FakeTimeProvider for reads and supplies timers that never deliver callbacks.
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Advance time with callbacks suppressed.
     //◇   Because:    This isolates explicit lapse checks from timer delivery races.
     public sealed class UndeliveredTimerClock : global::Microsoft.Extensions.Time.Testing.FakeTimeProvider

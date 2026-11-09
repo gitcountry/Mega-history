@@ -22,8 +22,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         }
 
         //◆ Scope:
-        //◆   Owns:       Selective later-writer cleanup.
-        //◆   Excludes:   No sink, protection, window read or retirement can be reached from this offer.
+        //◆   Covers:     Selective later-writer cleanup.
+        //◆   Excludes:   Live sink, protection, selection and retirement.
         public static ITemporaryFrameCleanup CreateCleanup(StorageRoot root, TimeProvider time)
         {
             return new TemporaryFrames(root, time);

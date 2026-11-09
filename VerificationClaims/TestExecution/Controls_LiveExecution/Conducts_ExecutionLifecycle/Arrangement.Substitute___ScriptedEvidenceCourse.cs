@@ -10,7 +10,7 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
     //◆ Scope:
-    //◆   Owns:       An independent Evidence fake for RecordSessionDiagnostics and RecordGap so an optional append can
+    //◆   Covers:     An independent Evidence fake for RecordSessionDiagnostics and RecordGap so an optional append can
     //◆               block independently of Commands.
     //◆   Excludes:   Frame, sample, closure and job members, which throw if reached.
     internal sealed class ScriptedEvidenceCourse : IRecordCapture
@@ -20,21 +20,21 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         private readonly Queue<FactWriteStatus> _scripted = new Queue<FactWriteStatus>();
         internal List<GapFact> Gaps { get; } = new List<GapFact>();
         internal IReadOnlyList<GapFact> AcceptedGaps { get { return _acceptedGaps; } }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Recorded submissions.
         //◆   Warrants:   Every batch sent in order, including unaccepted and repeated identities.
         internal List<UnassignedDiagnostics> Submissions { get; } = new List<UnassignedDiagnostics>();
         internal List<MonotonicCut> SubmittedCuts { get; } = new List<MonotonicCut>();
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Accepted identities.
         //◆   Warrants:   In-memory acceptance order. Existing on retry stores no additional row.
-        //◆   Excludes:   A native file append or flush.
+        //◆   LeavesOpen: A native file append or flush.
         internal List<string> Stored { get; } = new List<string>();
 
         //◆ Invariant:    Hold this optional append until the case releases it. The fake owns no additional timer or
         //◆               thread.
         internal ManualResetEventSlim Held { get; } = new ManualResetEventSlim(true);
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Entered signalled.
         //◆   Warrants:   A diagnostic append reached the hold barrier.
         internal ManualResetEventSlim Entered { get; } = new ManualResetEventSlim(false);

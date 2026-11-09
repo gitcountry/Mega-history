@@ -12,7 +12,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 {
     internal sealed class RecordFiles : IRecordFiles
     {
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Windows sharing and lock violation errors.
         //◇   Fact:       These identify a competing holder. Other open errors leave custody indeterminate.
         private const int SharingViolation = 32;
@@ -121,7 +121,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new FileOpenAnswer(FileIoStanding.Failed, fault, 0);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Missing.
         //◆   Warrants:   It requires a reachable read root. An unreachable root leaves record presence unestablished.
         private static FileOpenAnswer Unreachable(string readRoot)
@@ -160,7 +160,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             //◆ Invariant:    A submitted operation remains active until it returns. Close while active stays Owed.
             private int _acting;
             private bool _retired;
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Admitted unflushed bytes.
             //◆   Warrants:   Their flush is owned completion. With none admitted, an ordinary flush remains under the
             //◆               caller's cut.
@@ -258,7 +258,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
             //◆ Precondition: Truncation requires a proven torn tail, an unchanged observed length and a live cut. It
             //◆               cannot shorten a complete committed frame.
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Completed repair.
             //◆   Warrants:   The exact shortening and through-flush returned. A failed operation leaves the resulting
             //◆               extent unestablished.
@@ -292,7 +292,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 finally { Interlocked.Exchange(ref _acting, 0); }
             }
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Retired.
             //◆   Warrants:   The native operation returned and the handle was actually released. An active operation or
             //◆               failed close remains Owed.

@@ -44,10 +44,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         public MachineSampleResult SampleMachine(MachineSampleRequest request, CancellationToken cancellation)
         { return new MachineSampleResult(ReadingStatus.Unavailable, null); }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A scripted host reading.
         //◆   Warrants:   Raw timestamp, its persisted coordinate, UTC bracket and precision from the same read.
-        //◆   Excludes:   A source occurrence.
+        //◆   LeavesOpen: A source occurrence.
         public ClockReading ReadClock()
         {
             DateTimeOffset before = _clock.GetUtcNow();
@@ -115,16 +115,14 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
     internal sealed class WorkKickSubstitute : IWorkKick
     {
         private int _calls;
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Kick call count.
-        //◆   Warrants:   Requests to dispatch remaining durable work. A case can sample it at the observed stop-port
-        //◆               call.
-        //◆   Excludes:   Completed or accepted media.
+        //◆   Warrants:   Counts dispatch requests, including at the observed stop-port signal. The substitute starts no
+        //◆               worker and settles no media.
         internal int Calls { get { return Volatile.Read(ref _calls); } }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Scripted Busy.
-        //◆   Warrants:   No kick admission and no settlement.
-        //◆   Excludes:   A real worker, accepted video or observed queue occupancy.
+        //◆   Warrants:   The substitute admits no kick.
         internal KickStatus Standing { get; set; } = KickStatus.Admitted;
 
         public KickAnswer Kick(KickRequest request)
@@ -138,10 +136,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
     {
         private readonly object _gate = new object();
         private readonly List<ScriptStopRequest> _requests = new List<ScriptStopRequest>();
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Answered signalled.
-        //◆   Warrants:   The stop port received its request. It returns NoOutstanding.
-        //◆   Excludes:   Runner receipt or a first-answer race.
+        //◆   Warrants:   The substitute recorded the stop request and answers NoOutstanding.
+        //◆   LeavesOpen: Runner receipt or first-answer arbitration.
         internal ManualResetEventSlim Answered { get; } = new ManualResetEventSlim(false);
 
         internal ImmutableArray<ScriptStopRequest> Requests
@@ -155,7 +153,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         }
     }
 
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Forward to the real Commands owner before withholding one reply.
     //◇   Because:    The case distinguishes an accepted append from whether the caller saw it.
     internal sealed class LostAckRecordCommands : IRecordCommands
@@ -172,13 +170,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         //◆ Invariant:    Before arming, every real answer passes through unchanged.
         internal void LoseNextLifecycleAcknowledgement() { lock (_gate) { _armed = true; } }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Entered signalled.
         //◆   Warrants:   A lifecycle append reached the hold barrier before the real port.
         internal ManualResetEventSlim Held { get; } = new ManualResetEventSlim(true);
         internal ManualResetEventSlim Entered { get; } = new ManualResetEventSlim(false);
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Target identity.
         //◆   Warrants:   The real lifecycle fact whose acknowledgement the wrapper targets, or null before it reaches
         //◆               the wrapper.
@@ -186,14 +184,14 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
 
         internal bool LostAckDelivered { get { lock (_gate) return _lost; } }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       BoundHandoffCount.
         //◆   Warrants:   The number of Committed or Existing replies from the real handoff port.
-        //◆   Excludes:   A count of distinct physical rows.
+        //◆   LeavesOpen: A count of distinct physical rows.
         internal int BoundHandoffCount { get { return Volatile.Read(ref _boundHandoffs); } }
         private int _boundHandoffs;
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The real statuses for the target identity.
         //◆   Warrants:   The port's answers in call order. Existing establishes convergence rather than another append.
         internal ImmutableArray<FactWriteStatus> TargetRealStatuses
@@ -298,10 +296,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         { _commands = commands; _binding = binding; }
 
         internal int PerformCalls { get { return _performCalls; } }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Effect dispatch counter.
-        //◆   Warrants:   Only calls that received the real Record's FreshIssued answer.
-        //◆   Excludes:   A real provider effect.
+        //◆   Warrants:   Counts only real FreshIssued replies. The substitute runs no provider.
         internal int DispatchCount { get { return _dispatchCount; } }
 
         public EffectFacts Perform(PerformRequest request, CancellationToken cancellation)
@@ -313,7 +310,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                     DiagnosticsCollection.NotApplicable, ImmutableArray<PollRecord>.Empty, null, null,
                     BrowserRefusal.Invalid, null, null, 0L);
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Use the consumed protected and expected values in authored order.
             //◇   Because:    The digest must match the admitted operation's exact binding.
             var operation = new OperationBinding(_binding, request.Intent, request.Session.SessionId,
@@ -328,11 +325,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                     BrowserRefusal.None, issued.Status, null, 0L);
 
             Interlocked.Increment(ref _dispatchCount);
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       A scripted lost effect reply.
-            //◆   Warrants:   The real issuance write occurred and the substitute leaves the caller's completion
-            //◆               uncertain.
-            //◆   Excludes:   Actual FitSharp transport or browser execution.
+            //◆   Warrants:   Real Record issued the attempt, and the substitute returns CompletionUnknown.
+            //◆   LeavesOpen: Native effect or transport behavior.
             return new EffectFacts(EffectStatus.CompletionUnknown, null, true, false, "substitute-provider",
                 ImmutableArray<CommandDetail>.Empty, ImmutableArray<DiagnosticEntry>.Empty,
                 DiagnosticsCollection.NotCollected, ImmutableArray<PollRecord>.Empty, null, null,
@@ -368,20 +364,20 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         private int _owedRetirementDelivered;
         private int _retireBrowserCalls;
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Session work count.
         //◆   Warrants:   Only establishment, ending and retirement calls that could mutate browser state.
         internal int MutatingCalls { get { return Volatile.Read(ref _calls); } }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Separate observation count.
         //◆   Warrants:   Read-only ledger calls, whose count may change with autonomous pacing.
         internal int Observations { get { return Volatile.Read(ref _observations); } }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Establishment counter.
         //◆   Warrants:   FreshIssued answers from the real Record.
         internal int EstablishDispatchCount { get { return _establishDispatchCount; } }
         internal int RetireBrowserCalls { get { return Volatile.Read(ref _retireBrowserCalls); } }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Owed delivered.
         //◆   Warrants:   The armed retirement answer actually reached the caller.
         internal bool OwedRetirementDelivered { get { return Volatile.Read(ref _owedRetirementDelivered) != 0; } }
@@ -430,10 +426,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                 request.AfterSequence);
         }
 
-        //◆ Meaning:
-        //◆   From:       The substitute's diagnostic read.
-        //◆   Warrants:   An empty readable ledger with its cursor unchanged.
-        //◆   Excludes:   Browser collection evidence.
+        //◆ BoundInference:
+        //◆   From:       The scripted diagnostic read.
+        //◆   Warrants:   The empty page leaves its cursor unchanged and explicitly reports NotCollected.
         public SessionDiagnosticsReading ReadSessionDiagnostics(ReadSessionDiagnosticsRequest request, CancellationToken cancellation)
         {
             Interlocked.Increment(ref _observations);

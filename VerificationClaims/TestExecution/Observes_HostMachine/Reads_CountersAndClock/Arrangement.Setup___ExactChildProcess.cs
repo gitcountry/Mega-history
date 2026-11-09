@@ -14,7 +14,7 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 {
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Commit untouched memory and use different write/read byte totals.
     //◇   Because:    The subject must distinguish private bytes, working set and I/O.
     //◆ Invariant:    Readiness is atomic. Join is bounded to 60 seconds and the Job covers failure.
@@ -126,7 +126,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             {
                 if (File.Exists(ready))
                 {
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Share the ready file for read and delete.
                     //◇   Because:    The publisher’s rename handle can remain open without allowing writes.
                     string payload;

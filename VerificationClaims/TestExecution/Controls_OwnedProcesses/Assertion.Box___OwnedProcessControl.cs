@@ -48,7 +48,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses
             Assert.Equal(RetireOwnedStatus.Retired, _box.Offer.Control.Retire(new RetireOwnedRequest(_box.Scope, ControlsOwnedProcessesSetup.Cut()), CancellationToken.None).Status);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Run the supported Disabled stdio twin and inspect the watched member.
         //◇   Because:    The box witnesses the refusal, the admitted member still alive and normal retirement. The
         //◇               controlled unit separately observes that the native port was never called for the refusals.
@@ -72,10 +72,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses
             Assert.True(ControlsOwnedProcessesSetup.Ends(watched));
         }
 
-        //◇ Reason:
-        //◇   Choice:     End the independently launched child through a test-owned handle.
-        //◇   Because:    The box never ends the independent process, so this case ends it itself through its own test
-        //◇               handle.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Watch the independently launched child's exact identity through a test-owned handle.
+        //◇   Because:    The case observes that child alive after public scope retirement, before killing it itself.
         [Fact]
         public void LaunchIndependent_StartsTheConfiguredImageUnowned_AndNoScopeHoldsIt()
         {

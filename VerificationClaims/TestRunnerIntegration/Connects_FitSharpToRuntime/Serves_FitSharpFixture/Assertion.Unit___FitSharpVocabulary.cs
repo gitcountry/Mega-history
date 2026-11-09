@@ -37,7 +37,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             return line;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Let the caller assert an independent mapped target.
         //◇   Because:    This helper verifies raw fields and coordinates where the typed target is computed from
         //◇               several cells.
@@ -116,7 +116,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Refused("ConfigureViewport", "");
             Refused("ConfigureViewport", "#unused", "1280x720");
             Refused("ConfigureViewport", "", "1280x720", "extra");
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Compare EnterText and ReplaceText over identical fields.
             //◇   Because:    The intended discriminator is the distinct typed intent, not authored text or arity.
             AuthoredLine replaced = Crosses("ReplaceText", "#name", "Ada");
@@ -213,7 +213,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(TimeSpan.FromTicks(922337203685477L * TimeSpan.TicksPerMillisecond), Crosses("SetOperationTimeout", "", "922337203685477").OperationTimeout);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Give RequireVisibleWithin its own milliseconds cell.
         //◇   Because:    It keeps the existing verification visibility shape with a per-line timeout and absent
         //◇               expected values.
@@ -238,7 +238,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Refused("RequireVisibleWithin", "#toolbar", "99999999999999999999");
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use three named reads and an independently chosen hostile attribute name.
         //◇   Because:    The aliases must avoid fallback. Fallback must preserve exact literal names and avoid
         //◇               consuming an expected value.
@@ -278,7 +278,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Refused("ObserveValue", "#cell", "textContent", "extra");
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Compare Passed answers with empty and absent observed values, then vary status.
         //◇   Because:    Status alone governs the result, and the read's null and empty shapes stay distinct.
         [Fact]
@@ -298,7 +298,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Null(FitSharpVocabulary.Answer(null).ObservedValue);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Compare the five-cell closed property and rule mapping against four-cell text/value.
         //◇   Because:    Separate by arity. The five-cell form requests one observation with the chosen polarity, while
         //◇               the four-cell form keeps its original defaults.
@@ -359,7 +359,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Refused("VerifyProperty", "#field", "text");
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Compare literal and pattern controls across property, wait and collection forms.
         //◇   Because:    Pattern meaning is carried as flags without a new comparator. Collection REGEX(p) stays
         //◇               literal outside VerifyCollectionMatches. Empty patterns fail each pattern route.
@@ -417,7 +417,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Refused("VerifyCollectionMatches", "#grid", "Id", "row-3", "Name", "a", "orphan");
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use the two suffixed probe aliases and their bare attribute twins.
         //◇   Because:    Only the /v1 aliases select the five-cell probe with two distinct sides. The bare names still
         //◇               use attribute fallback, and the probe supplies no expected value, comparison or single-read
@@ -452,7 +452,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal("selfOrChildValueOrTextFull", named.ReadSelection.AttributeName);
             Assert.Null(named.ReadSelection.ProbeValue);
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Pair XML whitespace-only input with NBSP.
             //◇   Because:    Only XML whitespace normalizes away. The nonbreaking space remains a literal predicate
             //◇               side.
@@ -681,7 +681,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(new[] { command, "Roster", "Row", "save", "5" }, line.OriginalFields.ToArray());
             Assert.Equal(CrossesMapped("HWidgetClickOnElementIdentifiedBy", "Roster", "Row", "save").Target,
                 line.Target);
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Use representable zero and above-90 wait values.
             //◇   Because:    Their syntax crosses, leaving refusal of their duration to runtime admission.
             Assert.Equal(TimeSpan.Zero, CrossesMapped(command, "Roster", "Row", "save", "0").OperationTimeout);
@@ -717,7 +717,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 + "/self::*[not(descendant-or-self::*[@*[name()='disabled'] or contains(@aria-disabled, 'true') or contains(@class,'disabled')])]",
                 single.Target);
 
-            //◇ Assumption:
+            //◇ CiteReliedOnFact:
             //◇   Source:     Retained plain company rows.
             //◇   Fact:       Enabled::Unchecked is the one evidenced compound, matched as an exact key.
             AuthoredLine compound = CrossesMapped(command, "Roster", "Row", "save", "Enabled::Unchecked");
@@ -731,7 +731,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Contains("descendant-or-self::*[@*[contains(.,'read-only')]]",
                 CrossesMapped(command, "Roster", "Row", "save", "Readonly").Target);
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Include Checked as a refused twin.
             //◇   Because:    Absence of an Unchecked marker cannot certify positive checked state.
             Refused(command, "Roster", "Row", "save", "Checked");
@@ -750,7 +750,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         //◆ Scope:
-        //◆   Owns:       The nine exact PFBN row spellings and fields at the vocabulary input, plus their typed
+        //◆   Covers:     The nine exact PFBN row spellings and fields at the vocabulary input, plus their typed
         //◆               equivalents (REQ-022).
         //◆   Excludes:   What the stock binder or entry actually forwards.
         [Fact]
@@ -771,7 +771,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             AssertVerifyAttribute("HVerifyElementAttributeNotEquals", MatchRule.OrdinalEquals, negated: true);
             AssertVerifyAttribute("HVerifyElementAttributeNotContains", MatchRule.Contains, negated: true);
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Compare 007 with 7.
             //◇   Because:    The authored cells differ while the converted durations are equal.
             AuthoredLine point = CrossesMapped("HSetPollingTimeout", "0");
@@ -860,7 +860,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Contains("concat('O', \"'\", 'Br\"ien')", both);
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Independently copied CommonLocators.cs shape.
         //◇   Fact:       The expected dropdown XPath uses menu/listbox, descendant-or-self text and ASCII translate
         //◇               without the outer [1]. Browser owns strict uniqueness.
@@ -985,7 +985,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             AuthoredLine password = steps[5].Line;
             Assert.Equal(CommandIntent.ReplaceText, password.Intent);
             Assert.Equal("#txtNewUserPass", password.Target);
-            //◇ Assumption:
+            //◇ CiteReliedOnFact:
             //◇   Source:     The case's approved fake-data scope.
             //◇   Fact:       The password cell may remain verbatim in the original fields.
             Assert.Equal("s3cr3t", password.ProtectedValue);
@@ -998,7 +998,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(WaitIntent.Verification, wait.WaitIntent);
             Assert.Equal(TimeSpan.FromSeconds(60), wait.OperationTimeout);
             Assert.Equal(BrowserReadKind.Visibility, wait.ReadSelection.Kind);
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Pin the positive first-visible toolbar witness.
             //◇   Because:    The read narrowing cannot license duplicate action targets.
             Assert.Equal("css=[id*='Client_FeatureToolbar_0']:visible, #DAYFORCE_GLOBAL_HEADER:visible >> nth=0", wait.Target);
@@ -1019,7 +1019,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Refused("Close", "");
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Independent CommonLocators.cs literals and the accepted grid restriction.
         //◇   Fact:       Expected XPath uses one unique self/direct table relation, direct tbody/tr/td, and a
         //◇               whole-cell nested-table guard. It leaves a nested cell or genuine tie with zero targets and no

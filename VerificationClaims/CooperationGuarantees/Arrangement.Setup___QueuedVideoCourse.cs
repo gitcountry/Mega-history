@@ -23,16 +23,15 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 namespace Mega.Tests.CooperationGuarantees
 {
     //◆ Scope:
-    //◆   Owns:       Writes actual JPEGs and uses the real native video box, framing and stored inputs.
-    //◆   Excludes:   Capacity and the scenario clock are declared. The case exercises byte-ceiling refusal, without a
-    //◆               live browser or scheduler.
+    //◆   Covers:     Byte-ceiling refusal over actual stored JPEGs, real framing and the native video box.
+    //◆   Excludes:   Measured capacity, observed scenario time, a live browser and a scheduler.
     internal sealed class QueuedVideoMedia : IDisposable, IHostObservation
     {
         internal const string Domain = "mega-clock-queuedvideo";
         internal const string ProfileDigest = "profile-queued-video";
         internal const string FirstRelative = "frames/frame-1.jpg";
         internal const string SecondRelative = "frames/frame-2.jpg";
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Match authored JPEGs to the frozen 320 × 200 capture extent.
         //◇   Because:    Framing should admit the real source shape before byte-ceiling refusal.
         private const int FrameWidth = 320;
@@ -68,7 +67,7 @@ namespace Mega.Tests.CooperationGuarantees
         internal string FirstFramePath { get; }
         internal string SecondFramePath { get; }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Bindings measured at write time.
         //◆   Warrants:   A later read can establish that accepted input bytes survived.
         internal ContentBinding FirstAuthored { get; }
@@ -111,7 +110,7 @@ namespace Mega.Tests.CooperationGuarantees
             var media = new QueuedVideoMedia(scratchRoot, maxVideoBytes, course.Clock, firstPath, secondPath,
                 first, second);
             var options = new EvidenceVideosOptions(course.Root, scratchRoot, exclusion, course.Clock);
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Use the public qualifier framing rule.
             //◇   Because:    The fixture needs the native box to consume the same production shape as the recorded
             //◇               window.
@@ -177,7 +176,7 @@ namespace Mega.Tests.CooperationGuarantees
         internal ProcessVideoRequest Request(ExecutionBinding binding, VideoJob job,
             ImmutableArray<WindowFact> windows, string attemptId, MonotonicCut cut)
         {
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Empty source-loss input.
             //◆   Warrants:   The authored course has established no observed source loss.
             return new ProcessVideoRequest(binding, job, windows, ImmutableArray<MissingExtent>.Empty,
@@ -194,9 +193,9 @@ namespace Mega.Tests.CooperationGuarantees
             return File.Exists(path) ? Binding(File.ReadAllBytes(path)) : null;
         }
 
-        //◆ Meaning:
-        //◆   From:       Native retirement answer.
-        //◆   Warrants:   The caller judges it. An attempt alone does not establish release.
+        //◆ BoundInference:
+        //◆   From:       Native retirement's returned standing.
+        //◆   Warrants:   The caller can judge release from the answer.
         internal VideoRetirementStatus Retire(MonotonicCut cut)
         {
             VideoRetirement retirement = _offer.Retirement.Retire(cut, CancellationToken.None);

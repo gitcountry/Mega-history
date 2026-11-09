@@ -19,7 +19,7 @@ namespace Mega.Tests.CooperationGuarantees
         private static readonly TimeSpan ActivityJoinBound = TimeSpan.FromSeconds(120);
 
         //◆ Scope:        Uses a real file oplock to hold native Commands acquisition past the caller’s withdrawal.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold the native open.
         //◇   Because:    An already-open write would need a production fault hook.
         [Fact]
@@ -55,7 +55,7 @@ namespace Mega.Tests.CooperationGuarantees
                         Assert.True(hold.WaitBreak(NativeBreakBound), "no real open reached " + commandsPath);
                         Assert.False(opening.Wait(NativeQuiet), "the held Commands open already returned");
 
-                        //◆ Meaning:
+                        //◆ BoundInference:
                         //◆   From:       The positively observed kernel-held open.
                         //◆   Warrants:   The unreturned acquisition occupies the Commands reservation.
                         CommandWriteAnswer beside = subject.Commands.Admit(
@@ -80,8 +80,8 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Null(lost.Commands);
                 Assert.Null(lost.Activation);
 
-                //◆ Invariant:    A lost acquisition reply grants no writer authority. The attempted append leaves the
-                //◆               source unchanged.
+                //◆ Invariant:    A lost acquisition reply grants no writer authority. The append returns
+                //◆               Closed, and the Commands length is unchanged.
                 CommandWriteAnswer unopened = subject.Commands.Admit(
                     course.Admission("adm-after-lost", 2L, BrowserReadKind.TextContent), course.Cut(),
                     CancellationToken.None);
@@ -93,7 +93,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.True(reconciled.CommandsClosed && reconciled.EvidenceClosed);
                 Assert.Equal(RecordFault.None, reconciled.Fault);
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       A separate contender acquiring the same Commands file.
                 //◆   Warrants:   The real exclusion was released. The lost reply alone cannot establish release.
                 ExecutionFactsOffer contender = course.Records();
@@ -110,8 +110,10 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.True(retired.CommandsClosed && retired.EvidenceClosed);
                 Assert.Equal(RecordFault.None, retired.Fault);
 
-                //◆ Invariant:    A retired writer cannot append again, and its rejected write leaves the exact source
-                //◆               bytes unchanged.
+                //◆ BoundInference:
+                //◆   From:       The retired writer's Closed refusal and the unchanged Commands length.
+                //◆   Warrants:   The stale request did not extend Commands.
+                //◆   LeavesOpen: Whether same-length source bytes changed.
                 long released = progressed.Write.Prefix.End;
                 CommandWriteAnswer stale = contender.Commands.Admit(
                     course.Admission("adm-stale", 3L, BrowserReadKind.TextContent), course.Cut(),

@@ -532,7 +532,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.False(Assert.Single(facts.Polls).Satisfied);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Vary one observation fact at a time.
         //◇   Because:    Provider Completed alone cannot qualify a missing target, a wrong cell count or an unread
         //◇               value.
@@ -595,7 +595,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Null(unknown.Conclusion);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Advance beyond 100 ms before the first unknown answer.
         //◇   Because:    Re-polling or silently shortening the budget must change the result.
         [Fact]
@@ -629,7 +629,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(2, world.Log.Count("page1.Observe:Attribute"));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Arm a later true read.
         //◇   Because:    The mode ends the read loop without shortening the original cut.
         [Fact]
@@ -657,7 +657,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Single(passed.Polls);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep the provider answer fixed under both polarities.
         //◇   Because:    Only per-observation negation can keep unread cells from passing.
         [Fact]
@@ -741,7 +741,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
 
         //◆ Scope:
-        //◆   Owns:       A directly supplied undeclared rule reaches the typed boundary.
+        //◆   Covers:     A directly supplied undeclared rule reaches the typed boundary.
         //◆   Excludes:   External vocabulary or wire reachability.
         [Fact]
         public void PageLifecycle_RefusesAnUndeclaredComparisonRule_BeforeAnyProviderUse()
@@ -807,7 +807,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(0, world.Log.Count("page1.Observe:TextContent"));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Admit U+00A0 and U+2003 controls.
         //◇   Because:    Char.IsWhiteSpace would silently refuse text the XPath whitespace rule preserves.
         [Fact]
@@ -904,7 +904,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
 
         //◆ Scope:
-        //◆   Owns:       Actual local text-pattern engine over scripted page observations.
+        //◆   Covers:     Actual local text-pattern engine over scripted page observations.
         //◆   Excludes:   A real browser evaluation.
         [Fact]
         public void PageLifecycle_DecidesAFlaggedValueByTheEngine_RefusingAnInvalidPatternBeforeAnyProviderCall()
@@ -1015,7 +1015,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ImmutableArray.Create(".*"), false), CancellationToken.None).Conclusion);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use real catastrophic backtracking and require healthy follow-up.
         //◇   Because:    The intended evidence is the result partition, not an elapsed-time benchmark.
         [Fact]
@@ -1093,7 +1093,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ImmutableArray.Create("^rea.y$"), false), CancellationToken.None).Conclusion);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Advance inside Observe with a pattern that genuinely matches.
         //◇   Because:    The page reads before expiry but evaluation is unasked. A non-neutral WaitExpired can become a
         //◇               definite authored failure, so unknown is required. Literal controls keep normal expiry and all
@@ -1166,7 +1166,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 interval, world.Cut(bound), selection, false, MatchRule.OrdinalEquals, false, flags);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Calibrate the unreadable closing read inside the actual Observe call.
         //◇   Because:    Reusing the pre-engine clock would falsely pass the matching pattern; the healthy leg makes
         //◇               that error visible.
@@ -1200,7 +1200,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ImmutableArray.Create("^ready$"), false), CancellationToken.None).Conclusion);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Run the engine ceiling before the operation cut, then expire between polls.
         //◇   Because:    The answer must come from the last actual poll, not a refused re-read. A later settled
         //◇               mismatch is the discriminating control.
@@ -1275,7 +1275,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Make later positions genuinely match.
         //◇   Because:    An unasked but observed position still has default Undecided; that default cannot become match
         //◇               evidence.
@@ -1444,7 +1444,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(ObjectiveResultKind.Failed, literal.Conclusion);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Compare expiry between polls with a later unresolved attempted read.
         //◇   Because:    An earlier in-budget miss is retained only if no later read superseded it. A count arriving at
         //◇               expiry remains visible but establishes neither polarity. Exercise both unsettled and
@@ -1571,7 +1571,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Make provider failure and cut lapse coincide inside Observe.
         //◇   Because:    A definite failed selector-count evaluation stays Unobservable at either side of the cut. Text
         //◇               failure is the control.
@@ -1637,7 +1637,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Advance one authored interval in each count direction.
         //◇   Because:    Second poll requires actual elapsed cadence; a first-read-only or clock-only result cannot
         //◇               pass.
@@ -1697,7 +1697,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
 
         //◆ Scope:
-        //◆   Owns:       One completed numeric mismatch followed by expiry on the supplied cut.
+        //◆   Covers:     One completed numeric mismatch followed by expiry on the supplied cut.
         //◆   Excludes:   The authored WaitIntent interpretation of expiry.
         [Fact]
         public void PageLifecycle_ExpiresACountWaitOnAPersistentMismatch_KeepingItsObservedCount()
@@ -1749,7 +1749,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 match, negated);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use real non-breaking and em-space probe sides on a frozen single observation.
         //◇   Because:    Rejecting them as XML blank would fail before observation.
         [Fact]
@@ -2029,7 +2029,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(1, world.Log.Count("page1.Close"));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Advance time between request construction and execution.
         //◇   Because:    A substituted cut cannot match the original one.
         [Fact]
@@ -2171,7 +2171,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return new OperationBinding(binding, intent, sessionId, authoredTarget, ValueDigest.Of(ImmutableArray<string>.Empty));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Author a nonempty value the provider never consumes.
         //◇   Because:    A digest of raw authored text differs from the consumed empty sequence.
         [Fact]
@@ -2259,7 +2259,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(1, world.Log.Count("page1.Close"));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Drive the B1 stop while the original cut is live.
         //◇   Because:    A page close spending that cut cannot leave termination until afterward.
         [Fact]
@@ -2398,7 +2398,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.NotNull(disconnect.ClosureBegan);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use the same execution and session id with different occurrences, then close in reverse order
         //◇               and repeat.
         //◇   Because:    Exact references distinguish rows that a partial identity or positional lookup would collapse.

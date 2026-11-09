@@ -12,7 +12,7 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
 {
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Use a second real instance or a real oplock for each Busy observation.
     //◇   Because:    This discriminates OS sharing refusal or a stalled native open from a private state flag.
     public sealed class DispatchFilesUnitTest : IDisposable
@@ -119,7 +119,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.False(third.Partial);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Put the private dot-prefixed folders and two actual executions under the root, and include a
         //◇               separate malformed ordinary name.
         //◇   Because:    The page must omit only the private namespace. A bad ordinary name remains visible for its
@@ -140,7 +140,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.False(page.Partial);
             Assert.Null(page.Reason);
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     List a root containing only a private folder.
             //◇   Because:    A positive complete empty page rules out the private omission being a page-capacity
             //◇               effect.
@@ -244,7 +244,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(ReaderCloseStatus.Retired, retired.Status);
             Assert.Equal(RecordFault.None, retired.Fault);
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Acquire both files with a second real owner after retirement.
             //◇   Because:    This observes OS release rather than a first owner's internal slot clearing.
             var successor = new DispatchFiles(locks, TimeProvider.System);
@@ -273,14 +273,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(ReaderCloseStatus.Retired, files.Retire(Cut(), CancellationToken.None).Status);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Stall a real native Run open under an unacknowledged oplock and check the exact acquisition's
         //◇               own completion signal separately.
         //◇   Because:    The oplock only identifies a conflicting open. The signal positively distinguishes the
         //◇               in-flight acquisition with no stream from an empty slot. A call that was already done would
         //◇               allow Retired and fail the case.
         //◆ Scope:
-        //◆   Owns:       Check Owed through the held Run call, then physical retirement after actual release and join.
+        //◆   Covers:     Check Owed through the held Run call, then physical retirement after actual release and join.
         //◆   Excludes:   A second separate held Waiter run. Run and Waiter share the Acquire and Close bodies.
         [Fact]
         public void Retire_KeepsOwnRunCustodyOwedWhileItsNativeOpenActs_AndIssuesNoPlaceAfterwards()
@@ -303,7 +303,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(ReaderCloseStatus.Owed, acting.Status);
             Assert.Equal(RecordFault.Busy, acting.Fault);
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The acquisition returns after retirement closed admission underneath it.
             //◆   Warrants:   The port issues no Held place. Cleanup or a live sharing refusal is allowed, and this
             //◆               call's ample cut rules out expiry.

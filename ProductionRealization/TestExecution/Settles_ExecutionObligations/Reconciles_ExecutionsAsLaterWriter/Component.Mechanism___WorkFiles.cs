@@ -20,14 +20,14 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
 {
     internal sealed class WorkFiles : IWorkFiles
     {
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Windows rename error codes.
         //◇   Fact:       Only these two errors establish an existing destination.
         private const int ErrorFileExists = 80;
         private const int ErrorAlreadyExists = 183;
 
         private const string VideoFolderName = "videos";
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep .video short and beside the published folder.
         //◇   Because:    Publication stays on the same volume; a dot namespace is excluded from dispatch discovery.
         private const string VideoScratchFolderName = ".video";
@@ -36,7 +36,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         private const int MaximumRelativeLength = 240;
         private const string AttemptFileDomain = "mega-media-attempt-file-v1";
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Windows MAX_PATH, Microsoft file-path limits.
         //◇   Fact:       The ordinary profile allows 259 path characters or 247 for directory creation, excluding the
         //◇               terminator. No long-path opt-in is assumed. See
@@ -44,7 +44,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         private const int MaximumFullPathLength = 259;
         private const int MaximumDirectoryPathLength = 247;
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     One deterministic sibling stage per execution.
         //◇   Because:    The same writer exclusion covers it, and the dot prefix keeps it outside dispatch discovery.
         private const string StagePrefix = ".staging-";
@@ -63,7 +63,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         }
 
         //◆ Precondition: The owned root may be at most 118 characters for the production scratch shape.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Check the composed locator and parent before submitting.
         //◇   Because:    The scratch name adds 141 characters to the root. Refuse an overlong path here before it
         //◇               becomes a misleading missing-directory result at the encoder.
@@ -87,7 +87,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             catch (PathTooLongException) { return null; }
             if (!Admissible(full, MaximumFullPathLength)) return null;
             if (!Admissible(Path.GetDirectoryName(full), MaximumDirectoryPathLength)) return null;
-            //◇ Assumption:
+            //◇ CiteReliedOnFact:
             //◇   Source:     Directory.Exists.
             //◇   Fact:       False includes an unobservable path as well as an absent one.
             if (!Directory.Exists(_root.Identity)) return null;
@@ -196,7 +196,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             CutEnd before = End(cut, cancellation);
             if (before != CutEnd.None)
                 return Unremoved(frame, acceptedCompletion, "nothing was submitted: the cut ended first");
-            //◇ Assumption:
+            //◇ CiteReliedOnFact:
             //◇   Source:     File.Delete.
             //◇   Fact:       An already absent file does not make an exact retry fail.
             DateTimeOffset submitted = _time.GetUtcNow();
@@ -342,10 +342,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 : standing.Length == 0 ? Disposition.Unavailable : Disposition.Absent;
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     .NET Framework directory removal.
-        //◇   Fact:       A reparse entry beneath the validated stage is removed as a link without following it. Never
-        //◇               follow a stage root that is itself a reparse point.
+        //◇   Fact:       A reparse entry beneath the validated stage is removed as a link without following it.
+        //◆ Invariant:    Never follow a stage root that is itself a reparse point.
         public Disposition RemovePublicationStage(ActivationSnapshot activation, StorageRoot stage,
             string destination, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -376,10 +376,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return Disposition.Absent;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The rename found no scratch and the exact destination is present.
-        //◆   Warrants:   The name is AlreadyPresent; the caller still verifies it.
-        //◆   Excludes:   Permission to replace or proof the contents match.
+        //◆   Warrants:   The name is AlreadyPresent. The caller still verifies it and has no authority to replace it.
+        //◆   LeavesOpen: Whether the contents match the accepted binding.
         private static OutputPublicationAnswer Absent(string relative, string destination, string reason)
         {
             bool present;
@@ -476,7 +476,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             finally { Release(reading); }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The bounded stream check returns null, a nonempty reason or an empty reason.
         //◆   Warrants:   Exact accepted bytes, a definite mismatch, or unestablished standing, respectively. An
         //◆               optional copy is flushed only after a verified match.
@@ -594,10 +594,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             catch (PathTooLongException) { return false; }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A stage is absent beneath an observed destination.
-        //◆   Warrants:   Established absence.
-        //◆   Excludes:   Inferring absence from an unobservable destination.
+        //◆   Warrants:   The stage is absent. An unobservable destination cannot establish that absence.
         private static Disposition Gone(string destination)
         {
             bool present;
@@ -728,7 +727,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 new TimeSpan(1));
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The post-submission UTC read precedes the pre-submission read.
         //◆   Warrants:   A clock step makes the UTC bracket unavailable.
         private static ObservationTime Bracket(DateTimeOffset before, DateTimeOffset after)

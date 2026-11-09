@@ -12,7 +12,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         //◆ Invariant:    ReadRoot selects physical bytes. A copied source keeps its original binding and exact prefix
         //◆               digests.
         //◆ Scope:
-        //◆   Owns:       Discover the existing header and decode its binding for folder discovery.
+        //◆   Covers:     Discover the existing header and decode its binding for folder discovery.
         //◆   Excludes:   Creating a header or source.
         ActivationRead DiscoverActivation(StorageRoot root, string executionId, MonotonicCut cut,
             CancellationToken cancellation);
@@ -20,12 +20,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             ExecutionBinding binding,
             MonotonicCut cut,
             CancellationToken cancellation);
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A usable Commands prefix beside absent or damaged Evidence.
-        //◆   Warrants:   Read with Missing and no Evidence prefix means lazy absence. Incomplete or Unavailable with a
-        //◆               damage fault discloses damage while preserving usable Commands.
-        //◆   Excludes:   A healthy empty Evidence source.
-        //◆ Meaning:
+        //◆   Warrants:   Read with Missing and no Evidence prefix means lazy absence. Incomplete or Unavailable
+        //◆               with a damage fault discloses damage while preserving usable Commands.
+        //◆   LeavesOpen: Whether Evidence is a healthy empty source.
+        //◆ BoundInference:
         //◆   From:       FinalizedCommands.
         //◆   Warrants:   It ends immediately after Finalized. Current Commands can extend farther for operational
         //◆               facts.
@@ -33,10 +33,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             ExecutionBinding binding,
             MonotonicCut cut,
             CancellationToken cancellation);
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Origin deny-writer exclusion.
-        //◆   Warrants:   It establishes actual live release.
-        //◆   Excludes:   Release inferred from readable files at a copied root.
+        //◆   Warrants:   It establishes actual live release. Readable files at a copied root never do.
         ReleaseRead ReadReleasedHandoff(ExecutionBinding binding, RecordPrefix commands,
             MonotonicCut cut, CancellationToken cancellation);
         RecordReadStatus OpenCommands(StorageRoot readRoot, RecordPrefix prefix, out ICommandFactReader reader,
@@ -47,7 +46,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
 
     //◆ Invariant:    Each native read shares its caller's original cut. Expired or Cancelled preserves decoded facts
     //◆               and the exact next sequence.
-    //◇ Assumption:
+    //◇ CiteReliedOnFact:
     //◇   Source:     PRODUCT A32, uncancellable native storage.
     //◇   Fact:       An admitted native read can overrun the observation cut.
     public interface ICommandFactReader

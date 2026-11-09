@@ -194,9 +194,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The read-count witness.
-        //◆   Warrants:   The expected number of reads entered. It does not establish completed reads.
+        //◆   Warrants:   At least the expected number of reads entered.
+        //◆   LeavesOpen: Whether those reads completed.
         internal bool AwaitReadCalls(int count)
         {
             DateTime bound = DateTime.UtcNow + Watchdog;
@@ -207,7 +208,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             }
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     CancellationToken.WaitHandle.
         //◇   Fact:       A disposed source refuses the property, while a live or default token allows it.
         internal static bool IsDisposed(CancellationToken token)

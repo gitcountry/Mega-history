@@ -6,10 +6,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
 {
     public interface IReadinessRules
     {
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A typed local Failed publication.
-        //◆   Warrants:   It alone establishes finalization failure.
-        //◆   Excludes:   Missing or damaged source.
+        //◆   Warrants:   Only this report establishes finalization failure. Missing or damaged source has its own
+        //◆               standing.
         //◆ Invariant:    Configured-copy failure stays visible without erasing a verified local final result.
         Readiness Derive(ReadinessFacts facts);
     }

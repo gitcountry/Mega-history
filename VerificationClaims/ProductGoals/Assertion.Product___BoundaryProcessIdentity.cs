@@ -26,18 +26,18 @@ namespace Mega.Tests.ProductGoals
         private const string Void = "/__VOID__/";
         private const string PassedRow = "Passed: ";
         private const int KilledExitCode = 9;
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Boundary producer identities.
         //◇   Fact:       A member exit may name the exited process. A control-connection loss names the connection.
         private const string MemberSubject = "chrome-member";
         private const string ControlSubject = "chrome-control";
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Locate the reached provider-loss command by its authored identity.
         //◇   Because:    Timeline order alone cannot identify the command after browser death.
         private const int AfterDeathRow = 3;
 
         //◆ Scope:
-        //◆   Owns:       Terminate one exact observed browser root of the owned Job. Match the published loss to that
+        //◆   Covers:     Terminate one exact observed browser root of the owned Job. Match the published loss to that
         //◆               PID and birth and tie terminal election to the execution's ending fact.
         //◆   Excludes:   An auxiliary member as the browser root, a process named for a connection loss, or death
         //◆               itself as an elected cause.
@@ -54,18 +54,18 @@ namespace Mega.Tests.ProductGoals
                     "EstablishSession", runnerCase.Page),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "2", CourseGroup,
                     "VerifyProperty", "#greeting\ttext\tHello Mega"),
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Keep the browser live across several sample intervals.
                 //◇   Because:    The actual samples, not the pause, establish coverage.
                 StockRunnerCase.Step("pause", "3500"),
                 StockRunnerCase.Step("observe"),
                 StockRunnerCase.Step("kill-observed-browser", PinnedBrowserImage.Image),
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Issue one real provider operation after the observed death.
                 //◇   Because:    The runtime's own command course supplies the resulting loss evidence.
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "3", CourseGroup,
                     "VerifyProperty", "#greeting\ttext\tHello Mega"),
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Keep the same host live after browser loss.
                 //◇   Because:    Later resource samples can witness the membership change.
                 StockRunnerCase.Step("pause", "3500"),
@@ -91,7 +91,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(PassedRow, run.Answers[3]);
             Assert.StartsWith(SlimException, run.Answers[4]);
             //◆ Scope:
-            //◆   Owns:       Normal End releases Failed for the unestablished authored operation (REQ-042).
+            //◆   Covers:     Normal End releases Failed for the unestablished authored operation (REQ-042).
             //◆   Excludes:   An established command result for the lost operation.
             Assert.StartsWith("Released: Failed", run.Answers[5]);
             Assert.Equal(Void, run.Answers[6]);
@@ -125,7 +125,7 @@ namespace Mega.Tests.ProductGoals
             Assert.False(string.IsNullOrEmpty(executionId));
             Assert.False(string.IsNullOrEmpty(activationId));
 
-            //◇ Assumption:
+            //◇ CiteReliedOnFact:
             //◇   Source:     Shipping final-wait and review grammar.
             //◇   Fact:       FinalWait takes execution and activation as one --execution pair. Review uses separate
             //◇               flags.
@@ -173,7 +173,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(normalEndIdentity, terminalBasis);
 
             //◆ Scope:
-            //◆   Owns:       Time-indexed resource samples from the exact execution source.
+            //◆   Covers:     Time-indexed resource samples from the exact execution source.
             //◆   Excludes:   Attributing the loss from the sample series.
             var samples = new List<JsonElement>(ReadLossPages(runnerCase, environment, executionId, activationId,
                 overviewCommands, overviewEvidence, series: true));
@@ -224,7 +224,7 @@ namespace Mega.Tests.ProductGoals
                         JsonElement processorTime = own.GetProperty("processorTime");
                         if (afterFinding && processorTime.GetProperty("disposition").GetString() == "Observed")
                         {
-                            //◇ Reason:
+                            //◇ JustifyNonobviousChoice:
                             //◇   Choice:     Compare only samples after the signaled exit finding.
                             //◇   Because:    The producer's source timestamp bracket and the later native finding are
                             //◇               separate observations.
@@ -299,7 +299,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       One exact ProcessExitObserved browser-root fact and connection losses without process
+        //◆   Covers:     One exact ProcessExitObserved browser-root fact and connection losses without process
         //◆               attribution, alongside the post-death command's unestablished outcome and exactly one
         //◆               NormalEnd. Compare the terminal basis to that ending identity.
         //◆   Excludes:   A delivered terminal or observed effect inferred from a loss row. Other observed auxiliary
@@ -346,7 +346,7 @@ namespace Mega.Tests.ProductGoals
                 string effect = lifecycle.GetProperty("effect").GetString();
                 JsonElement lossCommand = lifecycle.GetProperty("command");
                 bool attributed = lossCommand.ValueKind != JsonValueKind.Null;
-                //◇ Assumption:
+                //◇ CiteReliedOnFact:
                 //◇   Source:     AuthoredLineExecution.ObservedCause and ExecutionLifecycle.ObservedLossFact.
                 //◇   Fact:       The command-named cause carries that command and effect None. A drained observation
                 //◇               carries no command and effect Unknown. Timing alone cannot assign either.
@@ -387,7 +387,7 @@ namespace Mega.Tests.ProductGoals
                     findingAfter = finding.GetProperty("utcAfter").GetDateTimeOffset();
                 }
             }
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Distinguish a missing observation from a different observed identity in diagnostics.
             //◇   Because:    Neither can satisfy the exact-match oracle.
             Assert.True(exactExit, sawAnyProcessExitObserved

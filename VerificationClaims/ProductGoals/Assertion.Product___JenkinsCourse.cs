@@ -35,10 +35,9 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       Eighteen occurrences of ten scripts across three real stock runners. The direct artifacts bind
-        //◆               repeated occurrences. A real T10 diagnostic mismatch gets the distinct
-        //◆               COURSE_ASSERTION_FAILURE prefix.
-        //◆   Excludes:   Company workload coverage or treating infrastructure failure as the intended red.
+        //◆   Covers:     Twelve green or six red occurrences on three stock runners, eighteen across both stimuli.
+        //◆               Artifacts bind repeated occurrences. A witnessed T10 mismatch has its own failure prefix.
+        //◆   Excludes:   Company workloads or infrastructure failure treated as the intended red.
         [Fact]
         public void ThreeStockRunners_ExerciseTheDeclaredLocalCourse_AndRetainExactRunEvidence()
         {
@@ -59,7 +58,7 @@ namespace Mega.Tests.ProductGoals
                 var iteration = new Dictionary<string, int>(StringComparer.Ordinal);
                 var occurrences = new List<ScriptOccurrence>();
 
-                //◇ Assumption:
+                //◇ CiteReliedOnFact:
                 //◇   Source:     ROOT_JENKINS_COURSE_RULING66.
                 //◇   Fact:       T02 and T05 trade between runner1 and runner2. The other declared order is fixed.
                 ScriptOccurrence t01 = Register(occurrences, iteration, BuildT01(steps1, "runner1", runner1.Page));
@@ -90,7 +89,7 @@ namespace Mega.Tests.ProductGoals
                 Task task3 = Task.Run(() => { slim3 = runner3.Run(steps3.ToArray()); done3 = DateTime.UtcNow; });
                 Task.WaitAll(task1, task2, task3);
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Compare each later runner birth with an earlier completion in existing UTC ticks.
                 //◇   Because:    The intervals must genuinely overlap. RunnerCreatedTicks is already CLR-epoch UTC and
                 //◇               must not be converted from FILETIME again.
@@ -104,7 +103,7 @@ namespace Mega.Tests.ProductGoals
                 bool runner3Clean = slim3.Launch.NormalCompletion && slim3.Drained && slim3.RunnerExit == "0";
                 bool allClean = runner1Clean && runner2Clean && runner3Clean;
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Select the real runner for each occurrence from its observed ID.
                 //◇   Because:    T02/T05 trade places by stimulus. Startup timeout setting/reset are separate authored
                 //◇               replies.
@@ -149,7 +148,7 @@ namespace Mega.Tests.ProductGoals
                     catch (Exception failure) { occ.Problems.Add(occ.TestName + " real review read failed: " + failure.Message); }
                 }
 
-                //◇ Assumption:
+                //◇ CiteReliedOnFact:
                 //◇   Source:     Pinned Slim's UTF-8 transport.
                 //◇   Fact:       Unicode scalars cross. An isolated surrogate has no wire representation.
                 const string nonAsciiGroup = "jenkins-café-résumé-雪-\U0001F642";
@@ -165,7 +164,7 @@ namespace Mega.Tests.ProductGoals
                     catch (Exception failure) { t09.Problems.Add("T09 round-trip check failed: " + failure.Message); }
                 }
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Base T10 on the captured HTTP diagnostic.
                 //◇   Because:    The console decoy and a navigation status do not establish the HTTP response.
                 int retained5xx = -1;
@@ -290,9 +289,9 @@ namespace Mega.Tests.ProductGoals
                     + done1.ToString("o") + " done2=" + done2.ToString("o") + " done3=" + done3.ToString("o"));
                 AssertNoProblems(t01); AssertNoProblems(t02); AssertNoProblems(t05); AssertNoProblems(t06); AssertNoProblems(t09);
                 if (green) { AssertNoProblems(t03); AssertNoProblems(t04); AssertNoProblems(t07); AssertNoProblems(t08); AssertNoProblems(t02b); AssertNoProblems(t04b); }
-                //◇ Reason:
-                //◇   Choice:     Check infrastructure first and assert the intended red separately.
-                //◇   Because:    Only the observed 200/500 mismatch may carry the dedicated assertion prefix.
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Check infrastructure and every selected occurrence before asserting the intended red.
+                //◇   Because:    Only a retained T10 HTTP 500 with healthy collection may carry the dedicated prefix.
                 AssertNoProblems(t10);
                 if (!green)
                     Assert.True(retained5xx == 0,
@@ -427,7 +426,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       Export the exact authored Unicode source group. Exercise a name requiring HTML and URL
+        //◆   Covers:     Export the exact authored Unicode source group. Exercise a name requiring HTML and URL
         //◆               escaping and containing an astral code point.
         //◆   Excludes:   Reading that name back in this Fact. The campaign's exact-name query owns that oracle.
         private static ScriptOccurrence BuildT09(List<string> steps, string runnerId, string page)
@@ -440,10 +439,10 @@ namespace Mega.Tests.ProductGoals
             return occ;
         }
 
-        //◇ Assumption:
-        //◇   Source:     The real HTTP navigation target.
-        //◇   Fact:       Chrome can render both responses as Passed navigation. The captured mega.http.response.v1
-        //◇               diagnostic distinguishes 200 and 500.
+        //◇ CiteReliedOnFact:
+        //◇   Source:     The real HTTP navigation target and captured HTTP diagnostics.
+        //◇   Fact:       Chrome can pass navigation for 200 or 500. The capture checks a healthy collection end and
+        //◇               retained 500s for the probe endpoint; zero 5xx does not itself witness a 200 response.
         private static ScriptOccurrence BuildT10(List<string> steps, string runnerId, string probeUrl)
         {
             ScriptOccurrence occ = NewScript(steps, "T10", "Jenkins.Assertion.Http200AndConsole500", runnerId);

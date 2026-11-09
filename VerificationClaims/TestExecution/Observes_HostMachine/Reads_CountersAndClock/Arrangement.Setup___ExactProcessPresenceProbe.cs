@@ -8,10 +8,10 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 {
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Raw open observation.
     //◆   Warrants:   OpenError only on refused open and creation results only after an acquired handle.
-    //◆   Excludes:   Exit, time of exit or a product state.
+    //◆   LeavesOpen: Exit, time of exit or a product state.
     internal sealed class RawPresence
     {
         internal RawPresence(bool opened, int openError, bool timesRead, int timesError, long creationFileTime)

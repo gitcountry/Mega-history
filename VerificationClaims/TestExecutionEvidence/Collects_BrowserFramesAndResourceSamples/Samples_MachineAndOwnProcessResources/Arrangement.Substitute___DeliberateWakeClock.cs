@@ -8,9 +8,9 @@ using System.Threading.Tasks;
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Samples_MachineAndOwnProcessResources
 {
     //◆ Scope:
-    //◆   Owns:       A case-local clock, one timer and explicit wake delivery.
+    //◆   Covers:     A case-local clock, one timer and explicit wake delivery.
     //◆   Excludes:   Persisted coordinates, which the test reads from the separate observation port.
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Use a deliberate wake clock rather than the neutral silent timer.
     //◇   Because:    This case needs explicit delivery and recorded arming. Millisecond raw ticks differ from persisted
     //◇               100 ns units, exposing raw-timestamp cadence arithmetic.
@@ -18,7 +18,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
     {
         internal const long RawTicksPerSecond = 1000L;
         private readonly object _custody = new object();
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use a nonzero raw origin.
         //◇   Because:    Default timestamps cannot pass as real observations.
         private long _timestamp = 4000000L;
@@ -92,7 +92,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             }
 
             //◆ Scope:
-            //◆   Owns:       Simulate a wake already queued when Dispose returned.
+            //◆   Covers:     Simulate a wake already queued when Dispose returned.
             //◆   Excludes:   Normal arming or delivery.
             internal void Deliver()
             { _callback(_state); }

@@ -15,7 +15,7 @@ using Mega.Tests.TestFacilities.Controls_FileOplocks;
 namespace Mega.Tests.ProductGoals
 {
     //◆ Scope:
-    //◆   Owns:       The background runner join, one frame hold and one nonce navigation responder. The outer assertion
+    //◆   Covers:     The background runner join, one frame hold and one nonce navigation responder. The outer assertion
     //◆               owns each oracle.
     //◆   Excludes:   Opener identity or deletion by this arrangement.
     //◆ Duty:
@@ -23,7 +23,7 @@ namespace Mega.Tests.ProductGoals
     //◆   Do:         Release and join every owned resource on all paths, combining cleanup and body failures.
     internal sealed class LiveSuccessorVideoCourse : IDisposable
     {
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Capture's layout and admission-numbered filenames.
         //◇   Fact:       The last ordinal name under the execution's frames folder is its latest frame.
         private const string FramesFolder = "frames";
@@ -41,7 +41,7 @@ namespace Mega.Tests.ProductGoals
         private volatile string _reportPath;
         private bool _disposed;
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Start the loopback responder before authoring any steps.
         //◇   Because:    The navigation target uses its actual port and nonce.
         private LiveSuccessorVideoCourse(StockRunnerCase runnerCase)
@@ -102,7 +102,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       An alternative FileAccess.Read/FileShare.Read hold that permits the ordinary encoder read
+        //◆   Covers:     An alternative FileAccess.Read/FileShare.Read hold that permits the ordinary encoder read
         //◆               while denying removal, even across runner exit, drain and later kick.
         //◆   Excludes:   The separate oplock's conflicting-open observation.
         internal void BeginDeniedDeleteCourse(IDictionary<string, string> environment, string[] steps,
@@ -132,17 +132,17 @@ namespace Mega.Tests.ProductGoals
             File.WriteAllText(MarkerFile, MarkerNonce, new UTF8Encoding(false));
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A signaled oplock break.
-        //◆   Warrants:   A conflicting native open reached this held frame within the bound.
-        //◆   Excludes:   Opener identity. A missing signal leaves arrival unestablished.
+        //◆   Warrants:   A conflicting native open reached this frame. A missing signal leaves arrival unestablished.
+        //◆   LeavesOpen: Opener identity.
         internal bool AwaitConflictingFrameOpen(TimeSpan bound)
         {
             if (_hold == null) throw new InvalidOperationException("no frame is held to observe an open on");
             return _hold.WaitBreak(bound);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A retained request for the course's nonce path.
         //◆   Warrants:   The successor's authored navigation reached the responder. False leaves arrival unestablished
         //◆               within the bound.
@@ -196,7 +196,7 @@ namespace Mega.Tests.ProductGoals
                 throw new AggregateException("this course's own cleanup was not fully confirmed", faults);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Count only complete next-call, next-make and answer lines from the report.
         //◇   Because:    A torn final line cannot establish a rendezvous. The shared progress reader does not need
         //◇               these counters.
@@ -225,7 +225,7 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       StillOutstanding for an ordinal.
         //◆   Warrants:   The report has ordinal answering-step starts and ordinal minus one replies. The caller's
         //◆               script owns which step that is.

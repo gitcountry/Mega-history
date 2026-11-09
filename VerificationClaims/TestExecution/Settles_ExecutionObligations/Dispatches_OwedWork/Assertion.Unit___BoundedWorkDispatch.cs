@@ -15,7 +15,7 @@ using Xunit;
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
 {
     //◆ Scope:
-    //◆   Owns:       Observe Run exclusion with a second real DispatchFiles instance on the same file. Record and
+    //◆   Covers:     Observe Run exclusion with a second real DispatchFiles instance on the same file. Record and
     //◆               recovery responses are scripted.
     //◆   Excludes:   Actual reconciliation, publication or Record writes.
     public sealed class BoundedWorkDispatchTest : IDisposable
@@ -35,7 +35,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             _root.Dispose();
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Observe the real Run holder and the competing caller before releasing custody.
         //◇   Because:    The deferred invocation consumes no work. The healthy retry must reach the kicked target once
         //◇               even when it also appears in the folder page.
@@ -117,7 +117,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         }
 
         //◆ Scope:
-        //◆   Owns:       Observe that a bounded caller return cannot give a second owner the still-held OS Run place.
+        //◆   Covers:     Observe that a bounded caller return cannot give a second owner the still-held OS Run place.
         //◆   Excludes:   Actual encoder custody in the scripted reconciliation.
         [Fact]
         public void RunDispatch_DoesNotYieldExclusionWhileNativeAttemptStillActs()
@@ -157,7 +157,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             if (ended != null) throw new InvalidOperationException(ended);
             Assert.Equal(DispatchStanding.Pending, summary.Standing);
             Assert.True(summary.NativeCustodyOwed);
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The dispatch pass returns while its worker still owns Run.
             //◆   Warrants:   A second real worker stays excluded until actual retirement.
             Assert.Equal(WorkerExclusionStanding.Busy, contender.AcquireRun(Cut(), CancellationToken.None));
@@ -214,11 +214,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Null(ports.Cursors[3]);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Advance the actual case clock immediately before the named beta reconciliation.
         //◇   Because:    The recovery substitute reads the same original cut and answers Expired only after the
         //◇               advance, independent of incidental clock-read count.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Retry with a fresh cut after the advance on the same continuation.
         //◇   Because:    Each reached name receives its pass's entry timestamp. The driven beta lapse and fresh
         //◇               pass exercise the two boundaries over the same page and input cursor.
@@ -272,7 +272,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(cut2.EntryTimestamp, recovery.Asked[3].EntryTimestamp);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Change the reached reconcile from Unavailable with a named owed obligation to Settled on the
         //◇               same complete page.
         //◇   Because:    The blocked work is trusted but still owed. The healthy control is Idle, so no-work progress
@@ -311,7 +311,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         }
 
         //◆ Scope:
-        //◆   Owns:       Check a blocked execution does not hide eligible work or Busy. Preserve partial and unfinished
+        //◆   Covers:     Check a blocked execution does not hide eligible work or Busy. Preserve partial and unfinished
         //◆               traversal on the pass.
         //◆   Excludes:   A root-wide conclusion from one incomplete or untrusted page.
         [Fact]
@@ -353,7 +353,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.False(untrusted.TraversalComplete);
             Assert.Equal(0, untrusted.Pending);
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Busy from another activation's live work.
             //◆   Warrants:   The pass remains runnable Pending rather than classifying that execution as blocked.
             var contended = new ScriptedRecovery();
@@ -455,7 +455,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 successorHolder.Retire(Cut(), CancellationToken.None).Status);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The scripted Waiter release leaves native custody owed.
         //◆   Warrants:   The healthy pass continues sweeping and discloses the owed custody.
         [Fact]
@@ -478,12 +478,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(0, ports.RunCloses);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold the scripted managed reconcile after all dispatch-owned native calls returned.
         //◇   Because:    Retirement can join its own work and give up its real Run handle while the reconcile still
         //◇               acts. The resumed pass must then disclose its own later admission refusal.
         //◆ Scope:
-        //◆   Owns:       Observe Retired for dispatch-owned native custody, second-instance Run acquisition, then a
+        //◆   Covers:     Observe Retired for dispatch-owned native custody, second-instance Run acquisition, then a
         //◆               partial incomplete pass and healthy independent progress.
         //◆   Excludes:   Retirement of a real reconcile or encoder. The DispatchFiles unit covers the opposite
         //◆               interleaving with the dispatcher's own native open still in flight.

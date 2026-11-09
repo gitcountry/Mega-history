@@ -24,7 +24,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆               can satisfy early or record one soft failure on expiry. A standalone wait reports satisfaction
         //◆               or expiry.
         //◆ Scope:
-        //◆   Owns:       Objective operation facts.
+        //◆   Covers:     Objective operation facts.
         //◆   Excludes:   Execution outcome or continuation decision.
         EffectFacts Perform(PerformRequest request, CancellationToken cancellation);
 
@@ -37,10 +37,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆               withdrawal. Return without waiting for provider callback or join. No storage I/O.
         //◆ Invariant:    Intervention standing comes from actual provider or integration observations. Queued
         //◆               cancellation is no stop fact. An admitted start stays Unknown until observed.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       ClosedBeforeAdmission
-        //◆   Warrants:   The provider-use admission gate closed before dispatch could be admitted.
-        //◆   Excludes:   An observed stop of a running provider.
+        //◆   Warrants:   Closure preceded provider-use admission. There was no admitted provider use to stop.
         //◆ Invariant:    Late FreshIssued never reopens admission. The cancellation tail remains owed through
         //◆               RetireBrowser.
         BrowserInterveneAnswer Intervene(BrowserInterveneRequest request, CancellationToken cancellation);

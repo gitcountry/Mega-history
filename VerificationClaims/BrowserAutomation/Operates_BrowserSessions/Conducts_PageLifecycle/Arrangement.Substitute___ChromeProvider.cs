@@ -253,10 +253,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return new ProviderObservation(status, ImmutableArray.Create(detail), ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.Observed, null);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       AbsentCell
-        //◆   Warrants:   An existing element’s unset attribute, no text.
-        //◆   Excludes:   A missing target.
+        //◆   Warrants:   An existing target has an unset attribute and no value. A missing target is a different
+        //◆               observation.
         internal static ProviderObservation AbsentCell(string column)
         {
             var cell = new ComparisonCell(0, column, null,

@@ -9,7 +9,7 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
     internal static class ResourceInterval
     {
         //◆ Invariant:    Share is the busy or process delta divided by the same machine-capacity delta, capped at 100%.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Unavailable.
         //◆   Warrants:   A missing or incomparable sample, a counter reset, or no elapsed capacity.
         //◆ Duty:

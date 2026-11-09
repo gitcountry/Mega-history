@@ -83,7 +83,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep a process handle and obtain .NET exit time.
         //◇   Because:    The exit remains readable and the test has an independent time oracle.
         [Fact]
@@ -114,7 +114,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Grant exactly SYNCHRONIZE and PROCESS_QUERY_LIMITED_INFORMATION.
         //◇   Because:    An Alive answer would fail if the subject required additional access.
         [Fact]
@@ -232,7 +232,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use untouched private memory and asymmetric I/O.
         //◇   Because:    The oracle rejects a working-set read or a swapped read/write count.
         [Fact]
@@ -266,7 +266,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Bracket memory reads and check disk with DriveInfo.
         //◇   Because:    The machine is live and disk bytes must match the caller’s view.
         [Fact]
@@ -317,7 +317,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     List each native step and cut point in the case data.
         //◇   Because:    Moving the admission check can otherwise leave every final status unchanged.
         [Fact]
@@ -346,7 +346,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Include lapse after observed exit and before exit code.
         //◇   Because:    The known exit must survive its unavailable code.
         [Fact]

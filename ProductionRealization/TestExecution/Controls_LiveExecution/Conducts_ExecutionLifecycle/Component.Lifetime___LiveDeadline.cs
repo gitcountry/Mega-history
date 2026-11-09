@@ -56,8 +56,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 
         //◆ Duty:
         //◆   Actor:      Deadline owner.
-        //◆   Do:         Dispose the timer once and join the callbacks actually admitted. Until joined, retain custody
-        //◆               and answer Expired, Cancelled or Owed in elapsed-first order.
+        //◆   Do:         Dispose the timer once and wait for admitted callbacks. Retired confirms the join. Otherwise
+        //◆               custody remains owed, with Cancelled when withdrawal is set and Owed otherwise.
         public RunRetireAnswer Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             ITimer timer;

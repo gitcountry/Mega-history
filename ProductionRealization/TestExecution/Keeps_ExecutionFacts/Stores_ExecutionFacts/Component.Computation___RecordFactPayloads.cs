@@ -29,7 +29,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆               distinguishable from the current one.
         private const byte UnassignedSchemaTag = 2;
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     DateTime and DateTimeOffset platform bounds.
         //◇   Fact:       An invalid stored UTC coordinate or offset must fail before a value is constructed.
         private const long MaximumDateTicks = 3155378975999999999L;
@@ -840,7 +840,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             PutPatternFlags(writer, value.ExpectedPatternFlags);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Give the optional pattern vector its own presence byte and length.
         //◇   Because:    The recorded raw cells include fields besides expected values, so they cannot supply the
         //◇               vector length. One canonical byte represents each flag.
@@ -1724,7 +1724,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new StillFact(stillId, command, obligation, TakeFrame(reader, cap));
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Completed or Irrecoverable progress.
         //◆   Warrants:   The job is settled. Pending and Processing remain nonterminal.
         private static bool Terminal(JobStanding standing)

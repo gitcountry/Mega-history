@@ -18,9 +18,9 @@ using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 namespace Mega.Tests.CooperationGuarantees
 {
     //◆ Scope:
-    //◆   Owns:       Writes known bytes at the real WorkFiles scratch locator and supplies controlled host, clock and
+    //◆   Covers:     Writes known bytes at the real WorkFiles scratch locator and supplies controlled host, clock and
     //◆               departure observations.
-    //◆   Excludes:   No native encoding or independently measured host identity.
+    //◆   Excludes:   Native encoding and independently measured host identity.
     internal sealed class ControlledEncoder : IVideoProcessing
     {
         private readonly byte[] _bytes;
@@ -46,9 +46,9 @@ namespace Mega.Tests.CooperationGuarantees
                 null, null);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Scripted verification count.
-        //◆   Warrants:   An eligible pass reached VerifyExisting or confirmation after a completed job was folded.
+        //◆   Warrants:   The pass reached the controlled VerifyExisting call.
         public VideoProcessingAnswer VerifyExisting(VideoVerificationRequest request,
             CancellationToken cancellation)
         {
@@ -74,7 +74,7 @@ namespace Mega.Tests.CooperationGuarantees
         }
     }
 
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Lapse on the first timestamp read after observed input disappearance.
     //◇   Because:    Ties the lapse to the real file transition without counting intervening calls.
     internal sealed class LapseAfterInputDeletion : TimeProvider
@@ -118,7 +118,7 @@ namespace Mega.Tests.CooperationGuarantees
     }
 
     //◆ Scope:        Supplies inactive media owners required by public worker composition.
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Return an unestablished answer from reachable inactive media.
     //◇   Because:    These cases can reach the surface without making an encode or qualification claim.
     internal sealed class UnstartedEncoder : IVideoProcessing
@@ -153,7 +153,7 @@ namespace Mega.Tests.CooperationGuarantees
         }
     }
 
-    //◇ Assumption:
+    //◇ CiteReliedOnFact:
     //◇   Source:     Fixture declaration.
     //◇   Fact:       One fixed worker identity. No host identity was measured.
     internal sealed class ControlledProcessRead : IOwnedProcessRead
@@ -166,7 +166,7 @@ namespace Mega.Tests.CooperationGuarantees
         }
     }
 
-    //◇ Assumption:
+    //◇ CiteReliedOnFact:
     //◇   Source:     Fixture clock.
     //◇   Fact:       Worker facts use a fixed persisted receipt in the declared domain.
     internal sealed class ControlledHostClock : IHostObservation
@@ -194,9 +194,10 @@ namespace Mega.Tests.CooperationGuarantees
                 if (asked == null || asked.Pid != _departed.Pid
                     || asked.StartTime.UtcTicks != _departed.StartTime.UtcTicks)
                     throw new InvalidOperationException("recovery observes only the departed producer in this claim");
-                //◆ Meaning:
-                //◆   From:       Observed nonpresence.
-                //◆   Warrants:   Neither an exit code nor an exit occurrence was established.
+                //◆ BoundInference:
+                //◆   From:       The substitute's NotPresent reading.
+                //◆   Warrants:   The observation supplies no exit evidence.
+                //◆   LeavesOpen: Whether the process exited and its exit code.
                 ObservationTime found = this.ReadClock().Observed;
                 standings[i] = new ProcessStanding(asked, ProcessState.NotPresent,
                     new Measured<int>(Disposition.Unavailable, 0),

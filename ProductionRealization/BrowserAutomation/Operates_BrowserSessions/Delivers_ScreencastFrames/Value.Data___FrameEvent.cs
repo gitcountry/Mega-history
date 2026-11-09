@@ -10,16 +10,16 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
     {
         public FrameSubscriptionReading(FrameSubscriptionStatus status, FrameBounds bounds) { Status = status; Bounds = bounds; }
         public FrameSubscriptionStatus Status { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Active subscription
         //◆   Warrants:   The exact StartFrames binding’s bounds. Other standings carry null.
         public FrameBounds Bounds { get; }
     }
 
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Decoded sample
-    //◆   Warrants:   Dimensions are read from its image bytes. Default Image and 0 × 0 mean decode unavailable.
-    //◆   Excludes:   Provider-reported size or requested bounds.
+    //◆   Warrants:   Dimensions come from the decoded bytes, independent of reported size or requested bounds. Default
+    //◆               Image and 0 × 0 mean decode unavailable.
     public sealed class DecodedFrameSample
     {
         public DecodedFrameSample(ImmutableArray<byte> image, int width, int height) { Image = image; Width = width; Height = height; }
@@ -51,11 +51,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
         //◆ Invariant:    A frame event owns copied base64 text, never the SDK message. Ingress uses a decoded size
         //◆               bound before allocating; only selection decodes. Degradation has null text.
         public string Encoded { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Event timing
-        //◆   Warrants:   Frame/Held preserves FrameOffer.Source’s sample and provenance. For Degradation, Loss alone
-        //◆               supplies occurrence extent.
-        //◆   Excludes:   The notification receipt as loss extent, cutoff relevance or coverage.
+        //◆   Warrants:   Frame/Held preserves the sample and image provenance. For Degradation, Loss alone supplies
+        //◆               occurrence extent. Its notification receipt establishes no extent, cutoff relevance or
+        //◆               coverage.
         public ObservationTime Source { get; }
         public string DegradationStage { get; }
     }

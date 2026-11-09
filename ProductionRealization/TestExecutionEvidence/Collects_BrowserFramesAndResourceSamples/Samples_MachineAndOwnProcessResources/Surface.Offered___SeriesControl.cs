@@ -14,7 +14,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         //◆ Duty:
         //◆   Actor:      The capture protocol.
         //◆   Do:         Make the priority decision under the State lock and release it before appending to Record.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The sample admission answer.
         //◆   Warrants:   Written establishes append of this exact sample. Refused means it will never be taken.
         //◆ Duty:
@@ -23,10 +23,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         //◆   Do:         Offer the same frozen sample under its original cut.
         SampleAdmissionAnswer Admit(ResourceSample sample, MonotonicCut originalCut, CancellationToken cancellation);
     }
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       A closure gap snapshot, including from owed retirement.
-    //◆   Warrants:   The current bounded missingness of this series.
-    //◆   Excludes:   An instruction to append or a new gap revision.
+    //◆   Warrants:   The series reports current bounded missingness without creating a new gap revision.
+    //◆               Capture alone decides and submits the append under the one stable identity.
     //◆ Duty:
     //◆   Actor:      The capture owner.
     //◆   Do:         Append at most one gap under the stable series identity, using the last snapshot held at its
@@ -39,7 +39,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         //◆   Do:         Sample every execution independently of frame or video policy. Use the frozen cadence, or the
         //◆               owner baseline only when resolution establishes no configured coverage. Run on the series
         //◆               activity under executionCut.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The start answer.
         //◆   Warrants:   Started establishes the activity. Unknown cadence is Degraded with an unavailable gap for the
         //◆               whole series. Missing inputs or closed admission are Refused. Expired takes precedence over
@@ -60,7 +60,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         //◆   Actor:      The resource series.
         //◆   Do:         Dispose its timer once and join admitted wakes. A returning late admission settles inside the
         //◆               join. Repeat from actual join state without counting an interval twice.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The retirement answer.
         //◆   Warrants:   Retired establishes the join. Otherwise answer Expired, Cancelled or Owed in that order and
         //◆               keep remaining duty.

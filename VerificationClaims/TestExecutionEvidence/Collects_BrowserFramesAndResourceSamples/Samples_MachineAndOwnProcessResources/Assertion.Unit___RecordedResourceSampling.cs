@@ -16,7 +16,7 @@ using Xunit;
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Samples_MachineAndOwnProcessResources
 {
     //◆ Scope:
-    //◆   Owns:       Resource series protocol, cadence arithmetic and custody over controlled ports.
+    //◆   Covers:     Resource series protocol, cadence arithmetic and custody over controlled ports.
     //◆   Excludes:   Real counters, disk, process identity or a durable Record append.
     public sealed class RecordedResourceSamplingTest
     {
@@ -88,19 +88,19 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(6442450944L, one.MemoryInUseBytes.Value);
                 Assert.Equal(2147483648L, one.MemoryAvailableBytes.Value);
                 Assert.Equal(41.25, two.CpuPercent.Value);
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Give unavailable free disk a nonzero sentinel.
                 //◇   Because:    A body that zeroes unknown quantities fails the field assertion.
                 Assert.Equal(Disposition.Unavailable, one.FreeDiskBytes.Disposition);
                 Assert.Equal(-1L, one.FreeDiskBytes.Value);
-                //◆ Meaning:
-                //◆   From:       Equality to the original observation returned by the port.
-                //◆   Warrants:   The sample retains the producer's persisted clock coordinates.
-                //◆   Excludes:   Raw timer coordinates.
+                //◆ BoundInference:
+                //◆   From:       Reference identity with the observation returned by the port.
+                //◆   Warrants:   The sample retains the original persisted coordinates. Raw timer ticks cannot replace
+                //◆               that observation.
                 Assert.Same(first.Observed, one.Observed);
                 Assert.Equal(ScriptedResourceSource.Domain, one.Observed.ClockDomain);
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Supply both the exact host identity and another owned member.
                 //◇   Because:    The case distinguishes an established participant role from owned-process custody.
                 Assert.Equal(2, one.Own.Length);
@@ -114,7 +114,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(12.5, host.CpuPercentOfMachine.Value);
                 Assert.Equal(734003200L, host.PrivateBytes.Value);
                 Assert.Equal(Disposition.Unavailable, host.IoWriteBytes.Disposition);
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Give an absent process reading a nonzero sentinel.
                 //◇   Because:    The case detects both zeroing and upgrading its disposition.
                 Assert.Equal(Disposition.Absent, member.CpuPercentOfMachine.Disposition);
@@ -131,7 +131,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Same(owned.MemberProcess, asked.OwnProcesses[1]);
                 //◆ Scope:        One-cadence read budget, distinct from the series' original admission cut.
                 Assert.Equal(Second, asked.Cut.Bound);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The next reading's Previous equals the first accepted observation.
                 //◆   Warrants:   The retained sample opens the next CPU interval.
                 Assert.Null(asked.Previous);
@@ -167,7 +167,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.True(owned.Wake());
                 Assert.Equal(0, owned.Admission.Offers);
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Deliver one wake after three cadences.
                 //◇   Because:    The case distinguishes two missed intervals from a synthetic backfill.
                 owned.Clock.Advance(TimeSpan.FromSeconds(3));
@@ -176,7 +176,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(1, owned.Admission.Offers);
                 Assert.Equal("tick-4", owned.Admission.SampleAt(0).TickId);
                 Assert.Same(late.Observed, owned.Admission.SampleAt(0).Observed);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Previous is absent after an unestablished reading.
                 //◆   Warrants:   The failed measurement does not open a CPU interval.
                 Assert.Null(owned.Source.RequestAt(1).Previous);
@@ -188,7 +188,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 GapFact gap = stopped.Gap;
                 Assert.NotNull(gap);
                 Assert.Equal("ResourceSeries", gap.Source);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The merged unavailable gap with both counts.
                 //◆   Warrants:   A failed reading and a missed interval remain distinct even though one standing is
                 //◆               reported.
@@ -200,7 +200,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(EvidenceSourceKind.ResourceSeries, gap.Obligation.Source);
                 Assert.Equal(EvidenceRequirement.Required, gap.Obligation.Requirement);
                 Assert.Null(gap.Obligation.TriggerClass);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The same-domain observed extent.
                 //◆   Warrants:   The real producing clock supplies its start, and the requested cutoff can supply its
                 //◆               end.
@@ -212,7 +212,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         }
 
         //◆ Scope:
-        //◆   Owns:       Resource admission and retirement custody over a held controlled port.
+        //◆   Covers:     Resource admission and retirement custody over a held controlled port.
         //◆   Excludes:   A native collection or real Record append.
         [Fact]
         public void Stop_DoesNotWaitForRecordIoAndRetainsUncertainSampleCustody()
@@ -238,14 +238,14 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 ObservationTime foreign = ScriptedResourceSource.Foreign(900000000L);
                 SeriesStopAnswer stopped = owned.Series.Stop(foreign);
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Stop returns before release of the held append.
                 //◆   Warrants:   Stop does not wait for this admission. The ordered rendezvous supplies the evidence
                 //◆               without timing a host.
                 Assert.True(owned.Admission.Holding);
                 Assert.Equal(CaptureStanding.StopRequested, stopped.Standing);
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Both offers carry the identical sample and cut.
                 //◆   Warrants:   Retry preserves the original observation, value and identity.
                 Assert.Equal(2, owned.Admission.Offers);
@@ -265,14 +265,14 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
                 GapFact gap = retired.Gap;
                 Assert.NotNull(gap);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       One missed interval and no unknown custody after join.
                 //◆   Warrants:   Only the interval due while the append was held was missed. The held sample was
                 //◆               retained.
                 Assert.Equal(GapKind.Missing, gap.Kind);
                 Assert.Contains("missed intervals 1", gap.Reason);
                 Assert.DoesNotContain("unknown custody", gap.Reason);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The extent when given a foreign cutoff.
                 //◆   Warrants:   The original observing clock still supplies its end.
                 Assert.NotSame(foreign, gap.Extent.To);
@@ -320,7 +320,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(CaptureStanding.Retired, retired.Standing);
                 GapFact gap = retired.Gap;
                 Assert.NotNull(gap);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Two missing intervals after a callback delivered past deadline.
                 //◆   Warrants:   Only unserved intervals inside the original run budget count.
                 Assert.Equal(GapKind.Missing, gap.Kind);
@@ -333,7 +333,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       No configured coverage versus a failed resolution.
         //◆   Warrants:   Known absence uses the one-second baseline under REQ-016 O75. Unknown resolution produces an
         //◆               unavailable series, without inventing a cadence.
@@ -381,7 +381,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 GapFact gap = stopped.Gap;
                 Assert.NotNull(gap);
                 //◆ Scope:
-                //◆   Owns:       A timed unavailable disclosure for the whole series.
+                //◆   Covers:     A timed unavailable disclosure for the whole series.
                 //◆   Excludes:   Silence or a fabricated sample.
                 Assert.Equal(GapKind.Unavailable, gap.Kind);
                 Assert.Contains("no sample cadence", gap.Reason);
@@ -393,7 +393,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         }
 
         //◆ Scope:
-        //◆   Owns:       One unavailable interval per unreadable own-process membership.
+        //◆   Covers:     One unavailable interval per unreadable own-process membership.
         //◆   Excludes:   An inferred empty membership or second missing count.
         [Fact]
         public void Sampling_RecordsOneUnavailableTickWhenOwnMembershipIsUnreadable()
@@ -408,7 +408,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 owned.Clock.Advance(Second);
                 Assert.True(owned.Wake());
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Return members with unreadable host identity in the second leg.
                 //◇   Because:    A sampler must reject both failed membership and membership without its own host.
                 owned.Source.MembersFail = false;
@@ -432,7 +432,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Thrown admission versus definite refusal.
         //◆   Warrants:   Throwing retains the exact original for retry; definite refusal is a known loss and is not
         //◆               retried.
@@ -462,7 +462,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal("tick-1", faulted.Admission.SampleAt(1).TickId);
                 Assert.Equal("tick-2", faulted.Admission.SampleAt(2).TickId);
                 Assert.Equal(2, faulted.Source.Requests);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The predecessor after the original value is later accepted.
                 //◆   Warrants:   The next CPU interval opens at the reading actually retained.
                 Assert.Same(first, faulted.Source.RequestAt(1).Previous);
@@ -527,7 +527,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(CaptureStanding.Expired, unjoined.Standing);
                 GapFact first = unjoined.Gap;
                 Assert.NotNull(first);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       A value already offered whose admission is still held.
                 //◆   Warrants:   Its custody is unknown, so the interval is not a known miss.
                 Assert.Equal(GapKind.Unknown, first.Kind);
@@ -557,7 +557,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             owned.Run(() =>
             {
                 owned.Source.Script(owned.Found(owned.Reading(39.0, 7000)));
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Script no admission answer.
                 //◇   Because:    A premature offer becomes an observed unscripted call.
                 owned.Source.HoldReading(1);
@@ -566,7 +566,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     CancellationToken.None);
                 owned.Clock.Advance(Second);
                 owned.WakeInBackground();
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The wake held inside the resource reading port.
                 //◆   Warrants:   The series already owns this tick. No sample has been composed or offered.
                 Assert.True(owned.Source.WaitUntilReading(Patience));
@@ -577,7 +577,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(CaptureStanding.Expired, unjoined.Standing);
                 GapFact disclosed = unjoined.Gap;
                 Assert.NotNull(disclosed);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Retirement with an owned read still held before admission.
                 //◆   Warrants:   One known missed interval, without unknown write custody.
                 Assert.Equal(GapKind.Missing, disclosed.Kind);
@@ -601,7 +601,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         }
 
         //◆ Scope:
-        //◆   Owns:       Stop closes new readings and leaves the owned interval for settlement.
+        //◆   Covers:     Stop closes new readings and leaves the owned interval for settlement.
         //◆   Excludes:   A gap claiming a miss for a row that can still be retained.
         [Fact]
         public void Stop_ClaimsNoMissingIntervalForASampleItStillOwesAndLaterRetains()
@@ -626,7 +626,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Null(stopped.Gap);
 
                 reading.Source.ReleaseReading();
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Observe the wake completing before retiring it.
                 //◇   Because:    Retirement itself closes admission and would test a different path.
                 Assert.True(reading.WakesFinished(Patience));
@@ -810,7 +810,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(0, owned.Admission.Offers);
                 Assert.Equal(CaptureStanding.Retired, first.Standing);
                 Assert.NotNull(first.Gap);
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Assert a late unavailable interval after the sweep.
                 //◇   Because:    A settlement guarded solely by the high-water mark would lose this reading.
                 Assert.Equal(GapKind.Unavailable, first.Gap.Kind);

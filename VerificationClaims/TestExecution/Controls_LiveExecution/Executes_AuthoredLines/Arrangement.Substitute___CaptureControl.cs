@@ -11,13 +11,10 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       A scripted window promise.
-    //◆   Warrants:   The line reached the capture port with a live cut and eligible failure class.
-    //◆   Excludes:   An actual window, frame, protection, obligation, job or shipping footage.
-    //◇ Assumption:
-    //◇   Source:     The case's frozen evidence policy.
-    //◇   Fact:       The arranged failure class requests Required FailureVideo.
+    //◆   Warrants:   The line reached the capture port with a live cut and a non-null failure trigger. The substitute
+    //◆               creates no window, protection, footage or job.
     //◆ Invariant:    Capture start and retirement are outside line ownership and throw here.
     internal sealed class ScriptedCaptureControl : ICaptureControl
     {
@@ -37,7 +34,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         internal RecordedBoundary[] Boundaries() { return _boundaries.ToArray(); }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       PromisedFailureWindows.
         //◆   Warrants:   Only eligible requests whose cut was still live. Other attempts remain visible in Boundaries.
         internal RecordedBoundary[] PromisedFailureWindows() { return _promised.ToArray(); }
@@ -59,7 +56,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             if (phase == BoundaryPhase.Start)
                 return new CaptureAnswer(CaptureStanding.Protected, null, RecordFault.None, null);
             //◆ Scope:
-            //◆   Owns:       Scripts requested failure windows.
+            //◆   Covers:     Scripts requested failure windows.
             //◆   Excludes:   Verification stills.
             if (triggerClass == null)
                 return new CaptureAnswer(CaptureStanding.Started, null, RecordFault.None,

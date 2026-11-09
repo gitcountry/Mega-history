@@ -24,10 +24,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
     //◆   Do:         Keep the actual ProcessRef and drive passive ReleaseExited until Released or NoPin. Retire
     //◆               observes cleanup without dismantling the sole continuation. Do not hold the state lock across
     //◆               native, control, callback or disposal work.
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       NoPin.
-    //◆   Warrants:   Only the local pin duty is closed.
-    //◆   Excludes:   Host exit or outcome. Runner exit ends local resources and makes no host outcome claim.
+    //◆   Warrants:   The local pin duty is closed. Runner exit closes its local resources.
+    //◆   LeavesOpen: The host's exit and outcome.
     //◆ Precondition:
     //◆   Requires:   Exact Self from ReadMembers for this launch scope, while the original cut and caller still allow
     //◆               Start.
@@ -40,7 +40,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
         //◆ Invariant:    At most one wake and cleanup attempt act at a time. Every paced cleanup attempt gets a fresh
         //◆               supplied-clock cut without extending the caller's cut.
         //◆ Scope:
-        //◆   Owns:       Internal cleanup pacing and bounds.
+        //◆   Covers:     Internal cleanup pacing and bounds.
         //◆   Excludes:   Product or VM admission settings.
         private static readonly TimeSpan ExitReleasePace = TimeSpan.FromSeconds(1);
         private static readonly TimeSpan ExitReleaseAttemptBound = TimeSpan.FromSeconds(2);
@@ -59,11 +59,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
         private bool _scopeOwed;
         private OwnedScope _scope;
         private ProcessRef _published;
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A failed wake disposal join.
         //◆   Warrants:   The original wake remains unjoined.
-        //◆   Excludes:   Resource settlement inferred from an arbitrary provider.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold the failed wake through a framework interface.
         //◇   Because:    Retire must see its standing even if timer binding fails.
         private IDisposable _unjoinedWake;
@@ -186,7 +185,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
                 ? RuntimeLaunchRetireAnswer.Retired : RuntimeLaunchRetireAnswer.Owed;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep timer types out of the thread entry.
         //◇   Because:    A JIT bind failure must reach this boundary before any host starts.
         private void CleanupEntry()
@@ -303,7 +302,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
             catch (Exception) { PauseAfterWakeFailure(); }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use real-time pacing when the wake fails or cannot arm.
         //◇   Because:    Repeated failure must retain the cleanup duty without spinning, restamping a caller cut or
         //◇               claiming a join.

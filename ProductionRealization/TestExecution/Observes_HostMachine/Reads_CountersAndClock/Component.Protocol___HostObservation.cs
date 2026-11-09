@@ -74,7 +74,7 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             return new MachineSampleResult(ReadingStatus.Found, sample);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Null ReadClock result.
         //◆   Warrants:   No raw reading was established.
         public ClockReading ReadClock()

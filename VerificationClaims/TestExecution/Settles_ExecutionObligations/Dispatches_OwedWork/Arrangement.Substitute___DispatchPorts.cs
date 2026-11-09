@@ -14,7 +14,7 @@ using Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork;
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
 {
     //◆ Scope:
-    //◆   Owns:       Return the exact scripted activation answer for an observed name.
+    //◆   Covers:     Return the exact scripted activation answer for an observed name.
     //◆   Excludes:   Record decoding and durable facts.
     internal sealed class ScriptedRecordRead : IRecordRead
     {
@@ -74,7 +74,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
     }
 
     //◆ Scope:
-    //◆   Owns:       Record exact reconciliation bindings, return the scripted answers in order and hold one call when
+    //◆   Covers:     Record exact reconciliation bindings, return the scripted answers in order and hold one call when
     //◆               requested.
     //◆   Excludes:   Opening, recovering or publishing a real execution.
     internal sealed class ScriptedRecovery : IRecovery
@@ -115,7 +115,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A scripted answer names its owed obligation.
         //◆   Warrants:   The dispatcher can classify the structural obligation alongside the answer standing. Reason
         //◆               text alone does not supply it.
@@ -138,7 +138,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
 
         internal void Hold() { _release.Reset(); }
         internal void Release() { _release.Set(); }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The port-entry wait succeeds.
         //◆   Warrants:   A reconcile call actually entered the substitute.
         internal bool AwaitEntered() { return _entered.Wait(HoldBound); }
@@ -168,7 +168,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
     }
 
     //◆ Scope:
-    //◆   Owns:       Script the dispatcher's folder page and exclusion answers.
+    //◆   Covers:     Script the dispatcher's folder page and exclusion answers.
     //◆   Excludes:   Filesystem work, native exclusion and actual folder enumeration, which the DispatchFiles cases
     //◆               exercise.
     internal sealed class ScriptedDispatchFiles : IDispatchFolders, IWorkerExclusion
@@ -235,7 +235,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         }
     }
 
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Use neutral timestamp reads and only an explicit Advance to lapse time.
     //◇   Because:    Incidental extra reads cannot move the case's intended expiry to a different operation.
     internal sealed class AdvanceableDispatchClock : TimeProvider
@@ -257,7 +257,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
 
     //◆ Invariant:    Record the exact request cut and evaluate it against the supplied clock. This substitute answers
     //◆               Expired only when that cut actually lapses.
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Invoke the before-read hook with the current execution identity.
     //◇   Because:    The case places expiry by scenario rather than by clock-read ordinal. The substitute still
     //◇               measures the actual cut.

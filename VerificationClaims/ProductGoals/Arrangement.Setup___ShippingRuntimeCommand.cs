@@ -152,7 +152,7 @@ namespace Mega.Tests.ProductGoals
             if (primary != null) ExceptionDispatchInfo.Capture(primary).Throw();
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Probe actual file creation on the selected leaf and remove a successfully created file.
         //◇   Because:    The DACL text cannot establish this principal's access. Other errors do not count as the
         //◇               intended denial.
@@ -188,7 +188,7 @@ namespace Mega.Tests.ProductGoals
         internal string Root { get { return _root; } }
 
         //◆ Scope:
-        //◆   Owns:       Supply this child's selected SystemRoot, TEMP, TMP and valid deployment inputs, with
+        //◆   Covers:     Supply this child's selected SystemRoot, TEMP, TMP and valid deployment inputs, with
         //◆               case-specific removals or substitutions.
         //◆   Excludes:   Inherited test-host environment or a proof of portability to other profiles.
         internal Dictionary<string, string> CompleteEnvironment()
@@ -197,7 +197,7 @@ namespace Mega.Tests.ProductGoals
             return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
                 { "SystemRoot", Environment.GetEnvironmentVariable("SystemRoot") },
-                //◇ Assumption:
+                //◇ CiteReliedOnFact:
                 //◇   Source:     This Windows child profile.
                 //◇   Fact:       Its actual SystemDrive is needed to resolve CommonApplicationData. ProgramData and
                 //◇               ALLUSERSPROFILE do not stand in for it.
@@ -205,7 +205,7 @@ namespace Mega.Tests.ProductGoals
                 { "TEMP", temp },
                 { "TMP", temp },
                 //◆ Scope:
-                //◆   Owns:       Three deployment inputs. The runtime profile owns budgets, capacity, viewport and the
+                //◆   Covers:     Three deployment inputs. The runtime profile owns budgets, capacity, viewport and the
                 //◆               stage-derived policy.
                 //◆   Excludes:   Environment knobs for review page size, which is requested publicly with --max-items
                 //◆               and --max-bytes.
@@ -220,7 +220,7 @@ namespace Mega.Tests.ProductGoals
             get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Executable); }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use a private copy of the build's package when a case needs the stage-derived policy.
         //◇   Because:    The policy adjacent to the shared build output would not belong to the case.
         private string _ownStage;

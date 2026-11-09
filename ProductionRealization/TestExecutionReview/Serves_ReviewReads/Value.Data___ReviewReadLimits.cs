@@ -22,11 +22,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         public int MaximumConcurrentReads { get; }
         public int MaximumFoldEntries { get; }
         public int MaximumPageItems { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       MaximumPageBytes.
-        //◆   Warrants:   This bounds newly scanned ground for one admitted page. A replay to reach a fixed continuation
-        //◆               remains under the original cut and spends no page allowance.
-        //◆   Excludes:   A cap on how far the course may page.
+        //◆   Warrants:   This bounds newly scanned ground for one page. Replay stays under the original cut and spends
+        //◆               no page allowance. A later page has its own bound.
         public long MaximumPageBytes { get; }
         public int SourcePageFacts { get; }
         public long SourcePageBytes { get; }

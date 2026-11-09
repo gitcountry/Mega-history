@@ -10,7 +10,7 @@ using Mega.TestExecution.Controls_OwnedProcesses;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Fail on process operations other than Retire.
     //◇   Because:    The protocol’s provider owns launch, registration, intervention and reads. Retirement must receive
     //◇               the exact original request, including an elapsed cut.

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Mega.Tests.ProductGoals
 {
-    //◇ Assumption:
+    //◇ CiteReliedOnFact:
     //◇   Source:     Pinned wiki business records.
     //◇   Fact:       Expected values are independent of runtime answers and GIGA's oracle.
     internal static class GigaWalkingTruth
@@ -16,11 +16,11 @@ namespace Mega.Tests.ProductGoals
         internal const string SoftWikiSha256 = "def620d8d7102b5749ef14a65a8255f30e6ae967fa338324a984e5097ab6aed3";
         internal const string SoftRuntimeProfile = "soft";
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     GIGA oracle release marker.
         //◇   Fact:       It identifies sealed business records and is unaffected by launcher-only commits.
         internal const string RuntimeCoordinate = "74afd976bc2f299d6394742f1335360ef1566902";
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The checkout pin.
         //◇   Fact:       It separately binds the accepted launcher and runtime sources.
         internal const string CheckoutCoordinate = "9213177f4e096bd604d2dab1864c7af5d51f0516";
@@ -37,7 +37,7 @@ namespace Mega.Tests.ProductGoals
         internal const string Code = "REG";
         internal const string Hours = "7.5";
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep Save, grid and decoy counts distinct.
         //◇   Because:    The oracle can distinguish a Quick Entry effect from the neighboring Save control.
         internal const string SessionState = "Logged out";
@@ -48,12 +48,12 @@ namespace Mega.Tests.ProductGoals
         internal const string SaveAttempts = "1";
         internal const string SaveEffects = "1";
         internal const string DecoySaves = "0";
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     WalkingSoft.wiki.
         //◇   Fact:       Its expected toast text represents the accepted mismatch when the real confirmation is absent.
         internal const string SoftToast = "Draft stored; confirmation unavailable";
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Sealed finalGigaStateFields.
         //◇   Fact:       Compare envelope order and exact JSON value shapes. The fixture-authored timeline is outside
         //◇               this oracle.

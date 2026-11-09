@@ -18,7 +18,7 @@ namespace Mega.Tests.TestFacilities.Controls_TestProcesses
             try
             {
                 IDictionary<string, string> before = HostEnvironment();
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Check ordinary variables independently of shell-supplied defaults.
                 //◇   Because:    cmd.exe can supply COMSPEC, PATHEXT and PROMPT when absent.
                 var given = new Dictionary<string, string>
@@ -38,7 +38,7 @@ namespace Mega.Tests.TestFacilities.Controls_TestProcesses
                 //◆               environment listings.
                 Assert.True(Same(Sorted(given), Sorted(Listed(Path.Combine(root, "explicit.out")))), "the explicit child's environment differs from the given block (values withheld)");
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Run the same child in inherited mode as a control.
                 //◇   Because:    It detects the host value that explicit isolation must omit.
                 JobLaunchResult inherited = JobLaunch.Run(SetCommand(), root, Path.Combine(root, "inherited.out"), Path.Combine(root, "inherited.err"), 30000, IntPtr.Zero);

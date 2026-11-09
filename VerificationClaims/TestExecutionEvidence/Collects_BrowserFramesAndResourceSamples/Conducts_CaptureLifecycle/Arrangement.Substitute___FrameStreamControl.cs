@@ -11,10 +11,10 @@ using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Conducts_CaptureLifecycle
 {
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Retained stream requests and the scripted admitted mark.
     //◆   Warrants:   Which bounds, sink and cutoff capture submitted.
-    //◆   Excludes:   Real frame counts, ingress, delivery, cutoff ordering or loss summaries.
+    //◆   LeavesOpen: Real frame counts, ingress, delivery, cutoff ordering or loss summaries.
     internal sealed class FrameStreamControl : IFrameStreamControl
     {
         private readonly CaptureLifecycleArrangement.Calls _journal;
@@ -43,10 +43,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal void AnswerAdmitted(long mark) { _admitted = mark; }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Scripted Owed followed by Retired.
         //◆   Warrants:   Capture waits for the established retirement answer before reading the final snapshot.
-        //◆   Excludes:   A real browser-stream join.
+        //◆   LeavesOpen: A real browser-stream join.
         internal void AnswerOwedRetirement(FrameOwedStage stage)
         {
             _retire = FrameRetireStatus.Owed;

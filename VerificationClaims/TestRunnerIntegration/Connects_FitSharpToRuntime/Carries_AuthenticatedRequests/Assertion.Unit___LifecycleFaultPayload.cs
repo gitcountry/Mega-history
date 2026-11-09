@@ -60,7 +60,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         [Fact]
         public void FaultWire_UsesTheDeclaredVector_AndRefusesMalformedUnknownOversizeAndPriorVersion()
         {
-            //◇ Assumption:
+            //◇ CiteReliedOnFact:
             //◇   Source:     Independent v6 ReleaseAnswer bytes.
             //◇   Fact:       Owed, LifecycleFault blocker (9), then present Unexpected (3), Ending (2) and Kick (14)
             //◇               with absent observation. This reply body has the v3 layout.
@@ -72,7 +72,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Same(fault, Codec.DecodeReleaseAnswer(ImmutableArray.Create(vector)).LastFault);
             foreach (int at in new[] { 14, 19, 24, 29 }) Assert.Null(Codec.DecodeReleaseAnswer(Change(vector, at, 2)));
             foreach (int at in new[] { 10, 15, 20, 25 }) Assert.Null(Codec.DecodeReleaseAnswer(Change(vector, at, 99)));
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Substitute retired headers 5, 4 and 3 into the literal reply.
             //◇   Because:    The current decoder must refuse each old version rather than supply a defaulted field.
             Assert.Null(Codec.DecodeReleaseAnswer(Change(vector, 0, 5)));
@@ -89,7 +89,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.True(new PayloadCodec(vector.Length - 1).EncodeReleaseAnswer(answer).IsDefault);
             Assert.Null(new PayloadCodec(vector.Length - 1).DecodeReleaseAnswer(ImmutableArray.Create(vector)));
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Use one past each enum's current declared maximum.
             //◇   Because:    A stale sentinel could stop controlling rejection if a later member occupies it.
             foreach (LifecycleFaultObservation invalid in new[] {
@@ -106,7 +106,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             var observed = new ObservationTime("c", false, 0, 9, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.Zero);
             var timed = new LifecycleFaultObservation(LifecycleFaultCategory.Argument, null, null, observed);
             byte[] clock = Codec.EncodeReleaseAnswer(new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray<ReleaseBlocker>.Empty, timed)).ToArray();
-            //◇ Assumption:
+            //◇ CiteReliedOnFact:
             //◇   Source:     Hand-written lifecycle-fault reply.
             //◇   Fact:       Empty blockers, present fault/category, absent phase/step, present time and one UTF-16
             //◇               character.

@@ -30,7 +30,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         }
 
         //◆ Scope:
-        //◆   Owns:       One explicit selection through protocol and queue.
+        //◆   Covers:     One explicit selection through protocol and queue.
         //◆   Excludes:   An actual delivery thread.
         private IngressAnswer Select()
         {
@@ -147,7 +147,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         }
 
         //◆ Scope:
-        //◆   Owns:       A real partial binding after a scripted Start throws. It stays inactive and retained until
+        //◆   Covers:     A real partial binding after a scripted Start throws. It stays inactive and retained until
         //◆               retirement, without a fabricated loss or admission mark.
         //◆   Excludes:   An observed operating-system thread start failure.
         [Fact]

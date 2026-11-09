@@ -7,10 +7,10 @@ namespace Mega.SharedPrimitives.Derives_ObservationTiming
 {
     public static class ObservedDuration
     {
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Persisted monotonic coordinate.
-        //◆   Warrants:   100 ns units from the origin of its named producing clock.
-        //◆   Excludes:   Elapsed time without a second coordinate from the same domain.
+        //◆   Warrants:   100 ns units from the origin of its named producing clock, and never elapsed time
+        //◆               without a second coordinate from the same domain.
         public const long UnitsPerSecond = TimeSpan.TicksPerSecond;
 
         //◆ Invariant:    Floor the exact timestamp × 10^7 / frequency, including negative timestamps.
@@ -49,10 +49,11 @@ namespace Mega.SharedPrimitives.Derives_ObservationTiming
             return checked(whole * UnitsPerSecond + fraction);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Observed duration.
-        //◆   Warrants:   Signed same-domain delta, from source ticks if both are known and receipt ticks otherwise.
-        //◆   Excludes:   UTC-derived time or a guarantee of order within the inputs’ combined precision.
+        //◆   Warrants:   Signed same-domain delta, from source ticks if both are known and receipt ticks
+        //◆               otherwise, never UTC-derived.
+        //◆   LeavesOpen: Order within the inputs’ combined precision.
         public static Measured<TimeSpan> Between(ObservationTime earlier, ObservationTime later)
         {
             var unavailable = new Measured<TimeSpan>(Disposition.Unavailable, TimeSpan.Zero);

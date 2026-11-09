@@ -89,7 +89,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
     }
 
     //◆ Scope:
-    //◆   Owns:       Script Evidence open, selected read and close answers.
+    //◆   Covers:     Script Evidence open, selected read and close answers.
     //◆   Excludes:   Real cursor paging and an OS close stall. A scripted Owed answer only exercises Recovery's
     //◆               handling of unobserved close.
     internal sealed class ScriptedRecordRead : IRecordRead
@@ -136,7 +136,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         internal void ScriptSources(SourceRead sources) { _sources = sources; }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A scripted already-accepted finalization.
         //◆   Warrants:   Its stable Commands boundary is the one the simulated record reports.
         internal void ScriptFinalized(FinalizedFact finalized) { _finalized = finalized; }
@@ -244,7 +244,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
     }
 
     //◆ Scope:
-    //◆   Owns:       Return the scripted Evidence rows on one data page, then the terminal standing, and honor scripted
+    //◆   Covers:     Return the scripted Evidence rows on one data page, then the terminal standing, and honor scripted
     //◆               Owed or Retired close answers.
     //◆   Excludes:   Later-page recovery decisions and native cursor cleanup.
     internal sealed class ScriptedEvidenceCursor : IEvidenceFactReader
@@ -302,7 +302,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
     }
 
     //◆ Scope:
-    //◆   Owns:       Return one Commands data page, a scripted terminal read standing and a successful close.
+    //◆   Covers:     Return one Commands data page, a scripted terminal read standing and a successful close.
     //◆   Excludes:   Later-page handling and an Owed Commands close.
     internal sealed class ScriptedCommandCursor : ICommandFactReader
     {
@@ -338,7 +338,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
     }
 
     //◆ Scope:
-    //◆   Owns:       Record the exact facts sent to the scripted fold policy.
+    //◆   Covers:     Record the exact facts sent to the scripted fold policy.
     //◆   Excludes:   Correctness of the real lifecycle policy.
     internal sealed class ScriptedOutcomePolicy : IExecutionOutcomeRules
     {
@@ -398,7 +398,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
     }
 
     //◆ Scope:
-    //◆   Owns:       Return the scripted union result for the supplied windows.
+    //◆   Covers:     Return the scripted union result for the supplied windows.
     //◆   Excludes:   Actual pure job derivation.
     internal sealed class ScriptedWindowUnion : IWindowUnion
     {
@@ -418,7 +418,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
     }
 
     //◆ Scope:
-    //◆   Owns:       Record exact Open, Close and recovered append requests; reject unexpected protocol members. An
+    //◆   Covers:     Record exact Open, Close and recovered append requests; reject unexpected protocol members. An
     //◆               Opened answer carries the arranged activation and Commands prefix, with lazy Evidence absence as
     //◆               null.
     //◆   Excludes:   Physical acquisition or release of Record exclusion and handles.
@@ -565,7 +565,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Owns:       Build the replayed activation with frozen policy values passed to assessment and media.
+        //◆   Covers:     Build the replayed activation with frozen policy values passed to assessment and media.
         //◆   Excludes:   Actual settings-file resolution.
         internal static ActivationSnapshot ActivationFor(ExecutionBinding binding)
         {
@@ -739,11 +739,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         { throw Unreached("BindRecoveredHandoff"); }
 
         //◆ Scope:
-        //◆   Owns:       Check logical closure, an independently latched terminal and exact terminal basis. Return the
+        //◆   Covers:     Check logical closure, an independently latched terminal and exact terminal basis. Return the
         //◆               arranged post-append Commands boundary.
         //◆   Excludes:   Evidence seal or extent consistency, the real finalized-row replay and full Record retry
         //◆               semantics.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep the terminal basis independently of the closure.
         //◇   Because:    Comparing the closure to itself would accept whatever the caller put in both places.
         public FactWriteAnswer Finalize(FinalizedFact finalized, MonotonicCut cut, CancellationToken cancellation)
@@ -786,7 +786,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
     }
 
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Let Open run the supplied action before answering.
     //◇   Because:    A case can observe the subject while the port call is still entered.
     internal sealed class ReentrantOpenCourse : IRecordControl, IRecordCommands, IRecordCapture, IRecordWork
@@ -912,7 +912,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
     }
 
     //◆ Scope:
-    //◆   Owns:       Record the exact facts supplied to the scripted assessor. Its default result is unestablished.
+    //◆   Covers:     Record the exact facts supplied to the scripted assessor. Its default result is unestablished.
     //◆   Excludes:   The real completeness decision.
     internal sealed class ScriptedCompleteness : IEvidenceCompleteness
     {
@@ -937,7 +937,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
     }
 
     //◆ Scope:
-    //◆   Owns:       Record exact encode and verify requests and return scripted media outcomes, with locator and
+    //◆   Covers:     Record exact encode and verify requests and return scripted media outcomes, with locator and
     //◆               binding on normal Verified replies.
     //◆   Excludes:   Native encoding, scratch writes, exclusion and real retained tails.
     internal sealed class ScriptedVideo : IVideoProcessing
@@ -998,7 +998,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
     }
 
     //◆ Scope:
-    //◆   Owns:       Record the exact still candidate and frozen bounds sent to the scripted qualifier.
+    //◆   Covers:     Record the exact still candidate and frozen bounds sent to the scripted qualifier.
     //◆   Excludes:   Decoding or qualifying the file's actual bytes.
     internal sealed class ScriptedQualifier : IRepresentationQualification
     {
@@ -1147,7 +1147,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
     }
 
     //◆ Scope:
-    //◆   Owns:       Record each sweep's exact promised membership.
+    //◆   Covers:     Record each sweep's exact promised membership.
     //◆   Excludes:   Actual removal of files.
     internal sealed class ScriptedFrameCleanup : ITemporaryFrameCleanup
     {
@@ -1186,7 +1186,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
     }
 
     //◆ Scope:
-    //◆   Owns:       Record exact publication, staging, and removal requests and supply scripted answers.
+    //◆   Covers:     Record exact publication, staging, and removal requests and supply scripted answers.
     //◆   Excludes:   File custody, stage creation, and actual same-volume no-replace rename.
     internal sealed class ScriptedWorkFiles : IWorkFiles
     {

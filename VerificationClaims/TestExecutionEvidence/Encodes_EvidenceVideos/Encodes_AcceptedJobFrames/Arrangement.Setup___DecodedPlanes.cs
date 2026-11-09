@@ -35,17 +35,16 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         internal int CodedHeight { get; }
         internal int Stride { get; }
         internal long ChromaAt { get; }
-        //◆ Meaning:
-        //◆   From:       The reported minimum display aperture, or MF_E_ATTRIBUTENOTFOUND.
-        //◆   Warrants:   A reported aperture defines its visible origin and extent. A genuinely absent aperture uses
-        //◆               the whole coded frame.
-        //◆   Excludes:   Fallback for an invalid or unrepresentable reported aperture.
+        //◆ BoundInference:
+        //◆   From:       The display aperture query.
+        //◆   Warrants:   A valid reported aperture defines the visible origin and extent. Only
+        //◆               MF_E_ATTRIBUTENOTFOUND permits a coded-frame fallback.
         internal int VisibleLeft { get; }
         internal int VisibleTop { get; }
         internal int VisibleWidth { get; }
         internal int VisibleHeight { get; }
         internal bool ApertureReported { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The contiguous-copy flag.
         //◆   Warrants:   IMF2DBuffer.ContiguousCopyTo supplied unpadded bytes when true. Otherwise the buffer offered
         //◆               no 2D interface and the negotiated stride applies.
@@ -183,7 +182,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                             Check(planar.ContiguousCopyTo(frame, length), "ContiguousCopyTo");
                             frames.Add(frame);
                             contiguousCopy = true;
-                            //◆ Meaning:
+                            //◆ BoundInference:
                             //◆   From:       A contiguous copy.
                             //◆   Warrants:   One unpadded coded frame whose luma pitch equals coded width and whose
                             //◆               chroma follows the luma plane.
@@ -196,7 +195,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                                 throw new InvalidOperationException("this buffer offers no IMF2DBuffer and the "
                                     + "current type reports no usable MF_MT_DEFAULT_STRIDE, so its row layout is "
                                     + "unestablished; " + Facts(flags, -1));
-                            //◇ Reason:
+                            //◇ JustifyNonobviousChoice:
                             //◇   Choice:     Refuse negative stride.
                             //◇   Because:    It addresses bottom-up rows, which this fixed oracle cannot measure
                             //◇               without representing the orientation.
@@ -341,7 +340,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 throw new InvalidOperationException("the minimum display aperture blob is "
                     + areaSize.ToString(CultureInfo.InvariantCulture) + " bytes, not the 16 an MFVideoArea "
                     + "needs; " + Facts(0, -1));
-            //◇ Assumption:
+            //◇ CiteReliedOnFact:
             //◇   Source:     Media Foundation MFVideoArea layout.
             //◇   Fact:       Each offset contains a 16-bit fraction and then a 16-bit integer. Two 32-bit dimensions
             //◇               follow. Visible origin can be inside the coded frame.
@@ -359,7 +358,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 || left + areaWidth > _codedWidth || top + areaHeight > _codedHeight)
                 throw new InvalidOperationException("the minimum display aperture does not describe a region "
                     + "inside its own coded frame; " + Facts(0, -1));
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Reject an odd visible origin.
             //◇   Because:    Chroma addressing would floor to an adjacent luma pair without interpolation.
             if ((left & 1) != 0 || (top & 1) != 0)
@@ -419,7 +418,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     ? contiguousLength.ToString(CultureInfo.InvariantCulture) : "not read");
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       MF_E_ATTRIBUTENOTFOUND from an attribute query.
         //◆   Warrants:   The current type omits the attribute. Any other failure establishes only an unavailable query.
         private static string Missing(int hresult)
@@ -456,7 +455,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return _faults.ToArray();
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Unsettled decoder custody.
         //◆   Warrants:   A reference or started platform whose release remains unestablished. The arrangement keeps the
         //◆               decoder registered.
@@ -493,7 +492,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [DllImport("mfreadwrite.dll", ExactSpelling = true)]
         private static extern int MFCreateSourceReaderFromURL([MarshalAs(UnmanagedType.LPWStr)] string url, IntPtr attributes, out IMFSourceReader reader);
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     SDK vtable declarations in mfobjects.h and mfreadwrite.h.
         //◇   Fact:       Slot order is fixed. Uncalled declarations preserve slot order.
         [ComImport, Guid("44ae0fa8-ea31-4109-8d2e-4cae4997c555"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -543,7 +542,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             [PreserveSig] int GetMaxLength();
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     IMF2DBuffer in mfobjects.h.
         //◇   Fact:       ContiguousCopyTo yields one unpadded coded frame. Other slots are declared for vtable order.
         [ComImport, Guid("7DC9D5F9-9ED9-44ec-9BBF-0600BB589FBB"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

@@ -18,7 +18,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal static class RuntimeCommandEntry
     {
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Exit 2 for startup admission.
         //◆   Warrants:   The invocation or required deployment was refused before root/native admission.
         private const int RefusedExit = 2;
@@ -120,7 +120,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆   Actor:      Startup entry.
         //◆   Do:         Use the owned path mechanism to admit an existing canonical local path without installing,
         //◆               creating or repairing it.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Pass a cut with no effective limit.
         //◇   Because:    Deployment specifies no path-admission budget and MEGA016 excludes a clock read in this
         //◇               private helper.
@@ -192,7 +192,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆   Do:         Serve only the runner identified by the bootstrap PID, birth and credential digest. Keep the
         //◆               process alive until ProcessExit observes the server's closed admission, connection join and
         //◆               run retirement, then joins its siblings.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       StartServing Refused or Unavailable.
         //◆   Warrants:   No peer was served within the exchange budget. Still join the constructed setup resources
         //◆               before exit 1.
@@ -251,12 +251,11 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆   Actor:      Recovery entry.
         //◆   Do:         Kick only the exact requested execution. Omit an idle argument so the worker uses its
         //◆               documented default.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Exit 0 from the kick.
         //◆   Warrants:   One launch attempt was admitted or another worker already holds the work.
-        //◆   Excludes:   Recovery, encoding, finalization and publication still require their own readiness
-        //◆               observation.
-        //◆ Meaning:
+        //◆   LeavesOpen: Whether recovery, encoding, finalization or publication has completed.
+        //◆ BoundInference:
         //◆   From:       Exit 2 from the kick.
         //◆   Warrants:   The exact request was refused.
         private static int RunRecovery(RuntimeInvocation invocation, RuntimeDeployment deployment, TimeProvider time,
@@ -273,7 +272,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         }
 
         //◆ Scope:
-        //◆   Owns:       Read-only lookup, read, extraction and bounded rendering.
+        //◆   Covers:     Read-only lookup, read, extraction and bounded rendering.
         //◆   Excludes:   Recovery, encoding or a producing clock.
         internal static int RunReview(RuntimeInvocation invocation, RuntimeDeployment deployment, TimeProvider time)
         {
@@ -419,10 +418,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return FinishOutput(root, exit);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A refused source for Series or Failures.
-        //◆   Warrants:   The refusal details are retained.
-        //◆   Excludes:   A partial page.
+        //◆   Warrants:   Refusal details remain and the answer establishes no partial page.
         private static int RunSeries(ReviewRoot root, RuntimeDeployment deployment, TimeProvider time,
             OperatorSelection selection, MonotonicCut readCut)
         {
@@ -559,7 +557,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             ReviewRoot root = RuntimeHostComposition.CreateReview(deployment, time);
             try
             {
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Use the requested binding when discovery cannot establish the original.
                 //◇   Because:    Wait owns the absent or foreign readiness classification.
                 ExecutionBinding[] selectionArray = new ExecutionBinding[invocation.WaitSelection.Length];
@@ -592,7 +590,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             finally { root.Exit.AwaitRetired(); }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep the backslash of a drive-root parent.
         //◇   Because:    Without it, Path.Combine resolves a drive-relative output path.
         private static string DirectoryOf(string path)

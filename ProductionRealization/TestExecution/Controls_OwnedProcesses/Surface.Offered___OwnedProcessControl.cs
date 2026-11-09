@@ -11,10 +11,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
         //◆ LaunchOwnedProcess [REQ-014, REQ-034]
         //◆ Duty:
         //◆   Actor:      The owned-process box
-        //◆   Do:         Start one process in the requested scope with inheritance disabled or restricted to newly
-        //◆               created stdio pipes. Retain its handle before reading its start identity. Never leak runner
-        //◆               handles or adopt by name. Honor explicit ProcessContainment: for OwnedJob, create the root
-        //◆               inside the scope’s one fresh Job before it runs, with no uncontained fallback.
+        //◆   Do:         Start one process in the requested scope with inheritance disabled. Refuse OwnedPipes as
+        //◆               Unsupported before native submission. Any supported stdio inheritance must be restricted to
+        //◆               newly created pipes. Retain the process handle before reading its exact start identity.
+        //◆               For OwnedJob, create the root inside the scope’s one fresh Job before it runs. Never fall
+        //◆               back to uncontained creation, pass runner handles or adopt by name.
         LaunchResult Launch(LaunchRequest request, CancellationToken cancellation);
 
         //◆ RegisterOwnedProcess [REQ-014, REQ-015]
@@ -26,12 +27,12 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
         //◆   Do:         Adopt only that exact process. Keep a separate pin in each scope, even for the same process.
         //◆               Never adopt by name or nearby time, transfer a pin between scopes, or act on or release the
         //◆               pin of a different scope.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       AlreadyExited
         //◆   Warrants:   The requested identity is not running now: its exit was observed, its PID is absent, or a
         //◆               different start time holds that PID. Leave that other process untouched.
-        //◆   Excludes:   Exit time, code, cause, intervention, or any fact about another process, Job or tree.
-        //◆ Meaning:
+        //◆   LeavesOpen: Exit time, code, cause, intervention, or any fact about another process, Job or tree.
+        //◆ BoundInference:
         //◆   From:       Unavailable
         //◆   Warrants:   Whether the exact identity is running could not be established, including when access was
         //◆               denied.
@@ -53,15 +54,15 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
         //◆               another caller. Each native attempt uses the box’s own finite budget. Release a pin after
         //◆               observed exit and the Job after observed emptiness. Keep stalled work owned. A returned stop
         //◆               request is no exit observation.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Retired
         //◆   Warrants:   All scope resources were observed ended and released, and no acquisition or cleanup of the
         //◆               scope acts.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Owed, Expired or Cancelled
         //◆   Warrants:   The answer lists established references still owned. Expired or Cancelled ends only the
         //◆               caller’s wait, elapsed first.
-        //◆   Excludes:   Completed cleanup.
+        //◆   LeavesOpen: Completed cleanup.
         RetireOwnedResult Retire(RetireOwnedRequest request, CancellationToken cancellation);
 
         //◆ ReleaseExitedPin [REQ-014, REQ-034]
@@ -70,11 +71,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
         //◆   Do:         Return the exact pin only after observing exit through that retained handle. Never kill,
         //◆               reopen, adopt or close scope admission. Apply elapsed before cancellation under the caller’s
         //◆               cut.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       NoPin
         //◆   Warrants:   No matching pin here.
-        //◆   Excludes:   Process exit or execution cleanup.
-        //◆ Meaning:
+        //◆   LeavesOpen: Process exit or execution cleanup.
+        //◆ BoundInference:
         //◆   From:       Owed
         //◆   Warrants:   The pin remains owned while exit, exclusive native use or release remains unestablished.
         ExitPinRelease ReleaseExited(ProcessRef process, MonotonicCut cut, CancellationToken cancellation);
@@ -88,7 +89,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
         //◆               pins owned but unpublished until observed exit and release through Retire or ReleaseExited. An
         //◆               expired or cancelled observation stops neither Job nor members.
         //◆ Scope:
-        //◆   Owns:       Membership of the scope’s own OwnedJob.
+        //◆   Covers:     Membership of the scope’s own OwnedJob.
         //◆   Excludes:   Discovery by name, image, parent or caller-supplied PID, and any third process kind.
         ContainedMembersResult ObserveContainedMembers(OwnedScope scope, MonotonicCut cut, CancellationToken cancellation);
     }

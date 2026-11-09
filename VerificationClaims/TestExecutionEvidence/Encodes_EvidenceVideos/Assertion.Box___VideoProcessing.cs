@@ -15,13 +15,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
 {
     public sealed class VideoProcessingBoxTest
     {
-        //◆ Meaning:
-        //◆   From:       Public construction returns processing and retirement.
-        //◆   Warrants:   Both offers reference the same attempt owner.
-        //◆   Excludes:   A native execution or calls to the received ports.
-        //◇ Reason:
-        //◇   Choice:     Use fail-loud received ports for the construction case.
-        //◇   Because:    Any call during construction falsifies the claimed inert wiring.
+        //◆ BoundInference:
+        //◆   From:       Public construction succeeds with received ports that throw on any call.
+        //◆   Warrants:   Both offers reference the same attempt owner. Construction calls neither port.
+        //◆   LeavesOpen: Behavior when either offered operation is invoked.
         [Fact]
         public void Create_OneAttemptOwnerServesBothOfferedOperations()
         {
@@ -35,12 +32,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
             Assert.Same((object)offer.Processing, (object)offer.Retirement);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Public processing with real JPEG files, native encoding, exclusion and an independent read of
         //◆               the output.
         //◆   Warrants:   The returned binding describes the produced file for the named input tuple, and the accepted
         //◆               sources remain.
-        //◆   Excludes:   Durable completion, OS resource measurement, framing-rule correctness, decoded pixels and
+        //◆   LeavesOpen: Durable completion, OS resource measurement, framing-rule correctness, decoded pixels and
         //◆               sample count.
         [Fact]
         public void ProcessVideo_ExactOrdinaryFramesProduceVerifiedCandidateNotDurableCompletion()
@@ -73,11 +70,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
             Assert.True(job.TemporaryFilesRemoved);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Unavailable then healthy controlled observations through ProcessVideo.
         //◆   Warrants:   The real admission unit first defers before native work and later admits a fresh course to
         //◆               Verified.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Read the output before retiring the owner.
         //◇   Because:    Retirement releases the scenario's directory.
         [Fact]
@@ -118,11 +115,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
             Assert.True(job.TemporaryFilesRemoved);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The frozen cap is below the real output size and below the free-disk observation.
         //◆   Warrants:   The cap admits the start on disk and refuses the oversize output after decode. The owner
         //◆               removes its scratch and leaves accepted inputs.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Assert Removed and check physical absence before retirement.
         //◇   Because:    Remaining also supplies a nonnull cleanup answer, and retirement would erase the separate
         //◇               scratch witness.
@@ -161,17 +158,14 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
             Assert.True(job.TemporaryFilesRemoved);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An existing scratch file followed by Busy for a distinct request after the controlled pause
         //◆               observation.
         //◆   Warrants:   A real session still holds the attempt and excludes the other execution, activation and job.
-        //◇ Reason:
-        //◇   Choice:     Combine the live scratch witness with the later Busy response.
-        //◇   Because:    Pending with Cpu is also reachable when the encoder deferred before opening.
-        //◇ Assumption:
-        //◇   Source:     The real encoder's one-tick slice guard and its two-frame native work.
-        //◇   Fact:       Two compose, convert and write-sample cycles cannot complete inside the arranged 100 ns slice,
-        //◇               so between-slice admission is exercised.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Arrange a one-tick slice and require both live scratch and a foreign Busy answer.
+        //◇   Because:    The short slice exposes the between-slice resource check. Pending with Cpu alone also
+        //◇               occurs when admission defers before opening.
         [Fact]
         public void ProcessVideo_PendingNativeAttemptDoesNotBecomeAnotherExecutionsWork()
         {
@@ -213,11 +207,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
             Assert.True(job.TemporaryFilesRemoved);
         }
 
-        //◆ Meaning:
-        //◆   From:       VerifyExisting succeeds after copying the already verified scratch into its published location
-        //◆               and deleting scratch and raw inputs.
-        //◆   Warrants:   The existing-output route verifies the named published file without the original files.
-        //◆   Excludes:   Actual no-replace publication by its owning course.
+        //◆ BoundInference:
+        //◆   From:       Verification succeeds after the fixture copies verified scratch to the published path and
+        //◆               deletes scratch and raw inputs.
+        //◆   Warrants:   Existing-output verification needs only the named published candidate.
+        //◆   LeavesOpen: Actual no-replace publication by its owning course.
         [Fact]
         public void VerifyExisting_ExactFinalOutputIsVerifiedWithoutRawFramesOrNewEncode()
         {
@@ -259,11 +253,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
             Assert.Equal(VideoRetirementStatus.Retired, retirement);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The malformed traversal locator, half-truncated file and restored file in this case.
         //◆   Warrants:   The locator is refused, the truncation never verifies, and the restored file verifies. The
         //◆               truncation may answer Irrecoverable, Pending or Uncertain.
-        //◆   Excludes:   Historical producer attribution or rejection of every possible changed file.
+        //◆   LeavesOpen: Historical producer attribution or rejection of every possible changed file.
         [Fact]
         public void VerifyExisting_ChangedBytesOrForeignOutputNeverReturnVerified()
         {
@@ -281,7 +275,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
                 string published = EncodesEvidenceVideosSetup.PublishCopy(job, relative,
                     encoded.VerifiedOutput.Locator);
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Supply a malformed traversal string with an otherwise admissible identity.
                 //◇   Because:    The locator shape is rejected before native work, so the test needs no foreign file.
                 escapingPath = job.Offer.Processing.VerifyExisting(
@@ -331,15 +325,15 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
             Assert.Equal(VideoRetirementStatus.Retired, retirement);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Observe the OS oplock break before asking the public offer to retire.
         //◇   Because:    The notification witnesses the actual native frame open while the call is held.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Retirement while the file open is held, followed by release and another retirement.
         //◆   Warrants:   The first call reports Expired with the exact attempt still owed and the file present.
         //◆               Releasing the hold lets the pending call return without certifying output. A later actual join
         //◆               establishes retirement and allows cleanup.
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The real OS hold and this case's 2 s retirement cut.
         //◇   Fact:       The held native open stays blocked until the test closes the oplock. The elapsed cut explains
         //◇               the public Expired answer over an owed native owner.
@@ -414,16 +408,16 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
             Assert.True(job.TemporaryFilesRemoved);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An exact, bound opaque frame rejected by the real image provider through the public offer.
         //◆   Warrants:   Its own attempt ends while the job remains Pending. The case observes no candidate or
         //◆               irrecoverable reason, and both accepted source frames remain.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Pair Removed and an independent scratch-absence check with verification of a distinct job on
         //◇               the same owner.
         //◇   Because:    The first attempt actually opened and was cleaned up, and the neighbor's verification observes
         //◇               the freed native slot.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Supply this case's exact opaque bytes through its controlled framing port.
         //◇   Because:    The admitted bounds, digest and framing isolate the actual image-provider refusal. A real
         //◇               capture's provider behavior is outside the case.
@@ -458,10 +452,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
 
             Assert.NotNull(ended);
             Assert.Equal(VideoProcessingStatus.Pending, ended.Status);
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Pending with AttemptEnded in this public provider case.
-            //◆   Warrants:   The real producer issued the exact attempt-custody reason consumed by recovery.
-            //◆   Excludes:   A dispatch run or a terminal standing for the job.
+            //◆   Warrants:   The provider issues the attempt-custody reason consumed by recovery. The job remains
+            //◆               pending.
+            //◆   LeavesOpen: A dispatch run.
             Assert.Equal(VideoPendingReason.AttemptEnded, ended.Pending);
             Assert.Null(ended.VerifiedOutput);
             Assert.Null(ended.IrrecoverableReason);
@@ -492,7 +487,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
                     .ToLowerInvariant();
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The returned binding matches the case's own read of the produced file.
         //◆   Warrants:   An independently checked Verified candidate.
         private static void AssertVerifiedCandidate(VideoProcessingAnswer answer, long maxVideoBytes,

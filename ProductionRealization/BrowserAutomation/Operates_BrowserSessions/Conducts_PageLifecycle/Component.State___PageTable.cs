@@ -134,7 +134,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Joined page close
         //◆   Warrants:   Done with no acting callback. Otherwise retirement retains the page for another close.
         internal void EndEnd(SessionRef session, bool joined)

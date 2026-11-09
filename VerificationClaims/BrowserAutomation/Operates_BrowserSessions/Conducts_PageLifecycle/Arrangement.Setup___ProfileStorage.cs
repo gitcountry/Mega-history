@@ -16,7 +16,7 @@ using Mega.SharedPrimitives.Identifies_ExecutionSources;
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
     //◆ Scope:
-    //◆   Owns:       Filesystem and native-slot cases over a unique root; the supplier owns any shared parent.
+    //◆   Covers:     Filesystem and native-slot cases over a unique root; the supplier owns any shared parent.
     //◆   Excludes:   Chrome launch or B1 process-creation proof.
     //◆ Duty:
     //◆   Actor:      Arrangement

@@ -248,7 +248,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             Assert.Equal("", unresolved.Observed.ClockDomain);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use a 3 Hz clock and a 6666667-unit cut.
         //◇   Because:    Raw elapsed is below the bound. Persisted coordinates would wrongly mark it lapsed.
         [Fact]

@@ -9,11 +9,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
 {
     public enum EvidenceCompleteness { Complete, Owed, Degraded }
 
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       CaptureClosureCause.
     //◆   Warrants:   It states why capture closed. An interrupted execution can still close capture as Ended. Deadline,
     //◆               LostOwner and Withdrawn require their own established capture cause.
-    //◆   Excludes:   Automation outcome or a cause inferred from a cleanup cut, token or lateness.
+    //◆               It is no automation outcome, and no cause is inferred from a cleanup cut, token or
+    //◆               lateness.
     public enum CaptureClosureReason { Ended, Deadline, LostOwner, Withdrawn }
 
     public enum FrameRepresentation { Observed, Held }
@@ -120,13 +121,13 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         public ObservationTime From { get; }
         public ObservationTime To { get; }
         public bool Clamped { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       TriggerBoundary.
         //◆   Warrants:   This is the raw observed boundary. From and To are the rule's derived bounds.
         public ObservationTime Mark { get; }
         public ImmutableArray<FrameReference> Frames { get; }
         public ImmutableArray<MissingExtent> Missing { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       LifecycleFactIdentity.
         //◆   Warrants:   It refers to the existing lifecycle cause for a boundary window without a command. Null leaves
         //◆               the cause unestablished. A command window keeps its own Command.
@@ -266,16 +267,16 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         }
         public string Identity { get; }
         public string Source { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Origin.
         //◆   Warrants:   It names the producer's actual observed source, including BrowserFrames. It is distinct from
         //◆               the declared obligation. Null leaves origin unestablished, whether from older bytes or an
         //◆               explicit unknown.
-        //◆   Excludes:   An origin inferred from Source, Identity or Reason.
+        //◆               No origin is inferred from Source, Identity or Reason.
         //◆ Duty:
         //◆   Actor:      The producer.
         //◆   Do:         Supply the observed origin when established.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Classify unknown origin conservatively.
         //◇   Because:    Some retained unassigned rows can yield Unknown. Their opaque text cannot safely supply a
         //◇               particular source.

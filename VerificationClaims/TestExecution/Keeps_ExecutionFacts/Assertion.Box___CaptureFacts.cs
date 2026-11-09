@@ -17,7 +17,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
     public sealed class CaptureFactsTest
     {
         //◆ Scope:
-        //◆   Owns:       Round-trip promised frame metadata and exact retry.
+        //◆   Covers:     Round-trip promised frame metadata and exact retry.
         //◆   Excludes:   The capture owner's actual frame flush and containment.
         [Fact]
         public void RecordWindow_PreservesTheAcceptedFramePromiseAndExactProvenance()
@@ -231,7 +231,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Owns:       Preserve the supplied job definition.
+        //◆   Covers:     Preserve the supplied job definition.
         //◆   Excludes:   Capture and Worker computation of the window union.
         [Fact]
         public void DefineRecoveredJob_PreservesCanonicalClosedWindowIdsWithoutASecondFrameCatalog()
@@ -380,7 +380,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Owns:       Check Record's retained intent.
+        //◆   Covers:     Check Record's retained intent.
         //◆   Excludes:   Whether Worker retains actual completed-video bytes.
         [Fact]
         public void RecordStill_PreservesRetainedDispositionAcrossRetryAndReadback()

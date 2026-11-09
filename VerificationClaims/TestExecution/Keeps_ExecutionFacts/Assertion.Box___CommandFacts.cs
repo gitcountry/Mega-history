@@ -309,7 +309,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Owns:       Retry an already landed issuance after ordinary reopen and check that dispatch permission does
+        //◆   Covers:     Retry an already landed issuance after ordinary reopen and check that dispatch permission does
         //◆               not recur.
         //◆   Excludes:   A real process crash.
         [Fact]
@@ -390,7 +390,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Owns:       Check the supporting result and first terminal persist together and survive ordinary reopen.
+        //◆   Covers:     Check the supporting result and first terminal persist together and survive ordinary reopen.
         //◆   Excludes:   A killed writer or a native flush interruption.
         [Fact]
         public void RecordResult_CommitsTheFactAndFirstTerminalAtomically()
@@ -672,7 +672,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Owns:       Vary the accepted Evidence prefix and check handoff convergence after reopen.
+        //◆   Covers:     Vary the accepted Evidence prefix and check handoff convergence after reopen.
         //◆   Excludes:   Writer release inferred from a handoff.
         [Fact]
         public void BindHandoff_UsesExactAcceptedPrefixesWithoutCircularDigest()

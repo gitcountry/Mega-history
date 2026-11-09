@@ -17,7 +17,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         private TerminalSnapshot _terminal;
         //◆ Invariant:    Open publishes acquired state before marking the course open. Retirement clears that fence.
         private int _open;
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A failed submission with an unknown end.
         //◆   Warrants:   Only that stream becomes unestablished. It refuses further append until a fresh open reads it
         //◆               again. An Evidence open or replay failure alone does not set this standing.
@@ -44,7 +44,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆               actual closes run outside it.
         private readonly object _gate = new object();
         private readonly List<IRecordFile> _owed = new List<IRecordFile>();
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Another cleanup is active.
         //◆   Warrants:   The request reports Owed and cannot acquire new custody or wait behind the native close.
         private int _cleaning;
@@ -116,12 +116,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         internal RecordPrefix FinalizedCommands { get { return _finalizedCommands; } }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       FinalizedEvidence.
         //◆   Warrants:   Replay latches Evidence from the decoded finalized row, even after reopen without a handle.
         //◆               Append latches the accepted course prefix only after Finalizable establishes equality with
         //◆               the row. Null means that row bound no Evidence.
-        //◆   Excludes:   An unattempted read or damaged finalized payload.
+        //◆               Null is never an unattempted read or a damaged finalized payload.
         internal RecordPrefix FinalizedEvidence { get { return _finalizedEvidence; } }
 
         //◆ Invariant:    The first finalized row latches both extents together. Exact retry cannot replace either one.
@@ -172,7 +172,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             _commands[admissionId] = new CommandRows(admission, issuance, uncertainty, result);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Cleanup admission true.
         //◆   Warrants:   The caller owns this cleanup. False means another cleanup already acts.
         internal bool TryBeginCleanup() { return Interlocked.CompareExchange(ref _cleaning, 1, 0) == 0; }

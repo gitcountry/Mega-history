@@ -9,11 +9,11 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     {
         StartupPathAnswer Admit(string path, bool directory, MonotonicCut cut, CancellationToken cancellation);
         //◆ Scope:
-        //◆   Owns:       Platform lookup and admission of the standard machine-wide CommonApplicationData location.
+        //◆   Covers:     Platform lookup and admission of the standard machine-wide CommonApplicationData location.
         //◆   Excludes:   Creation or repair of the parent or its caller-derived child.
         StartupPathAnswer AdmitCommonApplicationData(MonotonicCut cut, CancellationToken cancellation);
         //◆ Scope:
-        //◆   Owns:       Platform lookup and admission of this program's own deployment directory. The caller derives
+        //◆   Covers:     Platform lookup and admission of this program's own deployment directory. The caller derives
         //◆               its fixed worker image child.
         //◆   Excludes:   A configured image path.
         StartupPathAnswer AdmitOwnDeployment(MonotonicCut cut, CancellationToken cancellation);

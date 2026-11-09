@@ -52,10 +52,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Observes_LiveRelease
             if (release == null) return Answer(SettlementStatus.Unavailable);
             if (release.Status == ReleaseReadStatus.Expired) return Answer(SettlementStatus.Expired);
             if (release.Status == ReleaseReadStatus.Cancelled) return Answer(SettlementStatus.Cancelled);
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       WriterExcluded on the exact reread.
-            //◆   Warrants:   Origin writer exclusion at the named extent.
-            //◆   Excludes:   Source immutability. Appends beyond the named end are outside this read.
+            //◆   Warrants:   The origin writer was excluded at the named extent. The read covers no appends beyond that
+            //◆               extent.
+            //◆   LeavesOpen: Whether a later writer appends to the source.
             if (release.Status != ReleaseReadStatus.WriterExcluded)
                 return Blocked(release.Status == ReleaseReadStatus.Unavailable
                     ? SettlementStatus.Unavailable : SettlementStatus.Owed,
@@ -88,10 +89,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Observes_LiveRelease
             if (activation == null) return Answer(SettlementStatus.Unavailable);
             if (activation.Status == RecordReadStatus.Expired) return Answer(SettlementStatus.Expired);
             if (activation.Status == RecordReadStatus.Cancelled) return Answer(SettlementStatus.Cancelled);
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       NoActivation in a readable source after exact host exit.
-            //◆   Warrants:   Positive absence of an activation.
-            //◆   Excludes:   A missing source, which remains unavailable.
+            //◆   Warrants:   There was no activation. A missing source stays unavailable and cannot establish no
+            //◆               activation.
             if (activation.Status == RecordReadStatus.NoActivation)
                 return new SettlementAnswer(SettlementStatus.Settled, SettlementBasis.NeverActivated,
                     ImmutableArray<SettlementBlocker>.Empty);

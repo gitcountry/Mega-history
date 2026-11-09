@@ -15,10 +15,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         private const char Address = ':';
         private const string Absent = "-";
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A derived row's stream and immutable sequence.
-        //◆   Warrants:   They identify a row within the bound execution.
-        //◆   Excludes:   A new persisted identity or a window link.
+        //◆   Warrants:   Together they identify the row within the bound execution without creating a persisted
+        //◆               identity or a window link.
         public static string SourceAddress(int stream, long sequence)
         {
             if (stream < 0 || stream > 1 || sequence < 0) return null;
@@ -74,11 +74,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return filter.RepresentedTo == null || represented.SourceTick <= filter.RepresentedTo.SourceTick;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A continuation.
-        //◆   Warrants:   It binds the view, exact prefixes and filter, then names a stream, source sequence and next
-        //◆               within-fact ordinal.
-        //◆   Excludes:   Authority or a clock.
+        //◆   Warrants:   It binds the view, exact prefixes and filter, then names a stream, sequence and next
+        //◆               within-fact ordinal. It carries no authority or clock.
         public static string EncodeAfter(int view, ReviewSource source, ReviewFilter filter, int stream, long sequence, long ordinal)
         {
             if (source == null || view < 0 || stream < 0 || sequence < 0 || ordinal < 0) return null;

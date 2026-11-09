@@ -90,10 +90,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             var window = Window("w", "domain", 0, 300, earlier, later);
             ImmutableArray<TimelineInterval> actual = EncodeTimeline.Represented(ImmutableArray.Create(window));
             Assert.Equal(new long[] { 0, 100 }, actual.Select(i => i.Start));
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The equal-coordinate presentation order in this test.
-            //◆   Warrants:   A deterministic rendering convention.
-            //◆   Excludes:   An inferred occurrence sequence.
+            //◆   Warrants:   Recorded order chooses the rendered frame. The occurrence order stays unestablished.
             Assert.Equal(1, actual[1].Frame);
             Assert.Equal(new[] { 0, 1 }, actual[1].Contributors.Select(c => c.Frame));
             Assert.True(actual[1].UnestablishedSelection);

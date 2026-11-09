@@ -1,11 +1,11 @@
 //◆ Scope: Carry authenticated row locators and per-command slots in place of fact bodies.
 namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 {
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       A compact row locator.
     //◆   Warrants:   It carries accepted payload location, length, sequence and identity for convergence and bounded
     //◆               readback.
-    //◆   Excludes:   The accepted fact body.
+    //◆               It never carries the accepted fact body.
     internal sealed class RecordRow
     {
         internal RecordRow(long offset, int payloadLength, long sequence, string payloadDigest)

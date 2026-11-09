@@ -12,13 +12,13 @@ namespace Mega.Tests.ProductGoals
 {
     public sealed class LiveSuccessorMarkerBarrierToolTest
     {
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use a short explicit marker bound and compare the reported wait to total launch elapsed.
         //◇   Because:    The barrier wait must be independently observable on both permission and timeout.
         private const int MarkerBoundMs = 1500;
 
         //◆ Scope:
-        //◆   Owns:       A barrier-only driver script.
+        //◆   Covers:     A barrier-only driver script.
         //◆   Excludes:   Slim instances or product answers.
         private const int NoAnswers = 0;
 
@@ -49,7 +49,7 @@ namespace Mega.Tests.ProductGoals
             SlimRun stop = refused.Run(StockRunnerCase.Step("await-marker", other, expected, Bound()));
 
             //◆ Scope:
-            //◆   Owns:       Wrong or missing nonce times out with its exact path, bound and read text, while the
+            //◆   Covers:     Wrong or missing nonce times out with its exact path, bound and read text, while the
             //◆               driver itself completes and cleanup is independently confirmed.
             //◆   Excludes:   Healthy product progress or a platform guarantee about whether the runner exits normally
             //◆               or needs confirmed Job retirement.

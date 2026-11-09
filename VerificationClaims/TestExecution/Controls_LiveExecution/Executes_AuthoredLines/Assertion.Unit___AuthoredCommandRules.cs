@@ -40,11 +40,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 expectedPatternFlags);
         }
 
-        //◆ Meaning:
-        //◆   From:       Empty, all-literal, short and long supplied pattern vectors.
-        //◆   Warrants:   Each refuses while retaining the exact frozen input. The all-literal vector is well framed, so
-        //◆               this refusal matters before dispatch.
-        //◆   Excludes:   A browser dispatch or durable readback witness. Record owns its separate readback case.
+        //◆ BoundInference:
+        //◆   From:       Empty, all-literal and overlong pattern vectors.
+        //◆   Warrants:   Preparation refuses each and preserves the exact frozen input, including the well-framed
+        //◆               all-literal vector.
+        //◆   LeavesOpen: Provider dispatch and durable readback. RecordCourse tests readback separately.
         [Fact]
         public void Prepare_RefusesAnyPatternVectorThatIsNotOneMarkedEntryPerExpectedValue_AndStillFreezesIt()
         {
@@ -95,7 +95,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                     ImmutableArray.Create("C1", "C2")), singleObservation, match, negated);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Typed intent and explicitly supplied current session.
         //◆   Warrants:   Prepared meaning uses those inputs while preserving authored spelling and fields.
         [Fact]
@@ -126,7 +126,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(EffectiveClassification.Blocking, prepared.Classification);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Typed intent, wait, read selection and collection partitions.
         //◆   Warrants:   The preparation rules admit and classify the declared combinations.
         [Fact]
@@ -151,7 +151,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(BrowserReadKind.TextContent, verificationWait.Meaning.ReadSelection.Kind);
             Assert.Equal(EffectiveClassification.ContinuationPermitted, verificationWait.Classification);
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Exercise both wait intents over the same counted shape.
             //◇   Because:    Changing shape must not silently reclassify neutral and verification waits.
             foreach (WaitIntent intent in new[] { WaitIntent.Neutral, WaitIntent.Verification })
@@ -231,17 +231,17 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 "s", TimeSpan.FromSeconds(10), "src", currentPoint: true).Meaning.SingleObservation);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Independent expected digest literals.
         //◆   Warrants:   Canonical consumed input order for ordinary values and empty session payload.
         [Fact]
         public void Prepare_DigestsOnlyConsumedValuesInCanonicalOrder()
         {
-            //◇ Assumption:
+            //◇ CiteReliedOnFact:
             //◇   Source:     ValueDigest.Of's documented canonical byte encoding.
             //◇   Fact:       The expected literals were calculated outside the production code.
             const string ConsumedValuesDigest = "a6570934b8102ebfeab8f9f9067ebedcb01bf6cb9d8c8909740f229bf1c3c9e7";
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Keep the one-element empty string and zero-element sequence controls.
             //◇   Because:    Their leading counts differ, so an unused value cannot pass as the canonical session
             //◇               digest.
@@ -310,7 +310,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(RefusalExplanation.None, reset.Refusal);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A stated verification timeout compared with a distinct ambient value.
         //◆   Warrants:   The accepted line's budget and source are local, with the same inclusive bounds. A refused
         //◆               value stays frozen. Neutral visibility and unrelated intents keep ambient meaning.
@@ -386,7 +386,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                     TimeSpan.FromSeconds(5), "ambient-src", currentPoint: false).Meaning));
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A neutral selector-count wait with its own cut and polarity.
         //◆   Warrants:   Local budget and inverted comparison without reclassification.
         [Fact]
@@ -458,7 +458,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 line.SingleObservationRequested, line.Match, line.Negated);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Compare establishment against an already active session and authored ending.
         //◇   Because:    Only establishment uses the canonical empty session binding expected at issuance.
         [Fact]
@@ -487,7 +487,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal("S1", acting.Meaning.SessionId);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Single-field changes to frozen request meaning.
         //◆   Warrants:   An equal request cannot ignore a changed session, selector, input, order or classification.
         [Fact]
@@ -540,7 +540,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.True(AuthoredCommandRules.SameRequest(named,
                 Meaning(readSelection: new BrowserReadSelection(BrowserReadKind.Attribute, null, null,
                     ImmutableArray<string>.Empty, "data-a"))));
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Vary each predicate side independently of consumed value digest.
             //◇   Because:    The same digest must not equate different requested predicates.
             ProtectedCommandMeaning probing = Meaning(readSelection: new BrowserReadSelection(
@@ -570,7 +570,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 Meaning(match: MatchRule.Contains, negated: true)));
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Property-verification twins that vary one input or ambient point.
         //◆   Warrants:   Only supported input affects preparation. Refused input remains frozen, and either the
         //◆               explicit request or the ambient point may select a single observation.
@@ -631,7 +631,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 TimeSpan.FromSeconds(7), "ambient", currentPoint: false).Meaning.SingleObservation);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Equal requests with and without the ambient verification point.
         //◆   Warrants:   Only property and collection verification use the point. Pure reads observe once by intent.
         //◆               The setting does not change the budget or winning source.

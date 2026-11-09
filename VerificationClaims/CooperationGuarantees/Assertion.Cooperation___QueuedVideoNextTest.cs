@@ -13,10 +13,9 @@ using Xunit;
 namespace Mega.Tests.CooperationGuarantees
 {
     //◆ Scope:
-    //◆   Owns:       Exercises real Record, closed-window job derivation and a native encode over stored authored
-    //◆               JPEGs.
-    //◆   Excludes:   The profile and admission capacity are declared. No real resource measurement or queued successor
-    //◆               is exercised.
+    //◆   Covers:     Real Record, closed-window job derivation and native encode over authored JPEGs with a
+    //◆               declared profile and admission capacity.
+    //◆   Excludes:   Measured resource use and a queued successor.
     public sealed class QueuedVideoNextTestCooperationTest
     {
         private const string WindowId = "window-queued-video-1";
@@ -24,16 +23,15 @@ namespace Mega.Tests.CooperationGuarantees
         private const string ClosureId = "cc-queued-video-1";
         private const long AdmissionSequence = 1L;
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Freeze the maximum output at 256 bytes.
         //◇   Because:    The represented MP4 necessarily exceeds that ceiling.
         private const long FrozenMaximumOutputBytes = 256L;
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The exact OverCeiling refusal from EncodingAttempt.
-        //◆   Warrants:   The native encode finalized and decode-back matched the frozen representation before the byte
-        //◆               check.
-        //◆   Excludes:   Other Irrecoverable branches cannot establish that phase.
+        //◆   Warrants:   Native finalization and a matching decode-back preceded the byte check. Irrecoverable alone
+        //◆               would leave that phase unestablished.
         private const string OverCeiling = "the output exceeds the frozen maximum output bytes";
 
         [Fact]
@@ -88,7 +86,7 @@ namespace Mega.Tests.CooperationGuarantees
                         + "; the owned root is " + course.OwnedRoot);
                 Assert.Equal(OverCeiling, refused.IrrecoverableReason);
                 Assert.Null(refused.VerifiedOutput);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The scratch outcome and absent attempt path.
                 //◆   Warrants:   The refused attempt released its output without retaining scratch.
                 Assert.True(refused.Scratch.HasValue, "the refused attempt established no scratch outcome");
@@ -100,10 +98,10 @@ namespace Mega.Tests.CooperationGuarantees
                 //◆               equal-length overwrite.
                 Retained(media, "after the first refusal");
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       A fresh attempt with the same job and frozen profile.
                 //◆   Warrants:   It reaches the same irrecoverable refusal independently of the first attempt.
-                //◆   Excludes:   This does not exercise resuming or recovering the first attempt.
+                //◆   LeavesOpen: Whether the first attempt can resume or recover.
                 VideoProcessingAnswer again = media.Processing.ProcessVideo(
                     media.Request(course.Binding, job, accepted, "attempt-2", course.Cut()),
                     CancellationToken.None);

@@ -73,7 +73,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         internal ResourceSampling(IHostObservation observation, IOwnedProcessRead own, TimeProvider time)
         { _observation = observation; _own = own; _time = time; }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Arm the timer after fixing the original inputs under the same lock.
         //◇   Because:    A callback cannot observe partial startup. The settings owner supplies any configured default
         //◇               cadence (REQ-035).
@@ -139,7 +139,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         //◆   Actor:      The series.
         //◆   Do:         Dispose, observe the join, disclose unresolved held custody, then account remaining intervals
         //◆               and compose the gap.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Observe a late admission before disclosing loss.
         //◇   Because:    A late acceptance can settle the original. An unjoined held value must keep its own custody
         //◇               classification rather than become a known missed interval.
@@ -224,10 +224,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         //◆   Actor:      The series.
         //◆   Do:         Own the tick under the closure lock before foreign calls. Read own-process membership fresh,
         //◆               then request one bounded machine and own-process reading.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Unreadable or host-less membership.
         //◆   Warrants:   One unavailable reading with no sample and no new CPU predecessor (REQ-016 O75).
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Give the reading a one-cadence cut.
         //◇   Because:    This internal budget bounds the read and neither extends nor replaces the caller's cut.
         private bool TakeSample(long tick)
@@ -302,7 +302,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         //◆ Duty:
         //◆   Actor:      The series.
         //◆   Do:         Refuse any new admission after retirement. After a stop request alone, let owned work settle.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Close admission at retirement.
         //◇   Because:    An interval already disclosed as a known miss cannot later acquire a retained sample row.
         private void Offer(ResourceSample sample)
@@ -335,7 +335,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
             if (refused) DiscloseHeld(true);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The owned tick's settlement.
         //◆   Warrants:   Unknown custody covers an active or previously unsettled write; a never-submitted or
         //◆               definitely refused sample is a known miss.
@@ -391,13 +391,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The series' one merged gap.
-        //◆   Warrants:   Unknown custody outranks unavailable reading, which outranks missed interval. The reason
-        //◆               retains each cause and saturated count. Observed is the last actual loss observation.
-        //◆ Scope:
-        //◆   Owns:       Compose one bounded snapshot.
-        //◆   Excludes:   Capture owns its single append. Composition takes no new clock observation.
+        //◆   Warrants:   Unknown custody outranks unavailable reading, then missed intervals. The reason retains
+        //◆               each saturated count. Observed is the last loss observation merged into this snapshot.
+        //◆ Scope:        Compose the snapshot without a clock read. Capture owns the append.
         private GapFact ComposeGap()
         {
             int missing;
@@ -493,14 +491,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
                 ImmutableArray.Create(rows), machine.Observed);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       PID and birth time match the activation's host participant.
         //◆   Warrants:   Keep the established host identity and role.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Any other observed owned member.
-        //◆   Warrants:   Retain exact PID and birth time as custody evidence so lifecycle facts can establish its role
-        //◆               later.
-        //◆   Excludes:   A named participant or a role inferred from an executable name (REQ-015, REQ-016).
+        //◆   Warrants:   Keep exact PID and birth time as custody evidence. A process name supplies no participant or
+        //◆               role (REQ-015, REQ-016).
+        //◆   LeavesOpen: The role that later lifecycle facts might establish.
         private static ParticipantIdentity IdentityOf(ProcessRef process, ParticipantIdentity host)
         {
             if (process == null) return null;
@@ -519,13 +517,13 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
             return ImmutableArray.Create(refs);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Resolved policy.
         //◆   Warrants:   Use its frozen cadence.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Known absence of configured coverage.
         //◆   Warrants:   Use the owned baseline because every run owes resource samples (REQ-016 O75).
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An unknown or incomplete resolution.
         //◆   Warrants:   No cadence and an unavailable series. The baseline supplies no unknown configured value
         //◆               (REQ-035).
@@ -540,7 +538,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
             return policy.Terms.Capture.SampleCadence;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Recompute the one-shot timer delay from elapsed time after work.
         //◇   Because:    A slow tick shortens the next wait without drifting cadence or shifting tick numbering.
         private void Rearm()
@@ -581,7 +579,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         //◆   Do:         On first stop, execution-cut lapse or retirement, count unserved due ticks once through the
         //◆               live window. Subtract the pending tick only if it is inside the newly charged range and still
         //◆               unsettled.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep the swept high-water mark and subtract the owned hole.
         //◇   Because:    An earlier owned tick may settle later while higher ticks are already charged. The sweep never
         //◇               sets the owned tick's flag.
@@ -643,12 +641,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
             return span < TimeSpan.Zero ? TimeSpan.Zero : span;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Contain received observation and admission failures in the wake.
         //◇   Because:    An escaped callback failure can end the host. Record missing knowledge rather than letting
         //◇               evidence degradation interrupt execution (REQ-047).
         //◆ Scope:
-        //◆   Owns:       This execution's owned process scope, derived from its accepted binding.
+        //◆   Covers:     This execution's owned process scope, derived from its accepted binding.
         //◆   Excludes:   Minting a process identity or scope.
         private OwnedMembers ReadMembersQuietly()
         {

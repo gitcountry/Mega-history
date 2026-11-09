@@ -154,7 +154,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
                 new TerminalBasis(BasisKind.Lifecycle, factId));
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The product outcome rules and literal inputs.
         //◇   Fact:       Expected precedence is independent of the rule under test.
         [Fact]
@@ -413,7 +413,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
         }
 
         //◆ Scope:
-        //◆   Owns:       Compare a forward recovery fold with the expected constant summary.
+        //◆   Covers:     Compare a forward recovery fold with the expected constant summary.
         //◆   Excludes:   A measurement of memory residency.
         [Fact]
         public void ObserveAccepted_FoldsRecoveryForwardIntoConstantSummary()

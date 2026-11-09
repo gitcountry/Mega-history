@@ -12,10 +12,10 @@ using Xunit.Abstractions;
 namespace Mega.Tests.ProductGoals
 {
     //◆ Scope:
-    //◆   Owns:       The pinned stock FitSharp 2022.11.13 binder, one real Slim nested-list call per table, the staged
+    //◆   Covers:     The pinned stock FitSharp 2022.11.13 binder, one real Slim nested-list call per table, the staged
     //◆               private host and the table-authored Begin/End. One session case uses pinned Chromium.
     //◆   Excludes:   A real Java FitNesse front-end run, which remains an unproved join.
-    //◇ Assumption:
+    //◇ CiteReliedOnFact:
     //◇   Source:     Pinned FitNesse 5.3.26 TableTable class and UserGuide in the HSAC 5.3.26 archive.
     //◇   Fact:       doTable receives the authored rows after the fixture name. The result can be larger but preserves
     //◇               all incoming positions. pass, fail, ignore, report and error may carry a message, empty means no
@@ -34,7 +34,7 @@ namespace Mega.Tests.ProductGoals
         private const string NothingSent = "nothing was sent";
         private const string RuntimePackage = "Runs_RuntimeCommands.Entry";
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Check the full result geometry and per-command directive.
         //◇   Because:    The pinned contract permits extra rows but cannot be smaller. Bare pass and empty noncommand
         //◇               cells preserve authored text.
@@ -43,7 +43,7 @@ namespace Mega.Tests.ProductGoals
         private const string Failed = "fail";
         private const string Unchanged = "";
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use a fresh fixture for each malformed table and cross the two lifecycle arities.
         //◇   Because:    Begin and BeginWithDuration must refuse each other's counts before native start. Data-row
         //◇               arity belongs to the vocabulary.
@@ -102,7 +102,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("0 matching hosts", ChildText.Decode(exit[6]));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Include one cell with both TAB and a non-BMP value, plus six separate column/expected pairs.
         //◇   Because:    The oracle distinguishes verbatim cell carriage and ordinal identity from packed
         //◇               serialization. The twelve pair cells are an arity control, not a runtime outcome claim.
@@ -148,7 +148,7 @@ namespace Mega.Tests.ProductGoals
             AssertRecordedExactly(runner, run.Answers[2], rows, 5, 6);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use an unsupported literal command and a VerifyCollection with an odd final cell.
         //◇   Because:    Their exact refusals witness cell fidelity. Later rows must follow the existing stop, and End
         //◇               reports failed count, undispatched count and first stop while releasing.
@@ -194,7 +194,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       Successive tables with distinct fixtures on one runner and no Dispose between them, plus a
+        //◆   Covers:     Successive tables with distinct fixtures on one runner and no Dispose between them, plus a
         //◆               reused fixture refused by the one-start rule.
         //◆   Excludes:   Observing the short-lived first host's exit after its table call. A separate pinned watch owns
         //◆               that observation.
@@ -244,7 +244,7 @@ namespace Mega.Tests.ProductGoals
             AssertTheRetiredHostWasObservedToExit(runner);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Start the pin observer before the sole table that both starts and retires a host.
         //◇   Because:    Only one host can exist. Require a positive pin with creation time and exit 0 on that same
         //◇               handle, instead of inferring exit from absence.
@@ -285,7 +285,7 @@ namespace Mega.Tests.ProductGoals
 
         private static void AssertDocumentedGeometry(string[][] answered, string[][] authored)
         {
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Name any extra owed-retirement row in the failure.
             //◇   Because:    It is a separate report from the table's ordinary result rows.
             foreach (string[] extra in answered.Skip(authored.Length))
@@ -339,10 +339,10 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       Exact admitted table ordinal and original cells with absent page/group, over all default-sized
+        //◆   Covers:     Exact admitted table ordinal and original cells with absent page/group, over all default-sized
         //◆               Rows pages pinned to one execution and activation.
         //◆   Excludes:   Trigger, later command stage or degradation rows as authored lines.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Follow the default public continuations and reject empty, repeated or unbounded progress.
         //◇   Because:    A wider page would hide the boundary. The complete oracle detects missing, duplicate, foreign
         //◇               or repacked admitted rows.
@@ -416,7 +416,7 @@ namespace Mega.Tests.ProductGoals
             return colon < 0 ? "" : cell.Substring(colon + 1);
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Pinned Slim exception rendering.
         //◇   Fact:       The ArgumentException message precedes the stack. Other answers do not yield a thrown row
         //◇               message.

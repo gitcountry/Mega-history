@@ -7,7 +7,7 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions
 {
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Use one bounded cursor and a dedicated diagnostics standing.
     //◇   Because:    Boundary losses and diagnostics keep independent orders and cannot share a cursor.
     public enum SessionDiagnosticsReadingStatus { Read, Unavailable, Expired, Cancelled }
@@ -25,11 +25,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public MonotonicCut Cut { get; }
     }
 
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Retained diagnostic event
-    //◆   Warrants:   Sequence identifies one callback in the provider’s order across all its pages. Session id and
-    //◆               occurrence identify its exact page session. Observed is receipt time, or null when unread.
-    //◆   Excludes:   JavaScript emission time or order against another clock domain.
+    //◆   Warrants:   Sequence identifies one callback in provider order across its pages. Session id and occurrence
+    //◆               identify the exact page session. Observed is receipt time, null if unread.
+    //◆   LeavesOpen: JavaScript emission time and order against another clock domain.
     public sealed class SessionDiagnosticEvent
     {
         public SessionDiagnosticEvent(long sequence, SessionRef session, string kind, string message, int omittedBytes, ObservationTime observed)
@@ -42,18 +42,17 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public ObservationTime Observed { get; }
     }
 
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Session diagnostics reading
     //◆   Warrants:   Events follow the durable cursor and can outlive retirement. Observed means a callback was taken
-    //◆               and no loss or disconnect was observed. Interrupted records observed loss or disconnect after
-    //◆               collection began. NotCollected means no console or page-error callback was taken.
-    //◆   Excludes:   A claim that nothing happened when Events is empty.
-    //◆ Meaning:
+    //◆               with no observed loss or disconnect; Interrupted records one after collection began. NotCollected
+    //◆               means no console or page-error callback was taken. An empty Events does not establish absence.
+    //◆ BoundInference:
     //◆   From:       Diagnostic counters
-    //◆   Warrants:   Received counts entered callbacks, Dropped counts refused or unaccounted callbacks, and
-    //◆               DroppedBytes counts their accounted size. CountsExact is false after saturation, failed accounting
-    //◆               or while callbacks act. Positive CallbacksActing means the reading has an unknown tail.
-    //◆   Excludes:   A complete span when drops or an active tail are reported.
+    //◆   Warrants:   Received counts entered callbacks; Dropped counts refused or unaccounted callbacks; DroppedBytes
+    //◆               counts accounted size. CountsExact is false after saturation, failed accounting or while callbacks
+    //◆               act. Positive CallbacksActing leaves an unknown tail. Drops or active callbacks prevent a
+    //◆               complete-span claim.
     public sealed class SessionDiagnosticsReading
     {
         public SessionDiagnosticsReading(SessionDiagnosticsReadingStatus status, ImmutableArray<SessionDiagnosticEvent> events,
@@ -73,7 +72,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         }
         public SessionDiagnosticsReadingStatus Status { get; }
         public ImmutableArray<SessionDiagnosticEvent> Events { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       LastSequence
         //◆   Warrants:   The greatest returned sequence, or the caller’s cursor if no event was returned.
         public long LastSequence { get; }

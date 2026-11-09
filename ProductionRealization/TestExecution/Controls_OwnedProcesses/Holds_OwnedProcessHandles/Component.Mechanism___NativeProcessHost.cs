@@ -34,7 +34,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private const int ErrorMoreData = 234;
         //◆ Invariant:    Disabled stdio uses bInheritHandles=false and STARTF_USESTDHANDLES with three null handles.
         //◆               Console attachment and Job assignment still follow the creation flags.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Set STARTF_USESTDHANDLES even with inheritance disabled.
         //◇   Because:    Without it, Windows can supply the parent console process’s standard handles.
         private const int UseStdHandles = 0x00000100;
@@ -116,7 +116,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 
         //◆ Invariant:    An unissued creation keeps its exact wrapped or raw handle until SettleUnissued. The caller’s
         //◆               course decides whether to kill it or release the independent pin.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep the injection seam internal.
         //◇   Because:    A real process can exercise settlement without simulating the allocation failure itself.
         internal void KeepUnissued(SafeWaitHandle handle, IntPtr rawProcess)
@@ -190,7 +190,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return new UnissuedSettlement(still == 0 ? UnissuedStatus.Settled : UnissuedStatus.Owed, still);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     After reading the Job empty, wait on the root’s retained handle under the remaining cut.
         //◇   Because:    An empty accounting reading can precede the root’s signal, and killing a dying root can be
         //◇               refused.
@@ -414,7 +414,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Skip reopening a listed PID already held by this observation.
         //◇   Because:    The open pin keeps that PID from reuse and already establishes identity.
         public NativeMembership ObserveMembers(ContainmentJob containment, ImmutableArray<PinnedProcess> held, MonotonicCut cut, CancellationToken cancellation)
@@ -695,7 +695,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 
         //◆ Invariant:    Pause no longer than the poll interval or remaining cut, with early withdrawal. Recheck the
         //◆               original clock before a later accounting decision.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Wait on an idle event rather than the Job.
         //◇   Because:    The Job’s signal belongs to its time limit and can turn a pause into a busy loop.
         private static void Pause(TimeSpan remaining, CancellationToken cancellation)
@@ -873,7 +873,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 
         //◆ Invariant:    Read the native environment block to retain hidden per-drive entries that managed enumeration
         //◆               omits.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Report an unestablished cause for failed GetEnvironmentStringsW.
         //◇   Because:    It does not provide a last-error value and .NET Framework can leave a previous error in place.
         private static List<KeyValuePair<string, string>> ReadEnvironment()

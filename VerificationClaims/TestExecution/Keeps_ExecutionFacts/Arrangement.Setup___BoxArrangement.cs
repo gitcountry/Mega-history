@@ -114,9 +114,9 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             return new MonotonicCut(_scheduled.GetTimestamp(), bound);
         }
 
-        //◇ Assumption:
-        //◇   Source:     Windows oplock break acknowledgement timeout.
-        //◇   Fact:       Advance the logical clock without waiting for real time to exhaust the native hold.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Advance the arranged clock during the native hold.
+        //◇   Because:    The case can end the product cut without spending the oplock's real-time wait.
         internal void Advance(TimeSpan elapsed) { _scheduled.Advance(elapsed); }
 
         //◆ Scope:        Hold an existing exact Record file with a real Windows oplock.
@@ -128,9 +128,10 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             _nativeHold = FileOpenOplock.Open(path);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The break notification.
-        //◆   Warrants:   The actual native open reached this file and is held before returning.
+        //◆   Warrants:   A conflicting native open reached this exact file.
+        //◆   LeavesOpen: Which opener reached it and whether the case's activity is still pending.
         internal void WaitNativeBreak()
         {
             if (_nativeHold == null) throw new InvalidOperationException("no native hold was taken");
@@ -353,7 +354,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             return new ObjectiveResult(ObjectiveResultKind.Failed, observations);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Holder PID and path.
         //◆   Warrants:   The child itself reports the process and resolved file it actually opened.
         internal int HolderPid { get; private set; }
@@ -367,7 +368,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         internal void RetainOwnedInputs() { _retainOwnedInputs = true; }
 
         //◆ Scope:        Return only after the owned Job's child publishes its acquisition of the exact file.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Run the launcher on an arrangement-owned thread.
         //◇   Because:    JobLaunch.Run waits for child exit, while the hold must outlive this method.
         internal void HoldAcrossProcess(string commandsPath)
@@ -396,10 +397,10 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             WaitHolderAcquired();
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Release request.
         //◆   Warrants:   It asks the child to stop holding the file.
-        //◆   Excludes:   Observed exit or completed Job cleanup.
+        //◆   LeavesOpen: Observed exit or completed Job cleanup.
         internal void ReleaseHolder()
         {
             if (_holderControl != null) File.WriteAllText(Path.Combine(_holderControl, "release"), "release");

@@ -52,7 +52,7 @@ namespace Mega.Tests.ProductGoals
                 }
             }
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Name one exact execution in the kick.
             //◇   Because:    The bounded sweep has to reach four other orphaned executions itself.
             WatchedRecovery recovery = cohort.Recover(0, results[0].Run.Answers[2], activations[0]);

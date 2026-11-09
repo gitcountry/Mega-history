@@ -11,7 +11,7 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHostCapacity
 {
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Use a second real instance or process for each Busy witness, followed by healthy acquisition after
     //◇               a stopped call.
     //◇   Because:    The second owner distinguishes OS exclusion from a local guard. The healthy control rejects an
@@ -115,7 +115,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_Encodin
             Assert.Equal(ExclusionStatus.Held, Take(admission));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Inject a stop before directory creation, before open, and at final answer classification.
         //◇   Because:    The first two leave no directory or no lock file respectively. The final stop must close the
         //◇               already-opened handle, which a second acquisition witnesses.
@@ -213,7 +213,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_Encodin
             Assert.Equal(ExclusionStatus.Held, Take(admission));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Calibrate with an inheritable handle on another file, then close each handle in this process.
         //◇   Because:    The child must keep the calibration file held while the encoder lock becomes available,
         //◇               distinguishing a noninherited lock from a probe that never inherited.

@@ -52,7 +52,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◆               reserved. Only the same step, argument and session may take it. Other operations are Busy
         //◆               until delivery or actual retirement. Before that first call, ordinary scripts apply.
         //◆ Scope:
-        //◆   Owns:       Model one retained Slice, Finalize, Abandon or Decode operation from the real owner's
+        //◆   Covers:     Model one retained Slice, Finalize, Abandon or Decode operation from the real owner's
         //◆               documented delivery rule.
         //◆   Excludes:   Opening, retirement delivery, actual Media Foundation timing, and the origin or duration of
         //◆               any real tail.
@@ -126,11 +126,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         internal bool LiveSessionHeld { get { return _live != null; } }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Finalized, Abandoned, Failed or StartupFailed from the exact issued session.
         //◆   Warrants:   The scripted port frees that session. Unfinished, Owed, an unestablished answer or an escape
         //◆               retain it.
-        //◆   Excludes:   Physical resource release by the real owner.
+        //◆   LeavesOpen: Physical resource release by the real owner.
         internal void SessionEnded(EncoderSessionPort session)
         {
             if (!ReferenceEquals(_live, session)) return;
@@ -290,7 +290,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
     }
 
     //◆ Scope:
-    //◆   Owns:       Model the exact issued session. Unscripted operations refuse; cases script Abandon only for the
+    //◆   Covers:     Model the exact issued session. Unscripted operations refuse; cases script Abandon only for the
     //◆               owed ending of a session already known unresumable.
     //◆   Excludes:   Native owner closing after unresolved cleanup. A scripted escape represents an ending with no
     //◆               retained cleanup uncertainty.

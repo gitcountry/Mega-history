@@ -6,7 +6,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     public enum ChannelFrameKind { Activate, Execute, Observe, End, AwaitRelease, Retire }
 
     //◆ Scope:
-    //◆   Owns:       A correlated envelope with the typed payload defined by IPayloadCodec.
+    //◆   Covers:     A correlated envelope with the typed payload defined by IPayloadCodec.
     //◆   Excludes:   A separate frame, header or side channel for typed request fields.
     public sealed class ChannelFrame
     {
@@ -18,19 +18,18 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
 
     //◆ Invariant:    A host emits Answered, OverBound or Undelivered. Disconnected, Expired and Cancelled are local
     //◆               client observations. Append wire status values without renumbering existing ones.
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Answered.
     //◆   Warrants:   The host supplied the payload as its reply.
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       OverBound.
-    //◆   Warrants:   The request was refused before dispatch. Either its frame exceeded the local bound before writing
-    //◆               or the host answered Busy while another request was open.
-    //◆   Excludes:   An unreadable reply after the request was written.
-    //◆ Meaning:
+    //◆   Warrants:   The request was refused before dispatch by the local send bound or the host's Busy answer.
+    //◆               A post-write over-bound or malformed reply closes client admission and answers Disconnected.
+    //◆ BoundInference:
     //◆   From:       Undelivered with absent payload.
-    //◆   Warrants:   The host could not supply the ordinary reply.
-    //◆   Excludes:   Whether the request ran or took effect, any outcome, or permission to replay. A payload on
-    //◆               Undelivered is malformed.
+    //◆   Warrants:   The host could not supply the ordinary reply. This gives no permission to replay.
+    //◆               An Undelivered envelope with any payload is malformed.
+    //◆   LeavesOpen: Whether the request ran, took effect or produced an outcome.
     public enum ChannelReplyStatus { Answered, Disconnected, OverBound, Expired, Cancelled, Undelivered }
 
     public sealed class ChannelReply

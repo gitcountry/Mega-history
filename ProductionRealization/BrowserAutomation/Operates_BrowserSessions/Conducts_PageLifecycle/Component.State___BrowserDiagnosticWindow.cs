@@ -8,10 +8,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //◆ Invariant:    HTTP retains only 500–599 responses. Counts distinguish retained, dropped, malformed, non-HTTP and
     //◆               excluded status. Reserve marker space before admission. Console memory charges twice the Kind plus
     //◆               Message character count, independent of UTF-8 omissions.
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Diagnostic accounting
     //◆   Warrants:   Process memory charges and observed drop counts.
-    //◆   Excludes:   Endpoint reachability.
+    //◆   LeavesOpen: Whether the endpoint is reachable.
     internal sealed class BrowserDiagnosticWindow
     {
         internal const int MaximumResponses = 128;
@@ -41,7 +41,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             _responseBytes = maximumBytes - markerReservationBytes;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Reset
         //◆   Warrants:   Start fresh accounting after the owning window is renewed. Reading counts alone never
         //◆               replenishes quotas.

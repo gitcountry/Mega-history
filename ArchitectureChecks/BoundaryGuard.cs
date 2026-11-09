@@ -27,12 +27,12 @@ namespace Mega.ArchitectureChecks
     }
 
     //◆ Scope:
-    //◆   Owns:       Derived identities and references beyond ordinary C# visibility.
+    //◆   Covers:     Derived identities and references beyond ordinary C# visibility.
     //◆   Excludes:   A registry of boxes, units or edges. Privacy and missing references stay with the compiler.
     [DiagnosticAnalyzer(LanguageNames.CSharp)]
     public sealed class BoundaryGuard : DiagnosticAnalyzer
     {
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     FitNesse fixture loader.
         //◇   Fact:       The fixture assembly must use the pinned exception name.
         private const string PinnedFixtureAssembly = "Mega.Automation.RunnerIntegration";
@@ -58,10 +58,10 @@ namespace Mega.ArchitectureChecks
         internal static readonly DiagnosticDescriptor AssertionReuse = Rule("MEGA010", "Another assertion class used as a helper", "{0} uses {1} from {2}, another assertion class (it declares test methods); a class may use its own helpers, otherwise use Setup, Substitute or TestData");
         internal static readonly DiagnosticDescriptor CommentForm = Rule("MEGA017", "Comment or header outside the shared grammar", "{0} breaks the whole-line comment or role-dependent header grammar");
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Derived Info diagnostics.
         //◆   Warrants:   Compiler-log facts harvested by build.ps1.
-        //◆   Excludes:   A MEGA boundary violation.
+        //◆   LeavesOpen: Whether the compilation has a separate MEGA boundary violation.
         private static DiagnosticDescriptor Fact(string id, string title)
         {
             return new DiagnosticDescriptor(id, title, "{0}", "Mega.Facts", DiagnosticSeverity.Info, isEnabledByDefault: true, customTags: WellKnownDiagnosticTags.NotConfigurable);
@@ -299,10 +299,10 @@ namespace Mega.ArchitectureChecks
             context.ReportDiagnostic(Diagnostic.Create(ExportLeak, symbol.Locations.FirstOrDefault() ?? Location.None, symbol.ToDisplayString(), context.Compilation.AssemblyName, why));
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Derived test link.
         //◆   Warrants:   A declared subject or a resolved static symbol use.
-        //◆   Excludes:   Runtime reach or an executed assertion.
+        //◆   LeavesOpen: Runtime reach or an executed assertion.
         private static void ReportLinks(SyntaxNodeAnalysisContext context, Place self, Dictionary<IAssemblySymbol, Place> places, string testRoot)
         {
             var declaration = (MethodDeclarationSyntax)context.Node;
@@ -385,10 +385,10 @@ namespace Mega.ArchitectureChecks
             return (normalized != null && full.StartsWith(normalized, StringComparison.OrdinalIgnoreCase) ? full.Substring(normalized.Length) : Path.GetFileName(full)).Replace('\\', '/');
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Cross-box UnitFactory input.
-        //◆   Warrants:   A designed collaboration with the offered contract’s owner.
-        //◆   Excludes:   An exercised call or an edge from a data-only reference.
+        //◆   Warrants:   A declared collaboration with the contract owner. Data-only references grant no edge.
+        //◆   LeavesOpen: Whether the design was exercised at runtime.
         private static void ReportEdges(CompilationAnalysisContext context, Place self, Dictionary<IAssemblySymbol, Place> places)
         {
             var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -559,7 +559,7 @@ namespace Mega.ArchitectureChecks
         }
 
         //◆ Scope:
-        //◆   Owns:       Assembly-attribute syntax for outside-root fragments.
+        //◆   Covers:     Assembly-attribute syntax for outside-root fragments.
         //◆   Excludes:   Exact fragment provenance, which the verified build checks.
         private static bool IsAttributeFragment(SyntaxTree tree)
         {
@@ -672,7 +672,7 @@ namespace Mega.ArchitectureChecks
                 && segment.All(c => char.IsLetterOrDigit(c) || c == '_');
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Classify a reference from its assembly name.
         //◇   Because:    Identify checked its owner during its own compilation. The build binds the exact reference
         //◇               output.

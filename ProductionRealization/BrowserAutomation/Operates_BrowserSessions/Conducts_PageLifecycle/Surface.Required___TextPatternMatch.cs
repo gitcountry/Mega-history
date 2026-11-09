@@ -5,12 +5,11 @@ using System;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Pattern decision
-    //◆   Warrants:   Matched and NotMatched are settled answers over text actually read. Undecided means the engine
-    //◆               ceiling, operation budget or withdrawal left the result unestablished.
-    //◆   Excludes:   A mismatch or negated pass.
-    //◇ Reason:
+    //◆   Warrants:   Matched and NotMatched are settled decisions over read text. Undecided leaves the result
+    //◆               unestablished under either polarity, including engine ceiling, operation lapse or withdrawal.
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Make Undecided the zero value.
     //◇   Because:    An unwritten vector position must establish nothing.
     internal enum TextPatternDecision { Undecided, Matched, NotMatched }

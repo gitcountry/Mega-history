@@ -26,17 +26,17 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
     //◆   Requires:   Supply a locator strictly beneath the reader's allowed root.
     //◆   By:         The qualification caller.
     //◆ Scope:
-    //◆   Owns:       One candidate bound to the representation and rule chosen by this unit.
+    //◆   Covers:     One candidate bound to the representation and rule chosen by this unit.
     //◆   Excludes:   Caller selection or variation of the representation rule.
     public sealed class QualificationRequest
     {
         public QualificationRequest(string locator, ContentBinding binding, RepresentationBounds bounds, MonotonicCut cut)
         { Locator = locator; Binding = binding; Bounds = bounds; Cut = cut; }
         public string Locator { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The supplied producer binding.
         //◆   Warrants:   Expected length and digest.
-        //◆   Excludes:   Actual content or representation qualification.
+        //◆   LeavesOpen: Whether actual bytes match the binding and qualify.
         public ContentBinding Binding { get; }
         public RepresentationBounds Bounds { get; }
         public MonotonicCut Cut { get; }

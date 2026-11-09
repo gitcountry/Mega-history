@@ -16,7 +16,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
     {
         private static readonly MonotonicCut Cut = new MonotonicCut(0, TimeSpan.FromSeconds(5));
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Read 40 KiB in three known steps.
         //◇   Because:    The six clock readings cover open, each step, EOF and the post-close answer.
         private const int Sized = 40 * 1024;
@@ -143,7 +143,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold an exclusive handle before the expired and healthy twins.
         //◇   Because:    The differing statuses distinguish pre-open admission from a refused open.
         [Fact]
@@ -161,7 +161,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Move lapse by one clock read.
         //◇   Because:    The healthy twin and final-boundary twin differ at the answer after close.
         [Fact]
@@ -223,7 +223,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
         }
 
         //◆ Scope:        Expiry and withdrawal at the final check after close, with a healthy following read.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Leave all five admissions healthy.
         //◇   Because:    Only the post-close check can demote the observed complete read.
         [Fact]
@@ -280,7 +280,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
     [Collection(SettingsAllocationCollection.Name)]
     public sealed class SettingsFileAllocationUnitTest
     {
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Warm the same sparse 1.5 GiB file before measuring.
         //◇   Because:    One-time costs must not obscure refusal below the 1 MiB allocation bar.
         [Fact]

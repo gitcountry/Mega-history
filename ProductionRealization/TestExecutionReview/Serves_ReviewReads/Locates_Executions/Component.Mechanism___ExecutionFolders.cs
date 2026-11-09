@@ -30,12 +30,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             if (this.time == null) throw new ArgumentNullException("time");
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Retain the smallest bounded set of names strictly after the cursor while walking the
         //◇               directory.
         //◇   Because:    Native enumeration order is unspecified. A later name can displace a larger retained name.
         //◆ Scope:
-        //◆   Owns:       Observe folder names.
+        //◆   Covers:     Observe folder names.
         //◆   Excludes:   A folder header read or unreadable-header classification.
         public FolderPage Read(StorageRoot root, string afterFolder, int maximumItems, long maximumBytes,
             MonotonicCut cut, CancellationToken cancellation)
@@ -76,7 +76,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
                     if (InsertBounded(bounded, name, maximumItems)) overflow = true;
                 }
             }
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       DirectoryNotFound before enumeration.
             //◆   Warrants:   The root can be absent. The final cut check still decides whether the observation lapsed.
             catch (DirectoryNotFoundException) { }
@@ -115,7 +115,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
         //◆ Duty:
         //◆   Actor:      ExecutionFolders.
         //◆   Do:         Close admission and retry retained enumerators outside the gate.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Retired.
         //◆   Warrants:   No enumeration is active and every retained enumerator actually closed.
         public ReaderCloseAnswer Retire(MonotonicCut cut, CancellationToken cancellation)
@@ -141,7 +141,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             return name.Length > 0 && name[0] == '.';
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       InsertBounded returns true.
         //◆   Warrants:   A candidate was excluded by the configured item bound.
         private static bool InsertBounded(List<string> sorted, string name, int limit)

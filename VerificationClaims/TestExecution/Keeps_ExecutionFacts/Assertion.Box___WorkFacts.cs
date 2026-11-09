@@ -405,7 +405,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.True(grown.Commands.End > grown.FinalizedCommands.End);
                 Assert.Equal(boundaryAfterFinalize.End, grown.FinalizedCommands.End);
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The exact Finalize retry acknowledgment.
                 //◆   Warrants:   It may name current Commands after the operational tail. The finalized read boundary
                 //◆               stays fixed.
@@ -423,7 +423,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Owns:       Check recorded publication identity and scope.
+        //◆   Covers:     Check recorded publication identity and scope.
         //◆   Excludes:   Actual Worker publication or destination byte verification.
         [Fact]
         public void RecordPublication_ConvergesForExactSourceBindingAfterCrash()

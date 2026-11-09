@@ -12,12 +12,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
 {
     internal sealed class FailureWindows : IWindowRules, IWindowUnion
     {
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The operation's receipt point, lead-in and active maximum.
-        //◆   Warrants:   From subtracts the lead-in. Cap adds the lead-in to the lesser of line timeout and active
-        //◆               maximum. From is derived in the input domain, shape and precision, with source and UTC
-        //◆               unestablished.
-        //◆   Excludes:   A capture-start or zero-origin assumption.
+        //◆   Warrants:   From subtracts the lead-in from receipt time without a capture-start or zero-origin bound.
+        //◆               Cap adds the lead-in to the lesser of line timeout and active maximum. From keeps the input
+        //◆               domain, shape and precision, with source and UTC unestablished.
         public ProtectionSpec OnStart(CaptureTerms terms, TimeSpan lineTimeout, ObservationTime operationStart)
         {
             TimeSpan maximum = terms.ActiveProtectionMaximum;
@@ -28,20 +27,19 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
             return new ProtectionSpec(from, cap);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       EndSucceeded.
         //◆   Warrants:   Release.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       EndFailed or NotPerformed with comparable bounds.
         //◆   Warrants:   A candidate Window ends at the lesser of the actual end and From plus Cap. The original end
         //◆               keeps its provenance; a clamped end is derived in From's domain, shape and precision without
         //◆               source or UTC.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Missing or incomparable coordinates or unrepresentable addition.
-        //◆   Warrants:   Unestablished.
-        //◆   Excludes:   A guessed bound.
+        //◆   Warrants:   Return Unestablished without guessing a bound.
         //◆ Scope:
-        //◆   Owns:       Candidate extent calculation.
+        //◆   Covers:     Candidate extent calculation.
         //◆   Excludes:   Whether the trigger and obligation actually request footage belongs to the caller.
         public WindowDecision OnEnd(CaptureTerms terms,
             ProtectionSpec protection,
@@ -67,19 +65,17 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
             return new WindowDecision(kind, from, to, capBinds);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The observation and applicable held protections.
         //◆   Warrants:   Use the recent lead-in, extending earlier only for an actual held protection covering the
         //◆               observation. To is the original observation and Clamped is false.
-        //◆ Meaning:
-        //◆   From:       Several applicable protections tie at the earliest tick.
-        //◆   Warrants:   Their first received protection supplies From provenance. The tick extent is
-        //◆               order-independent.
-        //◆   Excludes:   Canonical ObservationTime across tied input orders.
-        //◆ Meaning:
+        //◆ BoundInference:
+        //◆   From:       Applicable protections tie at the earliest tick, before the recent lead-in.
+        //◆   Warrants:   The first received protection supplies From provenance. The tick extent is order-independent,
+        //◆               while the chosen ObservationTime can differ across tied input orders.
+        //◆ BoundInference:
         //◆   From:       Missing or domainless observation, or unrepresentable lead-in subtraction.
-        //◆   Warrants:   Unestablished.
-        //◆   Excludes:   A guessed bound or fabricated execution start.
+        //◆   Warrants:   Return Unestablished without guessing a bound or inventing an execution start.
         public WindowDecision OnExecutionBoundary(CaptureTerms terms, ImmutableArray<ProtectionSpec> held,
             ObservationTime observed)
         {
@@ -123,7 +119,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
         //◆ Precondition:
         //◆   Requires:   Supply one execution's complete closed-window set from its Capture or Recovery record.
         //◆   By:         The caller.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The closed-window merge.
         //◆   Warrants:   A null-command global window participates in the same profile and domain union. Detectably
         //◆               mixed execution identities, invalid timing or conflicting duplicate ids return default. A
@@ -162,7 +158,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
                 count++;
             }
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Sort in place over a fresh local array.
             //◇   Because:    MEGA012 permits writes to fresh local array elements, so a helper taking that array as a
             //◇               parameter could not perform them.
@@ -243,7 +239,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
             return -1;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hand-write the stable order by profile, domain, From, To and window id.
         //◇   Because:    MEGA012 excludes the library sort for this pure kind; one execution's window set is small.
         private static bool Less(WindowFact a, WindowFact b)

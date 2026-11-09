@@ -13,13 +13,13 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆ Invariant:    Every interval with UnestablishedBoundary gets magenta, including Between. Otherwise blue
         //◆               marks the first Frame or Gap after a membership transition. Cyan marks unestablished image
         //◆               selection separately. The presentation carries no text or fabricated image.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A red Missing band on a Frame or Gap.
         //◆   Warrants:   Some established window or attempt loss reaches that interval, or extent comparison is
         //◆               unestablished. Coverage may be incomplete at the interval's granularity while accepted footage
         //◆               remains visible.
-        //◆   Excludes:   A claim that footage is absent or that every point in the interval was lost.
-        //◆ Meaning:
+        //◆   LeavesOpen: Whether footage is absent or every point in the interval was lost.
+        //◆ BoundInference:
         //◆   From:       Default or empty loss extents for a covered window.
         //◆   Warrants:   Default warns conservatively. Empty means no established extent of this kind and adds no
         //◆               warning.
@@ -53,7 +53,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆ Invariant:    For every covering window and the attempt's own authored loss, a known extent overlaps when
         //◆               the interval starts at or before the last covered ReceiptTick and ends after the first. The
         //◆               receipt axis remains comparable regardless of SourceKnown.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Missing, absent or another-domain extents that cannot be compared.
         //◆   Warrants:   A conservative Missing warning throughout the covering window.
         private static bool Missing(TimelineInterval interval, WindowFact window, ImmutableArray<MissingExtent> losses)
@@ -77,7 +77,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return interval.Start <= extent.To.ReceiptTick && interval.End > extent.From.ReceiptTick;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The first Frame or Gap after changed covering-window membership or a Between interval.
         //◆   Warrants:   A membership transition. The timeline's first interval has no preceding transition.
         internal static ImmutableArray<bool> FirstOfWindow(ImmutableArray<TimelineInterval> timeline)

@@ -51,7 +51,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         internal void ReleaseWake() { _wakeRelease.Set(); }
 
         //◆ Scope:
-        //◆   Owns:       Scripted Start throw with no retained sink, matching the stream-visible failure shape.
+        //◆   Covers:     Scripted Start throw with no retained sink, matching the stream-visible failure shape.
         //◆   Excludes:   An OS thread-start failure. The real loop separately owns rollback to terminal Stopped.
         internal bool ThrowOnStart { get; set; }
 

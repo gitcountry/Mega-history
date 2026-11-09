@@ -12,7 +12,7 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsAsLaterWriter
 {
     //◆ Scope:
-    //◆   Owns:       Pure, domain-tagged derivations of recovery identities and source digests.
+    //◆   Covers:     Pure, domain-tagged derivations of recovery identities and source digests.
     //◆   Excludes:   Reading a clock, a file or a record.
     internal static class MediaIdentity
     {

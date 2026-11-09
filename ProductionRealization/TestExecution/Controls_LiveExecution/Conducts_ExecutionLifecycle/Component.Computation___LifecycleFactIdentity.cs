@@ -64,14 +64,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 
         //◆ Invariant:    Key counter-only coverage by its distinct domain, execution, cursor and six bounded coverage
         //◆               values. Equal disclosures converge.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use invariant text for these bounded parts.
         //◇   Because:    The identity stays legible in the payload grammar without a digest or index.
         internal static string OfSessionDiagnosticsCoverage(string executionId, long cursor,
             DiagnosticsCollection collection, long received, long dropped, long droppedBytes, bool countsExact,
             int callbacksActing)
         {
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Concatenate this fixed list with explicit separators.
             //◇   Because:    This kind cannot call string.Join.
             return executionId
@@ -92,7 +92,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 + cursor.ToString(CultureInfo.InvariantCulture);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use a stable literal for each standing.
         //◇   Because:    Renaming an enum member cannot change the identity text.
         private static string TextOf(DiagnosticsCollection collection)

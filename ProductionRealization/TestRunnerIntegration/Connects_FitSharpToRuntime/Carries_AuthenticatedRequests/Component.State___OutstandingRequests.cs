@@ -11,11 +11,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◆               answers ChannelGone.
     //◆ Invariant:    An ID occupies admission until the writer takes its winning answer and any begun dispatch returns.
     //◆               A later request receives Busy without waiting. A first answer before dispatch prevents dispatch.
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       The most recent recorded write.
-    //◆   Warrants:   One bounded diagnostic that a later refusal can replace.
-    //◆   Excludes:   Delivery or Undeliverable from write standing or its absence. Runner acknowledgement in
-    //◆               AwaitRelease is the terminal-delivery witness.
+    //◆   Warrants:   One bounded diagnostic that a later refusal can replace. The runner witnesses a received
+    //◆               End terminal by naming it in AwaitRelease.
+    //◆   LeavesOpen: Whether that transport write delivered an answer.
     internal sealed class OutstandingRequests
     {
         private readonly object _gate = new object();

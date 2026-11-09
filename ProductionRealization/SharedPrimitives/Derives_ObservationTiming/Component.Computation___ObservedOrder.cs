@@ -8,11 +8,11 @@ namespace Mega.SharedPrimitives.Derives_ObservationTiming
 
     public static class ObservedOrder
     {
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Before or After.
         //◆   Warrants:   Known same-domain source-tick gap exceeds combined precision. Otherwise, use strictly
-        //◆               disjoint, valid UTC brackets.
-        //◆   Excludes:   Causation, expectedness, or an occurrence inferred from receipt ticks.
+        //◆               disjoint, valid UTC brackets. Receipt ticks never establish an occurrence.
+        //◆   LeavesOpen: Causation or expectedness.
         //◆ Invariant:    Tick comparison requires each precision to be at least one unit. UTC brackets must be Observed
         //◆               and internally ordered.
         public static OccurrenceOrder Compare(ObservationTime first, ObservationTime second)

@@ -13,7 +13,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
     public sealed class RecordReadWorkTest
     {
         //◆ Scope:
-        //◆   Owns:       Measure ReadAt byte ranges through the opened Commands cursor across multiple pages.
+        //◆   Covers:     Measure ReadAt byte ranges through the opened Commands cursor across multiple pages.
         //◆   Excludes:   ReadSources and fixed-prefix authentication during OpenCommands.
         [Fact]
         public void ReadNext_DeliversEachAuthenticatedPrefixByteOnceAcrossManyCommandFacts()
@@ -105,7 +105,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Owns:       Measure ReadAt ranges through the opened Evidence cursor over mixed facts and dense windows.
+        //◆   Covers:     Measure ReadAt ranges through the opened Evidence cursor over mixed facts and dense windows.
         //◆   Excludes:   The authentication work before this cursor is opened.
         [Fact]
         public void ReadNext_UsesLinearForwardFileWorkAcrossManyEvidenceWindows()

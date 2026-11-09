@@ -44,7 +44,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return stream == RecordStream.Commands ? CommandsFileName : EvidenceFileName;
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Windows filename semantics.
         //◇   Fact:       Device names remain reserved with extensions, so validation reads the segment before the first
         //◇               dot.

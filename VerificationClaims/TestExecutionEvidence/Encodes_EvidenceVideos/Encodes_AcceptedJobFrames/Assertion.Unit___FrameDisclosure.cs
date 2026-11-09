@@ -24,7 +24,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         public void For_BetweenIsNeverMissingHeldOrAWindowStart_ItCarriesOnlyAnUnestablishedBoundary()
         {
             ImmutableArray<WindowFact> windows = ImmutableArray.Create(Window(default(ImmutableArray<MissingExtent>)));
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Use unestablished window extents for the Between control.
             //◇   Because:    It would show the red band if the body mislabeled unrequested time as missing footage.
             Disclosures between = FrameDisclosure.For(new TimelineInterval(0, "w", TimelineSegment.Between, -1, 0, 10, false, false), windows, NoLosses, true);
@@ -41,7 +41,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             AssertDisclosures(FrameDisclosure.For(Interval(TimelineSegment.Frame, 150, 300, false, false), known, NoLosses, true), DisclosureCard.None, false, true, DisclosureBoundary.Window);
             AssertDisclosures(FrameDisclosure.For(Interval(TimelineSegment.Gap, 200, 250, false, true), known, NoLosses, true), DisclosureCard.Gap, false, true, DisclosureBoundary.Unestablished);
             AssertDisclosures(FrameDisclosure.For(Interval(TimelineSegment.Gap, 300, 400, true, false), known, NoLosses, false), DisclosureCard.Gap, false, false, DisclosureBoundary.None);
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The SourceKnown-false extent on receipt ticks 100 through 200 against interval [900,1000).
             //◆   Warrants:   The represented interval stays clear because the comparable receipt extent does not reach
             //◆               it.
@@ -61,7 +61,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(new[] { false, false, false, true, true }, first.ToArray());
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Compare a source-unknown extent on the receipt axis.
         //◇   Because:    ReceiptTick remains meaningful even without an established source coordinate.
         [Fact]
@@ -76,10 +76,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 + "own established receipt span actually covers");
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The attempt's own loss reaches the interval while window.Missing stays empty.
-        //◆   Warrants:   A coverage warning on footage.
-        //◆   Excludes:   An assertion that footage is absent.
+        //◆   Warrants:   The represented footage interval gets a coverage warning. The warning does not assert absence.
         [Fact]
         public void For_AJobLevelLoss_DisclosesMissingOnTheOverlappingIntervalEvenWithEmptyWindowMissing()
         {
@@ -93,7 +92,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 + "it covers, even though window.Missing is empty");
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use a loss envelope aligned to no represented boundary.
         //◇   Because:    The whole interval it reaches warns and its neighbors stay clear, rejecting both a
         //◇               timeline-wide warning and one narrowed to literal overlap.
@@ -112,7 +111,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 "the envelope does not reach interval [700,1000) at all, so the band must not spread to it");
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The envelope surrounds the whole window.
         //◆   Warrants:   Every represented interval in that window warns.
         [Fact]
@@ -125,7 +124,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.True(FrameDisclosure.For(Interval(TimelineSegment.Gap, 700, 1000, false, false), windows, losses, false).MissingBand);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Compare default and explicitly empty arrays with identical windows and intervals.
         //◇   Because:    Default warns because coverage is unestablished. The empty array states no observed extent of
         //◇               this kind.

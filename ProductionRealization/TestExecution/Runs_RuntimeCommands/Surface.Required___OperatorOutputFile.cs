@@ -9,7 +9,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal interface IOperatorOutputFile
     {
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Written.
         //◆   Warrants:   A complete no-replace move was observed within the original cut.
         //◆ Duty:

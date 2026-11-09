@@ -49,7 +49,7 @@ namespace Mega.Tests.CooperationGuarantees
                 "no unit this Cooperation scenario composes ever calls ObserveProcesses");
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Unavailable resource reading.
         //◆   Warrants:   No established sample.
         public MachineSampleResult SampleMachine(MachineSampleRequest request, CancellationToken cancellation)
@@ -57,13 +57,13 @@ namespace Mega.Tests.CooperationGuarantees
             return new MachineSampleResult(ReadingStatus.Unavailable, null);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Null raw clock reading.
         //◆   Warrants:   No raw reading is established.
         public ClockReading ReadClock() { return null; }
     }
 
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       The local process read.
     //◆   Warrants:   Reports the actual self identity and no further owned members.
     internal sealed class LocalOwnedProcessRead : IOwnedProcessRead

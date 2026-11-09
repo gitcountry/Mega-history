@@ -29,7 +29,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             _domain = "mega-clock-" + _context.ToString("N");
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Read Exited while pinned, then release all owned handles.
         //◇   Because:    A retained handle would make the final read another pinned observation.
         [Fact]
@@ -104,10 +104,10 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
                 + "; finding " + standing.Observed.UtcBefore.ToString("o") + " tick " + standing.Observed.ReceiptTick;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       PID enumeration.
         //◆   Warrants:   Diagnostic listing for the owned identifier.
-        //◆   Excludes:   Exit or a retained process object.
+        //◆   LeavesOpen: Exit or a retained process object.
         private static string Listing(int pid)
         {
             try

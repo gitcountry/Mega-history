@@ -11,10 +11,10 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Submissions to this fake sink.
     //◆   Warrants:   What the line submitted and in which order. Continue and terminal are independent literals.
-    //◆   Excludes:   Real record writes, lifecycle policy, accepted summaries, soft counts or durable terminal.
+    //◆   LeavesOpen: Real record writes, lifecycle policy, accepted summaries, soft counts or durable terminal.
     internal sealed class ScriptedLineFactRecording : ILineFactRecording
     {
         private readonly List<RecordedAdmission> _admissions = new List<RecordedAdmission>();
@@ -73,7 +73,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             if (stored != null && !SameCanonicalAdmission(stored, command))
                 return Written(FactWriteStatus.Conflict, null);
             FactWriteStatus status = stored != null ? FactWriteStatus.Existing : Next(_admitStatuses);
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Scripted uncertain admission.
             //◆   Warrants:   The fake stores the write and loses its reply. An identical retry converges to Existing.
             if (status == FactWriteStatus.Committed || status == FactWriteStatus.Existing
@@ -95,7 +95,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return null;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Compare canonical admission fields independently.
         //◇   Because:    The test's expected convergence must not come from the production comparison rule.
         private static bool SameCanonicalAdmission(CommandAdmission accepted, CommandAdmission proposed)
@@ -158,10 +158,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return new FactWriteAnswer(Next(_participantStatuses), RecordFault.None, null);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Recorded fault notifications.
         //◆   Warrants:   Exact errors and positions in the submission order, including duplicates.
-        //◆   Excludes:   The real owner's category or transient fault standing.
+        //◆   LeavesOpen: The real owner's category or transient fault standing.
         public void RememberFault(System.Exception error, LifecycleFaultStep? step)
         {
             _order++;

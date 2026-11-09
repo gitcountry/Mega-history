@@ -62,10 +62,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             lock (_gate) return PageClosedLocked(session);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Exact observed exit
-        //◆   Warrants:   Received is the finding; SourceTime is the established exit occurrence.
-        //◆   Excludes:   Substituting finding time for occurrence, or absence as exit.
+        //◆   Warrants:   Received is finding time; SourceTime is the established exit occurrence. A missing process
+        //◆               observation does not establish exit, and finding time cannot supply occurrence.
         internal void RecordExit(SessionRef session, ProcessStanding standing)
         {
             if (standing == null || standing.Process == null || standing.State != ProcessState.Exited) return;
@@ -138,7 +138,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Read cursor
         //◆   Warrants:   Last returned sequence, or the requested sequence when none is newer.
         internal BrowserBoundaryReading Read(long afterSequence)

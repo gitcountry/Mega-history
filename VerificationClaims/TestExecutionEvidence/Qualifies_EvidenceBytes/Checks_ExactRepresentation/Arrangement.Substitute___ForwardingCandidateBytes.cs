@@ -8,7 +8,7 @@ using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentat
 
 namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
 {
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Invoke the stimulus after the read outcome is fixed.
     //◇   Because:    The case can change logical time or cancel between the read and the next protocol step.
     internal sealed class ForwardingCandidateBytes : ICandidateBytes

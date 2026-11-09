@@ -23,7 +23,7 @@ using Xunit.Abstractions;
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
     //◆ Scope:
-    //◆   Owns:       Fresh pinned real Chrome and the arrangement’s own Job and profiles per case. Verify image hash;
+    //◆   Covers:     Fresh pinned real Chrome and the arrangement’s own Job and profiles per case. Verify image hash;
     //◆               require provider and Job retirement and zero active members.
     //◆   Excludes:   Shipping B1 implementation proof.
     public sealed class ChromeProviderUnitTest
@@ -87,7 +87,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ImmutableArray<string>.Empty), target, Cut(Budget), CancellationToken.None);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Include a hidden match, duplicate and missing target.
         //◇   Because:    Count observes cardinality before strict single-element rules.
         [Fact]
@@ -127,7 +127,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 probeValue, probeText), target, Cut(Budget), CancellationToken.None);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use authored fixed markup for the probe oracle.
         //◇   Because:    Expected value-or-text outcomes do not come from the predicate under test.
         [Fact]
@@ -228,7 +228,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             });
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Mix text nodes, direct elements and a deeper descendant.
         //◇   Because:    The wrong child-count scope yields a different number.
         [Fact]
@@ -345,7 +345,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             });
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Witness the caret in the page and record per-character key events.
         //◇   Because:    A replacement fill cannot pass the insertion test; a middle caret controls against append-only
         //◇               behavior.
@@ -406,7 +406,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             });
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Observe key events from middle caret through replacement and later insertion.
         //◇   Because:    A single fill, append or repeated deletion gives a different sequence.
         [Fact]
@@ -505,7 +505,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
 
         //◆ Scope:
-        //◆   Owns:       Delayed zero, strict duplicate and one observed action under the cut.
+        //◆   Covers:     Delayed zero, strict duplicate and one observed action under the cut.
         //◆   Excludes:   A forced interleaving between count and dispatch, or proof that the count pins DOM.
         [Fact]
         public void ChromeProvider_WaitsDelayedRefusesAmbiguousAndDispatchesOneEffect_UnderItsOwnCut()
@@ -717,7 +717,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             RetiredWithAccountedCleanup(provider, launcher, Stamped(clock, Budget), clock);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep the phase and process observations on a failed retirement.
         //◇   Because:    A bound alone cannot identify the unjoined participant.
         private const int RetirePasses = 20;
@@ -872,7 +872,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             if (!Within(condition)) throw new TimeoutException(what);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Await each observed member count separately.
         //◇   Because:    Open and Navigate own held observation tasks outside their answers.
         [Fact]
@@ -897,8 +897,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ProviderOperationOutcome navigated = page.Execute(CommandIntent.Navigate, GreetingPage(), null, Cut(Budget), CancellationToken.None);
                 Assert.Equal(ProviderOperationStatus.Completed, navigated.Status);
                 Assert.True(navigated.DeliveryObserved);
-                //◆ Invariant:    Actual navigation console text must appear in the independent session reading and not
-                //◆               the operation result.
                 Assert.DoesNotContain(navigated.Diagnostics, entry => entry.Kind == "console.log");
                 SessionDiagnosticsReading logged = provider.ReadSessionDiagnostics(0);
                 Assert.Equal(SessionDiagnosticsReadingStatus.Read, logged.Status);
@@ -909,7 +907,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.True(Within(() => launcher.Observations == 2));
                 FrameEvent frame = ingress.AwaitFrame();
                 //◆ Scope:
-                //◆   Owns:       Real callback transfers base64 and session/receipt facts.
+                //◆   Covers:     Real callback transfers base64 and session/receipt facts.
                 //◆   Excludes:   Decoded dimensions or payload verification.
                 Assert.StartsWith("/9j/", frame.Encoded, StringComparison.Ordinal);
                 Assert.True(frame.Encoded.Length % 4 == 0, "a whole base64 quad length: " + frame.Encoded.Length);
@@ -937,7 +935,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold a callback across the caller’s short Retire wait.
         //◇   Because:    The request can return before the actual callback and reservation join.
         [Fact]
@@ -1020,13 +1018,13 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal("exec-1", frame.ExecutionId);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold the real cast callback, request zero-cut stop, then stop the exact registered driver.
         //◇   Because:    The hold blocks the receive loop so driver disposal cannot win before the mechanical stop. The
         //◇               case must release it itself; watchdog release would throw and leak degradation. Require actual
         //◇               exit, one reservation end and Done.
         //◆ Scope:
-        //◆   Owns:       The arranged held combination with exact handles.
+        //◆   Covers:     The arranged held combination with exact handles.
         //◆   Excludes:   An unheld ordering, all races, or the shipping process owner.
         [Fact]
         public void ChromeProvider_JoinsItsReservationAndRetires_WhenTheScopeOwnerStoppedTheDriverUnderAHeldCastCallback()
@@ -1034,7 +1032,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             StoppedDriverUnderHeldCallback(false);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Also wait for the browser-close phase before stopping the driver.
         //◇   Because:    This is an ordered positive control alongside the unsynchronised shipping order, not its
         //◇               replacement.
@@ -1164,14 +1162,14 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             if (failures.Count > 1) throw new AggregateException("the scope-owned driver stop course and its own cleanup failed", failures);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Observe root exit and the recorded control loss before Retire without a prior EndSession or
         //◇               Unsubscribe.
         //◇   Because:    Retirement must end its live reservation once and admit nothing after it. Scope retirement
         //◇               supplies exact driver exit independently of quiet. The zero-cut answer is recorded, not a
         //◇               required expiry.
         //◆ Scope:
-        //◆   Owns:       Native lost-root and retirement progress, with counts read after actual join.
+        //◆   Covers:     Native lost-root and retirement progress, with counts read after actual join.
         //◆   Excludes:   Proof of which closure arm succeeded; SDK may still publish context closure while
         //◆               disconnecting.
         [Fact]
@@ -1180,7 +1178,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             RootExitedBeforeRetirement(null);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Add a held callback and a submitted ack to the lost-root course.
         //◇   Because:    The ledger proves submission, not wire delivery. Buffered reply or transport loss can still
         //◇               settle it after release.
@@ -1337,7 +1335,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
 
         //◆ Scope:
-        //◆   Owns:       One real sample of this session, then observed settling on a quiet page within fixture
+        //◆   Covers:     One real sample of this session, then observed settling on a quiet page within fixture
         //◆               windows. Record quiet-window count without a new threshold.
         //◆   Excludes:   Final visual paint, native cadence promise or queue retention; this case does not decode the
         //◆               sample.
@@ -1410,7 +1408,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
 
         //◆ Scope:
-        //◆   Owns:       After witnessed source flow and start/final paints, decode the handed-over sample and compare
+        //◆   Covers:     After witnessed source flow and start/final paints, decode the handed-over sample and compare
         //◆               its relative color to the independent document colors. Observe equal bounded geometry and
         //◆               custody before reader navigation.
         //◆   Excludes:   Initial static delivery, held-frame policy or proving silence excludes unprocessed callbacks.
@@ -1559,7 +1557,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
 
         //◆ Scope:
-        //◆   Owns:       One unconfirmed reserved subscribe and a retired provider’s deliberate silence. Lapse the
+        //◆   Covers:     One unconfirmed reserved subscribe and a retired provider’s deliberate silence. Lapse the
         //◆               native await to take the reservation without starting cast.
         //◆   Excludes:   All unconfirmed paths, actual ingress admission or counted lost frames.
         [Fact]
@@ -1593,7 +1591,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Null(report.Source);
                 Assert.Equal(FrameLossStage.Provider, report.Loss.Stage);
                 Assert.Equal(FrameLossGroup.Ordinary, report.Loss.Group);
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Assert typed StartUnconfirmed.
                 //◇   Because:    The summary omits stage text, so only the typed reason preserves it.
                 Assert.Equal("Provider, StartUnconfirmed", report.Loss.Reasons.ToString());
@@ -1728,7 +1726,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
 
         //◆ Scope:
-        //◆   Owns:       Real pre-existing page crash followed by provider Close and retained crash observation.
+        //◆   Covers:     Real pre-existing page crash followed by provider Close and retained crash observation.
         //◆   Excludes:   Which context-close route produced Done. A page-closed-only implementation could satisfy this
         //◆               test; no extra production observation seam is implied.
         [Fact]
@@ -1754,10 +1752,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◇ Reason:
-        //◇   Choice:     Drop an unsignalled exact pin without terminating its driver.
-        //◇   Because:    NoPin cannot stand in for an exit even after successful adoption; the test holds a positive
-        //◇               still-live premise.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Drop the exact pin without terminating its driver.
+        //◇   Because:    NoPin establishes no exit even after adoption. The drop records only whether the wait observed
+        //◇               a signal.
         [Fact]
         public void ChromeProvider_RefusesDone_WhenAnotherOwnerTookItsDriverPinWhileTheDriverStillRan()
         {
@@ -1790,7 +1788,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use a real scope owner’s retired result after it released the exact pin.
         //◇   Because:    Foreign or unestablished relays cannot establish exit. The exact relay on the same provider is
         //◇               the healthy control against unconditional Unknown.
@@ -1911,7 +1909,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
 
         //◆ Scope:
-        //◆   Owns:       Independent SDK join when given the strongest constructed driver-exit relay.
+        //◆   Covers:     Independent SDK join when given the strongest constructed driver-exit relay.
         //◆   Excludes:   Real scope retirement for this leg. The provider must still converge only after its actual SDK
         //◆               work joins.
         [Fact]
@@ -1933,7 +1931,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Refuse adoption after the real purpose handshake and hold an independent exact handle.
         //◇   Because:    Provider must observe its own authenticated driver’s exit after SDK disposal, without an
         //◇               adopted reference or test kill.
@@ -2062,7 +2060,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Advance the clock inside the actual hidden-target await.
         //◇   Because:    Separate elapsed Expired from settled duplicate and unparseable unknown without relying on SDK
         //◇               timeout ordering.
@@ -2131,13 +2129,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Two identical console texts from distinct activations
-        //◆   Warrants:   Distinct retained session events with receipt and order, repeatable until acknowledged,
-        //◆               including across retirement.
-        //◆   Excludes:   A callback independently witnessed while idle or spanning commands. The open/navigation case
-        //◆               separately checks that actual command diagnostics exclude the console event.
-        //◇ Reason:
+        //◆   Warrants:   Distinct session receipts remain ordered and readable until acknowledged, including across
+        //◆               retirement.
+        //◆   LeavesOpen: Whether a callback arrived while idle or spanning commands.
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Wait on the observed callback count.
         //◇   Because:    The SDK delivers asynchronously; an empty read does not establish no event.
         [Fact]
@@ -2248,10 +2245,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return (to < 0 ? identity.Substring(from) : identity.Substring(from, to - from)).Trim();
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Announced PID
         //◆   Warrants:   Identity candidate from this case’s owned channel.
-        //◆   Excludes:   An authenticated identity or exit.
+        //◆   LeavesOpen: An authenticated identity or exit.
         private static int AnnouncedPid(string channel)
         {
             string text = File.ReadAllText(Path.Combine(channel, "announce.json"));
@@ -2264,7 +2261,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return int.Parse(text.Substring(from, to - from).Trim(), CultureInfo.InvariantCulture);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Lapse when the owned announcement first appears, before reading it.
         //◇   Because:    Zero-cut stop must preserve the only answering driver. Ordinary retirement passes under the
         //◇               original cleanup lease must authenticate and observe its exact exit.
@@ -2352,7 +2349,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Remove only the test-owned announcement.
         //◇   Because:    An unidentifiable driver must release its channel/pin and unblock disposal at lease end while
         //◇               retirement stays honestly owed.
@@ -2419,7 +2416,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         private static readonly TimeSpan LeasedPassBudget = TimeSpan.FromMilliseconds(300);
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Park the real setup read after announcement and work-cut lapse.
         //◇   Because:    The first admitted retirement must open its cleanup lease despite postponed inspection. Its
         //◇               expiry releases disposal without waiting for setup to quiesce.

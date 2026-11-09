@@ -6,11 +6,11 @@ using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Free or SameAttempt.
     //◆   Warrants:   This caller entered. Free admits a new attempt and SameAttempt gives the already held attempt and
     //◆               its established session.
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       OtherAttempt, InCall or Retiring.
     //◆   Warrants:   The caller did not enter. A different attempt is held, a turn is entered, or admission is closed,
     //◆               respectively.
@@ -72,7 +72,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆   Requires:   An observed native ending and resolved scratch for the exact attempt. An elapsed wait,
         //◆               cancellation or a missing reply supplies neither.
         //◆   By:         The releasing caller.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       ReleaseAfterRetirement for the exact held attempt.
         //◆   Warrants:   The turn and its custody end together. Stale, repeated or foreign releases clear nothing.
         internal void ReleaseAfterRetirement(EncodeJob job)
@@ -93,7 +93,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             lock (_gate) _closed = true;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       ReadActive.
         //◆   Warrants:   The first-admitted attempt with its retained windows, specification, scratch locator and
         //◆               identity, or null when free.
@@ -102,11 +102,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             lock (_gate) return _held;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       InCall.
         //◆   Warrants:   An admitted turn may still submit native work or release a hold after a collaborator returns.
         //◆               It reads the same state as TryEnter's InCall standing.
-        //◆   Excludes:   A custody change or a claim of native completion.
+        //◆               This observation changes no custody and establishes no native completion.
         internal bool InCall
         {
             get { lock (_gate) return _entered; }

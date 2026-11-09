@@ -11,7 +11,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 {
     public sealed class ObservedComparisonUnitTest
     {
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use a soft hyphen in the literal probe.
         //◇   Because:    A culture-sensitive search can ignore its code unit and incorrectly match.
         [Fact]
@@ -48,7 +48,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use dotless i, Kelvin and accented-letter probes.
         //◇   Because:    They distinguish current-culture, invariant and ordinal-ignore-case folds from ASCII-only
         //◇               folding.
@@ -68,7 +68,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.True(ObservedComparison.Matches(MatchRule.EqualsAsciiIgnoreCase, "AÄz", "aÄZ"));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Include absent, unavailable, unread and unpaired cells.
         //◇   Because:    Inverting a whole verdict would let a missing observation pass.
         [Fact]
@@ -142,7 +142,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Choose observed pairs that would satisfy Contains.
         //◇   Because:    They distinguish an undeclared rule from a fall-through rule. Request admission owns rejection
         //◇               before a negated comparison.
@@ -182,7 +182,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.False(Cell(ObservedComparison.Compare(One(Disposition.Observed, "loading"), expected, null)).Matched);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Pass a deliberately wrong nonempty authored expectation to the pure comparison.
         //◇   Because:    Forwarding that value instead of the probe’s fixed true would fail.
         [Fact]
@@ -213,7 +213,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Place blank, partial literal, pattern and unread cells together.
         //◇   Because:    The row must preserve different matcher meanings per cell. A blank table cell cannot use
         //◇               Contains, while a scalar blank still can.
@@ -283,7 +283,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private static readonly BrowserReadSelection Scalar = new BrowserReadSelection(
             BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty);
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Assert pairing separately.
         //◇   Because:    Protocol’s pattern evaluation must reuse this position order rather than define a second
         //◇               pairing.

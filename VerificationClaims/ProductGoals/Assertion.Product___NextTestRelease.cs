@@ -22,7 +22,7 @@ namespace Mega.Tests.ProductGoals
         private const string SlimException = "__EXCEPTION__:";
         private const string Void = "/__VOID__/";
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Pinned FitSharp exception rendering.
         //◇   Fact:       An ArgumentException's first line carries type and message. The next line begins the stack.
         private static string Thrown(string answer)
@@ -41,7 +41,7 @@ namespace Mega.Tests.ProductGoals
         public void NextTestRelease_StartsNextTestOnlyAfterPredecessorReleased()
         {
             //◆ Scope:
-            //◆   Owns:       Activation, predecessor, release and cleanup over three private hosts in one stock runner.
+            //◆   Covers:     Activation, predecessor, release and cleanup over three private hosts in one stock runner.
             //◆   Excludes:   Any authored command or browser outcome.
             var runnerCase = new StockRunnerCase();
             SlimRun run = runnerCase.Run(
@@ -75,7 +75,7 @@ namespace Mega.Tests.ProductGoals
             Assert.StartsWith(SlimException, blocked);
             Assert.Equal("Mega activation PredecessorUnsettled: the runner's earlier execution is not settled", Thrown(blocked));
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Dispose the rejected fixture through its own idempotent retirement.
             //◇   Because:    The case needs a fixture-side cleanup observation in addition to teardown Job containment.
             Assert.Equal(Void, run.Answers[5]);
@@ -91,10 +91,10 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       Real acknowledged activation retirement, exact runner-channel loss, deadline terminal,
+        //◆   Covers:     Real acknowledged activation retirement, exact runner-channel loss, deadline terminal,
         //◆               observed host exit and continued same-runner predecessor refusal.
         //◆   Excludes:   Readiness or publication (REQ-017), and a native store hold during channel loss.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Run a fresh runner on the same data root and pair with the real same-runner release case
         //◇               above.
         //◇   Because:    The former isolates runner-gate standing from a bad root. The latter shows that actual
@@ -107,7 +107,7 @@ namespace Mega.Tests.ProductGoals
 
             SlimRun run = runnerCase.Run(live,
                 StockRunnerCase.Step("make-as", "a"),
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Use 90 authored seconds against the fixture's 60-second retire budget and pin the host
                 //◇               for a further 45-second wait.
                 //◇   Because:    The planned ordering leaves the launch still owed while the host lives and separates
@@ -115,12 +115,12 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call-as", "a", "BeginExecutionWithDuration", RetiredAttempt, "",
                     "ntl-invocation-1", Runner, RetiredTest, "", "", "", DurationSeconds),
                 StockRunnerCase.Step("call-as", "a", "ExecutionIdentity"),
-                //◇ Assumption:
+                //◇ CiteReliedOnFact:
                 //◇   Source:     The case's abandonment stimulus.
                 //◇   Fact:       Dispose closes the channel without End or AwaitRelease, so the gate receives no
                 //◇               reported terminal identity.
                 StockRunnerCase.Step("call-as", "a", "Dispose"),
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Pin the sole shipping host before the second fixture starts.
                 //◇   Because:    The exact held handle excludes PID reuse and selection of the later same-image host.
                 StockRunnerCase.Step("await-host-exit", runnerCase.RuntimeImage, HostExitBoundMs),
@@ -146,10 +146,9 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("Mega activation PredecessorUnsettled: the runner's earlier execution is not settled",
                 Thrown(run.Answers[5]));
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       A signal on the exact pinned host handle with its exit code.
-            //◆   Warrants:   The case observed that host exit without killing it.
-            //◆   Excludes:   Inferring exit merely from absence.
+            //◆   Warrants:   The exact host exited without intervention. Absence alone establishes no exit.
             string[] hostExit = HostExit(run);
             Assert.Equal("exited", hostExit[3]);
             Assert.NotNull(hostExit[4]);
@@ -161,7 +160,7 @@ namespace Mega.Tests.ProductGoals
             long activationHostCreatedTicks;
             string activation = Activation(runnerCase, read, executionId, out activationHostPid,
                 out activationHostCreatedTicks);
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Match the observed host to the process named in public activation.
             //◇   Because:    A same-image process cannot stand in for the execution's host.
             Assert.Equal(activationHostPid.ToString(CultureInfo.InvariantCulture), hostExit[0]);
@@ -176,7 +175,7 @@ namespace Mega.Tests.ProductGoals
                     executionId, rows.Pages, rows.Course, rows.Timeline.Count);
 
                 //◆ Scope:
-                //◆   Owns:       One disconnected Runner observation attributed to the exact runner PID and birth. The
+                //◆   Covers:     One disconnected Runner observation attributed to the exact runner PID and birth. The
                 //◆               runner continues serving. The row has no command, Unknown effect and no claimed
                 //◆               delivery.
                 //◆   Excludes:   Process death or terminal election from the loss alone.
@@ -207,7 +206,7 @@ namespace Mega.Tests.ProductGoals
                 deadlineBefore = ObservedUtcBefore(deadline);
             }
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Order loss and ending by the record's own observed UTC intervals.
             //◇   Because:    The arrangement spaces retirement and deadline so their positive chronology can be
             //◇               established without borrowing the case clock.
@@ -225,7 +224,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal("Found", answer.GetProperty("status").GetString());
                 JsonElement terminal = answer.GetProperty("overview").GetProperty("terminal");
                 Assert.NotEqual(JsonValueKind.Null, terminal.ValueKind);
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Bind the Failed terminal's Lifecycle basis to the exact recorded deadline.
                 //◇   Because:    This distinguishes an elected deadline from a loss that only latched.
                 Assert.Equal("Failed", terminal.GetProperty("outcome").GetString());
@@ -257,14 +256,14 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       Owed Product proof of channel loss while the real native ending store call holds the
+        //◆   Covers:     Owed Product proof of channel loss while the real native ending store call holds the
         //◆               lifecycle slot and the exact runner remains alive. It requires strict post-break and
         //◆               pre-release UTC brackets, honest Undeliverable and unknown facts, then a healthy
         //◆               same-runner successor after release.
         //◆   Excludes:   The adjacent native loss tests or the controlled lifecycle-held append alone. The existing
         //◆               conflicting-open oplock cannot hold an append through the writer handle retained from
         //◆               activation.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep the exact owed test identity and physical intersection explicit.
         //◇   Because:    A produced-frame hold or a lapsed budget cannot witness the actual ending append. The unit
         //◇               arrangement controls that port, while the neighboring native cases prove a different loss
@@ -274,7 +273,7 @@ namespace Mega.Tests.ProductGoals
         { throw new System.NotImplementedException(); }
 
         //◆ Scope:
-        //◆   Owns:       Observed death of the pinned runner, the original host's deadline and honest unknown tail.
+        //◆   Covers:     Observed death of the pinned runner, the original host's deadline and honest unknown tail.
         //◆   Excludes:   Absence as exit, a fabricated NormalEnd or an extension from rearming at loss.
         [Fact]
         public void RunnerProcessLoss_PersistsExactExit_WhileItsLiveHostEndsByTheExistingDeadline()
@@ -282,7 +281,7 @@ namespace Mega.Tests.ProductGoals
             var runnerCase = new StockRunnerCase();
             SlimRun run = runnerCase.Run(
                 StockRunnerCase.Step("make"),
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Bracket the activation between two case clock marks.
                 //◇   Because:    The host armed its cut inside that interval, allowing an independent lower bound for
                 //◇               deadline expiry.
@@ -293,7 +292,7 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call", "ExecutionIdentity"),
                 StockRunnerCase.Step("observe"),
                 StockRunnerCase.Step("observe-clock", "pinned"),
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Allow time between activation and the exact runner kill.
                 //◇   Because:    The original-deadline and loss-rearmed exit windows become disjoint. The pinned host
                 //◇               exit, not the wait itself, is the witness.
@@ -351,7 +350,7 @@ namespace Mega.Tests.ProductGoals
             Assert.NotNull(hostExit[4]);
             Assert.Null(hostExit[5]);
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Require observed host exit inside the original deadline bracket and before a loss-rearmed
             //◇               deadline could expire.
             //◇   Because:    It excludes a restart of the execution timer at runner death.
@@ -398,7 +397,7 @@ namespace Mega.Tests.ProductGoals
             }
 
             //◆ Scope:
-            //◆   Owns:       Host samples before and after observed runner death over one pinned Evidence prefix.
+            //◆   Covers:     Host samples before and after observed runner death over one pinned Evidence prefix.
             //◆               Follow Capacity with a progressing cursor until Found/None completes the series.
             //◆   Excludes:   An owned counter row for the external runner. A stalled read cannot establish a whole
             //◆               series.
@@ -478,7 +477,7 @@ namespace Mega.Tests.ProductGoals
 
         private const int KilledExitCode = 9;
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Give the case a longer authored duration than the fixture's internal retire budget.
         //◇   Because:    The abandonment answers Owed while the exact host is live. The stock Slim watchdog only bounds
         //◇               the arrangement. Independent caller labels do not identify the execution.
@@ -519,7 +518,7 @@ namespace Mega.Tests.ProductGoals
 
         private const string RowsMaximumItems = "500";
         private const string RowsMaximumBytes = "1048576";
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Bound page count separately from product read limits.
         //◇   Because:    A nonadvancing continuation must fail the case instead of hanging it.
         private const int RowsPageCeiling = 8;
@@ -600,7 +599,7 @@ namespace Mega.Tests.ProductGoals
             return count;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep the page documents alive while exposing their rows.
         //◇   Because:    Each row references its owning document.
         private sealed class RowsView : IDisposable
@@ -632,7 +631,7 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Require exactly one lifecycle observation for the selected kind and boundary.
         //◇   Because:    The case must fail on duplicate loss or ending facts instead of selecting a favorable row.
         private static JsonElement OnlyLifecycle(List<JsonElement> timeline, string kind, string boundary,
@@ -657,7 +656,7 @@ namespace Mega.Tests.ProductGoals
             return found[0];
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The record's observed UTC interval.
         //◇   Fact:       Only an established observed close orders these events. An inferred or unavailable time is
         //◇               insufficient.

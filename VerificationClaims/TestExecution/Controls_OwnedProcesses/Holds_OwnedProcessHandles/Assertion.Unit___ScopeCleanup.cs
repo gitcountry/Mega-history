@@ -14,7 +14,7 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Poll for actual release under a test-owned watchdog.
     //◇   Because:    Waits for the cleanup's later progress poll an actual condition (released pins) under this test's
     //◇               real-time watchdog; no case relies on a sleep to establish progress.
@@ -125,7 +125,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Withhold timer delivery after the first attempt that releases nothing.
         //◇   Because:    No timer is delivered, even though the earlier attempt released nothing and would pause.
         [Fact]
@@ -237,7 +237,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Observe the real adopted child’s exit through its containing test Job.
         //◇   Because:    On a real adopted child, its Job sees exit 137 from the kill through the retained handle.
         [Fact]

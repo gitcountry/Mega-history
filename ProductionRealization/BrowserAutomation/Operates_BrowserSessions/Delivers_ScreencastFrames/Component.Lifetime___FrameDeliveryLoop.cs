@@ -9,11 +9,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
     //◆ Invariant:    One owned activity per stream. Decode only a claimed candidate outside the queue gate. Offer its
     //◆               admitted sequence once with original sample receipt, even if the sink throws. A cutoff makes the
     //◆               quiet page’s final eligible repaint due without a synthetic repeat.
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Joined Stop
     //◆   Warrants:   An idle stop needs no thread. A running stop drains the sealed queue and establishes thread exit
-    //◆               with nonblocking Join(0).
-    //◆   Excludes:   The stop flag as proof of completion. Loss summaries remain with the queue.
+    //◆               with nonblocking Join(0). A stop flag alone establishes no join. The queue owns loss summaries.
     internal sealed class FrameDeliveryLoop : IFrameDelivery
     {
         private readonly FrameIngressQueue _queue;

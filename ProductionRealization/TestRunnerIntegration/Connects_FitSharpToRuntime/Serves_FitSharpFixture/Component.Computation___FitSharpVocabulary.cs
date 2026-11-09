@@ -104,7 +104,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 }
                 if (ScriptRowFields.Is(command, "VerifyCollectionMatches"))
                     for (int at = 5; at < cells.Length; at += 2)
-                        //◇ Reason:
+                        //◇ JustifyNonobviousChoice:
                         //◇   Choice:     Use the wrapper length to detect REGEX() during refusal.
                         //◇   Because:    Translation can decode a nonempty pattern once, after shape admission.
                         if (IsPatternCell(cells[at]) && cells[at].Length == PatternCellMinimumLength)
@@ -230,7 +230,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return ScriptRowFields.Line(row, authoredId, CommandIntent.ResetOperationTimeout, WaitIntent.NotAWait, null, target, "", none, null, ScriptRowFields.Selection(BrowserReadKind.None));
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A recognized RequireVisibleWithin command.
         //◆   Warrants:   The endpoint treats its non-Passed reply as a login prerequisite stop, even when the
         //◆               verification shape permits continuation.
@@ -315,7 +315,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         }
 
         //◆ Precondition: The cell carries the exact recognized pattern wrapper.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Copy the pattern into a fresh buffer.
         //◇   Because:    The pure Computation kind does not admit Substring.
         private static string PatternOf(string cell)
@@ -324,7 +324,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return ScriptRowFields.CopyText(cell, prefixLength, cell.Length - prefixLength - 1);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Reserve two exact probe aliases with a /v1 suffix.
         //◇   Because:    Their two-sided predicate must remain distinct from the ordinary attribute fallback. A DOM
         //◇               attribute name cannot contain a solidus.

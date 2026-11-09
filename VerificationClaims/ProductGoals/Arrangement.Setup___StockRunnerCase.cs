@@ -15,7 +15,7 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.ProductGoals
 {
-    //◇ Assumption:
+    //◇ CiteReliedOnFact:
     //◇   Source:     The local stock-runner profile.
     //◇   Fact:       Rehash the pinned FitSharp 2022.11.13 lib/net462 package. Company 2.2.4498 commissioning stays
     //◇               outside this profile.
@@ -74,7 +74,7 @@ namespace Mega.Tests.ProductGoals
         internal const string FixtureAssembly = "Mega.Automation.RunnerIntegration.dll";
 
         private const string EntryOutput = "Exposes_FitSharpFixture.Entry";
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The shipped sibling package layout.
         //◇   Fact:       The case names the runtime package independently of production's constants.
         private const string HostPackage = "Runs_RuntimeCommands.Entry";
@@ -86,7 +86,7 @@ namespace Mega.Tests.ProductGoals
 
         //◆ Invariant:    Share only immutable host package bytes and the identical once-published default policy, keyed
         //◆               by source package. Keep mutable data, publication, site and TEMP roots separate.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use OwnStage for a policy edit.
         //◇   Because:    The active policy belongs to the stage. Rewriting the shared one would change other cases,
         //◇               including ones already running.
@@ -117,7 +117,7 @@ namespace Mega.Tests.ProductGoals
         {
             string staged = Path.Combine(Path.GetTempPath(), "mega-sh-" + Guid.NewGuid().ToString("N"));
             string destination = Path.Combine(staged, HostPackage);
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Check the deepest staged destination path before copying.
             //◇   Because:    An inadmissible native path fails early with both lengths, not midway through launch
             //◇               setup.
@@ -243,16 +243,16 @@ namespace Mega.Tests.ProductGoals
         internal string RuntimeImage { get; }
         internal string SettingsFile { get { return SettingsFileFor(_stage); } }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The owned local greeting page.
         //◇   Fact:       It supplies literal Hello Mega, an empty input and an empty text element.
         internal string Page { get { return new Uri(Path.Combine(_root, "site", "page.html")).AbsoluteUri; } }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The selected first-journey settings.
-        //◇   Fact:       Product admission uses below 90 to start and 95 to pause. No video/still obligation starts a
-        //◇               buffer, while resource series remain enabled. Zero worker idle permits one more census then
-        //◇               exit.
+        //◇   Fact:       Admission uses below 90 to start and 95 to pause. Without a video/still obligation no frame
+        //◇               buffer starts; resource series remain enabled. Zero idle permits exit after the first
+        //◇               trustworthy census with no pending work.
         internal static readonly string[] EvidenceSettings =
         {
             "MEGA-EVIDENCE-SETTINGS-V1",
@@ -284,7 +284,7 @@ namespace Mega.Tests.ProductGoals
         };
 
         //◆ Scope:
-        //◆   Owns:       Copy actual inherited Windows/user context for the stock course, then replace case TEMP/TMP
+        //◆   Covers:     Copy actual inherited Windows/user context for the stock course, then replace case TEMP/TMP
         //◆               and selected deployment inputs for the owned child. The real staged host image and pinned
         //◆               browser belong to this case.
         //◆   Excludes:   A portability guarantee or any fixture-entry setting.
@@ -297,7 +297,7 @@ namespace Mega.Tests.ProductGoals
             environment["TEMP"] = temp;
             environment["TMP"] = temp;
             //◆ Scope:
-            //◆   Owns:       Exactly three external Mega deployment inputs in addition to standard child settings.
+            //◆   Covers:     Exactly three external Mega deployment inputs in addition to standard child settings.
             //◆   Excludes:   Budget, capacity, viewport or active policy override. The runtime uses its profile and the
             //◆               stage layout.
             environment["MEGA_DATA_ROOT"] = DataRoot;
@@ -326,7 +326,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       Expose the owned report path before launch so a case can observe flushed records at its nonce
+        //◆   Covers:     Expose the owned report path before launch so a case can observe flushed records at its nonce
         //◆               barrier.
         //◆   Excludes:   Certifying Job completion or inspecting product state.
         internal SlimRun Run(IDictionary<string, string> environment, Action<string> reportReady, params string[] steps)
@@ -334,7 +334,7 @@ namespace Mega.Tests.ProductGoals
             return RunWithin(environment, reportReady, SlimRunBoundMs, (string)null, steps);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep outer exit/stderr/drain headroom when extending the inner steps budget.
         //◇   Because:    The optional sixth argument leaves the original default route available.
         internal SlimRun RunWithin(IDictionary<string, string> environment, Action<string> reportReady, int boundMs, int stepsBudgetMs, params string[] steps)
@@ -411,7 +411,7 @@ namespace Mega.Tests.ProductGoals
     }
 
     //◆ Scope:
-    //◆   Owns:       An incremental report of complete newline-terminated records and observation blocks.
+    //◆   Covers:     An incremental report of complete newline-terminated records and observation blocks.
     //◆   Excludes:   Completed SlimRun or Job standing.
     internal sealed class StockRunnerProgress
     {
@@ -454,7 +454,7 @@ namespace Mega.Tests.ProductGoals
     //◆               run the caller's action and always release the marker. Preserve action and cleanup faults for
     //◆               Join.
     //◆ Scope:
-    //◆   Owns:       The rendezvous and public binding lookup.
+    //◆   Covers:     The rendezvous and public binding lookup.
     //◆   Excludes:   Scenario oracles, which the action owns.
     internal sealed class StockRunnerAfterLabelObserver
     {
@@ -516,10 +516,10 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Stop on the label observer.
-        //◆   Warrants:   A request to end its wait.
-        //◆   Excludes:   Actual task join or abandoning an in-flight bounded read.
+        //◆   Warrants:   A stop request, with no cancellation of an in-flight read.
+        //◆   LeavesOpen: Whether the task has joined.
         internal void Stop()
         {
             _stopped = true;

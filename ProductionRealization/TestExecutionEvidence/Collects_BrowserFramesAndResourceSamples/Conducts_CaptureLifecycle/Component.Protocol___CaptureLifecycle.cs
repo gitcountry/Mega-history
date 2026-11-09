@@ -43,10 +43,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             _time = time;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       NoConfiguredCoverage.
-        //◆   Warrants:   The activation deliberately has no configured coverage.
-        //◆   Excludes:   Other missing frozen terms, which leave coverage unknown.
+        //◆   Warrants:   No coverage is configured. Missing terms in other resolution states leave coverage unknown.
         public CaptureAnswer StartCapture(ActivationSnapshot activation, MonotonicCut executionCut, MonotonicCut cut,
             CancellationToken cancellation)
         {
@@ -93,24 +92,23 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆   Actor:      Capture.
         //◆   Do:         Protect a command's extent at Start and settle it at the ending. Ask for a window only for the
         //◆               ending's matching frozen FailureVideo trigger class.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Protected.
         //◆   Warrants:   This command's extent now stands.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Recorded.
         //◆   Warrants:   A window or still append was established.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Started.
-        //◆   Warrants:   Sources stand and the boundary has neither appended nor owed a fact.
-        //◆   Excludes:   An append, which requires Recorded.
-        //◆ Meaning:
+        //◆   Warrants:   Sources stand. This boundary appended no fact and owes none.
+        //◆ BoundInference:
         //◆   From:       Owed from a boundary append.
-        //◆   Warrants:   Its append is unknown or Busy within its live original cut. The frames stay protected.
-        //◆   Excludes:   Known absence or permission to release frames.
-        //◆ Meaning:
+        //◆   Warrants:   The append is unknown or Busy within its live original cut. The frames stay protected.
+        //◆   LeavesOpen: Whether an unknown append landed.
+        //◆ BoundInference:
         //◆   From:       Degraded.
         //◆   Warrants:   Requested footage was unestablished or a known operational port fault was contained.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Refused.
         //◆   Warrants:   Capture is not running or this command already has an extent.
         //◆ Invariant:    The boundary's own elapsed cut or cancellation is reported as Expired or Cancelled.
@@ -150,10 +148,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆               still admit it until retirement.
         //◆ Invariant:    Unstarted, retired and ended calls admit no window. An unsettled reservation prevents capture
         //◆               closure.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A repeat of an owed or accepted cause window during a running capture.
-        //◆   Warrants:   Owed retains the original and Recorded reports the accepted window.
-        //◆   Excludes:   Re-reading protections or extent, borrowing or appending again.
+        //◆   Warrants:   Owed retains the original. Recorded returns the accepted window. Neither result rebuilds or
+        //◆               reborrows that window. The owed flush may retry its original append.
         //◆ Invariant:    Rebuild only after the original settled as not appended. A later landed member withdraws that
         //◆               loss.
         public CaptureAnswer RecordExecutionBoundary(LifecycleFact cause, MonotonicCut cut,
@@ -203,7 +201,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             if (OwedUnder(windowId))
                 return new CaptureAnswer(CaptureStanding.Owed, null, RecordFault.Unestablished,
                     "this boundary window's identity is already owed, so its original stays the one retried");
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Check accepted membership after flushing owed work.
             //◇   Because:    The flush can land this original. Reborrowing would then rebuild different content under
             //◇               its accepted identity.
@@ -212,10 +210,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                     "this boundary window already stands for this cause, so nothing was recomputed or resubmitted");
             //◆ Invariant:    The shared rule receives this owner's retained protection rows and the cause observation.
             //◆               The protection uses the rule's returned extent.
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The retained protection rows supplied here.
-            //◆   Warrants:   Capture has reserved those rule-issued rows.
-            //◆   Excludes:   Confirmation that every row was accepted by the pool.
+            //◆   Warrants:   Capture retained the rule-issued rows, including any still awaiting the pool's answer.
+            //◆   LeavesOpen: Which rows the pool has accepted.
             WindowDecision extent = _bounds.OnExecutionBoundary(_state.Terms, _state.HeldProtections(), observed);
             if (extent == null || extent.Kind != WindowDecisionKind.Window || extent.From == null
                 || extent.To == null)
@@ -276,13 +274,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A qualifying execution cause.
         //◆   Warrants:   A deadline or original Runner, RuntimeHost, PageLifecycle or Chrome boundary loss with closure
-        //◆               scope None and its own confirmed disconnect or exit.
-        //◆   Excludes:   An own closure, uncertain or identity-only observation, encoder or shared-worker exit, or
-        //◆               time-order inference.
-        //◇ Reason:
+        //◆               scope None and its own confirmed disconnect or exit. Own closure, uncertain or identity-only
+        //◆               facts, encoder or shared-worker exit and inferred time order cannot qualify.
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Apply the shared fact classification at this boundary.
         //◇   Because:    The same recorded shape governs review, and capture cannot rely on a caller's unverified
         //◇               classification.
@@ -310,13 +307,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆   Actor:      Capture.
         //◆   Do:         Latch the first cutoff and request stop from every source started, with independent fault
         //◆               containment for each request.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       StopRequested.
-        //◆   Warrants:   Every started source was asked to stop with the first cutoff.
-        //◆   Excludes:   A source join, final loss, record append, elapsed decision or cancellation decision.
-        //◆ Invariant:    The state monitor is released before source calls. The provisional series gap is not recorded
-        //◆               here.
-        //◇ Reason:
+        //◆   Warrants:   All started sources were asked to stop with the first cutoff, outside the state monitor.
+        //◆               No source join, final loss, Record append or cut decision occurs here.
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Ask the second source even after a known fault from the first.
         //◇   Because:    The stop caller issues one request, so a skipped source would only be reached by later
         //◇               retirement.
@@ -342,31 +337,31 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆   Actor:      Capture.
         //◆   Do:         Retry owed appends, join source owners, read and append final losses, then freeze and append
         //◆               CaptureClosed when membership is stable.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Owed retirement.
-        //◆   Warrants:   Named work remains unestablished and can be retried.
-        //◆   Excludes:   A deletion permit. While a source acts there is no final loss, frozen closure or deletion.
-        //◆ Meaning:
+        //◆   Warrants:   Named work remains unestablished and retryable. Acting sources leave final loss and closure
+        //◆               unfrozen. Owed grants no deletion permit.
+        //◆ BoundInference:
         //◆   From:       Retired with a completed capture.
         //◆   Warrants:   The sources joined, its closure is established and nothing remains owed. A live-cut retry
         //◆               returns the same frozen closure.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Retired before any start.
         //◆   Warrants:   Start admission is closed atomically. No terminal or closure is required or fabricated.
         //◆ Invariant:    A call with an ended cut returns that standing before effects. An incomplete retirement
         //◆               retries the original values and the frozen closure unchanged.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Degraded retirement.
         //◆   Warrants:   A known operational port failure was contained.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Refused retirement after a start.
         //◆   Warrants:   No accepted terminal was supplied.
         //◆ Invariant:    Capture closes accepted membership. Recovery owns any later job formation from that
         //◆               membership.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An Ended closure.
-        //◆   Warrants:   This owner ended its capture at the terminal, whatever the automation outcome.
-        //◆   Excludes:   A new deadline, owner loss or withdrawal without that cause being independently established.
+        //◆   Warrants:   Capture ended at the terminal, whatever the automation outcome. Ended establishes no new
+        //◆               deadline, owner loss or withdrawal.
         public CaptureAnswer RetireCapture(TerminalSnapshot terminal, ObservationTime sourceCutoff, MonotonicCut cut,
             CancellationToken cancellation)
         {
@@ -430,22 +425,22 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆   Actor:      Capture.
         //◆   Do:         Retry the one frozen sample under its original cut, decide admission under the state monitor
         //◆               and append outside that monitor.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Written.
         //◆   Warrants:   The sample append was established.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Owed.
         //◆   Warrants:   The sample submission was not established. Write carries the port's own answer when it gave
         //◆               one.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Deferred.
         //◆   Warrants:   The owed bound is held by required windows or stills and this new sample is not owed.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Refused.
         //◆   Warrants:   No admitting capture or sample stands, or the sample's original cut ended.
         //◆ Invariant:    Reserve the original sample and cut before submission when the single uncertain slot is free.
         //◆               A later sample cannot replace an occupied slot.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     An admissible later sample can still submit without replacing the frozen original.
         //◇   Because:    Samples are outside closure membership, Record accepts them after closure, and the series
         //◇               discloses unlanded samples in its own gap.
@@ -477,14 +472,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
             if (wrote != null && wrote.Status == FactWriteStatus.Uncertain)
                 return new SampleAdmissionAnswer(SampleAdmissionStanding.Owed, wrote);
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       An established negative answer.
             //◆   Warrants:   Capture releases that sample's uncertain custody and the series owns its gap.
             if (frozen) _state.SettleUncertainSample();
             return new SampleAdmissionAnswer(SampleAdmissionStanding.Owed, wrote);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Owed with no Write after a contained failure.
         //◆   Warrants:   No port answer was established and the frozen original remains available for retry.
         private static SampleAdmissionAnswer Owed()
@@ -519,7 +514,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆               or settle the extent.
         //◆ Invariant:    The boundary keeps the claim through selection. An unknown append leaves the extent standing
         //◆               and a concurrent flush cannot end it prematurely.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A declined ending claim.
         //◆   Warrants:   Another caller holds the claim. This boundary ends no extent.
         private CaptureAnswer EndBoundary(CommandReference command, string key, BoundaryPhase phase,
@@ -592,10 +587,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆   Actor:      Capture.
         //◆   Do:         Use the rule's full extent and the pool's exact lendable membership. Promise before ending the
         //◆               extent.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An unresolved selection.
-        //◆   Warrants:   Membership is empty and the full request is visibly missing.
-        //◆   Excludes:   A synthesized frame or a separate gap for the same shortage.
+        //◆   Warrants:   Membership is empty and the full request is visibly missing. This shortage creates neither
+        //◆               a replacement frame nor a separate gap.
         //◆ Invariant:    Do not clip the request to capture start, the first frame or another event's coordinate.
         //◆               PRODUCT:732 requires the full request and its Missing disclosure.
         private string PromiseWindow(CommandReference command, ProtectionSpec protection, BoundaryPhase phase,
@@ -676,10 +671,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆   Actor:      Capture.
         //◆   Do:         Borrow the nearest eligible frame at or before the observed ending from the command's own
         //◆               protected span.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       No eligible frame.
-        //◆   Warrants:   No still is appended.
-        //◆   Excludes:   An invented coordinate or a separate still event.
+        //◆   Warrants:   Capture appends no still and invents no coordinate or separate event.
         private string PromiseStill(CommandReference command, ProtectionSpec protection,
             EvidenceObligation obligation, BoundaryPhase phase, ObservationTime observed, long mark, MonotonicCut cut,
             CancellationToken cancellation, ref bool appended, ref bool unknown)
@@ -782,11 +776,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆   Actor:      Capture.
         //◆   Do:         Retry the original value under its own cut, using the current caller's cancellation token.
         //◆               Keep its position and payload while unknown.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       All submissions positively refused before writing and the original cut elapsed.
-        //◆   Warrants:   The item can settle as not appended and leave a loss for retirement.
-        //◆   Excludes:   Withdrawal alone as proof of expiry.
-        //◆ Invariant:    Flush does not append the retained loss gap. Retirement uses its own live cut to append it.
+        //◆   Warrants:   The item can settle as not appended and leave a loss for retirement. Withdrawal alone does
+        //◆               not establish expiry. Flush retains the loss. Retirement appends it under its own live cut.
         private void FlushOwed(CancellationToken cancellation)
         {
             ResourceSample sample;
@@ -875,10 +868,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       OwedUnder.
-        //◆   Warrants:   The exact identity remains unsettled.
-        //◆   Excludes:   A merely full owed bound.
+        //◆   Warrants:   This exact identity remains unsettled. A full owed bound alone does not establish that.
         private bool OwedUnder(string windowId)
         {
             WindowFact owed;
@@ -897,10 +889,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return false;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       OwesMembership.
-        //◆   Warrants:   An owed window or still can still join the closure's membership.
-        //◆   Excludes:   An uncertain sample, which remains owed but does not prevent closure.
+        //◆   Warrants:   An owed window or still can still join closure membership. An uncertain sample remains owed
+        //◆               without blocking closure membership.
         //◆ Invariant:    Every membership-bearing submission was reserved before Record, so the existing owed queues
         //◆               cover the unsettled set.
         private bool OwesMembership()
@@ -917,10 +909,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆   Actor:      Capture.
         //◆   Do:         Join frame delivery, pool custody and the resource series in order before reading final losses
         //◆               or closing.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An owed source stage.
-        //◆   Warrants:   That owner can still act.
-        //◆   Excludes:   Any final snapshot, append or removal at that stage.
+        //◆   Warrants:   That owner can still act. Capture does not read or append its final loss or permit removal.
         private string JoinSources(MonotonicCut cut, CancellationToken cancellation, out FrameRetireAnswer frames,
             out SeriesStopAnswer series)
         {
@@ -945,7 +936,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆ Duty:
         //◆   Actor:      Capture.
         //◆   Do:         After joined retirement, append each observed source summary and the series' final gap once.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An empty or missing summary set.
         //◆   Warrants:   Neither produces a gap append. Empty establishes none and missing establishes no summary.
         //◆ Invariant:    A window's own frame shortage stays in that window.
@@ -1050,11 +1041,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                     || answer.Fault == RecordFault.ForeignBinding || answer.Fault == RecordFault.Capacity)));
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Missing frame loss.
         //◆   Warrants:   Every contribution was counted and has a comparable observed source. The extent is their
         //◆               observed envelope.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Unknown frame loss.
         //◆   Warrants:   Source envelope or count was unestablished. An available source envelope is retained.
         //◆               Otherwise the report keeps its receipt bracket.
@@ -1119,10 +1110,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
 
         //◆ Invariant:    Forget the extent only after the pool positively ended it. Unresolved and declined endings
         //◆               leave the extent standing.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A declined ending.
-        //◆   Warrants:   Capture still holds its extent and reports the refusal.
-        //◆   Excludes:   Release or permission to discard.
+        //◆   Warrants:   Capture still holds the extent and reports refusal. Release and discard remain unauthorized.
         private bool EndExtent(CommandReference command, string key, ProtectionStanding standing,
             ProtectionSpec protection)
         {
@@ -1164,10 +1154,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return false;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Protected from the pool's membership promise.
-        //◆   Warrants:   The entire accepted membership is protected for retention.
-        //◆   Excludes:   A partial promise or protection when a frame is no longer retained or its removal is owed.
+        //◆   Warrants:   The entire accepted membership is protected. Missing retained frames or owed removals refuse
+        //◆               the whole promise.
         private bool Promised(ImmutableArray<FrameReference> frames)
         {
             ProtectionAnswer answer = _protection.MarkPromised(frames);
@@ -1216,10 +1206,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return null;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A missing obligation array.
-        //◆   Warrants:   This activation froze no terms.
-        //◆   Excludes:   Known empty coverage.
+        //◆   Warrants:   This activation froze no terms. Missing obligations do not establish empty coverage.
         private ImmutableArray<EvidenceObligation> Obligations()
         {
             ActivationSnapshot activation = _state.Activation;
@@ -1266,10 +1255,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return _stream.ReadAdmitted(_state.Activation.Binding);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Committed or Existing for the exact retry.
-        //◆   Warrants:   The append landed durably.
-        //◆   Excludes:   A promise from any unestablished reply.
+        //◆   Warrants:   The append landed durably. An unestablished reply cannot authorize a promise.
         private static bool Landed(FactWriteAnswer wrote)
         {
             if (wrote == null) return false;
@@ -1281,7 +1269,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return wrote == null ? RecordFault.Unestablished : wrote.Fault;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A Busy refusal.
         //◆   Warrants:   The other Evidence operation held the slot and this call wrote nothing.
         //◆ Duty:
@@ -1292,10 +1280,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return wrote != null && wrote.Status == FactWriteStatus.Refused && Fault(wrote) == RecordFault.Busy;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An established unwritten reply.
-        //◆   Warrants:   This submission wrote nothing.
-        //◆   Excludes:   A landed, uncertain, unanswered or thrown submission.
+        //◆   Warrants:   This submission wrote nothing. A landed, uncertain, unanswered or thrown submission cannot
+        //◆               establish that result.
         private static bool Unwritten(FactWriteAnswer wrote)
         {
             return !Landed(wrote) && (wrote == null || wrote.Status != FactWriteStatus.Uncertain);
@@ -1331,10 +1319,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return new CaptureAnswer(CaptureStanding.Started, null, RecordFault.None, reason);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Unended.
-        //◆   Warrants:   The pool declined the end and both owners retain the extent.
-        //◆   Excludes:   Release or deletion.
+        //◆   Warrants:   The pool declined the end. Both owners retain the extent and deletion remains unauthorized.
         private static CaptureAnswer Unended()
         {
             return new CaptureAnswer(CaptureStanding.Degraded, null, RecordFault.Unestablished,
@@ -1355,10 +1342,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆   Actor:      Capture.
         //◆   Do:         Contain the two known operational storage exceptions as IoFailure degradation under REQ-047.
         //◆               Keep an unknown pending value and extent for exact retry.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Contained degradation.
-        //◆   Warrants:   The original append outcome remains unknown.
-        //◆   Excludes:   Success, absence, a caller or configuration defect, or a fatal condition.
+        //◆   Warrants:   The original append outcome remains unknown. Caller defects, configuration defects and fatal
+        //◆               conditions are outside this operational fault containment.
         private static CaptureAnswer Contained()
         {
             return new CaptureAnswer(CaptureStanding.Degraded, null, RecordFault.IoFailure,

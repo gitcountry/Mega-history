@@ -12,10 +12,10 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
     {
         private const string Digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A literal comparison with the approved representation rule identifier.
         //◆   Warrants:   A change to the published identifier fails this test.
-        //◆   Excludes:   A rule behavior change that keeps the same identifier.
+        //◆   LeavesOpen: A rule behavior change that keeps the same identifier.
         [Fact]
         public void RepresentationRules_DeclaresTheApprovedIdentity()
         {

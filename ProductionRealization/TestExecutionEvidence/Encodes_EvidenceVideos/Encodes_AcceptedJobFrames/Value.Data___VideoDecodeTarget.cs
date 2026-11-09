@@ -16,21 +16,19 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         internal string JobId { get; }
         internal string AttemptId { get; }
         internal VideoFileLocation Location { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A Scratch locator.
         //◆   Warrants:   An absolute path strictly below the scratch root, taken from the accepted job's retained
         //◆               EncodeJob.ScratchLocator and reused on retry.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A PublishedOutput locator.
-        //◆   Warrants:   An execution-relative path under the configured source root and the lowercased execution
-        //◆               folder.
-        //◆   Excludes:   Absolute, drive-relative, rooted-relative, stream and traversal forms, and resolution against
-        //◆               the process current directory.
-        //◆ Meaning:
+        //◆   Warrants:   The required form is relative to the lowercased execution folder under the configured root.
+        //◆               Absolute, drive-relative, rooted-relative, stream and traversal forms are refused.
+        //◆               The process current directory is never used to resolve this locator.
+        //◆ BoundInference:
         //◆   From:       The job and attempt named in the target.
         //◆   Warrants:   Identity of the retained verification.
-        //◆   Excludes:   Historical authorship. The accepting protocol and publication or recovery owner select the
-        //◆               right candidate.
+        //◆   LeavesOpen: Who originally produced the named bytes.
         internal string Locator { get; }
     }
 }

@@ -18,14 +18,14 @@ using Xunit;
 namespace Mega.Tests.CooperationGuarantees
 {
     //◆ Scope:
-    //◆   Owns:       Recovery acquires the departed producer’s real record, folds the accepted pair and persists Job
-    //◆               rows from the production window union.
-    //◆   Excludes:   Rebuild-only cases stop at a named Pending obligation without media or publication.
+    //◆   Covers:     The later writer acquires the departed producer's record, folds the accepted pair and persists
+    //◆               Job rows from the production window union. Rebuild alone returns a named Pending obligation.
+    //◆   Excludes:   Media and publication from the rebuild-only cases.
     //◆ Scope:
-    //◆   Owns:       Publishing cases use real Record, union, assessor, WorkFiles and no-replace publication with
+    //◆   Covers:     Publishing cases use real Record, union, assessor, WorkFiles and no-replace publication with
     //◆               controlled scratch bytes.
-    //◆   Excludes:   Encoder, qualification, native retirements and host readings are controlled. These cases do not
-    //◆               certify media.
+    //◆   Excludes:   Native encode, qualification, native retirements and measured host readings. Those ports are
+    //◆               controlled.
     public sealed class RecoveryRebuildsRecordJobsCooperationTest
     {
         private const string WindowId = "window-recovered-1";
@@ -105,7 +105,7 @@ namespace Mega.Tests.CooperationGuarantees
             });
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Fixture declaration.
         //◇   Fact:       The prior producer is absent. The record and takeover remain real.
         [Fact]
@@ -294,8 +294,8 @@ namespace Mega.Tests.CooperationGuarantees
             });
         }
 
-        //◆ Invariant:    Recovery passes the real contained scratch locator to the controlled producer, publishes its
-        //◆               bytes without replacement, and records the artifact before Completed.
+        //◆ Scope:        Recovery gives the controlled producer a contained scratch locator, publishes without
+        //◆               replacement and binds Completed to the accepted artifact.
         [Fact]
         public void Recovery_EncodesAndPublishesItsOwnJob_ThroughTheRealRecordAndFiles()
         {
@@ -335,7 +335,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(0, encoder.Verifications);
                 Assert.Single(PersistedProgress(course, facts));
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The persisted finalization.
                 //◆   Warrants:   The real assessor did not establish Complete, and the seal binds the exact assessed
                 //◆               Evidence extent.
@@ -345,7 +345,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.NotEqual(EvidenceCompleteness.Complete, settled.Finalized.Completeness);
                 Assert.Equal(settled.Evidence.End, settled.Finalized.Evidence.End);
                 Assert.Equal(settled.Evidence.ChainDigest, settled.Finalized.Evidence.ChainDigest);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Public read at the configured destination with the original execution binding.
                 //◆   Warrants:   The copied pair stands at the sealed boundary.
                 SourceRead received = facts.Read.ReadSources(new StorageRoot(course.PublicationRoot),
@@ -387,7 +387,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.True(File.Exists(carried),
                     "the sealed namespace must carry the payload its own pair names: " + carried);
                 Assert.Equal(produced.Sha256, ControlledEncoder.Binding(File.ReadAllBytes(carried)).Sha256);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Only the sealed namespace under the configured parent.
                 //◆   Warrants:   No stage shell remains.
                 Assert.Equal(new[] { course.Binding.ExecutionId.ToLowerInvariant() },
@@ -430,10 +430,10 @@ namespace Mega.Tests.CooperationGuarantees
                             "held pass " + pass + " answered " + answer.Status + "/" + Pending(answer)
                                 + " while this execution's own input reclamation was owed; its reason is "
                                 + (answer.Reason == null ? "absent" : "\"" + answer.Reason + "\""));
-                        //◆ Meaning:
+                        //◆ BoundInference:
                         //◆   From:       The controlled verification count after folding completion.
                         //◆   Warrants:   Recovery reached output confirmation for eligible reclamation.
-                        //◆   Excludes:   The count does not witness a native deletion submission or refusal.
+                        //◆   LeavesOpen: Whether a native deletion was submitted or refused.
                         if (encoder.Verifications == 0) continue;
                         completion = Assert.Single(PersistedProgress(course, facts));
                         Assert.Equal(JobStanding.Completed, completion.Standing);
@@ -474,7 +474,7 @@ namespace Mega.Tests.CooperationGuarantees
                     }
                     Assert.Equal(ReconcileStatus.Settled, reached);
 
-                    //◆ Meaning:
+                    //◆ BoundInference:
                     //◆   From:       One Absent row naming the completed job and held path, with that exact file gone.
                     //◆   Warrants:   The later pass reclaimed the input after the fixture released it.
                     InputAbsence established = Assert.Single(PersistedAbsences(course, facts));
@@ -633,7 +633,7 @@ namespace Mega.Tests.CooperationGuarantees
             });
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Derive the execution-relative locator from the public record binding.
         //◇   Because:    The production locator helper is internal.
         private static FrameReference Eligible(ReadSelectionRecordCourse course, out string locator)

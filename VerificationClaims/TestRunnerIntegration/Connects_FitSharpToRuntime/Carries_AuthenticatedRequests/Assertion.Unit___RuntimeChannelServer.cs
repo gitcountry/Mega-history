@@ -397,7 +397,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(1, h.Connection.Notified);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold dispatch past its full budget on the run-control rendezvous and move the case clock.
         //◇   Because:    A receipt-stamped write cut would already be spent. Assert a fresh delivery cut while keeping
         //◇               the dispatch cut and first-answer ownership. No sleep or native timing is needed.
@@ -499,7 +499,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         [Fact]
         public void AReplyWhoseWholeFrameExceedsMaxFrameBytes_IsNeverQueuedAnswered_ThoughItsPayloadFitsTheCeiling()
         {
-            //◇ Assumption:
+            //◇ CiteReliedOnFact:
             //◇   Source:     Literal reply-size arithmetic.
             //◇   Fact:       23 payload bytes plus twice the message's UTF-16 units and 13 envelope bytes for ID r2.
             var fits = new LineAnswer(LineStatus.Unestablished, new string('m', 32), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
@@ -523,7 +523,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(1, beyond.Connection.Notified);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use the last admitted reply and the next UTF-16 unit at the published frame bound.
         //◇   Because:    32,750 units fill the frame. The next unit costs two bytes and still fits the payload codec,
         //◇               isolating the whole-envelope refusal.
@@ -637,7 +637,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             }
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Hand-written envelope.
         //◇   Fact:       Undelivered (5), ID r2, absent payload (-1).
         private static readonly byte[] UndeliveredR2 = { 0x05, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x32, 0x00, 0xFF, 0xFF, 0xFF, 0xFF };
@@ -651,13 +651,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             var run = new ScriptedRunControl();
             var server = new RuntimeChannelServer(run, new ScriptedObservation(), host, requests, new RunnerConnection(host, requests, 100, clock), new PayloadCodec(100), 100, "endpoint-1", ExchangeBudget, clock);
             Assert.Equal(ServeAnswer.Serving, server.StartServing(new ServeRequest(Peer, "digest-1"), CancellationToken.None));
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Use the literal timeout-free Execute to reach the reply side.
             //◇   Because:    85 payload bytes and a 13-byte envelope total 98, below the 100-byte cap. The 93-byte
             //◇               timeout-bearing payload would fail at 106 before transport.
             Assert.Equal(85, PayloadVectors.ExecuteNoTimeout.Length);
             Assert.True(85 + (9 + 2 * 2) <= 100);
-            //◇ Assumption:
+            //◇ CiteReliedOnFact:
             //◇   Source:     Literal reply-size arithmetic.
             //◇   Fact:       23 payload bytes plus 13 for the envelope and 64 for 32 UTF-16 units total 100. One more
             //◇               unit exceeds the bound by two.
@@ -761,7 +761,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         }
 
         //◆ Scope:
-        //◆   Owns:       A substituted connection opening a request and invoking the captured onRequest on the case
+        //◆   Covers:     A substituted connection opening a request and invoking the captured onRequest on the case
         //◆               thread.
         //◆   Excludes:   A native reader or pipe.
         private sealed class Harness

@@ -14,7 +14,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◆               Answered, OverBound and Undelivered only. Require absent payload for Undelivered, including
     //◆               refusal of an empty payload.
     //◆ Scope:
-    //◆   Owns:       Envelope framing and direction-specific tags.
+    //◆   Covers:     Envelope framing and direction-specific tags.
     //◆   Excludes:   Typed payload interpretation.
     internal static class ChannelEnvelope
     {
@@ -80,9 +80,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return ImmutableArray.Create(bytes);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The offset result.
-        //◆   Warrants:   A valid envelope yields its payload-count offset. -1 means malformed.
+        //◆   Warrants:   A nonnegative result locates the payload count. -1 rejects the envelope.
         private static int PayloadAt(byte[] bytes)
         {
             if (bytes == null || bytes.Length < HeadBytes) return -1;

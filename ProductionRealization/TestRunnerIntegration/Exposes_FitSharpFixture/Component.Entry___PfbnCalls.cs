@@ -10,18 +10,17 @@ using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
 namespace Mega.Automation.RunnerIntegration
 {
     //◆ Scope:
-    //◆   Owns:       The measured company spellings on the same fixture, row port, budgets, bootstrap, session and host
+    //◆   Covers:     The measured company spellings on the same fixture, row port, budgets, bootstrap, session and host
     //◆               as packed rows.
     //◆   Excludes:   Commissioned PFBN compatibility or any unlisted member, overload or argument form.
     public sealed partial class Mega
     {
         private const string PfbnRefused = "Mega PFBN row refused: ";
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The zero row index supplied by a direct PFBN call.
-        //◆   Warrants:   This is the index within that one call. Page and group are absent. Each channel request and
-        //◆               admitted sequence has its own identity.
-        //◆   Excludes:   A FitNesse page coordinate, call ordinal or execution identity. An exact request-ID re-ask
-        //◆               retains its existing idempotency.
+        //◆   Warrants:   Zero is the row index in that call. It carries no page, group, call ordinal or execution ID.
+        //◆               Channel IDs and admitted sequences are separate. The line owner re-drives or reuses only a
+        //◆               retained request with the same binding, ID and meaning.
         private const int UnnumberedRow = 0;
         private const string SupportedConstructionBrowser = "chromenogui";
         private const string UnsupportedConstructionBrowser = "Mega construction refused: only " + SupportedConstructionBrowser + " is supported, not ";
@@ -97,9 +96,9 @@ namespace Mega.Automation.RunnerIntegration
         }
 
         //◆ Scope:
-        //◆   Owns:       Ending the active UI session.
+        //◆   Covers:     Ending the active UI session.
         //◆   Excludes:   Ending the execution, which is explicit through EndExecution.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Report command timings through the record.
         //◇   Because:    The PFBN Close method carries no legacy elapsed-time return.
         public void Close()
@@ -108,7 +107,7 @@ namespace Mega.Automation.RunnerIntegration
         }
 
         //◆ Scope:
-        //◆   Owns:       The three exact dropdown click spellings, each with one raw value.
+        //◆   Covers:     The three exact dropdown click spellings, each with one raw value.
         //◆   Excludes:   Index, multi-value and double-click forms. The vocabulary owns target mapping and validation.
         public void HDropDownClickOnValue(string value)
         {
@@ -202,7 +201,7 @@ namespace Mega.Automation.RunnerIntegration
             if (answer.Status != ScriptRowStatus.Passed) throw new ArgumentException(answer.Message);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A typed Passed or Neutral wait answer.
         //◆   Warrants:   The wait returns normally. Every other status throws. The shared fixture row latch still
         //◆               governs subsequent dispatch.
@@ -220,12 +219,12 @@ namespace Mega.Automation.RunnerIntegration
                 CancellationToken.None);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A Passed property read for one element selected by CSS.
         //◆   Warrants:   Return the exact observed value, including empty text, or null for an unset DOM attribute.
         //◆               textContent, value and childElementCount select their named reads. Other spellings select
         //◆               exact DOM attribute names.
-        //◆   Excludes:   A verdict on Slim's later comparison or a value for an unestablished read.
+        //◆   LeavesOpen: Slim's later comparison verdict.
         //◆ Duty:
         //◆   Actor:      PFBN entry.
         //◆   Do:         Throw the row's message for an unsuccessful read. Apply the shared endpoint's continuation and
@@ -274,11 +273,11 @@ namespace Mega.Automation.RunnerIntegration
         }
 
         //◆ Scope:
-        //◆   Owns:       One named property of the CSS-selected element and a literal expected value. Equals, Contains,
+        //◆   Covers:     One named property of the CSS-selected element and a literal expected value. Equals, Contains,
         //◆               StartsWith and ASCII EqualsIgnoreCase assert their comparisons. NotEquals and NotContains
         //◆               assert the corresponding inverse.
         //◆   Excludes:   Pattern syntax. A substituted runtime symbol arrives as literal text.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A typed verification row answer.
         //◆   Warrants:   Passed returns true and a settled continuing failure returns false. A stopped, refused,
         //◆               expired or unestablished row throws its own message.

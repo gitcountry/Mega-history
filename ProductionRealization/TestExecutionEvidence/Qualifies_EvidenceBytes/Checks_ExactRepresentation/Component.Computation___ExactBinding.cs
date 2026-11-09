@@ -8,11 +8,11 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
 {
     internal static class ExactBinding
     {
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A complete read within the request ceiling.
         //◆   Warrants:   Null means its reported length and lowercase-hex SHA-256 match the producer binding.
-        //◆   Excludes:   A representation or decodability verdict.
-        //◇ Reason:
+        //◆   LeavesOpen: Whether the bytes meet the representation rule or can be decoded.
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Classify the read before checking the bound and digest.
         //◇   Because:    A missing or inconsistent read is Unavailable. Changed remains retryable without a
         //◇               representation defect.

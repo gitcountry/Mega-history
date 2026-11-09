@@ -11,7 +11,7 @@ using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sample
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Samples_MachineAndOwnProcessResources
 {
     //◆ Scope:
-    //◆   Owns:       Controlled admission and a held call after its priority decision.
+    //◆   Covers:     Controlled admission and a held call after its priority decision.
     //◆   Excludes:   Real exclusion, flush or durability, which belong to Record.
     internal sealed class ControlledSampleAdmission : ISampleAdmission
     {
@@ -40,7 +40,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal void Script(SampleAdmissionAnswer answer) { lock (_custody) { _answers.Add(answer); } }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A successful bounded rendezvous wait.
         //◆   Warrants:   The held offer actually entered Admit.
         internal bool WaitUntilHolding(TimeSpan bound) { return _reached.Wait(bound); }

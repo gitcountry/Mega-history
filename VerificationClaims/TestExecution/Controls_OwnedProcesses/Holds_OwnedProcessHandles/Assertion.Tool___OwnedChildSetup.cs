@@ -10,7 +10,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 {
     public sealed class OwnedChildSetupToolTest
     {
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold an actual file open without delete sharing.
         //◇   Because:    A file this test holds open without delete sharing makes the root's removal fail for real; the
         //◇               refusal is reported and the root stays. Once the file is closed, the same Dispose completes

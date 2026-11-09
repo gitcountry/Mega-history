@@ -36,10 +36,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆               framing and native storage. Release the reservation only when nothing was submitted.
         //◆ Invariant:    A whole admitted offer stays active through framing, eviction, native write and settlement,
         //◆               ending in a guaranteed finally.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Accepted.
         //◆   Warrants:   Promised frame retention is established.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       OverBound, Closed or Unavailable.
         //◆   Warrants:   OverBound is this pool's capacity or declared-bound refusal. Closed means admission ended.
         //◆               Unavailable leaves retention unestablished, including framing refusal, a duplicate mark or
@@ -122,13 +122,13 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
 
         //◆ Invariant:    One bounded active extent per authored command protects all comparable represented sample
         //◆               points it covers, including later frames.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Refused protection.
         //◆   Warrants:   Nothing new is held and existing protection is unchanged. Refusal includes a duplicate,
         //◆               missing or unrepresentable extent, or a frozen duration or count limit.
         //◆ Scope:
-        //◆   Owns:       Check the frozen total duration ceiling.
-        //◆   Excludes:   Line timeout arithmetic belongs to the window rule.
+        //◆   Covers:     The frozen total duration ceiling.
+        //◆   Excludes:   Line timeout arithmetic, owned by the window rule.
         public ProtectionAnswer Protect(CommandReference command, ProtectionSpec protection)
         {
             string key = Key(command);
@@ -154,7 +154,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆               reference and charge. Omitting a frame changes neither standing protection nor unknown
         //◆               acceptance.
         //◆ Scope:
-        //◆   Owns:       The exact accepted physical membership.
+        //◆   Covers:     The exact accepted physical membership.
         //◆   Excludes:   Window or still identity stays with its record.
         public ProtectionAnswer MarkPromised(ImmutableArray<FrameReference> acceptedFrames)
         {
@@ -203,7 +203,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆ Precondition:
         //◆   Requires:   Establish the frame promise before declaring the extent Selected.
         //◆   By:         The caller.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An extent ending.
         //◆   Warrants:   Unresolved preserves protection. Released and Selected are positive endings that free
         //◆               unpromised frames. An absent extent or a non-ending standing is Refused.
@@ -226,12 +226,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆ Invariant:    Borrow retained frames up to the frozen admission mark in admission order and the window's own
         //◆               clock domain. Before native custody ends, a frame needs an accepted promise or standing
         //◆               protection.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The selection before retirement.
         //◆   Warrants:   A narrower standing extent yields its available membership and declares uncovered portions
         //◆               missing. With no standing coverage, or an invalid request, absent mark, unstarted pool or
         //◆               ended cut, Unresolved establishes neither frames nor extents.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Selection after actual retirement.
         //◆   Warrants:   The final stable membership can be read without a command or protection.
         //◆ Duty:
@@ -264,7 +264,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆               after those offers end. Report Retired only after the native owner also establishes its end.
         //◆ Invariant:    Finish joins nothing. An expired cut or withdrawal bounds observation without discarding
         //◆               active custody.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep the native owner available while an admitted offer acts.
         //◇   Because:    A normal retirement request cannot make its unfinished write look like a storage refusal.
         public CaptureAnswer Finish(MonotonicCut cut, CancellationToken cancellation)
@@ -305,7 +305,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆               free the charge only on established absence.
         //◆ Invariant:    Room-making is bounded by evictable frames. Retry occurs only on a later offer needing room,
         //◆               without whole-folder enumeration.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The reservation answer.
         //◆   Warrants:   Accepted holds the charge. Duplicate admission or unestablished removal is Unavailable. No
         //◆               evictable frame is OverBound. Closed admission is Closed.
@@ -320,7 +320,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 CaptureAnswer removed = _files.Remove(binding, evicting, cut, CancellationToken.None);
                 bool established = removed != null && removed.Standing == CaptureStanding.Retired;
                 _state.SettleEviction(evicting, established);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       A native removal refused because custody already retired.
                 //◆   Warrants:   The pool is Closed and no loss is tallied. Other unestablished removals keep their
                 //◆               charge.
@@ -330,12 +330,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return SinkAnswer.Accepted;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The declared missing extents.
-        //◆   Warrants:   No selection misses the whole request. Otherwise report uncovered prefix and suffix, including
+        //◆   Warrants:   Empty selection marks the whole request missing. Otherwise report uncovered ends, including
         //◆               a suffix omitted by the frame limit.
-        //◆   Excludes:   An inference that frames were never admitted or that bytes are absent.
-        //◇ Reason:
+        //◆   LeavesOpen: Whether any unborrowable frame was admitted or remains on disk.
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Exclude retained frames that the selection cannot safely borrow.
         //◇   Because:    An unprotected unpromised frame can be reclaimed before Record accepts it.
         private static ImmutableArray<MissingExtent> Missing(WindowDecision window,

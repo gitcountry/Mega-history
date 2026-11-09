@@ -12,7 +12,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //◆               elapsed before withdrawal. The supplied-clock Delay retains no timer after return.
     internal sealed class RetryPause : IRetryPause
     {
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Pace each permitted re-ask.
         //◇   Because:    An immediate retryable answer costs one exchange per interval and completed release or startup
         //◇               is observed promptly.

@@ -14,9 +14,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 {
     internal static class ReviewFacts
     {
-        //◇ Assumption:
-        //◇   Source:     The product protected-window bound.
-        //◇   Fact:       A single window can carry more frames than one requested review page.
+        //◇ CiteReliedOnFact:
+        //◇   Source:     BuildVerification/evidence.settings.default (max-frames-per-window).
+        //◇   Fact:       One 404-frame window can exceed the requested review page.
         internal const int MaximumFramesPerWindow = 404;
 
         internal static StorageRoot Root() { return new StorageRoot("C:/MW/t/rs32/read-root"); }
@@ -87,7 +87,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return new RecordedCommand(sequence, CommandFactKind.Activation, snapshot, null, null, null, null, null, null, null, null);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A recorded activation with no settings.
         //◆   Warrants:   The frozen allowance is unknown, even though the activation exists.
         internal static RecordedCommand ActivationWithoutSettings(long sequence)
@@ -97,7 +97,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return new RecordedCommand(sequence, CommandFactKind.Activation, snapshot, null, null, null, null, null, null, null, null);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Give the result and admission different observation ticks, with an explicit absent-time
         //◇               option.
         //◇   Because:    A trigger that borrows the admission time must be distinguishable.

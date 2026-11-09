@@ -10,10 +10,10 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
 {
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       A calibrated native timing exercise on the current host.
     //◆   Warrants:   The timing cases observe outcomes through the decoder's answers.
-    //◆   Excludes:   A native call in flight at expiry, a queued-before-start expiry or an unsuccessful native release.
+    //◆   LeavesOpen: A native call in flight at expiry, a queued-before-start expiry or an unsuccessful native release.
     public sealed class DecodedImageUnitTest
     {
         private static readonly TimeSpan Ample = TimeSpan.FromSeconds(30);
@@ -74,10 +74,10 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A JPEG with its start and end markers intact and the latter part of its scan zeroed.
         //◆   Warrants:   GDI+ can report Decoded with dimensions despite damaged scan data.
-        //◆   Excludes:   Scan integrity.
+        //◆   LeavesOpen: Scan integrity.
         [Fact]
         public void Decode_AnswersDecoded_ForCorruptScanDataInsideAnIntactFrame()
         {
@@ -118,7 +118,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Repeated retirement requests to the same healthy started decoder, before and after an observed
         //◆               join.
         //◆   Warrants:   Each request answers from its own cut and token even when the previous join is established.
@@ -178,10 +178,10 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.True(answered < measured, "Unfinished came after " + answered.TotalMilliseconds + " ms, not before the " + measured.TotalMilliseconds + " ms decode");
             Assert.Equal(ImageDecodeStatus.Busy, decoder.Decode(ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       A retirement request with a cancelled token.
             //◆   Warrants:   Caller withdrawal can produce Owed.
-            //◆   Excludes:   Whether the earlier decode still held the slot when retirement returned.
+            //◆   LeavesOpen: Whether the earlier decode still held the slot when retirement returned.
             using (var withdrawn = new CancellationTokenSource())
             {
                 withdrawn.Cancel();
@@ -243,7 +243,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Try larger images up to the declared ceiling and use the first adequate warm decode.
         //◇   Because:    The timing cases need a measured margin within a fixed stimulus size limit.
         private static readonly int[][] StallSizes = { new[] { 8000, 5000 }, new[] { 10000, 6400 }, new[] { 12000, 7680 } };
@@ -263,7 +263,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             return TimeSpan.Zero;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Time one warm decode on a separate decoder.
         //◇   Because:    The measured decode excludes the first call's platform startup.
         private static TimeSpan Calibrate(byte[] stall)

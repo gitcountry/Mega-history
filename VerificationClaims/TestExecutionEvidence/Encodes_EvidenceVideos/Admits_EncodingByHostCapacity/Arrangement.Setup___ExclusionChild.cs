@@ -66,7 +66,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_Encodin
         }
 
         //◆ Scope:
-        //◆   Owns:       Publish idle and keep inherited handles until ordered to exit.
+        //◆   Covers:     Publish idle and keep inherited handles until ordered to exit.
         //◆   Excludes:   Acquiring an exclusion hold in this child.
         private static int Idle(string control)
         {
@@ -97,7 +97,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_Encodin
         internal static string ReleasedFile(string control) { return Path.Combine(control, "released.txt"); }
         internal static string ExitOrder(string control) { return Path.Combine(control, "exit.order"); }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Share the control-file read and retry sharing failure for up to one second.
         //◇   Because:    A scanner can briefly hold a newly renamed control file.
         internal static string ReadControl(string path)
@@ -166,7 +166,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_Encodin
         private int _pid;
         private long _created;
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Launch the original bound WinExe.
         //◇   Because:    A file-only child needs no console-helper lifetime.
         internal ExclusionChildRunSetup(string directory, string scope, string control)
@@ -185,7 +185,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_Encodin
             _launcher.Start();
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A true acquisition observation.
         //◆   Warrants:   The child published held with its exact identity. Refusal, early exit or missing readiness
         //◆               gives false.
@@ -209,7 +209,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_Encodin
             return false;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A successful release order.
         //◆   Warrants:   The child published released after its own release.
         internal bool RequestRelease()
@@ -226,7 +226,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_Encodin
             return false;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The live check succeeds.
         //◆   Warrants:   The child with the published pid and creation time is still running.
         internal bool ChildAlive()

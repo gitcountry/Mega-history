@@ -19,11 +19,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         private static readonly ProcessRef Host = new ProcessRef(4242, new DateTimeOffset(2026, 10, 25, 12, 0, 0, TimeSpan.Zero), null);
         private static readonly ChannelBinding Binding = new ChannelBinding(new LaunchBootstrap("pipe-c5-client", "credential-c5", "digest-c5"), Host);
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Hand-written matching reply.
         //◇   Fact:       Answered (0), ID r1, payload 10 20.
         private static readonly byte[] AnsweredR1 = { 0x00, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x31, 0x00, 0x02, 0x00, 0x00, 0x00, 0x10, 0x20 };
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Hand-written different-ID reply.
         //◇   Fact:       Answered (0), ID r0, payload 99. This case supplies it as a prior request's answer.
         private static readonly byte[] AnsweredR0 = { 0x00, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x30, 0x00, 0x01, 0x00, 0x00, 0x00, 0x99 };
@@ -98,7 +98,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(new byte[] { 0x10, 0x20 }, reply.Payload.ToArray());
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Hand-written reply.
         //◇   Fact:       Undelivered (5), ID r1, absent payload (-1).
         [Fact]
@@ -130,7 +130,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Single(transport.Written);
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Hand-written request.
         //◇   Fact:       Retire (5), ID r9, absent payload (-1).
         private static readonly byte[] RetireR9 = { 0x05, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x39, 0x00, 0xFF, 0xFF, 0xFF, 0xFF };
@@ -187,9 +187,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Single(transport.Written);
         }
 
-        //◇ Assumption:
-        //◇   Source:     Hand-written Busy reply.
-        //◇   Fact:       OverBound (2), ID r1, empty payload.
         [Fact]
         public void Send_InOneClient_APostWriteOverBoundReadEndsTheChannel_SoALaterRetireFrameWritesNothing()
         {
@@ -212,6 +209,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(2, healthy.Written.Length);
         }
 
+        //◇ CiteReliedOnFact:
+        //◇   Source:     Hand-written Busy reply.
+        //◇   Fact:       OverBound (2), ID r1, empty payload.
         [Fact]
         public void Send_ReturnsADecodedHostBusyAsOverBound_AndLaterSendsStillWork()
         {
@@ -227,7 +227,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(2, transport.Written.Length);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use exact whole-frame twins with a two-unit ID and 13 bytes of envelope.
         //◇   Because:    65,523 payload bytes fill the bound. 65,524 exceed it by one, so the refusal writes and reads
         //◇               nothing and leaves the next exchange usable.
@@ -309,7 +309,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Single(transport.Written);
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Hand-written malformed host reply.
         //◇   Fact:       Expired (3), ID r1, empty payload. Only the client may produce this tag as a local status.
         [Fact]

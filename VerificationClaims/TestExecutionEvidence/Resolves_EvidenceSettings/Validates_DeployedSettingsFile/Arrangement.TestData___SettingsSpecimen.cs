@@ -7,7 +7,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
 {
     internal static class SettingsSpecimen
     {
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use distinct numeric values in the complete profile.
         //◇   Because:    Swapping field wiring then fails the literal expectation.
         internal static readonly string[] Typical =
@@ -44,7 +44,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             "end",
         };
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use the lowest supported values and omit cadence.
         //◇   Because:    The specimen exercises both numeric boundaries and the one permitted default.
         internal static readonly string[] Minimal =
@@ -76,7 +76,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             "end",
         };
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Compute digest literals outside the parser.
         //◇   Because:    The expected digest must not share the reader’s mistakes.
         internal const string TypicalLfDigest = "19a4030927d5e4a079763e03c91161892a53ac27dcdedc37b9a313a4562f1f26";

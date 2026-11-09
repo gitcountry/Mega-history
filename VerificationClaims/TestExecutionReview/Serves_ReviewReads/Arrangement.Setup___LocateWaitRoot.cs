@@ -51,7 +51,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             Directory.CreateDirectory(Path.Combine(this.owned, executionId));
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The returned content binding.
         //◆   Warrants:   Its length and SHA-256 come from the payload actually written. A mismatch case must alter its
         //◆               claimed binding separately.

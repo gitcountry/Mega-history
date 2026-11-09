@@ -136,7 +136,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     if (opening != null && opening.Key == key) { work = opening; break; }
                     if (_tornDown || _retiring || opening != null)
                         return new EncodeOutcome(Before(cut, cancellation, EncodeStatus.Busy), full, null, null, null);
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Return the same live session on an exact retry without submitting a new opening.
                     //◇   Because:    A second writer could truncate the file the original session owns.
                     if (_live != null)
@@ -148,7 +148,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                         session = _live;
                         return new EncodeOutcome(EncodeStatus.Started, _live.Path, null, null, null);
                     }
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Reserve an undelivered answer even against a new Begin for the same key.
                     //◇   Because:    An undelivered terminal answer can describe bytes already released by its session.
                     //◇               Another opening could truncate those bytes before delivery.
@@ -218,7 +218,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 fact == null ? null : fact.NativeCall, fact == null ? (int?)null : fact.NativeHResult);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A decode that stops at its own cut or whose delivery misses that cut.
         //◆   Warrants:   Unfinished without a binding or other content verdict on the answer. Any established binding
         //◆               stays with the exact internal verification.
@@ -272,11 +272,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return DecodeBackStatus.Busy;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Removed or AlreadyAbsent from scratch cleanup.
         //◆   Warrants:   The file is absent at the scoped locator. Removed establishes absence after a delete
         //◆               request. AlreadyAbsent establishes absence before any delete request.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Remaining or RemovalUnconfirmed.
         //◆   Warrants:   Remaining means held native work or refusal prevents removal. RemovalUnconfirmed means no
         //◆               native holder was found and absence was not established.
@@ -309,10 +309,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆   Actor:      The scratch-root preparer.
         //◆   Do:         Require a full path and an established not-found observation before the nonrecursive
         //◆               CreateDirectoryW. A failed probe stays unknown.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       PrepareScratchRoot returns.
         //◆   Warrants:   The caller-side preparation ended without Media Foundation work.
-        //◆   Excludes:   A readable volume, which the following disk sample must establish.
+        //◆   LeavesOpen: Whether the volume is readable. The following disk sample must establish that.
         public void PrepareScratchRoot(MonotonicCut cut, CancellationToken cancellation)
         {
             if (string.IsNullOrEmpty(_scratchRoot) || !Path.IsPathRooted(_scratchRoot) || !Admitted(cut, cancellation)) return;
@@ -330,7 +330,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Absent succeeds.
         //◆   Warrants:   File or directory not found. Other query failures escape.
         private static bool Absent(string path)
@@ -451,7 +451,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         }
 
         //◆ Scope:        Submit one native body to the owner and wait on the caller's own cut.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The caller's wait lapses after submission.
         //◆   Warrants:   Unfinished while its exact operation may still act or retain delivery.
         private object Run(string key, EncodeJob job, string path, MonotonicCut cut, CancellationToken cancellation,
@@ -599,7 +599,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     if (failure != null && ReferenceEquals(_opening, work) && _openingOwner.HasResources) _retiring = true;
                     if (failure != null && (DecodeResourcesOwned || (_live != null && _live.CleanupUncertain))) _retiring = true;
                     work.Done = true; _acting = null;
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Publish Done and the retained result and clear the acting slot under one gate.
                     //◇   Because:    A gap with neither the acting work nor its exact completed answer would admit a
                     //◇               duplicate or unrelated operation.
@@ -683,7 +683,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return text.ToString();
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Frame key parts by length before content.
         //◇   Because:    A part's own separators cannot spell another part boundary.
         private static void Framed(StringBuilder text, string part)
@@ -806,11 +806,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
         //◆ Invariant:    One read handle denies write and delete from the first hashed byte through container parsing
         //◆               and native counting. The retained digest, box scan and reader resume on those held bytes.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A contradiction from the file's own boxes.
         //◆   Warrants:   A content verdict. Native or managed read, materialization and resource failures instead
         //◆               report Unavailable with the observed cause.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A refused open under a competing writer.
         //◆   Warrants:   Managed file I/O unavailability with the actual operation and HResult. No binding, count or
         //◆               retained read follows.
@@ -841,7 +841,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 _decodeHash.TransformFinalBlock(chunk, 0, 0);
                 _decodeBinding = new ContentBinding(_decodeLength, HexText.Of(_decodeHash.Hash));
             }
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Bound sample expansion by the held file length as well as the requested count plus one.
             //◇   Because:    Every valid sample occupies at least one byte.
             long bounded = expectedFrames < 0 ? 1 : (long)expectedFrames + 1;
@@ -1073,7 +1073,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             internal bool CleanupUncertain { get { return _cleanupFailures.Count != 0; } }
             internal bool HasResources { get { return CleanupUncertain || _writer != null || _surface != null || _openingInput != null || _openingOutput != null || _openingAttributes != null || _sample != null || _buffer != null || _frameImage != null || _frameStream != null || _frameGraphics != null || _frameLock != null; } }
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       A slice answer.
             //◆   Warrants:   FramesWritten is cumulative for the session. A refusal carries only already established
             //◆               progress. Late delivery leaves its effects with the exact session.
@@ -1162,7 +1162,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     Native.Check(_openingInput.SetUINT32(ref stride, video.Width), "SetUINT32(stride)");
                     Admit(cut, cancellation);
                     int inputResult = _writer.SetInputMediaType(_stream, _openingInput, null);
-                    //◆ Meaning:
+                    //◆ BoundInference:
                     //◆   From:       MF_E_INVALIDMEDIATYPE from initial SetInputMediaType.
                     //◆   Warrants:   The initial frozen representation was rejected before streaming. Other startup
                     //◆               failures remain uncertainty.
@@ -1280,7 +1280,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     native == null ? null : native.Call, native == null ? (int?)null : native.ErrorCode);
             }
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The already latched session fault.
             //◆   Warrants:   Failed for a positive accepted-frame contradiction. Otherwise Unresumable for this
             //◆               session, whose ending stays owed.
@@ -1401,7 +1401,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
             //◆ Invariant:    Convert packed BGRA, ignoring alpha, to same-row-order BT.601 studio-range NV12. Chroma
             //◆               averages each 2 x 2 pixel block.
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Submit NV12 directly to the sink.
             //◇   Because:    The inserted RGB32-to-NV12 processor retimes variable-duration samples. The C4 control at
             //◇               enc-532b878/controls/ctl-enc-5 observed that change.
@@ -1611,11 +1611,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
             //◆ Invariant:    Decode the accepted bytes once for drawing. Draw the image aspect-preserved and centered
             //◆               on black, and release it within its interval.
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Opaque provider refusal after accepted framing.
             //◆   Warrants:   An unresumable session until its actual ending.
-            //◆   Excludes:   An established contradiction in the accepted bytes.
-            //◇ Assumption:
+            //◆   LeavesOpen: Whether the accepted bytes contradict the required representation.
+            //◇ CiteReliedOnFact:
             //◇   Source:     GDI+ image decoding.
             //◇   Fact:       The provider can use OutOfMemoryException for unreadable images even with input
             //◇               materialization bounded by the frozen capture terms.
@@ -1694,11 +1694,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
             //◆ Invariant:    Read only the selected path inside the execution folder. Check the whole accepted length
             //◆               and digest and the one received framing rule before image decode.
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       An established absence, foreign or escaping name, binding contradiction or representation
             //◆               refusal.
             //◆   Warrants:   Session failure for definite contradiction.
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Sharing or temporary storage uncertainty.
             //◆   Warrants:   This slice defers without certifying the candidate.
             private Composed ReadFrame(FrameReference item, MonotonicCut cut, CancellationToken cancellation, out byte[] bytes, out string failure)
@@ -1840,7 +1840,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 Patch(pixels, width, height, 0, top, width, bottom, r, g, b);
             }
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Align colored cells to 2 x 2 pixels.
             //◇   Because:    Each marker then occupies a whole NV12 chroma sample without mixing with another marker.
             private static void Cell(byte[] pixels, int width, int height, int column, int row, byte r, byte g, byte b)
@@ -1865,19 +1865,15 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 pixels[at + 3] = 0xFF;
             }
 
-            //◆ Duty:
-            //◆   Actor:      The session owner.
-            //◆   Do:         Before each new native or filesystem call, check the original cut and token. On stop,
-            //◆               unwind into owned cleanup.
             private void Admit(MonotonicCut cut, CancellationToken cancellation)
             {
                 if (!_owner.Admitted(cut, cancellation)) throw new CutStopped();
             }
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The private cut-stop signal.
-            //◆   Warrants:   The next submission was deliberately withheld.
-            //◆   Excludes:   A provider failure, native call or HRESULT.
+            //◆   Warrants:   The next submission was withheld. This signal reports no provider call, failure or
+            //◆               HRESULT.
             private sealed class CutStopped : Exception
             {
                 internal CutStopped() : base("this call stopped at its own cut before admitting further work") { }
@@ -1887,7 +1883,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆ Invariant:    The sole admitted video track supplies timescale from mdhd, durations from stts, offsets from
         //◆               ctts and the first edit's media time from elst. Presentation is decode time plus offset minus
         //◆               media time. Expand at most limit samples.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Absent, truncated or inconsistent required track boxes.
         //◆   Warrants:   No admitted track.
         private sealed class Mp4Track
@@ -1898,7 +1894,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
             //◆ Invariant:    The metadata scan retains the top-level offset, partial header and allocated partial moov
             //◆               body, resuming those bytes after a stop. It checks the cut before each seek and read.
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The first top-level moov scan result.
             //◆   Warrants:   A positive absent, truncated or inconsistent box yields null. A limit refusal leaves the
             //◆               body unmaterialized. A cut stop establishes no container verdict.
@@ -2116,7 +2112,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             internal string Call { get; }
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Media Foundation SDK declarations in mfobjects.h and mfreadwrite.h.
         //◇   Fact:       Keep SDK vtable slot order. Uncalled placeholder signatures reserve their slots and are never
         //◇               invoked.

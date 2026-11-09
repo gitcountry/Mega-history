@@ -16,7 +16,7 @@ namespace Mega.Tests.ProductGoals
         private const string Void = "/__VOID__/";
         private const string PassedRow = "Passed: ";
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Record actual clicked option text in the page, then finish a separate runner after a duplicate
         //◇               stop.
         //◇   Because:    The page is an oracle independent of locator construction. A clean owned runner checks healthy
@@ -31,7 +31,7 @@ namespace Mega.Tests.ProductGoals
             SlimRun run = fixture.Run(
                 StockRunnerCase.Step("make", "chromenogui", testName),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", "Dropdown", "1", "Session", "EstablishSession", page),
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Use mixed case and extra DOM whitespace with a simple authored value.
                 //◇   Because:    The live match must handle DOM normalization and folding while preserving the authored
                 //◇               input.
@@ -41,14 +41,14 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call", "HGetElementAttributeAndAttributeName", "#chosen", "textContent"),
                 StockRunnerCase.Step("call", "HDropDownClickOnValue", "o'brien rate"),
                 StockRunnerCase.Step("call", "HGetElementAttributeAndAttributeName", "#chosen", "textContent"),
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Put both quote characters in one option value.
                 //◇   Because:    It exercises the literal-concatenation path with real DOM text.
                 StockRunnerCase.Step("call", "HDropDownClickOnValue", "say \"hi\" o'brien rate"),
                 StockRunnerCase.Step("call", "HGetElementAttributeAndAttributeName", "#chosen", "textContent"),
                 StockRunnerCase.Step("call", "HDropDownClickOnValueNoBuiltInPause", "totally unique option"),
                 StockRunnerCase.Step("call", "HGetElementAttributeAndAttributeName", "#chosen", "textContent"),
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Render two actual options that fold to the same text.
                 //◇   Because:    A strict locator must refuse before either click rather than selecting the first.
                 StockRunnerCase.Step("call", "HDropDownClickOnValue", "duplicate option"),
@@ -107,7 +107,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("Released: Succeeded", fresh.Answers[5]);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Read the page after exact, partial and one-observation negative checks.
         //◇   Because:    An accidental click would change the independent chosen display.
         [Fact]

@@ -32,7 +32,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
 
     public enum KickRetireStatus { Retired, Owed, Expired, Cancelled }
 
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Pending or Unavailable.
     //◆   Warrants:   Pending names runnable work or the queued place. Visited distinguishes unavailable admission from
     //◆               reached blocked work. Traversal and partial facts bound the census.

@@ -78,7 +78,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(5, run.Answers.Length);
             Assert.StartsWith("__EXCEPTION__:", run.Answers[1], StringComparison.Ordinal);
             Assert.Contains("WaitCondition(feature toolbar visible): FailedContinue", run.Answers[1]);
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Attempt Close immediately after the failed login course.
             //◇   Because:    Its refusal distinguishes the shared stop latch from a course that allows another
             //◇               operation.

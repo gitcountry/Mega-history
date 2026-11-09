@@ -41,7 +41,7 @@ namespace Mega.Tests.ProductGoals
         private const string HostNextRun = "hl-runner-2";
         private const string HostNextTest = "hl-script-2";
         private const string HostNextAttempt = "hl-attempt-b";
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       SlimSteps' termination code on a revalidated PID and birth.
         //◆   Warrants:   This exact owned member was ended by the stimulus.
         private const int KilledExitCode = 9;
@@ -53,7 +53,7 @@ namespace Mega.Tests.ProductGoals
         private const string NotPresent = "ProcessNotPresent";
 
         //◆ Scope:
-        //◆   Owns:       One continued failure, a promised frame held at a real open, exact owned worker death, and
+        //◆   Covers:     One continued failure, a promised frame held at a real open, exact owned worker death, and
         //◆               ordinary next-execution recovery of the same job.
         //◆   Excludes:   An opener identity or observed native encode phase.
         //◆ Precondition: Validate image, mode, subject root, PID and birth before ending the worker. Observe the held
@@ -77,7 +77,7 @@ namespace Mega.Tests.ProductGoals
                 //◆ Precondition: Establish the session and arm the hold before the failing row starts so the newest
                 //◆               produced frame can be selected.
                 StockRunnerCase.Step("hold-payload", held, Run, Test, Attempt),
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Use an intentionally wrong expectation against the known page greeting.
                 //◇   Because:    The case needs an actual continued failure, not an operation refusal.
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "2", CourseGroup,
@@ -101,7 +101,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("0", run.RunnerExit);
             Assert.True(run.Drained, run.Describe());
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The arrangement's native break and exact worker termination report.
             //◆   Warrants:   A real open was held on this execution's frame, and one owned worker's exit was observed.
             string[] phases = Phases(held);
@@ -110,10 +110,9 @@ namespace Mega.Tests.ProductGoals
             string interrupted = Single(phases, "interrupted ");
             Assert.False(interrupted.StartsWith("interrupted none", StringComparison.Ordinal), interrupted);
             ParticipantPin killed = Ended(interrupted);
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The observed exit with the stimulus's code.
-            //◆   Warrants:   Death is positively witnessed.
-            //◆   Excludes:   An inference from a missing process.
+            //◆   Warrants:   A positively witnessed death, rather than process absence.
             Assert.Equal("interrupted-exit " + KilledExitCode.ToString(CultureInfo.InvariantCulture),
                 Single(phases, "interrupted-exit "));
 
@@ -121,10 +120,10 @@ namespace Mega.Tests.ProductGoals
             ParticipantPin activationHost;
             string activation = Activation(runnerCase, read, execution, out activationHost);
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       One accepted job and no progress row or output before a later owner runs.
-            //◆   Warrants:   The durable record has no encoded outcome.
-            //◆   Excludes:   A Pending or Processing row or an inferred native phase.
+            //◆   Warrants:   Durable job acceptance without a recorded progress row or encoded outcome.
+            //◆   LeavesOpen: The worker's native phase.
             string jobId;
             string authoredRows;
             string killedIdentityKey;
@@ -146,10 +145,10 @@ namespace Mega.Tests.ProductGoals
                 //◆               as promised input.
                 HeldInput(answer, entry.GetProperty("job"), heldFrame);
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The killed worker's own identity row with exact PID and birth.
                 //◆   Warrants:   The worker reached this execution's recovery pass.
-                //◆   Excludes:   Any native encode phase or the identity of the opener.
+                //◆   LeavesOpen: Any native encode phase or the identity of the opener.
                 JsonElement killedIdentity = OwnIdentity(answer, killed, WorkerRole);
                 killedIdentityKey = killedIdentity.GetProperty("identity").GetString();
                 killedIdentityParticipant = killedIdentity.GetProperty("participant").GetRawText();
@@ -159,7 +158,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.Empty(About(answer, killed));
                 HostRowsNameActivation(answer, activationHost);
             }
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The held source still exists after the worker's exit.
             //◆   Warrants:   Promised membership survived the loss.
             Assert.True(File.Exists(heldFrame), "the held promised frame did not outlive the killed worker: "
@@ -174,7 +173,7 @@ namespace Mega.Tests.ProductGoals
                 pendingText.Output);
 
             //◆ Scope:
-            //◆   Owns:       The ordinary shipping next execution opens a later owner on the same root.
+            //◆   Covers:     The ordinary shipping next execution opens a later owner on the same root.
             //◆   Excludes:   A manually requested retry or seeded job.
             SlimRun next = runnerCase.Run(
                 StockRunnerCase.Step("make"),
@@ -199,10 +198,10 @@ namespace Mega.Tests.ProductGoals
             Assert.StartsWith("Passed: ", next.Answers[5]);
             Assert.StartsWith("Released: Succeeded", next.Answers[6]);
             Assert.Equal("0", next.RunnerExit);
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The successor's runner exit and reported Job drain.
             //◆   Warrants:   The fixture Job reached the driver alone without a separate worker-exit wait.
-            //◆   Excludes:   A worker identity or exit cause inferred from that count.
+            //◆   LeavesOpen: A worker identity or exit cause inferred from that count.
             Assert.True(next.Drained, next.Describe());
 
             //◆ Scope:        One bounded public final wait for the original accepted binding.
@@ -233,16 +232,16 @@ namespace Mega.Tests.ProductGoals
                 JsonElement terminal = body.GetProperty("terminal");
                 Assert.Equal("Failed", terminal.GetProperty("outcome").GetString());
                 Assert.Equal("Lifecycle", terminal.GetProperty("basis").GetProperty("kind").GetString());
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Read the overview's unbounded job count.
                 //◇   Because:    A bounded rows page cannot independently exclude an extra job.
                 Assert.Equal("1", body.GetProperty("counts").GetProperty("jobs").GetString());
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Reconcile the unbounded trigger count to complete rows bound to the same finalized
                 //◇               Commands and Evidence prefixes.
                 //◇   Because:    The one authored ContinuedFailure is the scenario trigger. A contended host can also
                 //◇               disclose a real missed ResourceSeries interval; any other extra classifier must fail.
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The named participant observations and the reconciled trigger rows.
                 //◆   Warrants:   The participant observations added no footage trigger. Only the authored failure asks
                 //◆               for video.
@@ -283,7 +282,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.NotEqual(JsonValueKind.Null, output.ValueKind);
                 Assert.Equal(jobId, output.GetProperty("jobId").GetString());
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Match the only indexed output to the job's recorded completion.
                 //◇   Because:    The observed file check is then about the same accepted output, not another payload.
                 List<JsonElement> outputs = Roles(answer, "VideoOutput");
@@ -303,12 +302,12 @@ namespace Mega.Tests.ProductGoals
                 relativePath = artifact.GetProperty("relativePath").GetString();
                 length = artifact.GetProperty("content").GetProperty("length").GetString();
                 sha256 = artifact.GetProperty("content").GetProperty("sha256").GetString();
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Unchanged authored admission identities, results and effect attempt.
                 //◆   Warrants:   The durable rows show no authored replay.
                 Assert.Equal(authoredRows, AuthoredResults(answer));
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The killed worker's original identity row before and after.
                 //◆   Warrants:   Its durable key, subject and observation survived recovery.
                 JsonElement preserved = OwnIdentity(answer, killed, WorkerRole);
@@ -317,7 +316,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(killedIdentityObserved, preserved.GetProperty("observed").GetRawText());
                 //◆ Precondition: Observe a distinct later worker identity beside the exact predecessor.
                 DistinctSuccessor(answer, killed);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       A later observation of the exact predecessor.
                 //◆   Warrants:   Observed exit preserves its occurrence; nonpresence preserves none.
                 TruthfulLoss(answer, killed, WorkerRole);
@@ -332,14 +331,14 @@ namespace Mega.Tests.ProductGoals
             string digest = Digest(bytes);
             Assert.True(string.Equals(digest, sha256, StringComparison.OrdinalIgnoreCase),
                 "the recorded digest " + sha256 + " is not the SHA-256 " + digest + " of " + produced);
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The observed bytes at offset four.
             //◆   Warrants:   The output carries the MP4 file-type marker.
-            //◆   Excludes:   Decodability or a conclusion from the filename.
+            //◆   LeavesOpen: Decodability.
             Assert.True(bytes.Length > 12, "the encoded output is too small to carry a container: " + produced);
             Assert.Equal("ftyp", Encoding.ASCII.GetString(bytes, 4, 4));
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Verified accepted output followed by the promised sources absent.
             //◆   Warrants:   Recovery reached the reclaimed result.
             string frames = Path.Combine(runnerCase.DataRoot, execution.ToLowerInvariant(), "frames");
@@ -358,7 +357,7 @@ namespace Mega.Tests.ProductGoals
         //◆               footage.
         //◆ Precondition: Use the fixture's actual owned drain and fail if its bound elapses.
         //◆ Scope:
-        //◆   Owns:       Normal exit of the later owner.
+        //◆   Covers:     Normal exit of the later owner.
         //◆   Excludes:   A RunnerExit guarantee for the first child after its host was killed.
         [Fact]
         public void HostLoss_InterruptsWhenPassingCommandsSurviveWithoutNormalEnd()
@@ -385,7 +384,7 @@ namespace Mega.Tests.ProductGoals
                 || execution.StartsWith(SlimException, StringComparison.Ordinal), run.Describe());
             Assert.StartsWith("Passed: ", run.Answers[3]);
             Assert.StartsWith("Passed: ", run.Answers[4]);
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The end report names one revalidated owned PID and birth.
             //◆   Warrants:   The exact host termination is established.
             Assert.NotNull(run.Killed);
@@ -443,13 +442,13 @@ namespace Mega.Tests.ProductGoals
             {
                 JsonElement answer = document.RootElement.GetProperty("answer");
                 CompletePage(answer);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The later observation of the exact activated host.
                 //◆   Warrants:   Observed exit keeps the actual occurrence. Nonpresence carries no occurrence or
                 //◆               inferred death instant.
                 TruthfulLoss(answer, killedHost, HostRole);
                 HostRowsNameActivation(answer, activationHost);
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Require a worker own-identity row.
                 //◇   Because:    The record names a recovery producer. Excluding the killed host from worker-role rows
                 //◇               would be vacuous.
@@ -460,7 +459,7 @@ namespace Mega.Tests.ProductGoals
                         producers++;
                 Assert.True(producers >= 1, "this execution's record names no worker identity at all, so the"
                     + " host observation it holds has no recorded producer of its own");
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Identical admission identities and results before and after.
                 //◆   Warrants:   The durable original commands were not replayed in the record.
                 Assert.Equal(admittedRows, AdmittedRows(answer));
@@ -485,10 +484,10 @@ namespace Mega.Tests.ProductGoals
                 JsonElement terminal = body.GetProperty("terminal");
                 Assert.Equal("Interrupted", terminal.GetProperty("outcome").GetString());
                 Assert.Equal("Lifecycle", terminal.GetProperty("basis").GetProperty("kind").GetString());
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Zero original triggers after passing authored rows and recorded host loss.
                 //◆   Warrants:   The participant observation does not request footage.
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Assert the reached consumer's total rather than ignoring the host row.
                 //◇   Because:    Reclassifying it as a boundary observation would add one trigger and fail here.
                 Assert.Equal("0", body.GetProperty("counts").GetProperty("triggers").GetString());
@@ -523,7 +522,7 @@ namespace Mega.Tests.ProductGoals
             Assert.StartsWith("Passed: ", run.Answers[3]);
             Assert.StartsWith(SlimException, run.Answers[4]);
             Assert.Contains("Failed", run.Answers[4]);
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The end report's exact owned PID and birth.
             //◆   Warrants:   This stimulus actually ended that host.
             Assert.NotNull(run.Killed);
@@ -590,12 +589,12 @@ namespace Mega.Tests.ProductGoals
             {
                 JsonElement answer = document.RootElement.GetProperty("answer");
                 CompletePage(answer);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The later observation of the activated host.
                 //◆   Warrants:   An actual exit keeps its occurrence; nonpresence does not supply one.
                 TruthfulLoss(answer, killedHost, HostRole);
                 HostRowsNameActivation(answer, activationHost);
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Require an own-identity worker row.
                 //◇   Because:    The later observation has a recorded producer. Comparing a worker identity to the
                 //◇               ended host would prove no distinctness.
@@ -646,7 +645,7 @@ namespace Mega.Tests.ProductGoals
                 JsonElement terminal = body.GetProperty("terminal");
                 Assert.Equal("Failed", terminal.GetProperty("outcome").GetString());
                 Assert.Equal("Lifecycle", terminal.GetProperty("basis").GetProperty("kind").GetString());
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The single counted trigger after recorded host loss.
                 //◆   Warrants:   Only the authored failure requests footage.
                 Assert.Equal("1", body.GetProperty("counts").GetProperty("triggers").GetString());
@@ -730,8 +729,7 @@ namespace Mega.Tests.ProductGoals
         //◆   Actor:      The oracle.
         //◆   Do:         Find one ContinuedFailure linked to the authored wrong row's exact admission. Count other
         //◆               triggers only when each names a carried Missing ResourceSeries gap for this execution.
-        //◆ Invariant:    A referenced gap is identified by its recorded resource-gap-<execution> link. An absent,
-        //◆               ambiguous or foreign gap, or another trigger class, fails.
+        //◆ Invariant:    A qualifying link names resource-gap-<execution> and a carried Missing ResourceSeries gap.
         private static int QualifyingDegradations(JsonElement answer, string execution)
         {
             //◆ Scope:        Row 2 is the authored failure whose admission must own the trigger.
@@ -840,7 +838,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       Rows about the exact process.
+        //◆   Covers:     Rows about the exact process.
         //◆   Excludes:   Its own identity record.
         private static List<JsonElement> About(JsonElement answer, ParticipantPin pin)
         {
@@ -889,7 +887,7 @@ namespace Mega.Tests.ProductGoals
             return found[0];
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       One truthful later observation of the exact process.
         //◆   Warrants:   Either exit with its observed occurrence, or nonpresence without one.
         private static void TruthfulLoss(JsonElement answer, ParticipantPin pin, string role)
@@ -904,16 +902,16 @@ namespace Mega.Tests.ProductGoals
             JsonElement source = row.GetProperty("source");
             if (observation == NotPresent)
             {
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Nonpresence.
                 //◆   Warrants:   The process was not observed at the later read.
-                //◆   Excludes:   Prior existence, exit code, occurrence or cause.
+                //◆   LeavesOpen: Prior existence, exit code, occurrence or cause.
                 Assert.Equal(JsonValueKind.Null, source.ValueKind);
                 return;
             }
             Assert.True(observation == ExitObserved, "a later owner recorded " + observation + " about "
                 + pin.Describe() + ", which is neither an observed exit nor a nonpresence");
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       An observed exit's UTC interval.
             //◆   Warrants:   The real occurrence can be carried without a source tick derived from UTC.
             Assert.NotEqual(JsonValueKind.Null, source.ValueKind);

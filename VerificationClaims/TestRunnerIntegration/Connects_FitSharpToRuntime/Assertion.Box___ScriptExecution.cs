@@ -188,7 +188,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             return new ScriptActivateRequest(invocation, new ExternalReferences("run-d2", "test-d2", "1"), null, null, budget, releaseBudget);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Observe the predecessor on a second pairing sharing the runner scope.
         //◇   Because:    The real outgoing activation carries the gate's retained identity to the runtime-side
         //◇               recorder.

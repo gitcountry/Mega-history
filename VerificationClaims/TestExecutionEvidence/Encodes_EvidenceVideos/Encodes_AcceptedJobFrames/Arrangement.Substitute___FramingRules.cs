@@ -7,7 +7,7 @@ using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
     //◆ Scope:
-    //◆   Owns:       Record submitted length, exact bounds and the first two bytes, and return a controlled answer.
+    //◆   Covers:     Record submitted length, exact bounds and the first two bytes, and return a controlled answer.
     //◆   Excludes:   Real JPEG framing classification and retention of a borrowed buffer.
     internal sealed class FramingRulesSubstitute : IJpegFramingRules
     {
@@ -32,7 +32,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             lock (_gate) { _answer = new JpegFrameCheck(refusal, dimensionsKnown, width, height); }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A Calls snapshot.
         //◆   Warrants:   A fresh sequence in submission order that remains stable while the encoder can still act.
         internal Submitted[] Calls()

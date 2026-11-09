@@ -13,8 +13,8 @@ using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
 
 namespace Mega.Automation.RunnerIntegration
 {
-    //◇ Assumption:
-    //◇   Source:     The stock FitNesse binding.
+    //◇ CiteReliedOnFact:
+    //◇   Source:     The pinned stock FitSharp fixture binding.
     //◇   Fact:       The assembly, namespace, class and member names are pinned. FitSharp displays a thrown
     //◇               ArgumentException on its row and supplies no cancellation token.
     //◆ Duty:
@@ -24,14 +24,14 @@ namespace Mega.Automation.RunnerIntegration
     public sealed partial class Mega : IDisposable
     {
         //◆ Scope:
-        //◆   Owns:       The deployed host image as the subject of a startup refusal.
+        //◆   Covers:     The deployed host image as the subject of a startup refusal.
         //◆   Excludes:   An operator setting or environment override.
         internal const string DeployedHostImage = "the deployed Mega host image";
         //◆ Scope:
-        //◆   Owns:       Finite runner transport budgets, including the row round trip.
+        //◆   Covers:     Finite runner transport budgets, including the row round trip.
         //◆   Excludes:   Operator overrides, authored operation or execution timing, and measured timing guarantees for
         //◆               a host.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Allow more channel time than the authored 90-second operation maximum.
         //◇   Because:    A round trip includes overhead as well as the operation. SetOperationTimeout,
         //◇               ResetOperationTimeout and BeginExecutionWithDuration still express authored timing.
@@ -84,10 +84,9 @@ namespace Mega.Automation.RunnerIntegration
 
         //◆ Invariant:    The first valid construction lazily acquires the root or a typed deployment refusal for the
         //◆               AppDomain's life.
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Stock FitSharp runner.
-        //◇   Fact:       Its fixtures share a process-wide AppDomain. The stock same-stage case sees the same host
-        //◇               image twice and leaves the number of private acquisitions to source inspection.
+        //◇   Fact:       Its fixtures share a process-wide AppDomain.
         private static readonly Lazy<RootOrRefusal> Root = new Lazy<RootOrRefusal>(Acquire);
 
         private static RootOrRefusal Acquire()
@@ -96,7 +95,7 @@ namespace Mega.Automation.RunnerIntegration
         }
 
         //◆ Scope:
-        //◆   Owns:       The deployment-derived image, the channel's published frame limit and the runner transport
+        //◆   Covers:     The deployment-derived image, the channel's published frame limit and the runner transport
         //◆               profile.
         //◆   Excludes:   Environment, file, registry, PATH, current directory, legacy override or process start during
         //◆               location.
@@ -128,13 +127,13 @@ namespace Mega.Automation.RunnerIntegration
         //◆   Do:         Draw the endpoint and credential, compute its digest and send one immutable LaunchBootstrap
         //◆               with StartRuntimeRequest. Keep bootstrap material out of script output and evidence. On
         //◆               Started, ask Activate.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A Begin answer.
         //◆   Warrants:   Activated returns this fixture. Other start or activation answers throw their primary reason
         //◆               after the fixture's startup-failure exit. An already-sent Start is never repeated. Local
         //◆               parameter refusal sends nothing and permits a corrected Begin.
         //◆ Scope:
-        //◆   Owns:       The public Begin, End and Dispose mapping to StartOwnedRuntime, Activate, EndExecution and
+        //◆   Covers:     The public Begin, End and Dispose mapping to StartOwnedRuntime, Activate, EndExecution and
         //◆               Retire.
         //◆   Excludes:   Relying on stock FitSharp to call Dispose after an ended path. The provider's Dispose behavior
         //◆               remains unobserved.
@@ -156,21 +155,21 @@ namespace Mega.Automation.RunnerIntegration
             return this;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Acknowledged true.
         //◆   Warrants:   This fixture observed an Activated answer.
         public bool Acknowledged { get { return _acknowledged; } }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       ToString without an Activated answer.
         //◆   Warrants:   The diagnostic says the acknowledgement is absent.
-        //◆   Excludes:   A verdict on whether activation happened.
+        //◆   LeavesOpen: A verdict on whether activation happened.
         public override string ToString()
         {
             return _acknowledged ? "Mega " + _executionId : "Mega (no Activated answer)";
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       ExecutionIdentity returning an identity.
         //◆   Warrants:   The identity came from the Activated answer. Before that answer the call throws.
         public string ExecutionIdentity()
@@ -191,7 +190,7 @@ namespace Mega.Automation.RunnerIntegration
             return text;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Build one display from the typed End answer for the method and table.
         //◇   Because:    Both expose the same observed end facts independently of an exception.
         //◆ Duty:
@@ -213,7 +212,7 @@ namespace Mega.Automation.RunnerIntegration
         }
 
         //◆ Scope:
-        //◆   Owns:       Refusing the legacy FinalizationIdentity member with UnsupportedFinalization.
+        //◆   Covers:     Refusing the legacy FinalizationIdentity member with UnsupportedFinalization.
         //◆   Excludes:   Observing or claiming a finalization or substituting another identity. Finalization stays off
         //◆               the release path (REQ-017). Calls to this member remain an uncommissioned compatibility gap.
         public string FinalizationIdentity()
@@ -221,7 +220,7 @@ namespace Mega.Automation.RunnerIntegration
             throw new ArgumentException(UnsupportedFinalization);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The typed packed-row answer.
         //◆   Warrants:   Passed and Neutral return its message. Other answers throw its message. The execution owns the
         //◆               continuation latch.
@@ -245,7 +244,7 @@ namespace Mega.Automation.RunnerIntegration
             return answer.Message;
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The pinned FitNesse table-table binder.
         //◇   Fact:       The fixture-name row is excluded from the supplied rows. Jagged arrays are supported, and
         //◇               Entry cannot use framework mutable collections (MEGA012).
@@ -265,7 +264,7 @@ namespace Mega.Automation.RunnerIntegration
         //◆   Actor:      Table adapter.
         //◆   Do:         Retire once and append any Owed as an extra failing row. Leave a released gate unchanged.
         //◆ Scope:
-        //◆   Owns:       One development table authoring route through the existing fixture lifecycle.
+        //◆   Covers:     One development table authoring route through the existing fixture lifecycle.
         //◆   Excludes:   A commissioned company PFBN table syntax. Keep the packed row route until real script
         //◆               inventory establishes compatibility.
         public string[][] DoTable(string[][] rows)
@@ -327,7 +326,7 @@ namespace Mega.Automation.RunnerIntegration
         //◆   Requires:   A nonempty table with present rows and cells, one Begin first, one End last and the exact
         //◆               lifecycle arities.
         //◆   By:         Lifecycle before runtime start. Vocabulary owns command names and arity for data rows.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Refuse a null cell by position.
         //◇   Because:    A binder-carriage failure cannot stand in for empty authored text.
         private static int Lifecycle(string[][] rows)
@@ -383,7 +382,7 @@ namespace Mega.Automation.RunnerIntegration
             return value.ToString(CultureInfo.InvariantCulture);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The typed Retire answer observed by Dispose.
         //◆   Warrants:   Retired returns. Owed throws. A later Dispose observes retirement under a new budget.
         public void Dispose()
@@ -392,7 +391,7 @@ namespace Mega.Automation.RunnerIntegration
             if (retired != ScriptRetireAnswer.Retired) throw new ArgumentException(RetirementOwed + retired);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Compose Begin refusal from the typed start and activation answers here.
         //◇   Because:    The public Begin and its table row display the same reason. Null means both start and
         //◇               activation succeeded.
@@ -419,12 +418,12 @@ namespace Mega.Automation.RunnerIntegration
         //◆ Invariant:    Use scriptInvocationIdentity as InvocationId and preserve scriptIdentity for start. Run, Test
         //◆               and Attempt come from runnerIdentity, scriptIdentity and requestIdentity, with empty values
         //◆               absent and other text unchanged. SoftMaximumOverride stays absent.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The three caller labels (REQ-001).
-        //◆   Warrants:   External lookup references only.
-        //◆   Excludes:   Process identity, writer authority, idempotency or an aggregated execution.
+        //◆   Warrants:   External lookup references only. They grant no writer authority and establish no process
+        //◆               identity, request idempotency or aggregated execution.
         //◆ Scope:
-        //◆   Owns:       The current development argument mapping.
+        //◆   Covers:     The current development argument mapping.
         //◆   Excludes:   Commissioned compatibility for callers that supply the four refused fields.
         private static BeginTerms Terms(string requestIdentity, string meaningFingerprint, string scriptInvocationIdentity, string runnerIdentity, string scriptIdentity, string requiredEvidenceSchema, string evidenceCapabilityFingerprint, string decisionProvenance)
         {
@@ -444,7 +443,7 @@ namespace Mega.Automation.RunnerIntegration
         //◆               without trimming, escapes or dropping empty fields. Null or empty originalFields supplies one
         //◆               empty Target.
         //◆ Scope:
-        //◆   Owns:       This development serialization.
+        //◆   Covers:     This development serialization.
         //◆   Excludes:   Literal TAB within a field or a guessed escape format. A commissioned serialization needs
         //◆               review.
         private static string Row(string sourceRow, string originalCommand, string originalFields, out int row, out ImmutableArray<string> cells)

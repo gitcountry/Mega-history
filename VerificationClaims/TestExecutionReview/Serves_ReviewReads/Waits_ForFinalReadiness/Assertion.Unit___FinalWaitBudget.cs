@@ -16,7 +16,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
     public sealed class FinalWaitBudgetTest
     {
         //◆ Scope:
-        //◆   Owns:       Exercise round accounting under a controlled pause and withdrawal.
+        //◆   Covers:     Exercise round accounting under a controlled pause and withdrawal.
         //◆   Excludes:   A native callback or timer-delivery test.
         [Fact]
         public void Wait_KeepsOriginalBudgetWithUndeliveredCallbackAndWithdrawal()
@@ -26,7 +26,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
             Readiness pending = new Readiness(ReadinessKind.Running, ImmutableArray<PendingWorkReason>.Empty,
                 ImmutableArray<PendingJob>.Empty, ReadinessUnavailable.None, null, null);
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The controlled pause advances the silent clock without arming a timer.
             //◆   Warrants:   The protocol's elapsed check ends the rounds without relying on the substitute to
             //◆               withdraw.

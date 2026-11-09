@@ -8,10 +8,10 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions
 {
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       EffectAttempt
-    //◆   Warrants:   A request for issuance on the admitted command’s exact record course.
-    //◆   Excludes:   Authorization; only the record’s FreshIssued answer to Browser permits effect.
+    //◆   Warrants:   A request for issuance on the admitted command’s exact record course. Only Record’s FreshIssued
+    //◆               answer gives Browser effect authority.
     public sealed class EffectAttempt
     {
         public EffectAttempt(CommandReference command, string attemptId, EffectReason reason, string justification) { Command = command; AttemptId = attemptId; Reason = reason; Justification = justification; }
@@ -47,11 +47,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public MonotonicCut Cut { get; }
     }
 
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       CompletionUnknown
-    //◆   Warrants:   Withdrawal or loss after possible provider work, an unestablished reading, or another unknown
-    //◆               leaves conclusion unestablished.
-    //◆   Excludes:   Invented success, loss or expiry from unreadable time.
+    //◆   Warrants:   Withdrawal or loss after possible provider work, an unestablished reading or another unknown
+    //◆               leaves the conclusion unestablished. Unreadable time cannot supply expiry, loss or success.
     //◆ Invariant:    Decide elapsed first. Cancelled requires withdrawal before both lapse and provider admission.
     //◆               Nonfresh issuance carries NotStarted and no dispatch; Refused preserves refusal.
     public enum EffectStatus { Concluded, CompletionUnknown, NotStarted, Refused, Cancelled }
@@ -60,12 +59,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
     //◆               OmittedBytes zero, fixed exact session/window/response identities and receipt time. The endpoint
     //◆               strips user-info, query and fragment. Only HTTP/S 500–599 metadata is retained; body and headers
     //◆               are never read.
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       HTTP collection markers
-    //◆   Warrants:   Window coverage, limits, omissions and unresolved reports. Idle windows keep their context even
-    //◆               when carried by a later answer. The unpersisted tail remains unknown.
-    //◆   Excludes:   Cause, outcome authority or exact endpoint match after omission. Console uses independent session
-    //◆               diagnostics.
+    //◆   Warrants:   Window coverage, limits, omissions and unresolved reports. Idle windows retain context and console
+    //◆               has an independent session stream. These markers supply no cause or outcome authority.
+    //◆   LeavesOpen: The unpersisted tail and exact endpoint membership of omitted events.
     public sealed class DiagnosticEntry
     {
         public DiagnosticEntry(string kind, string message, int omittedBytes, ObservationTime observed) { Kind = kind; Message = message; OmittedBytes = omittedBytes; Observed = observed; }
@@ -92,23 +90,23 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆ Invariant:    A conclusion is fixed by the closing reading, elapsed first. An action or verification lapsed
         //◆               at its own cut is Failed even on late provider Done; standalone waits use WaitExpired. A
         //◆               satisfied result reached in time stays reached.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Undecided final pattern or unusable last selector count
-        //◆   Warrants:   Unestablished conclusion even at expiry; carry BudgetExpired and the observed details. An
-        //◆               earlier usable count remains only when expiry is between polls.
-        //◆   Excludes:   A mismatch under either polarity. Only the authored-line policy interprets WaitExpired.
-        //◆ Meaning:
+        //◆   Warrants:   The conclusion remains unestablished under either polarity, including at expiry. Carry
+        //◆               BudgetExpired and observed details. Retain an earlier usable count only on expiry between
+        //◆               polls. Only authored-line policy interprets WaitExpired.
+        //◆ BoundInference:
         //◆   From:       Unobservable
-        //◆   Warrants:   Only a selector count whose provider definitely failed its evaluation. Preserve independently
-        //◆               whether its cut expired.
-        //◆   Excludes:   A count of zero or a settled mismatch; other provider failures stay Failed.
+        //◆   Warrants:   A selector count whose provider definitely failed evaluation, regardless of the separate
+        //◆               expiry fact. This establishes neither zero nor settled mismatch; other provider failures stay
+        //◆               Failed.
         public ObjectiveResultKind? Conclusion { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       DeliveryObserved
-        //◆   Warrants:   Provider positively reported mutation delivery in this invocation. False for reads.
-        //◆   Excludes:   Permission or start admission as delivery.
+        //◆   Warrants:   Provider positively reported mutation delivery in this invocation. Reads are false. Permission
+        //◆               and start admission alone establish no delivery.
         public bool DeliveryObserved { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       CompletionObserved
         //◆   Warrants:   Final provider call returned Completed or Failed. A late settled call or one with unreadable
         //◆               closing time still establishes this independent fact.
@@ -119,27 +117,27 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆ Invariant:    HTTP collection standing is independent of operation status.
         public DiagnosticsCollection DiagnosticsCollection { get; }
         public ImmutableArray<PollRecord> Polls { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Started
         //◆   Warrants:   Actual admission reading before the first provider call, after FreshIssued for mutation. Null
         //◆               means this invocation dispatched no call.
-        //◆   Excludes:   A physical dispatch, delivered effect, or absence of an earlier attempt.
+        //◆   LeavesOpen: Physical dispatch, delivered effect or the existence of an earlier attempt.
         public ObservationTime Started { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Ended
-        //◆   Warrants:   The original cut’s deciding closing observation, or null if unreadable.
-        //◆   Excludes:   A later reading or proof that no response returned.
+        //◆   Warrants:   The deciding closing observation on the original cut, or null if unreadable. A later reading
+        //◆               cannot substitute.
+        //◆   LeavesOpen: Whether an unreadable closing time accompanied a returned response.
         public ObservationTime Ended { get; }
         public BrowserRefusal Refusal { get; }
         //◆ Invariant:    IssueAnswer is null when the operation did not ask for issuance.
         public IssueStatus? IssueAnswer { get; }
         public EffectIssuance Issued { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       EndedByLoss
-        //◆   Warrants:   ReadBoundary sequence of the own provider call’s control loss or page closure, published
-        //◆               before the answer, including a prior loss that makes this call fail.
-        //◆   Excludes:   Ambient member exit, unrelated session loss or generic unavailable response. Zero means none
-        //◆               of this operation’s calls ended by loss.
+        //◆   Warrants:   ReadBoundary sequence of this provider call’s own control loss or page closure, published
+        //◆               before the answer, including a prior loss that ends the call. Ambient member exit, unrelated
+        //◆               session loss and generic unavailability do not qualify. Zero means no own-call loss.
         public long EndedByLoss { get; }
     }
 

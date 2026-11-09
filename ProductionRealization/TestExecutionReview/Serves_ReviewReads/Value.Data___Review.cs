@@ -15,10 +15,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
 
     public sealed class ReviewSource
     {
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Commands and Evidence.
         //◆   Warrants:   The immutable selection bounds returned content, continuations and source checks.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       OperationalCommands.
         //◆   Warrants:   For a final selection, this is the current Commands prefix, which may extend past the stable
         //◆               boundary for operational facts. For a nonfinal selection, Commands already binds the current
@@ -189,12 +189,11 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         public string After { get; }
         public MonotonicCut Cut { get; }
     }
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       TimelineEntry.Stream and Position.
     //◆   Warrants:   Together they address one original row. Commands holds admission, issuance, result, uncertainty
-    //◆               and lifecycle rows. Evidence holds session diagnostics. The streams can share the same numeric
-    //◆               position.
-    //◆   Excludes:   A cross-stream address from Position alone.
+    //◆               and lifecycle rows. Evidence holds session diagnostics. Numeric positions may coincide across
+    //◆               streams.
     public sealed class TimelineEntry
     {
         public TimelineEntry(

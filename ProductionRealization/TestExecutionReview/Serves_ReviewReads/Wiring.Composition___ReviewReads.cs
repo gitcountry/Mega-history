@@ -35,7 +35,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
             return completeness;
         }
         //◆ Scope:
-        //◆   Owns:       Compose reads over Record's reader and carry the three unit retirements to the caller.
+        //◆   Covers:     Compose reads over Record's reader and carry the three unit retirements to the caller.
         //◆   Excludes:   File I/O and active work during construction.
         public static ReviewReadsOffer Create(StorageRoot readRoot, IRecordRead record, ReviewReadLimits limits, TimeProvider time)
         {

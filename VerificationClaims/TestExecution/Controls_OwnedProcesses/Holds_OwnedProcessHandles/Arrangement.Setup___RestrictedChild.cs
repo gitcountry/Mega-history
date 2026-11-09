@@ -53,7 +53,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         internal int Pid { get; }
         internal string Root { get { return _root.Path; } }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Open the same PID with the query-only rights as the control.
         //◇   Because:    The control: the same pid opens for SYNCHRONIZE and PROCESS_QUERY_LIMITED_INFORMATION, so a
         //◇               refusal of an open that adds PROCESS_TERMINATE is about that right, not a missing or

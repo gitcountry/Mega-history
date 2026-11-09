@@ -6,10 +6,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         internal LifecycleAdvanceAnswer(bool progressed, bool released)
         { Progressed = progressed; Released = released; }
         internal bool Progressed { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Released.
-        //◆   Warrants:   Foreground release was observed.
-        //◆   Excludes:   An empty live pass cannot stop the activity.
+        //◆   Warrants:   Foreground release was observed. An empty live pass leaves the activity running.
         internal bool Released { get; }
     }
 }

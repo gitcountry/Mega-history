@@ -10,11 +10,11 @@ using Mega.TestExecution.Settles_ExecutionObligations;
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     //◆ Scope:
-    //◆   Owns:       Paced re-invocation and the launch's idle budget.
+    //◆   Covers:     Paced re-invocation and the launch's idle budget.
     //◆   Excludes:   A dispatcher idle decision or a monitor in Entry.
     internal sealed class WorkerCourse : IWorkerCourse
     {
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Fixed resweep pace.
         //◇   Because:    It prevents spinning between passes. The launch's frozen idle bound decides when a trustworthy
         //◇               census may stop.
@@ -28,7 +28,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private readonly TimeProvider _time;
 
         //◆ Scope:
-        //◆   Owns:       Running page totals and flags for the current traversal plus the previous complete census. The
+        //◆   Covers:     Running page totals and flags for the current traversal plus the previous complete census. The
         //◆               blocked flag is local to the current traversal.
         //◆   Excludes:   An execution or job catalog.
         private int _visited;
@@ -59,10 +59,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆ Invariant:    Pending, a partial read or an expired pass ends the current quiet interval. The queued
         //◆               successor keeps its place until it takes Run. Per-pass budget and idle expiry cannot expire,
         //◆               abandon or reclassify a job.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Coalesced.
         //◆   Warrants:   A holder and its queued successor already exist, so this worker owes no dispatch.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep retrying an expired pass.
         //◇   Because:    Deployment bounds each pass without supplying a job deadline. The unowned shipping worker also
         //◇               has no enclosing Job deadline.
@@ -75,17 +75,17 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     new MonotonicCut(_time.GetTimestamp(), _passBudget)), CancellationToken.None);
                 if (pass == null) return WorkerDrain.Unavailable;
                 if (pass.NativeCustodyOwed) custody = true;
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Unavailable with zero visited executions.
-                //◆   Warrants:   A request or exclusion could not be taken.
-                //◆   Excludes:   A reached execution whose work is durably blocked.
+                //◆   Warrants:   A request or exclusion could not be taken. No reached execution was classified as
+                //◆               durably blocked.
                 if (pass.Standing == DispatchStanding.Cancelled
                     || (pass.Standing == DispatchStanding.Unavailable && pass.Visited == 0))
                     return WorkerDrain.Unavailable;
                 if (pass.Standing == DispatchStanding.Coalesced)
                     return custody ? WorkerDrain.CustodyOwed : WorkerDrain.Coalesced;
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Discard the expired traversal as a baseline and close its idle interval.
                 //◇   Because:    The aborted pass contributes counts from a prefix the retry can visit again. Inflated
                 //◇               totals could match a later census containing new work.
@@ -102,7 +102,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 
                 //◆ Invariant:    A blocked result needs a complete trustworthy traversal with no pending work.
                 //◆               Untrusted observations are retried, and retirement owns remaining native custody.
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Retain the blocked flag across pages.
                 //◇   Because:    A previous page can contain the blocked work and the final summary has no blocked
                 //◇               count.
@@ -122,16 +122,15 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆   Do:         Compare only complete trustworthy censuses with no reached work owed. Start the clock at the
         //◆               first eligible census, restart on change and keep it running on a match. With zero bound,
         //◆               census once more and stop.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Compare whole eligible census totals.
         //◇   Because:    Settled executions keep their names and accepted work can add names. A retried prefix cannot
         //◇               enter a baseline, and the settled count includes old settlements rather than only fresh
         //◇               progress.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A changed page count in an eligible census.
-        //◆   Warrants:   The kicked target contributes a visit per page, so the changed count can delay idle exit by a
-        //◆               census.
-        //◆   Excludes:   Aborted traversals whose counts are discarded.
+        //◆   Warrants:   The kicked target contributes a visit per page, so a changed count can delay idle exit by a
+        //◆               census. Aborted counts are discarded.
         private bool Quieted()
         {
             bool trustworthy = !_untrusted && _pending == 0;

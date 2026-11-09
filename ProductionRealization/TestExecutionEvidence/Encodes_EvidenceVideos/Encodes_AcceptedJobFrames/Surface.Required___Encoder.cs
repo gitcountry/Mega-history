@@ -11,7 +11,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 {
     internal interface IEncoder
     {
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A lapsed Begin wait.
         //◆   Warrants:   The same acting job and its late answer remain held. Another job is Busy until actual
         //◆               retirement.
@@ -26,20 +26,20 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆               across retries. Retained work belongs to the configured root, folded execution, activation,
         //◆               job, attempt, location, resolved path and expected count. A different tuple cannot inherit
         //◆               work or delivery.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A verification of the named file.
-        //◆   Warrants:   The binding, count and timing observed for those bytes.
-        //◆   Excludes:   Historical producer attribution, durable completion and permission to delete inputs. Candidate
-        //◆               attribution belongs to the accepting, publication and recovery owners.
+        //◆   Warrants:   The binding, count and timing observed for those bytes. The read records no durable completion
+        //◆               and grants no authority to delete inputs.
+        //◆   LeavesOpen: Which producer wrote those bytes.
         DecodeBackOutcome DecodeBack(VideoDecodeTarget target, int expectedFrames, MonotonicCut cut,
             CancellationToken cancellation);
         CleanupOutcome RemoveScratch(string scratchLocator, MonotonicCut cut, CancellationToken cancellation);
         void PrepareScratchRoot(MonotonicCut cut, CancellationToken cancellation);
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Retired.
         //◆   Warrants:   The native calls, callbacks and context teardown completed and the actual owner thread joined.
         //◆               Admission is closed for the life of this owner.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Owed.
         //◆   Warrants:   The exact native custody and exclusion remain held. A closing flag or cancellation does not
         //◆               establish a join.
@@ -57,14 +57,14 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         internal EncoderRetirementStatus Status { get; }
         internal EncodeJob Acting { get; }
     }
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Finalized, Abandoned or Failed from a job session.
     //◆   Warrants:   The session's writer, sample and frame resources were released and its live-session slot is free.
     //◆               A distinct job can enter this owner before full-owner retirement.
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       StartupFailed before a session action enters the native queue.
     //◆   Warrants:   No session ending is established. The caller still owes a terminal answer or full retirement.
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Escaped or uncertain cleanup.
     //◆   Warrants:   The session keeps custody. Cleanup uncertainty can escape or leave Unfinished, and observing it
     //◆               does not discharge it.
@@ -81,12 +81,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         EncodeOutcome Finalize(MonotonicCut cut, CancellationToken cancellation);
         EncodeOutcome Abandon(MonotonicCut cut, CancellationToken cancellation);
     }
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Unresumable.
     //◆   Warrants:   This session rejects further slices and finalization because it latched a fault. Its live slot
     //◆               stays held and Abandon remains owed.
-    //◆   Excludes:   A verdict on accepted media or on a fresh attempt.
-    //◆ Meaning:
+    //◆   LeavesOpen: The standing of the accepted media and of a fresh attempt.
+    //◆ BoundInference:
     //◆   From:       Unavailable.
     //◆   Warrants:   An unlatched refusal that the same session may get past.
     internal enum EncodeStatus { Started, Finalized, Abandoned, Failed, StartupFailed, Expired, Unfinished, Busy, Unavailable, Unresumable }
@@ -108,27 +108,27 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         internal string NativeCall { get; }
         internal int? NativeHResult { get; }
     }
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Decoded.
     //◆   Warrants:   A completed read established at most the expected frame count, its samples and timescale.
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Undecodable.
     //◆   Warrants:   The container positively contradicts the rule, or an actual read counted zero samples.
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Unavailable.
     //◆   Warrants:   A read, materialization, provider or resource failure, including a failed owner-thread start. No
     //◆               content verdict follows.
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Expired.
     //◆   Warrants:   The cut or token ended before a read.
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       ExcessSamples.
     //◆   Warrants:   The held file contained more samples than expected.
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Unfinished.
     //◆   Warrants:   The cut lapsed while work acted or before its answer arrived. Any established binding is kept with
     //◆               the exact internal verification. This answer carries no binding or content verdict.
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Busy.
     //◆   Warrants:   Another key's work or session remains held, or the owner is closing. This answer establishes no
     //◆               time at which admission will reopen.
@@ -147,14 +147,14 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         internal ContentBinding Binding { get; }
         internal ImmutableArray<DecodedSample> Samples { get; }
         internal long TimescaleHz { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A Media Foundation failure.
         //◆   Warrants:   The actual call name and HRESULT.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A managed file operation failed.
         //◆   Warrants:   The operation name starts with "managed file I/O: " and reports the exception's own HResult. A
         //◆               sharing refusal on read open carries 0x80070020, whose low word is Win32 32.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An answer established without a failed operation.
         //◆   Warrants:   Both cause fields are null, recording absence of an operation failure.
         internal string NativeCall { get; }

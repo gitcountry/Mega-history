@@ -11,10 +11,10 @@ using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sample
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Conducts_CaptureLifecycle
 {
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Retained series requests, admission and scripted gaps.
     //◆   Warrants:   The case can offer one inline sample and observe capture's handling of stop and retirement.
-    //◆   Excludes:   Real cadence, sampling or missed intervals.
+    //◆   LeavesOpen: Real cadence, sampling or missed intervals.
     internal sealed class SeriesControl : ISeriesControl
     {
         private readonly CaptureLifecycleArrangement.Calls _journal;
@@ -37,7 +37,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal void RefuseStart() { _start = CaptureStanding.Refused; }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Script different stop and retirement gaps.
         //◇   Because:    The case can distinguish the provisional stop response from the final gap capture records.
         internal void AnswerStopGap(GapFact gap) { _stopGap = gap; }

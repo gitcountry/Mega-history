@@ -37,7 +37,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private long _frames;
 
         //◆ Scope:
-        //◆   Owns:       This fixture's channel, codec, launch and retry pause.
+        //◆   Covers:     This fixture's channel, codec, launch and retry pause.
         //◆   Excludes:   Ownership of the gate shared by all fixtures in the runner scope.
         internal FixtureEndpoint(IChannelClient channel, IRuntimeLaunch launch, IPayloadCodec codec, IRunnerGate gate, IRetryPause pause, TimeProvider time)
         {
@@ -90,10 +90,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆   Do:         Activate once. Validate overrides and the payload bound before gate mutation or dispatch. Keep
         //◆               null overrides absent and use the launched Runner unchanged. Capture the predecessor before
         //◆               closing admission.
-        //◆ Meaning:
-        //◆   From:       Activated or Existing with the exact binding.
-        //◆   Warrants:   Acknowledge activation and allow test work. Any other first answer follows startup-failure
-        //◆               cleanup. PredecessorUnsettled preserves the older gate.
+        //◆ BoundInference:
+        //◆   From:       A decoded Activated or Existing answer with a named binding.
+        //◆   Warrants:   Acknowledge that activation and allow test work. An unsuccessful activation takes startup
+        //◆               cleanup after any allowed retries. PredecessorUnsettled preserves the older gate.
         public ScriptActivateAnswer Activate(ScriptActivateRequest request, CancellationToken cancellation)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
@@ -253,7 +253,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆               at the first non-Passed result, name that step and force continuation false if the result
         //◆               still permitted it.
         //◆ Scope:
-        //◆   Owns:       Sequencing the fixed login steps and preserving their typed answers.
+        //◆   Covers:     Sequencing the fixed login steps and preserving their typed answers.
         //◆   Excludes:   A shared cut across the whole course or a synthetic setting/reset or cleanup effect. The
         //◆               vocabulary owns the toolbar wait's fixed operation timeout.
         private ScriptRowAnswer ExecuteLoginCourse(ScriptRowRequest request, CancellationToken cancellation)
@@ -287,10 +287,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆   Actor:      Fixture endpoint.
         //◆   Do:         Check the cut and caller token. Answer Expired or Cancelled without sending if either ended.
         //◆               Do not mark that as a supported-completion failure.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A supported operation with no established completion.
-        //◆   Warrants:   Report the observed completion failure on End.
-        //◆   Excludes:   The runtime's own typed deadline or withdrawal, which states its own cause.
+        //◆   Warrants:   Report that failure on End. A typed deadline or withdrawal carries its own cause and does
+        //◆               not set this witness.
         private ScriptRowAnswer SendLine(AuthoredLine line, MonotonicCut cut, CancellationToken cancellation)
         {
             CutEnd before = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
@@ -312,7 +312,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             LineAnswer answer = _codec.DecodeLineAnswer(reply.Payload);
             if (answer == null) return StopAsCompletionFailure(LineStatus.Unestablished, "malformed line answer");
             ScriptRowAnswer row = FitSharpVocabulary.Answer(answer);
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Remember decoded FailedContinue, FailedStop and Unestablished at the fixture.
             //◇   Because:    The runtime may have refused admission before creating a fact, or its accepted result
             //◇               append may not yet be durable.
@@ -337,11 +337,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆               it carries. Otherwise ask AwaitRelease with End's observed terminal ID or null. Pause and
         //◆               retry only decoded Owed under the same cut. On non-release send Retire then Close and keep the
         //◆               primary answer and visible blockers.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An observed End terminal and a separate release answer.
-        //◆   Warrants:   Only End's terminal establishes OutcomeKnown. Only confirmed release can open an exact held
-        //◆               gate. Disconnect reports RuntimeGone. Unknown, Undelivered and malformed replies establish
-        //◆               neither a terminal nor release.
+        //◆   Warrants:   End's terminal alone establishes OutcomeKnown. A later failed release reply leaves that
+        //◆               terminal intact. Only confirmed release can open the exact held gate. Disconnect reports
+        //◆               RuntimeGone. Unknown, Undelivered and malformed replies establish no new terminal or release.
         //◆ Duty:
         //◆   When:       Released with known Succeeded after the fixture stopped rows.
         //◆   Actor:      Fixture endpoint.
@@ -386,11 +386,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆   Do:         For a known own binding attempt End and AwaitRelease under ReleaseBudget. Otherwise, or if
         //◆               release remains unconfirmed, send Retire. Then close the connection and observe launch
         //◆               retirement. Keep the primary activation failure.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Retire on the startup exit.
-        //◆   Warrants:   Delivery is being abandoned. A later caller Retire observes cleanup under its own budget
-        //◆               without another frame.
-        //◆   Excludes:   Release or permission to kill, stop or relaunch the host.
+        //◆   Warrants:   Delivery is abandoned. Later Retire observes cleanup under a fresh cut without another frame.
+        //◆               This grants no authority to kill, stop or relaunch the host.
+        //◆   LeavesOpen: Whether release was established.
         private void StartupFailureExit(ExecutionBinding named, TimeSpan releaseBudget, CancellationToken cancellation)
         {
             MonotonicCut cut = Stamp(releaseBudget);
@@ -401,7 +401,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         }
 
         //◆ Scope:
-        //◆   Owns:       End and AwaitRelease for this binding under one cut.
+        //◆   Covers:     End and AwaitRelease for this binding under one cut.
         //◆   Excludes:   Sending the Retire frame. The caller owns that exit.
         private ScriptEndAnswer EndAndRelease(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -450,7 +450,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Before returning null.
         //◆   Warrants:   The cut still holds and the caller has not withdrawn. Otherwise return the corresponding exit
         //◆               before dispatch.
@@ -513,7 +513,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return "f" + new string(digits, at, digits.Length - at);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Count's sentinel values.
         //◆   Warrants:   -1 means an absent override. -2 means malformed text or overflow beyond Int64. Nonempty ASCII
         //◆               decimal digits within range yield their value.

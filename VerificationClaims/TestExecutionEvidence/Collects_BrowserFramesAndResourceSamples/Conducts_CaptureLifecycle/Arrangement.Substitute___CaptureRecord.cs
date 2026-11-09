@@ -9,10 +9,10 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Conducts_CaptureLifecycle
 {
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       The retained append calls and scripted answers.
     //◆   Warrants:   Capture's submitted values, original cuts and response handling.
-    //◆   Excludes:   A real Record commit, conflict or uncertain durability.
+    //◆   LeavesOpen: A real Record commit, conflict or uncertain durability.
     internal sealed class CaptureRecord : IRecordCapture
     {
         private readonly CaptureLifecycleArrangement.Calls _journal;
@@ -64,10 +64,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal void ScriptClose(params FactWriteStatus[] statuses) { Script(_closeScript, statuses); }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The next scripted operational storage failure.
         //◆   Warrants:   The selected call throws before this substitute records it.
-        //◆   Excludes:   A native storage fault.
+        //◆   LeavesOpen: A native storage fault.
         internal void ThrowOnceOnWindow() { lock (_gate) { _throwOnWindow = true; } }
 
         internal void ThrowOnceOnSample() { lock (_gate) { _throwOnSample = true; } }
@@ -78,7 +78,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal void BusyOnceOnStill() { lock (_gate) { _busyOnStill = true; } }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold one window append inside the controlled port.
         //◇   Because:    The case can observe another call at that specific boundary.
         internal void HoldNextWindow(ManualResetEventSlim entered, ManualResetEventSlim release)

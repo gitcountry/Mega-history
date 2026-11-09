@@ -26,13 +26,13 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
     {
         private const string ClockDomain = "clock-domain-recorded-capture";
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Choose frozen bounds and cadence apart from their defaults.
         //◇   Because:    The observed frame request and timer arming distinguish the declared activation from a default
         //◇               or later one.
         //◆ Scope:
-        //◆   Owns:       The assembled capture start under the supplied activation.
-        //◆   Excludes:   Host and Cooperation own startup before authorized browser dispatch.
+        //◆   Covers:     The assembled capture start under the supplied activation.
+        //◆   Excludes:   Startup before authorized browser dispatch, which Host and Cooperation own.
         [Fact]
         public void StartCapture_BindsExactSnapshotAndStartsSourcesUnderFrozenPolicy()
         {
@@ -104,11 +104,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The unknown and exact promised membership cases.
         //◆   Warrants:   Unknown membership refuses removal. The supplied set keeps its named frame, removes the
         //◆               unpromised frame, and keeps unrelated files and the execution folder.
-        //◆   Excludes:   Byte equality, live protection or prior native retirement. The later writer owns prior
+        //◆   LeavesOpen: Byte equality, live protection or prior native retirement. The later writer owns prior
         //◆               retirement.
         [Fact]
         public void RemoveUnpromisedFrames_KeepsExactPromisedMembershipAndTheExecutionFolder()
@@ -207,7 +207,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         }
 
         //◆ Scope:
-        //◆   Owns:       Record the frame start request and sink, and answer retirement with no observed loss.
+        //◆   Covers:     Record the frame start request and sink, and answer retirement with no observed loss.
         //◆   Excludes:   Actual frame delivery.
         private sealed class StartRecordingStream : IFrameStreamControl
         {

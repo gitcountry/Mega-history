@@ -11,7 +11,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         //◆ Duty:
         //◆   Actor:      The retirement owner.
         //◆   Do:         Close admission even after the caller's cut ends.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Retired.
         //◆   Warrants:   The native readers and callbacks actually joined.
         ReaderCloseAnswer Retire(MonotonicCut cut, CancellationToken cancellation);

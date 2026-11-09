@@ -12,7 +12,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
     {
         internal static readonly RepresentationBounds Roomy = new RepresentationBounds(1 << 20, 960, 600);
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use a present, rooted locator in the closed cases.
         //◇   Because:    Their shape, binding and decoder-fact checks never open the path.
         internal const string UnreadLocator = @"C:\candidates\unread.jpg";

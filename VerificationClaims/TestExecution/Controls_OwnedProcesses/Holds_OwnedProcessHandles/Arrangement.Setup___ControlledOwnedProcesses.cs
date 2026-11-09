@@ -114,7 +114,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return new ProcessRef(process.Pid, process.StartTime.Value, scope);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Compare PID, start time and scope explicitly.
         //◇   Because:    ProcessRef has reference equality; an exact identity is the same pid, start time and scope.
         internal static bool Same(ProcessRef left, ProcessRef right)

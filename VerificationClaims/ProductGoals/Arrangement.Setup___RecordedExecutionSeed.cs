@@ -16,7 +16,7 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 namespace Mega.Tests.ProductGoals
 {
     //◆ Scope:
-    //◆   Owns:       Seed persisted input through the public Record box offers.
+    //◆   Covers:     Seed persisted input through the public Record box offers.
     //◆   Excludes:   Internal unit factories or cross-assembly test helpers.
     internal sealed class RecordedExecutionSeed
     {
@@ -46,7 +46,7 @@ namespace Mega.Tests.ProductGoals
             return offer.Commands.Activate(Activation(external), Cut(), CancellationToken.None);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Record one admitted command with non-ASCII and lone-surrogate fields, then its failed result.
         //◇   Because:    Review gets independent raw-text and human failure input without an invented extreme row
         //◇               coordinate.
@@ -74,7 +74,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       One real admitted/issued/Uncertain/Result sequence for the same reference and attempt.
+        //◆   Covers:     One real admitted/issued/Uncertain/Result sequence for the same reference and attempt.
         //◆   Excludes:   Judging Review's projection or rerunning the Record owner's retention proof.
         internal CommandReference AdmitIssueUncertainThenResult(string admissionId, string attemptId, long tick)
         {
@@ -106,7 +106,7 @@ namespace Mega.Tests.ProductGoals
             return reference;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Place a cumulative loss over 2^53 on Evidence's own sequence space.
         //◇   Because:    A long-running byte count can reach that magnitude. This independently checks exact text and
         //◇               preservation of the Evidence stream.
@@ -134,7 +134,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       Write still bytes to the real relative path and use public Record acceptance with a binding
+        //◆   Covers:     Write still bytes to the real relative path and use public Record acceptance with a binding
         //◆               over those bytes. Keep the still's artifact ID and null JobId.
         //◆   Excludes:   A real native JPEG qualifier. This is accepted prequalified input.
         internal FactWriteAnswer DefineArtifact(string artifactId, string relativePath, byte[] bytes,
@@ -147,7 +147,7 @@ namespace Mega.Tests.ProductGoals
             string sha256;
             using (var sha = new SHA256Managed()) { sha256 = Hex(sha.ComputeHash(bytes)); }
             ContentBinding content = new ContentBinding(bytes.Length, sha256);
-            //◇ Assumption:
+            //◇ CiteReliedOnFact:
             //◇   Source:     The production JPEG decoded-format constant and a representative still rule.
             //◇   Fact:       The seed supplies jpeg and a plausible rule without claiming the native qualifier ran.
             artifact = new QualifiedArtifact(artifactId, null, null, "jpeg", "jpeg-baseline-admitted-still",
@@ -161,7 +161,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       Append the exact caller-supplied ResourceSample and observation through public Evidence.
+        //◆   Covers:     Append the exact caller-supplied ResourceSample and observation through public Evidence.
         //◆   Excludes:   Asserting scenario truth or fabricating a SourceTick for an unknown source.
         internal FactWriteAnswer RecordSample(ResourceSample sample)
         {

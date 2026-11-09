@@ -46,7 +46,7 @@ namespace Mega.Tests.TestFacilities.Controls_FileOplocks
             Assert.Equal(Content.Length, opening.Result);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Observe silence before submitting the competing open.
         //◇   Because:    The same oplock subsequently signals its break.
         [Fact]
@@ -64,7 +64,7 @@ namespace Mega.Tests.TestFacilities.Controls_FileOplocks
             Assert.Equal(Content.Length, opening.Result);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold an extra file handle for the refused-grant case.
         //◇   Because:    Closing that handle lets the same file serve as a grant control.
         [Fact]
@@ -103,7 +103,7 @@ namespace Mega.Tests.TestFacilities.Controls_FileOplocks
             Assert.Empty(Directory.GetFileSystemEntries(_directory));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Bound the deletion retries.
         //◇   Because:    Windows completes deletion after the last handle closes.
         public void Dispose()

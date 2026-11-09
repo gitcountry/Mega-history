@@ -32,7 +32,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //◆ Invariant:    An optional diagnostics write has its own slot. It cannot gate a command reply or terminal
         //◆               election, and a command write cannot displace it.
         private PendingSessionDiagnostics _pendingDiagnostics;
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep only the six acknowledged coverage values.
         //◇   Because:    An unchanged poll needs no new row and comparing it needs no retained event text.
         private SessionDiagnosticsCoverage _acknowledgedCoverage;
@@ -157,10 +157,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         }
         internal bool IsDiagnosticsUnknownDisclosed()
         { return Interlocked.CompareExchange(ref _diagnosticsUnknownDisclosed, Free, Free) == Held; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       No acknowledged diagnostic coverage.
-        //◆   Warrants:   No coverage has yet been recorded.
-        //◆   Excludes:   A durable row whose counters are all zero.
+        //◆   Warrants:   This owner has accepted no coverage reply. An acknowledged all-zero row is established
+        //◆               coverage.
+        //◆   LeavesOpen: A durable write whose acknowledgement was lost.
         internal SessionDiagnosticsCoverage ReadAcknowledgedCoverage()
         { return _acknowledgedCoverage; }
         internal bool HasAcknowledgedCoverage()
@@ -203,7 +204,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 return !_runnerLossRecorded ? _runnerLoss : _runnerExitRecorded ? null : _runnerExit;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Pre-append capacity refusal of a supplemental exit.
         //◆   Warrants:   Only that exact exit proposal settles. The exit remains unestablished.
         internal bool TrySettleUnwrittenRunnerExit(PendingCommandCommit pending, FactWriteAnswer answer)
@@ -264,10 +265,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             AdvancePhase(LifecyclePhase.Admitting);
             return true;
         }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The retained activation, pending or acknowledged.
-        //◆   Warrants:   This instance's own proposal.
-        //◆   Excludes:   Authority from another writer's durable header.
+        //◆   Warrants:   This is the instance’s own proposal. Another writer’s durable header grants it no live
+        //◆               authority.
         internal ActivationSnapshot ReadActivation()
         {
             OriginalActivation original = _original;
@@ -279,16 +280,15 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         { Interlocked.Exchange(ref _activationAcknowledged, Held); }
         internal bool IsActivationAcknowledged()
         { return Interlocked.CompareExchange(ref _activationAcknowledged, Free, Free) == Held; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Absent live origin.
-        //◆   Warrants:   No original proposal established an origin here.
-        //◆   Excludes:   A fallback origin.
+        //◆   Warrants:   This instance has no original cut and supplies no fallback.
         internal MonotonicCut? ReadLiveExecutionCut()
         {
             OriginalActivation original = _original;
             return original != null ? original.LiveCut : (MonotonicCut?)null;
         }
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Retain the caller's supported failure separately and monotonically.
         //◇   Because:    Replacing the accepted summary cannot erase a failure the caller already witnessed.
         private int _reportedSupportedFailure;
@@ -358,7 +358,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //◆               faults by comparing generations.
         internal int CountFault()
         { return Interlocked.Increment(ref _faultGeneration); }
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use Interlocked for the atomic read.
         //◇   Because:    Volatile is not an admitted target in this kind and a plain read can be stale.
         internal int ReadFaultGeneration()

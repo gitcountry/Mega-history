@@ -55,19 +55,19 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public SessionStatus Status { get; }
         public bool BudgetExpired { get; }
         public SessionRef Session { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Members
         //◆   Warrants:   Exact identities established by this attempt on any status.
-        //◆   Excludes:   Absence of another process.
+        //◆   LeavesOpen: Whether another process exists.
         public ImmutableArray<ProcessRef> Members { get; }
         public string ProviderCode { get; }
         //◆ Invariant:    Started follows FreshIssued and precedes provider work. It has EffectFacts.Started’s meaning,
         //◆               even for a slow or failed attempt.
         public ObservationTime Started { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       DeliveryObserved
-        //◆   Warrants:   Provider positively confirmed page open or navigation delivery.
-        //◆   Excludes:   SessionRef, Members, issuance, Started or a provider call as proof of delivery.
+        //◆   Warrants:   Provider positively confirmed page open or navigation delivery. SessionRef, Members, issuance,
+        //◆               Started and the fact of a provider call alone establish no delivery.
         public bool DeliveryObserved { get; }
         //◆ Invariant:    CompletionObserved applies EffectFacts’ settled provider answer to the final Open/Navigate
         //◆               call.
@@ -127,11 +127,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public MonotonicCut Cut { get; }
     }
 
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       PageClosed
-    //◆   Warrants:   A reported close or crash in that exact session. Omit only a provider-confirmed completion of
-    //◆               Mega’s own Close.
-    //◆   Excludes:   Close or Retire in progress implying Mega caused the closure.
+    //◆   Warrants:   A reported close or crash in that exact session. Suppress only provider-confirmed own Close
+    //◆               completion. Concurrent Close or Retire alone cannot establish cause.
     public enum BrowserLossKind { ControlDisconnected, MemberExited, PageClosed }
 
     public enum ClosureScope { None, Session, Execution }
@@ -187,11 +186,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆ Invariant:    Operation count includes setup, use, callback delivery and cleanup, independent of page-use
         //◆               and process counts.
         public int OutstandingOperations { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Profiles
-        //◆   Warrants:   Default is unknown; present empty means no leaf created. Retired carries settled attempts and
-        //◆               actual join. Retained is passive residue.
-        //◆   Excludes:   Established absence, running effects or private path, profile content and exception text.
+        //◆   Warrants:   Default is unknown; present empty means no leaf was created. Retired carries settled attempts
+        //◆               and actual join; Retained is passive residue. The answer omits private paths, profile contents
+        //◆               and exception text.
+        //◆   LeavesOpen: Whether a retained leaf is absent.
         public ImmutableArray<BrowserProfileCleanup> Profiles { get; }
         public BrowserRetirementObservation CurrentPrerequisite { get; }
         public BrowserRetirementFaultObservation LastFault { get; }

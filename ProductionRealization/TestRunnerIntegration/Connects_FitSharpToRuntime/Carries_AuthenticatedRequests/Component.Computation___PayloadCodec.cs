@@ -16,7 +16,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
 {
     //◆ Invariant:    Write and read IPayloadCodec's version-6 order. Refuse other versions at the header and validate
     //◆               each enum against the same declared range in both directions.
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     An explicit read and write for each field.
     //◇   Because:    Reordering a value's constructor cannot change the wire, and a malformed or older peer cannot be
     //◇               silently read under this schema.
@@ -470,7 +470,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             catch (ArgumentException) { return null; }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The bounded payload copy.
         //◆   Warrants:   Null means the payload was missing or over the ceiling.
         private byte[] Bytes(ImmutableArray<byte> payload)
@@ -559,7 +559,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
 
         //◆ Invariant:    Read the absent flag or exactly the canonical flags demanded by the expected-values count.
         //◆               Refuse a truncated vector or presence with zero expected values.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Reject an empty but present flags vector in both directions.
         //◇   Because:    It marks no expected-value position and the record cannot frame it.
         private static ImmutableArray<bool> ReadPatternFlags(BinaryReader r, ImmutableArray<string> expected)

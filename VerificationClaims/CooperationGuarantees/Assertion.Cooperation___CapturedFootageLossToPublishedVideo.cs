@@ -22,19 +22,18 @@ using Xunit;
 namespace Mega.Tests.CooperationGuarantees
 {
     //◆ Scope:
-    //◆   Owns:       Exercises real Chrome, ingress, Capture, V7 Record, native encode and qualification, later-writer
-    //◆               publication and Review.
-    //◆   Excludes:   The fixture interposes one delivery, declares encoder capacity, and scripts issuance without a
-    //◆               durable authorization write.
+    //◆   Covers:     Real Chrome, ingress, Capture, V7 Record, native video and qualification, later-writer
+    //◆               publication and Review, with one real delivery held by the fixture.
+    //◆   Excludes:   Measured encoder capacity and durable authorization. The fixture scripts both inputs.
     [Collection("Mega real Chrome provider")]
     public sealed class CapturedFootageLossToPublishedVideoCooperationTest
     {
         private static readonly TimeSpan Budget = TimeSpan.FromSeconds(60);
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold delivery across several 200 ms cadence points.
         //◇   Because:    The repainting page supplies real traffic throughout a bounded fault.
         private static readonly TimeSpan Hold = TimeSpan.FromSeconds(3);
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Pass real frames before inducing loss.
         //◇   Because:    The protected extent can then hold accepted frames from the active span.
         private static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(800);
@@ -133,11 +132,11 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(FrameRetireStatus.Retired, retirement.Status);
                 Assert.False(retirement.Losses.IsDefault, "the retired stream published no loss summaries");
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The producer’s ordinary ingress Full summary.
                 //◆   Warrants:   A complete positive count of witnessed missed cadence points, with a comparable
                 //◆               receipt envelope.
-                //◆   Excludes:   No count of surplus offers, exact slot occupancy or browser generation time.
+                //◆   LeavesOpen: Surplus-offer count, exact slot occupancy and browser generation time.
                 FrameLoss held = Assert.Single(retirement.Losses.Where(each =>
                     each.Stage == FrameLossStage.Ingress && each.Group == FrameLossGroup.Ordinary));
                 Assert.Equal(FrameLossReason.Full, held.Reasons & FrameLossReason.Full);
@@ -150,10 +149,10 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(window.From.ClockDomain, held.LastSource.ClockDomain);
                 Assert.True(held.LastSource.ReceiptTick >= held.FirstSource.ReceiptTick,
                     "the ordinary ingress envelope ends before it begins");
-                //◆ Meaning:
-                //◆   From:       The ordered producer envelope in the window’s clock domain.
-                //◆   Warrants:   Its start falls inside the protected extent. The summary can extend through retirement
-                //◆               without clipping to a window.
+                //◆ BoundInference:
+                //◆   From:       The ordered producer envelope in the window's clock domain.
+                //◆   Warrants:   Its start falls inside the protected extent.
+                //◆   LeavesOpen: Whether its end exceeds the window. The case does not require clipping.
                 Assert.InRange(held.FirstSource.ReceiptTick, window.From.ReceiptTick, window.To.ReceiptTick);
 
                 //◆ Invariant:    Each producer summary must correlate to a distinct durable row through its own
@@ -163,7 +162,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(retirement.Losses.Length,
                     correlated.Select(gap => gap.Identity).Distinct(StringComparer.Ordinal).Count());
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The correlated BrowserFrames row.
                 //◆   Warrants:   Carries the producer’s known extent without inventing a command or window association.
                 GapFact loss = Assert.Single(frameGaps.Where(gap => Observes(gap, held)));
@@ -187,10 +186,9 @@ namespace Mega.Tests.CooperationGuarantees
                 //◆ Scope:        The real later writer folds the same closed pair, derives a job, encodes and qualifies
                 //◆               it, and publishes without replacement.
                 ReconcileAnswer settled = Reconciled(participants, c);
-                //◆ Meaning:
-                //◆   From:       Settled reconciliation.
-                //◆   Warrants:   Business work is done. Native custody remains owed until Retire confirms both streams
-                //◆               closed.
+                //◆ BoundInference:
+                //◆   From:       Settled reconciliation with NativeCustodyOwed.
+                //◆   Warrants:   Reconciliation settled. Retire must still confirm both streams closed.
                 Assert.True(settled.NativeCustodyOwed, "a settled pass that already cleared its own custody "
                     + "would mean a course closed outside Retire: " + settled.Reason);
 
@@ -208,10 +206,10 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.True(File.Exists(file), "the published video is not at its own recorded path: " + file);
                 Assert.Equal(published.Content.Length, new FileInfo(file).Length);
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Input files before and after reconciliation.
-                //◆   Warrants:   The accepted completion and later absence stand. The test does not observe each
-                //◆               removal operation.
+                //◆   Warrants:   The job completed and the named inputs were absent at the later check.
+                //◆   LeavesOpen: The individual removal operations.
                 foreach (string input in inputs)
                     Assert.False(File.Exists(input), "an input frame outlived the accepted completion: " + input);
 
@@ -222,7 +220,7 @@ namespace Mega.Tests.CooperationGuarantees
                     + "/" + answer.Fault + ": " + answer.Reason);
                 CoverageItem video = answer.Overview.Completeness.Items
                     .SingleOrDefault(item => item.Source == EvidenceSourceKind.FailureVideo);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Established producer loss inside a required window.
                 //◆   Warrants:   The public video item is Missing even though that job produced an artifact.
                 Assert.NotNull(video);
@@ -372,7 +370,7 @@ namespace Mega.Tests.CooperationGuarantees
         //◆   Actor:      The case driver
         //◆   Do:         Redrive reconcile within one monotonic bound. Give each invocation the smaller of its attempt
         //◆               budget and the time remaining.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep distinct statuses and reasons in order.
         //◇   Because:    A final answer alone cannot distinguish repeated work from a change of obligation.
         private static ReconcileAnswer Reconciled(CapturedFootageParticipants participants,

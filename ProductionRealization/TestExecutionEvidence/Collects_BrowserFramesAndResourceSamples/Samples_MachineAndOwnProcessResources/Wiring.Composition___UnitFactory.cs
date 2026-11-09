@@ -9,8 +9,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
     public static class UnitFactory
     {
         //◆ Scope:
-        //◆   Owns:       One series activity over the two observations and the clock, with admission supplied at Start.
-        //◆   Excludes:   Capture lifecycle, frames and Record are outside this construction.
+        //◆   Covers:     One series activity over the two observations and the clock, with admission supplied at Start.
+        //◆   Excludes:   Capture lifecycle, frames and Record.
         public static ISeriesControl Create(IHostObservation observation, IOwnedProcessRead own, TimeProvider time)
         { return new ResourceSampling(observation, own, time); }
     }

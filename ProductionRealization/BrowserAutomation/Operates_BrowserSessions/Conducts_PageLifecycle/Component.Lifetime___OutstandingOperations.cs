@@ -9,7 +9,7 @@ using Mega.SharedPrimitives.Identifies_ExecutionSources;
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
     //◆ Scope:
-    //◆   Owns:       One current or pending operation, exact capability, source, registration and cancellation delivery
+    //◆   Covers:     One current or pending operation, exact capability, source, registration and cancellation delivery
     //◆               through join.
     //◆   Excludes:   Issuance, provider effects, session identity or an observed provider stop.
     //◆ Invariant:    Reserve before registration can call back inline. Callbacks request delivery for their exact

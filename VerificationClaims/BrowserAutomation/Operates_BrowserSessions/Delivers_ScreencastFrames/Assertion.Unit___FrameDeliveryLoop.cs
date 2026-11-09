@@ -69,7 +69,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Await the discard count before arranging the next sample.
         //◇   Because:    It positively witnesses a selected refusal rather than racing its delivery.
         private bool AwaitDiscarded(long count)
@@ -149,7 +149,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(1, _queue.Discarded);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep the clock still after the last repaint.
         //◇   Because:    Cutoff alone makes that final sample due.
         [Fact]
@@ -203,7 +203,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.True(_queue.IsClosed || SealWithinBound(), "the queue sealed after the drain");
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Probe queue access while the offer is held.
         //◇   Because:    AwaitOffers sees entry. A cross-thread probe that cannot finish exposes a held queue lock;
         //◇               timeout requests cleanup but proves no join.

@@ -1,9 +1,9 @@
-# Isolated guarded build of responsibility projects, including assigned rehearsal bodies; behavior runs separately.
+# Isolated guarded build of responsibility projects. Behavior runs separately.
 # One project per skeleton node: SharedPrimitives, each box's API (its Surface.Offered___ and Value.Data___ files) and Composition (its Wiring.Composition___
 # files), each unit, and the two entries. The project files under ProductionRealization are the dependency truth: this script holds no list. It builds
 # into a fresh out-<stamp> folder (an existing one is refused) with warnings as errors, the boundary guard running inside every compilation, then checks what
 # the compiler actually received. Any failure exits non-zero. Restore uses only the existing local package cache; no network.
-# SDK route (round 97): the pinned .NET SDK named by this root's global.json (dotnet msbuild, its own MSBuild and csc), never a Visual
+# SDK route: the pinned .NET SDK named by this root's global.json (dotnet msbuild, its own MSBuild and csc), never a Visual
 # Studio installation. -Project takes one or more comma-separated projects; their ProjectReference closures are built and checked together.
 # Portable laptop bootstrap: the standard process-local DOTNET_ROOT, when set, names the one tool root this default reads;
 # it is never silently replaced by another default (a laptop's own installed SDK), so an invalid explicit root refuses below
@@ -223,7 +223,7 @@ foreach ($e in $entries.Values) {
   $bindings[$e.Assembly] = @($bound | Sort-Object -Unique)
 }
 
-# Outputs (SDK route, round 97): each project writes its own bin and obj folder, and no two compilations share an output file. A file
+# Outputs: each project writes its own bin and obj folder, and no two compilations share an output file. A file
 # in any project's folder that carries another producer's output file name is a copy of what that project runs or passes on: it must be
 # byte-identical to the producer's fresh output. The longest generated path stays inside the Windows MAX_PATH budget (no long-path OS policy is assumed).
 $outputOwner = @{}

@@ -9,7 +9,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆               any owner remains Owed.
         void AwaitRetired();
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       True after independent owners finish.
         //◆   Warrants:   Worker retirement established a failure.
         bool AwaitWorkerRetirementFailure();

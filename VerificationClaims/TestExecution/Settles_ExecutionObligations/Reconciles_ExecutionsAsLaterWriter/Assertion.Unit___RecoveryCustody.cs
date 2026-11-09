@@ -12,9 +12,9 @@ using Xunit;
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsAsLaterWriter
 {
     //◆ Scope:
-    //◆   Owns:       Check only the in-memory RecoveryCustody state and returned offer references.
+    //◆   Covers:     Check only the in-memory RecoveryCustody state and returned offer references.
     //◆   Excludes:   The Reconcile/Retire protocol and real native calls.
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Pass controls, Commands and Work offers whose members all throw.
     //◇   Because:    A passing case therefore exercises storage and comparison of references without invoking an offer.
     public sealed class RecoveryCustodyUnitTest
@@ -67,7 +67,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.False(custody.ConfirmRetired(binding, control, null));
             Assert.False(custody.ConfirmRetired(binding, control, new RecordCloseAnswer(true, false, RecordFault.None)));
             Assert.False(custody.ConfirmRetired(binding, control, new RecordCloseAnswer(false, true, RecordFault.None)));
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Present closed streams through a different control reference.
             //◇   Because:    A close observation from a control the custody never held cannot discharge the retained
             //◇               course.
