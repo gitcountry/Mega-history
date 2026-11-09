@@ -15,8 +15,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 {
     internal sealed class ScriptedLineExecution : ILineExecution
     {
-        private readonly Queue<OwedLineFacts> _owed = new Queue<OwedLineFacts>();
-
         internal List<RunCall> Runs { get; } = new List<RunCall>();
         internal int SettleCalls { get; private set; }
         internal OwedLineFacts StandingOwed { get; set; } = OwedLineFacts.None;
@@ -32,11 +30,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         //◆ sink, exactly as the real producer would, instead of the sink being driven from the assertion.
         internal Action<ILineFactRecording, MonotonicCut> Submit { get; set; }
 
-        internal void ScriptOwed(params OwedLineFacts[] owed)
-        {
-            for (int index = 0; index < owed.Length; index++) _owed.Enqueue(owed[index]);
-        }
-
         public LineAnswer Run(ExecutionBinding binding, string requestId, AuthoredLine line, ClockReading arrival,
             MonotonicCut executionCut, ILineFactRecording facts, CancellationToken cancellation)
         {
@@ -49,7 +42,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         public OwedLineFacts SettleOwed(MonotonicCut cut, CancellationToken cancellation)
         {
             SettleCalls++;
-            return _owed.Count > 0 ? _owed.Dequeue() : StandingOwed;
+            return StandingOwed;
         }
 
         //◆ Three distinct answers, as the lifecycle must treat them differently: a throw is an unavailable call,

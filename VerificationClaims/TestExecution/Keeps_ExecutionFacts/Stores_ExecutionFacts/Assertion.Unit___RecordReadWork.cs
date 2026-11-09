@@ -25,10 +25,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             using (var arrangement = new RecordCourseArrangement("read-work"))
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordRead read;
-                arrangement.InstrumentedCourse(ports, out control, out commands, out read);
+                arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
+                    out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-work"), arrangement.Cut(),
@@ -55,9 +53,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 //◆ file the writer actually produced.
                 Assert.Equal(new FileInfo(arrangement.CommandsPath).Length, sources.Commands.End);
 
-                ICommandFactReader reader;
-                Assert.Equal(RecordReadStatus.Read, read.OpenCommands(arrangement.Root, sources.Commands, out reader,
-                    arrangement.Cut(), CancellationToken.None));
+                Assert.Equal(RecordReadStatus.Read, read.OpenCommands(arrangement.Root, sources.Commands,
+                    out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
                 ports.ForgetReads();
 
@@ -128,11 +125,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             using (var arrangement = new RecordCourseArrangement("evidence-read-work"))
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordRead read;
-                arrangement.InstrumentedCourse(ports, out control, out commands, out capture, out read);
+                arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
+                    out IRecordCapture capture, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-window-work"), arrangement.Cut(),
@@ -198,9 +192,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 //◆ file the writer actually produced.
                 Assert.Equal(new FileInfo(arrangement.EvidencePath).Length, sources.Evidence.End);
 
-                IEvidenceFactReader reader;
-                Assert.Equal(RecordReadStatus.Read, read.OpenEvidence(arrangement.Root, sources.Evidence, out reader, out _, out _,
-                    arrangement.Cut(), CancellationToken.None));
+                Assert.Equal(RecordReadStatus.Read, read.OpenEvidence(arrangement.Root, sources.Evidence,
+                    out IEvidenceFactReader reader, out _, out _, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
                 ports.ForgetReads();
 

@@ -1,9 +1,7 @@
 //◆ Promised capture, resource, merged job and qualified-output facts without catalog or copied frame registries.
 using System;
 using System.Collections.Immutable;
-using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
-using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
@@ -32,6 +30,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             JobProgress,
             QualifiedArtifact,
             InputAbsence,
+            //◆ A reserved format slot: no fact carries it, and removing it would shift every later kind's code.
             TailRepair,
             //◆ Added last so every existing kind keeps its own code; an Evidence frame already on disk still
             //◆  decodes to the same family it always did.

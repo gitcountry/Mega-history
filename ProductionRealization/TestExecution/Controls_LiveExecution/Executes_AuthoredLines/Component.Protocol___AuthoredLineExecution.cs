@@ -7,7 +7,6 @@ using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
-using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 
 using Mega.BrowserAutomation.Operates_BrowserSessions;
@@ -90,9 +89,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         }
 
         //◆ Precondition: the caller serializes requests for one execution, so one line is in flight at a time.
-        //◆ Order: exact-replay standing, this line's own owed facts, admission, protection, one provider operation,
-        //◆ then the one settling fact. Nothing is dispatched before the admission is acknowledged, and an admitted
-        //◆ command always receives either a result or an explicit uncertainty.
+        //◆ Order: exact-replay standing, an earlier line's still-owed facts, admission, protection, one provider
+        //◆ operation, then the one settling fact. Nothing is dispatched before the admission is acknowledged, and
+        //◆ an admitted command always receives either a result or an explicit uncertainty.
         //◆ Before admission the line answers Expired, Cancelled or Refused and nothing is proposed; after it the
         //◆ answer comes from its own accepted fact, so a withdrawn or lapsed dispatch answers Unestablished rather
         //◆ than a status this owner did not establish.
@@ -113,9 +112,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             if (standing == LineReplayStanding.Conflict)
                 return Answer(LineStatus.Refused, "this request id already answered a different authored line");
 
-            //◆ The one current request is frozen before its first admission submit, so a matching re-ask re-drives
-            //◆ that same proposal and its own owed facts and then presents their actual answer. It never allocates
-            //◆ another sequence, prepares against newer ambient values, restamps a cut or dispatches again.
             LineReplayStanding pendingStanding = _state.ReadPendingRequest(binding, requestId, line);
             if (pendingStanding == LineReplayStanding.Conflict)
                 return Answer(LineStatus.Refused, "this request id is pending for a different authored line");

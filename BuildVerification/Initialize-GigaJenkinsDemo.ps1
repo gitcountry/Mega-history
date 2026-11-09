@@ -18,7 +18,7 @@ param(
  [ValidateRange(30,7200)][int]$ServeSeconds=3600,
  #◇ A small honest regression showcase: this many real green+soft pairs, each its own fresh run/
  #◇  workspace/stock-runner process, forwarded unchanged to New-JenkinsCampaignConfig.ps1's own
- #◇  -GigaRepeats. 3 gives six distinctly labeled executions without a new scenario/test framework.
+ #◇  -GigaRepeats.
  [ValidateRange(1,5)][int]$GigaRepeats=3
 )
 $ErrorActionPreference='Stop'; Set-StrictMode -Version Latest

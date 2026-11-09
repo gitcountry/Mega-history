@@ -10,21 +10,13 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Computes_ValueDigests;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.TestExecution.Keeps_ExecutionFacts;
-using Mega.TestExecution.Controls_LiveExecution;
-using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Settles_ExecutionObligations;
-using Mega.TestExecution.Observes_HostMachine;
-using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
-using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
-using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Mega.TestExecutionReview.Serves_ReviewReads;
-using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
-using Mega.BrowserAutomation.Operates_BrowserSessions;
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal sealed class ReviewOutput : IReviewOutput
@@ -46,7 +38,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private MonotonicCut _cut;
         private CancellationToken _cancellation;
         private bool _began;
-        private bool _attempted;
         private bool _capExceeded;
         private bool _writeFailed;
         private CutEnd _endedDuringRender;
@@ -76,8 +67,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             _endedDuringRender = CutEnd.None;
         }
 
-        public bool OutputAttempted { get { return _attempted; } }
-
         //◆ One owned stage per instance: a fresh unexposed name under stageRoot, never the view text, so no
         //◆ caller-chosen view string ever reaches a path. The one handle this opens is read/write and stays
         //◆ open through Complete's readback and Publish's stdout stream; neither closes it and reopens a path.
@@ -97,7 +86,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             _cut = cut;
             _cancellation = cancellation;
             _began = true;
-            _attempted = true;
             _written = 0;
             _capExceeded = false;
             _writeFailed = false;
@@ -204,7 +192,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             catch (IOException) { CleanupStage(); return OutputStageStatus.Unavailable; }
             //◆ The expected digest is exactly the bytes Emit actually wrote, finalized once; no second render.
             _writeHash.TransformFinalBlock(new byte[0], 0, 0);
-            string expectedDigest = Hex(_writeHash.Hash);
+            string expectedDigest = HexText.Of(_writeHash.Hash);
             _writeHash.Dispose();
             _writeHash = null;
             try { _stage.Seek(0, SeekOrigin.Begin); }
@@ -232,7 +220,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     verified = verified + got;
                 }
                 readback.TransformFinalBlock(buffer, 0, 0);
-                readbackDigest = Hex(readback.Hash);
+                readbackDigest = HexText.Of(readback.Hash);
             }
             if (!string.Equals(readbackDigest, expectedDigest, StringComparison.Ordinal))
             {
@@ -296,12 +284,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return _destination.CreateNew(directory, fileName, _stage, _written, _bufferBytes, _cut, _cancellation);
         }
 
-        public OutputRetirement Abandon(MonotonicCut cut, CancellationToken cancellation)
-        {
-            CleanupStage();
-            return DrainRetained();
-        }
-
         public OutputRetirement Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             CleanupStage();
@@ -321,7 +303,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 
         //◆ Ordinary best effort, never falsely joined: _stagePath is cleared only once File.Delete's own
         //◆ absence is confirmed, so a failed or swallowed delete keeps the owned path retained for the next
-        //◆ Retire/Abandon attempt instead of a handle-only check reporting Retired while the file remains.
+        //◆ Retire attempt instead of a handle-only check reporting Retired while the file remains.
         private void TryRemoveStagePath()
         {
             if (_stagePath == null) return;
@@ -375,18 +357,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private CutEnd End(MonotonicCut cut, CancellationToken cancellation)
         {
             return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
-        }
-
-        private static string Hex(byte[] hash)
-        {
-            const string Digits = "0123456789abcdef";
-            char[] hex = new char[hash.Length * 2];
-            for (int i = 0; i < hash.Length; i++)
-            {
-                hex[2 * i] = Digits[hash[i] >> 4];
-                hex[2 * i + 1] = Digits[hash[i] & 0xF];
-            }
-            return new string(hex);
         }
 
         //◆ Every native write is admitted against the original cut and the received output bound before it
@@ -1117,9 +1087,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 Emit("]");
             }
             Emit(",\"collection\":"); JStr(value.Collection.ToString());
-            //◆ Received/Dropped/DroppedBytes are the observer's own cumulative execution-wide totals at this
-            //◆ exact reading, never this row's own Session and never summed across rows here; CallbacksActing
-            //◆ is a live gauge at this reading, not a cumulative total (Value.Data___CommandResults.cs).
+            //◆ Received/Dropped/DroppedBytes/CallbacksActing: UnassignedDiagnostics's own meaning
+            //◆ (Value.Data___CommandResults.cs).
             Emit(",\"received\":"); JI64(value.Received);
             Emit(",\"dropped\":"); JI64(value.Dropped);
             Emit(",\"droppedBytes\":"); JI64(value.DroppedBytes);
@@ -1146,8 +1115,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Emit(",\"basis\":"); JTerminalBasis(value.Basis);
             Emit("}");
         }
-        //◆ Stream is rendered immediately beside Position: each stream keeps its own independent sequence
-        //◆ space starting from zero, so Position alone is never a cross-stream address (Value.Data___Review.cs).
+        //◆ Position is rendered beside Stream so neither is read alone (TimelineEntry, Value.Data___Review.cs).
         private void JTimelineEntry(TimelineEntry value)
         {
             if (value == null) { Emit("null"); return; }
@@ -1423,9 +1391,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     TimelineEntry entry = answer.Timeline[i];
                     Emit("  timeline: " + entry.Stream.ToString() + "#"
                         + entry.Position.ToString(CultureInfo.InvariantCulture) + "\n");
-                    //◆ Human coverage disclosure for a session-diagnostics row: the observer's own
-                    //◆ cumulative execution-wide totals and current callback gauge at this exact reading,
-                    //◆ never this row's own session total (Value.Data___CommandResults.cs).
+                    //◆ Coverage fields: UnassignedDiagnostics's own meaning (Value.Data___CommandResults.cs).
                     if (entry.Diagnostics != null)
                         Emit("    coverage: received=" + entry.Diagnostics.Received.ToString(CultureInfo.InvariantCulture)
                             + " dropped=" + entry.Diagnostics.Dropped.ToString(CultureInfo.InvariantCulture)

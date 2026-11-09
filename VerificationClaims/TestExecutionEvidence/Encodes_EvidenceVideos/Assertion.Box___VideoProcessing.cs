@@ -54,14 +54,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
             try
             {
                 answer = job.Offer.Processing.ProcessVideo(job.Request, CancellationToken.None);
-                if (answer != null && answer.VerifiedOutput != null)
-                {
-                    byte[] produced = File.ReadAllBytes(answer.VerifiedOutput.Locator);
-                    producedLength = produced.Length;
-                    using (var hash = new SHA256Managed())
-                        producedDigest = BitConverter.ToString(hash.ComputeHash(produced))
-                            .Replace("-", string.Empty).ToLowerInvariant();
-                }
+                ReadProduced(answer, out producedLength, out producedDigest);
                 framesRemain = File.Exists(job.FirstFramePath) && File.Exists(job.SecondFramePath);
             }
             finally
@@ -70,22 +63,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
                 retirement = job.RetireAndRelease();
             }
 
-            Assert.NotNull(answer);
-            Assert.Equal(VideoProcessingStatus.Verified, answer.Status);
-            Assert.Equal(VideoPendingReason.None, answer.Pending);
-            Assert.Null(answer.IrrecoverableReason);
-            //◇ Verified certifies the candidate only: nothing was removed, published or completed here.
-            Assert.Null(answer.Scratch);
-            Assert.NotNull(answer.VerifiedOutput);
+            AssertVerifiedCandidate(answer, job.Request.Specification.MaxVideoBytes,
+                producedLength, producedDigest);
             Assert.Equal(job.Request.ScratchLocator, answer.VerifiedOutput.Locator);
             Assert.StartsWith(job.ScratchRoot, answer.VerifiedOutput.Locator, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain(job.SourceRoot, answer.VerifiedOutput.Locator, StringComparison.OrdinalIgnoreCase);
-            //◇ The returned binding is this case's own independent read of the produced bytes.
-            Assert.NotNull(answer.VerifiedOutput.Content);
-            Assert.True(producedLength > 0);
-            Assert.Equal(producedLength, answer.VerifiedOutput.Content.Length);
-            Assert.Equal(producedDigest, answer.VerifiedOutput.Content.Sha256.ToLowerInvariant());
-            Assert.True(producedLength <= job.Request.Specification.MaxVideoBytes);
             //◇ The accepted source frames are still there: a verified candidate deletes no input.
             Assert.True(framesRemain);
             //◆ Only an actual join retires, and only then are this scenario's own files releasable.
@@ -310,8 +292,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
                 string published = EncodesEvidenceVideosSetup.PublishCopy(job, relative,
                     encoded.VerifiedOutput.Locator);
 
-                //◆ No foreign file is written: Contained refuses the `..` segment on the path string alone,
-                //◆  before any binding check or native call, so this leg needs nothing on disk to reach it.
+                //◆ No foreign file is written: with this request's own binding otherwise valid, Contained
+                //◆  refuses the `..` segment on the path string alone before any native call, so this leg
+                //◆  needs nothing on disk to reach it.
                 escapingPath = job.Offer.Processing.VerifyExisting(
                     EncodesEvidenceVideosSetup.Verification(job, TimeProvider.System, escapingRelative),
                     CancellationToken.None);
@@ -456,6 +439,69 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
 
             //◆ Actual physical completion: the owner's own thread is joined and its files are released.
             Assert.Equal(VideoRetirementStatus.Retired, finalRetirement);
+            Assert.True(job.TemporaryFilesRemoved);
+        }
+
+        //◆ A real provider refusal of an accepted frame ends that attempt's own native session, through this
+        //◆  box's public offer only, and a DIFFERENT job of the same execution then verifies on this same
+        //◆  owner. The refused job's own standing is decided nowhere here: it stays Pending, with no
+        //◆  candidate, no irrecoverable reason and both of its accepted source frames still on disk.
+        //◇ Three positives carry it, not an absence. Removed is answered only for a file that was actually
+        //◇  there and is actually gone, so this attempt's own session really opened and wrote its own output
+        //◇  (an attempt that opened none would answer AlreadyAbsent); the scratch file is independently
+        //◇  observed absent; and the neighbour job reaches Verified, which is reachable only once the native
+        //◇  owner's live-session slot is really free, because a held one refuses every other job Busy.
+        //◇ The opaque frame is this scenario's own bytes, bound to exactly themselves, so the production
+        //◇  read's bound length, digest and framing checks all pass and the refusal is the actual image
+        //◇  decode. Which provider fault a real capture would produce is established nowhere here.
+        [Fact]
+        public void ProcessVideo_AnOpaqueFrameEndsItsOwnSessionThenADifferentJobOnTheSameOfferVerifies()
+        {
+            EncodesEvidenceVideosSetup.NativeJob job = EncodesEvidenceVideosSetup.StartNativeJob(
+                TimeProvider.System, opaqueFirstFrame: true);
+            VideoProcessingAnswer ended = null;
+            VideoProcessingAnswer neighbour = null;
+            VideoRetirementStatus retirement;
+            bool scratchAbsent = false;
+            bool firstFrameRemains = false;
+            bool secondFrameRemains = false;
+            long producedLength = -1;
+            string producedDigest = null;
+            try
+            {
+                ended = job.Offer.Processing.ProcessVideo(job.Request, CancellationToken.None);
+                scratchAbsent = !File.Exists(job.Request.ScratchLocator);
+                firstFrameRemains = File.Exists(job.FirstFramePath);
+                secondFrameRemains = File.Exists(job.SecondFramePath);
+                ProcessVideoRequest sibling = EncodesEvidenceVideosSetup.NeighbourRequest(job,
+                    TimeProvider.System, "job-neighbour-nativebox06", "attempt-neighbour");
+                neighbour = job.Offer.Processing.ProcessVideo(sibling, CancellationToken.None);
+                ReadProduced(neighbour, out producedLength, out producedDigest);
+            }
+            finally
+            {
+                retirement = job.RetireAndRelease();
+            }
+
+            Assert.NotNull(ended);
+            Assert.Equal(VideoProcessingStatus.Pending, ended.Status);
+            //◇ The VALUE a caller releases its own attempt slot on, observed here over the real provider: this
+            //◇ case is the only one that produces it from a real GDI+ refusal rather than from a substitute.
+            Assert.Equal(VideoPendingReason.AttemptEnded, ended.Pending);
+            Assert.Null(ended.VerifiedOutput);
+            Assert.Null(ended.IrrecoverableReason);
+            //◇ This attempt's own session really wrote its own file, and that file is really gone.
+            Assert.Equal(CleanupOutcome.Removed, ended.Scratch);
+            Assert.True(scratchAbsent, "the ended attempt's own scratch output is still on disk");
+            //◇ Neither accepted source frame is touched: ending a session deletes no input.
+            Assert.True(firstFrameRemains, "the refused frame was deleted");
+            Assert.True(secondFrameRemains, "the second accepted source frame was deleted");
+
+            //◆ The slot is actually free: a different job of the same execution runs its own whole course to
+            //◆  a verified candidate here, instead of meeting a session the first attempt never ended.
+            AssertVerifiedCandidate(neighbour, job.Request.Specification.MaxVideoBytes, producedLength,
+                producedDigest);
+            Assert.Equal(VideoRetirementStatus.Retired, retirement);
             Assert.True(job.TemporaryFilesRemoved);
         }
 

@@ -1,22 +1,8 @@
 //◆ Explicit mode-specific deployment inputs; producing clocks and credentials are not configuration.
 using System;
-using System.Threading;
-using System.Collections.Immutable;
-using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
-using Mega.SharedPrimitives.Binds_ContentBytes;
-using Mega.TestExecution.Keeps_ExecutionFacts;
-using Mega.TestExecution.Controls_LiveExecution;
-using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Settles_ExecutionObligations;
-using Mega.TestExecution.Observes_HostMachine;
-using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
-using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
-using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
-using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Mega.TestExecutionReview.Serves_ReviewReads;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
-using Mega.BrowserAutomation.Operates_BrowserSessions;
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal enum RuntimeMode { Live, SharedWorker, Recovery, Review, FinalWait }
@@ -79,9 +65,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         internal const int ProfileReviewSourcePageFacts = 2048;
         //◆ At least ProfileMaximumRowBytes, and for one reason: a review source page that cannot hold one
         //◆ stored row stops with Capacity and is never retried wider (ReviewRetrieval's configured-page no-fit),
-        //◆ so any row the Record legally admits must fit one source page. The previously supplied 65,536 was
-        //◆ below the 1 MiB row bound and below a legal diagnostics fact's own retained-byte allowance, which
-        //◆ made a legitimately written large row unreadable; this keeps the max-row obligation provable.
+        //◆ so any row the Record legally admits must fit one source page; this keeps the max-row obligation
+        //◆ provable.
         internal const long ProfileReviewSourcePageBytes = ProfileMaximumRowBytes;
         //◆ Output working buffer and total output ceiling, likewise the largest the supported courses use: the
         //◆ ceiling bounds how much an operator read may emit, so a lower one would refuse a report that is

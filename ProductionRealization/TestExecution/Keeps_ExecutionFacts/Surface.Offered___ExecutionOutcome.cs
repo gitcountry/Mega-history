@@ -1,10 +1,6 @@
 //◆ Propose automation outcome from accepted command and lifecycle facts without I/O.
 //◆ Best-known arts: functional core; one policy owner for live and recovered outcome.
 //◇ Minimal sufficiency: one pure live/recovery policy; Record only latches its first terminal.
-using System.Threading;
-using Mega.SharedPrimitives.Calculates_MonotonicCuts;
-using Mega.SharedPrimitives.Derives_ObservationTiming;
-using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.TestExecution.Keeps_ExecutionFacts
 {
@@ -24,7 +20,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         //◆ For ending, PriorCommand stays the exact selected final/attributed probe and SessionEndCommand
         //◆ stays the exact remembered successful end probe.
         ExecutionDecision Propose(OutcomeFacts facts, OutcomeCommand pendingCommand, LifecycleFact pendingLifecycle);
-        bool HasSupportedFailure(OutcomeFacts facts);
         //◆ One accepted Commands fact as this policy's own view of that exact command's accepted state, so a live
         //◆ owner and a later writer fold the same projection instead of each deriving one.
         //◆ Stage, classification and intent come from the accepted fact itself, and its original uncertainty,

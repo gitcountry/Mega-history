@@ -1,4 +1,4 @@
-//◆ Declares owed live command, release and exact boundary observations.
+//◆ Checks live command, release and exact boundary observations.
 //◆ Best-known arts: public contract testing; causal concurrency controls.
 //◇ Minimal sufficiency: Foreground cleanup is independent of media completion and needs no grant platform.
 using System.Collections.Immutable;
@@ -256,7 +256,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                 //◇ Queued durable work stays Busy for the whole case: the kick admits nothing and settles
                 //◇ nothing, which is the standing of media still pending. Release must not wait for it.
                 world.Kick.Standing = KickStatus.Busy;
-                //◇ Real owned native custody held open: this is the foreground join release DOES wait for.
+                //◇ The substitute keeps retirement owed until released; the real release waits for it.
                 world.Processes.OweRetirementUntilReleased();
 
                 RunActivationAnswer activated = world.RunControl.Activate(

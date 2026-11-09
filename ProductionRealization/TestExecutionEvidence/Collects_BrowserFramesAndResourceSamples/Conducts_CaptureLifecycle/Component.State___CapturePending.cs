@@ -1,14 +1,10 @@
 //◆ Prioritize required pending windows and stills with short state-only admission decisions.
 //◆ Best-known arts: bounded backpressure; explicit priority; short critical sections.
 //◇ Minimal sufficiency: no sample queue, Record I/O or collaborator call occurs under this State owner.
-using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
-using Mega.SharedPrimitives.Identifies_ExecutionSources;
-using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
@@ -21,7 +17,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆  next command's own capture decision.
         private readonly object _gate = new object();
         private readonly List<string> _boundarySubmissions = new List<string>();
-        //◆ This capture's accepted windows supply the closure's WindowIds. MaxWindows bounds membership.
+        //◆ This capture's accepted windows supply the closure's WindowIds.
         private readonly List<WindowFact> _windows = new List<WindowFact>();
         private readonly List<string> _stillIds = new List<string>();
         private readonly List<string> _gapIds = new List<string>();
@@ -30,22 +26,36 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         private readonly List<GapFact> _pendingGaps = new List<GapFact>();
         private GapFact _gapDisclosure;
         private string _disclosedGapIdentity;
-        //◆ Unsettled appends, unknown or (a command's window or still only) refused Busy, with the ORIGINAL cut
-        //◆  each was submitted under, index-aligned. A retry resubmits that same immutable value under that same
-        //◆  cut; nothing is re-identified, re-stamped or dropped while unknown, and a command item's own standing
-        //◆  protection keeps its frames, while a boundary window holds no protection of its own.
-        private readonly List<WindowFact> _owedWindows = new List<WindowFact>();
-        private readonly List<MonotonicCut> _owedWindowCuts = new List<MonotonicCut>();
-        private readonly List<StillFact> _owedStills = new List<StillFact>();
-        private readonly List<MonotonicCut> _owedStillCuts = new List<MonotonicCut>();
-        //◆ Index-aligned with those: per owed item, its submissions not known to have written nothing. Zero means
-        //◆  each was refused before writing; an unanswered, Uncertain, landed or thrown one is never subtracted.
-        private readonly List<int> _owedWindowUnknowns = new List<int>();
-        private readonly List<int> _owedStillUnknowns = new List<int>();
-        //◆ One active protected extent per authored command, index-aligned: the rule's own ProtectionSpec, kept
-        //◆  so this command's ending measures the extent it actually protected and never a recomputed one.
-        private readonly List<string> _protectionKeys = new List<string>();
-        private readonly List<ProtectionSpec> _protectionSpecs = new List<ProtectionSpec>();
+        //◆ One unsettled append's own row: the ORIGINAL immutable fact and the ORIGINAL cut it was submitted
+        //◆  under, with its submissions not known to have written nothing. Fact and Cut never change once
+        //◆  added; a count change replaces the whole row with that same Fact and Cut and the new Unknown,
+        //◆  always under this owner's own gate.
+        private readonly struct OwedItem<TFact>
+        {
+            internal OwedItem(TFact fact, MonotonicCut cut, int unknown)
+            { Fact = fact; Cut = cut; Unknown = unknown; }
+            internal TFact Fact { get; }
+            internal MonotonicCut Cut { get; }
+            internal int Unknown { get; }
+        }
+        //◆ Unsettled appends, unknown or (a command's window or still only) refused Busy: one row per owed
+        //◆  item. A retry resubmits that same immutable fact under that same cut; nothing is re-identified,
+        //◆  re-stamped or dropped while unknown, and a command item's own standing protection keeps its
+        //◆  frames, while a boundary window holds no protection of its own. Zero Unknown means every
+        //◆  submission was refused before writing; an unanswered, Uncertain, landed or thrown one is never
+        //◆  subtracted.
+        private readonly List<OwedItem<WindowFact>> _owedWindows = new List<OwedItem<WindowFact>>();
+        private readonly List<OwedItem<StillFact>> _owedStills = new List<OwedItem<StillFact>>();
+        //◆ One retained rule-issued extent per authored command: this command's own ending uses that
+        //◆  original ProtectionSpec rather than a recomputed one. Retained here only - never a claim
+        //◆  that the pool has confirmed this row active.
+        private readonly struct HeldProtection
+        {
+            internal HeldProtection(string key, ProtectionSpec spec) { Key = key; Spec = spec; }
+            internal string Key { get; }
+            internal ProtectionSpec Spec { get; }
+        }
+        private readonly List<HeldProtection> _protections = new List<HeldProtection>();
         //◆ The commands whose extent one caller is ending now: its own boundary while that runs, or one settle.
         //◆  Only that caller ends the extent, so two callers never both end one.
         private readonly List<string> _endingKeys = new List<string>();
@@ -138,7 +148,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             lock (_gate)
             {
                 int at = IndexOfOwedWindow(windowId);
-                if (retry == null ? _retired : at < 0 || !ReferenceEquals(_owedWindows[at], retry))
+                if (retry == null ? _retired : at < 0 || !ReferenceEquals(_owedWindows[at].Fact, retry))
                     return false;
                 if (_boundarySubmissions.Contains(windowId)) return false;
                 _boundarySubmissions.Add(windowId);
@@ -187,8 +197,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             lock (_gate)
             {
                 if (IndexOfProtection(key) >= 0) return false;
-                _protectionKeys.Add(key);
-                _protectionSpecs.Add(protection);
+                _protections.Add(new HeldProtection(key, protection));
                 return true;
             }
         }
@@ -199,20 +208,22 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             lock (_gate)
             {
                 int at = IndexOfProtection(key);
-                return at < 0 ? null : _protectionSpecs[at];
+                return at < 0 ? null : _protections[at].Spec;
             }
         }
 
-        //◆ A passive copy of exactly the extents this owner holds right now, in hold order: what an
-        //◆  execution-level boundary may draw physical context from. It is a read of the same retained
-        //◆  protections commands already own, so no second collection tracks them and the frozen MaxWindows
-        //◆  the pool enforces bounds this copy too. Empty is an actual answer of none.
+        //◆ A passive copy of the extents this owner retains right now, in hold order: what an execution-level
+        //◆  boundary may draw physical context from. A Start retains its row before the pool answers it, and a
+        //◆  refusal drops that row again afterward, so this copy's presence alone is not proof the pool ever
+        //◆  accepted that extent. Empty is an actual answer of none.
         internal ImmutableArray<ProtectionSpec> HeldProtections()
         {
             lock (_gate)
             {
-                if (_protectionSpecs.Count == 0) return ImmutableArray<ProtectionSpec>.Empty;
-                return ImmutableArray.Create(_protectionSpecs.ToArray());
+                if (_protections.Count == 0) return ImmutableArray<ProtectionSpec>.Empty;
+                var held = new ProtectionSpec[_protections.Count];
+                for (int i = 0; i < _protections.Count; i++) held[i] = _protections[i].Spec;
+                return ImmutableArray.Create(held);
             }
         }
 
@@ -224,8 +235,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             {
                 int at = IndexOfProtection(key);
                 if (at < 0) return;
-                _protectionKeys.RemoveAt(at);
-                _protectionSpecs.RemoveAt(at);
+                _protections.RemoveAt(at);
             }
         }
 
@@ -354,9 +364,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             lock (_gate)
             {
                 for (int i = 0; i < _owedWindows.Count; i++)
-                    if (SameCommand(_owedWindows[i].Command, command)) return true;
+                    if (SameCommand(_owedWindows[i].Fact.Command, command)) return true;
                 for (int i = 0; i < _owedStills.Count; i++)
-                    if (SameCommand(_owedStills[i].Command, command)) return true;
+                    if (SameCommand(_owedStills[i].Fact.Command, command)) return true;
                 return false;
             }
         }
@@ -418,9 +428,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             {
                 if (window == null || IndexOfOwedWindow(window.WindowId) >= 0) return false;
                 if (!HasOwedSlot()) return false;
-                _owedWindows.Add(window);
-                _owedWindowCuts.Add(originalCut);
-                _owedWindowUnknowns.Add(1);
+                _owedWindows.Add(new OwedItem<WindowFact>(window, originalCut, 1));
                 return true;
             }
         }
@@ -434,8 +442,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 window = null;
                 originalCut = default(MonotonicCut);
                 if (skip < 0 || skip >= _owedWindows.Count) return false;
-                window = _owedWindows[skip];
-                originalCut = _owedWindowCuts[skip];
+                OwedItem<WindowFact> item = _owedWindows[skip];
+                window = item.Fact;
+                originalCut = item.Cut;
                 return true;
             }
         }
@@ -446,11 +455,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             lock (_gate)
             {
                 int at = IndexOfOwedWindow(window.WindowId);
-                if (at < 0 || !ReferenceEquals(_owedWindows[at], window)) return false;
-                if (requireUnwritten && _owedWindowUnknowns[at] != 0) return false;
+                if (at < 0 || !ReferenceEquals(_owedWindows[at].Fact, window)) return false;
+                if (requireUnwritten && _owedWindows[at].Unknown != 0) return false;
                 _owedWindows.RemoveAt(at);
-                _owedWindowCuts.RemoveAt(at);
-                _owedWindowUnknowns.RemoveAt(at);
                 return true;
             }
         }
@@ -461,8 +468,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             lock (_gate)
             {
                 int at = IndexOfOwedWindow(window.WindowId);
-                if (at < 0 || !ReferenceEquals(_owedWindows[at], window)) return false;
-                _owedWindowUnknowns[at]++;
+                if (at < 0 || !ReferenceEquals(_owedWindows[at].Fact, window)) return false;
+                OwedItem<WindowFact> item = _owedWindows[at];
+                _owedWindows[at] = new OwedItem<WindowFact>(item.Fact, item.Cut, item.Unknown + 1);
                 return true;
             }
         }
@@ -472,7 +480,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             lock (_gate)
             {
                 int at = IndexOfOwedWindow(window.WindowId);
-                if (at >= 0 && ReferenceEquals(_owedWindows[at], window)) _owedWindowUnknowns[at]--;
+                if (at >= 0 && ReferenceEquals(_owedWindows[at].Fact, window))
+                {
+                    OwedItem<WindowFact> item = _owedWindows[at];
+                    _owedWindows[at] = new OwedItem<WindowFact>(item.Fact, item.Cut, item.Unknown - 1);
+                }
             }
         }
 
@@ -482,9 +494,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             {
                 if (still == null || IndexOfOwedStill(still.StillId) >= 0) return false;
                 if (!HasOwedSlot()) return false;
-                _owedStills.Add(still);
-                _owedStillCuts.Add(originalCut);
-                _owedStillUnknowns.Add(1);
+                _owedStills.Add(new OwedItem<StillFact>(still, originalCut, 1));
                 return true;
             }
         }
@@ -496,8 +506,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 still = null;
                 originalCut = default(MonotonicCut);
                 if (skip < 0 || skip >= _owedStills.Count) return false;
-                still = _owedStills[skip];
-                originalCut = _owedStillCuts[skip];
+                OwedItem<StillFact> item = _owedStills[skip];
+                still = item.Fact;
+                originalCut = item.Cut;
                 return true;
             }
         }
@@ -508,11 +519,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             lock (_gate)
             {
                 int at = IndexOfOwedStill(still.StillId);
-                if (at < 0 || !ReferenceEquals(_owedStills[at], still)) return false;
-                if (requireUnwritten && _owedStillUnknowns[at] != 0) return false;
+                if (at < 0 || !ReferenceEquals(_owedStills[at].Fact, still)) return false;
+                if (requireUnwritten && _owedStills[at].Unknown != 0) return false;
                 _owedStills.RemoveAt(at);
-                _owedStillCuts.RemoveAt(at);
-                _owedStillUnknowns.RemoveAt(at);
                 return true;
             }
         }
@@ -522,8 +531,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             lock (_gate)
             {
                 int at = IndexOfOwedStill(still.StillId);
-                if (at < 0 || !ReferenceEquals(_owedStills[at], still)) return false;
-                _owedStillUnknowns[at]++;
+                if (at < 0 || !ReferenceEquals(_owedStills[at].Fact, still)) return false;
+                OwedItem<StillFact> item = _owedStills[at];
+                _owedStills[at] = new OwedItem<StillFact>(item.Fact, item.Cut, item.Unknown + 1);
                 return true;
             }
         }
@@ -533,7 +543,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             lock (_gate)
             {
                 int at = IndexOfOwedStill(still.StillId);
-                if (at >= 0 && ReferenceEquals(_owedStills[at], still)) _owedStillUnknowns[at]--;
+                if (at >= 0 && ReferenceEquals(_owedStills[at].Fact, still))
+                {
+                    OwedItem<StillFact> item = _owedStills[at];
+                    _owedStills[at] = new OwedItem<StillFact>(item.Fact, item.Cut, item.Unknown - 1);
+                }
             }
         }
 
@@ -639,7 +653,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
 
         private int IndexOfProtection(string key)
         {
-            for (int i = 0; i < _protectionKeys.Count; i++) if (_protectionKeys[i] == key) return i;
+            for (int i = 0; i < _protections.Count; i++) if (_protections[i].Key == key) return i;
             return -1;
         }
 
@@ -651,13 +665,13 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
 
         private int IndexOfOwedWindow(string windowId)
         {
-            for (int i = 0; i < _owedWindows.Count; i++) if (_owedWindows[i].WindowId == windowId) return i;
+            for (int i = 0; i < _owedWindows.Count; i++) if (_owedWindows[i].Fact.WindowId == windowId) return i;
             return -1;
         }
 
         private int IndexOfOwedStill(string stillId)
         {
-            for (int i = 0; i < _owedStills.Count; i++) if (_owedStills[i].StillId == stillId) return i;
+            for (int i = 0; i < _owedStills.Count; i++) if (_owedStills[i].Fact.StillId == stillId) return i;
             return -1;
         }
     }

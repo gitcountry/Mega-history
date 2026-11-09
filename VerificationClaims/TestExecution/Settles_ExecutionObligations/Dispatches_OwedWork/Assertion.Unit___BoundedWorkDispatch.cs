@@ -49,10 +49,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             var recovery = new ScriptedRecovery();
             record.Validates("alpha", binding);
             recovery.Answers("alpha", ReconcileStatus.Settled, false);
-            IWorkDispatch dispatch;
-            IWorkDispatchRetirement retirement;
             UnitFactory.CreateDispatch(storage, recovery, record, locks, 10, TimeProvider.System,
-                out dispatch, out retirement);
+                out IWorkDispatch dispatch, out IWorkDispatchRetirement retirement);
 
             var contender = new DispatchFiles(locks, TimeProvider.System);
             Assert.Equal(WorkerExclusionStanding.Held, contender.AcquireRun(Cut(), CancellationToken.None));
@@ -97,10 +95,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             recovery.Answers("alpha", ReconcileStatus.Pending, false);
             recovery.Answers("alpha", ReconcileStatus.Settled, false);
             recovery.Answers("beta", ReconcileStatus.Settled, false);
-            IWorkDispatch dispatch;
-            IWorkDispatchRetirement retirement;
             UnitFactory.CreateDispatch(storage, recovery, record, locks, 10, TimeProvider.System,
-                out dispatch, out retirement);
+                out IWorkDispatch dispatch, out IWorkDispatchRetirement retirement);
 
             DispatchSummary first = dispatch.RunDispatch(new RunDispatchRequest(alpha, Cut()),
                 CancellationToken.None);
@@ -135,10 +131,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             var recovery = new ScriptedRecovery();
             record.Validates("alpha", binding);
             recovery.Answers("alpha", ReconcileStatus.Pending, true);
-            IWorkDispatch dispatch;
-            IWorkDispatchRetirement retirement;
             UnitFactory.CreateDispatch(storage, recovery, record, locks, 10, TimeProvider.System,
-                out dispatch, out retirement);
+                out IWorkDispatch dispatch, out IWorkDispatchRetirement retirement);
             var contender = new DispatchFiles(locks, TimeProvider.System);
 
             DispatchSummary summary = null;
@@ -416,14 +410,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             var successorRecovery = new ScriptedRecovery();
             holderRecovery.Answers("alpha", ReconcileStatus.Settled, false);
             successorRecovery.Answers("alpha", ReconcileStatus.Settled, false);
-            IWorkDispatch holder;
-            IWorkDispatchRetirement holderRetirement;
             UnitFactory.CreateDispatch(storage, holderRecovery, record, locks, 10, TimeProvider.System,
-                out holder, out holderRetirement);
-            IWorkDispatch successor;
-            IWorkDispatchRetirement successorRetirement;
+                out IWorkDispatch holder, out IWorkDispatchRetirement holderRetirement);
             UnitFactory.CreateDispatch(storage, successorRecovery, record, locks, 10, TimeProvider.System,
-                out successor, out successorRetirement);
+                out IWorkDispatch successor, out IWorkDispatchRetirement successorRetirement);
 
             Assert.Equal(DispatchStanding.Idle,
                 holder.RunDispatch(new RunDispatchRequest(binding, Cut()), CancellationToken.None).Standing);
@@ -473,10 +463,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(WorkerExclusionStanding.Held,
                 successorHolder.AcquireWaiter(Cut(), CancellationToken.None));
             var thirdRecovery = new ScriptedRecovery();
-            IWorkDispatch third;
-            IWorkDispatchRetirement thirdRetirement;
             UnitFactory.CreateDispatch(storage, thirdRecovery, record, locks, 10, TimeProvider.System,
-                out third, out thirdRetirement);
+                out IWorkDispatch third, out IWorkDispatchRetirement thirdRetirement);
 
             DispatchSummary coalesced = third.RunDispatch(new RunDispatchRequest(binding, Cut()),
                 CancellationToken.None);
@@ -545,10 +533,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             var recovery = new ScriptedRecovery();
             record.Validates("alpha", binding);
             recovery.Answers("alpha", ReconcileStatus.Settled, false);
-            IWorkDispatch dispatch;
-            IWorkDispatchRetirement retirement;
             UnitFactory.CreateDispatch(storage, recovery, record, locks, 10, TimeProvider.System,
-                out dispatch, out retirement);
+                out IWorkDispatch dispatch, out IWorkDispatchRetirement retirement);
             var contender = new DispatchFiles(locks, TimeProvider.System);
 
             DispatchSummary summary = null;
@@ -594,10 +580,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             //◆  the prior owner's actual close, sweeps and retires cleanly.
             var freshRecovery = new ScriptedRecovery();
             freshRecovery.Answers("alpha", ReconcileStatus.Settled, false);
-            IWorkDispatch freshDispatch;
-            IWorkDispatchRetirement freshRetirement;
             UnitFactory.CreateDispatch(storage, freshRecovery, record, locks, 10, TimeProvider.System,
-                out freshDispatch, out freshRetirement);
+                out IWorkDispatch freshDispatch, out IWorkDispatchRetirement freshRetirement);
             DispatchSummary healthy = freshDispatch.RunDispatch(new RunDispatchRequest(binding, Cut()),
                 CancellationToken.None);
             Assert.Equal(DispatchStanding.Idle, healthy.Standing);

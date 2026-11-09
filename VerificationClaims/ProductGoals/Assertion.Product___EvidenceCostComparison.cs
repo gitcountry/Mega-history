@@ -10,7 +10,6 @@ using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Text.Json;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
-using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 using Xunit;
 
 namespace Mega.Tests.ProductGoals
@@ -231,7 +230,7 @@ namespace Mega.Tests.ProductGoals
         //◆  background work no fixed pause can establish, so they are read only after Dispose, through
         //◆  the existing shipping --mega-final-wait course; the observer is joined on every path.
         //◇ A static page would repeat one frame for the whole span, so this page gets a small moving
-        //◇  rectangle (the already-reviewed footage-motion pattern), never touching #greeting.
+        //◇  rectangle, never touching #greeting.
         [Fact]
         public void LongPhysicalCapture_EndsAtTheDefault20MinuteDeadlineAcrossSeparatedContinuedFailureWindows()
         {
@@ -776,8 +775,8 @@ namespace Mega.Tests.ProductGoals
                 "--activation", activation, "--format", "json");
             Assert.True(overview.Launch.NormalCompletion && overview.Launch.SingleProcess, overview.Describe());
             Assert.Equal(0, overview.Launch.ExitCode);
-            //◆ Matches Root334's own count: two 400-frame windows plus timeline/triggers/jobs need well
-            //◆  past the pair's 500-item budget; 2048 is sized to that actual known bound, not a guess.
+            //◆ Two 400-frame windows plus timeline/triggers/jobs need well past the pair's 500-item
+            //◆  budget; 2048 is sized to that actual known bound, not a guess.
             CommandRun rows = runnerCase.Command(read, "--mega-review", "rows", "--execution", execution,
                 "--activation", activation, "--format", "json", "--max-items", "2048", "--max-bytes", "33554432");
             Assert.True(rows.Launch.NormalCompletion && rows.Launch.SingleProcess, rows.Describe());
@@ -1662,10 +1661,10 @@ namespace Mega.Tests.ProductGoals
             };
         }
 
-        //◆ This course's own changing-then-still page: the already reviewed footage-motion pattern with a
-        //◆  FIXED pass count, so the page really repaints for about six seconds from its own load and then
-        //◆  stops for good, with nothing left in the document that could drive a later paint. #greeting,
-        //◆  #field and #empty are untouched, so every authored row behaves exactly as on the stock page.
+        //◆ This course's own changing-then-still page: a FIXED pass count, so the page really repaints for
+        //◆  about six seconds from its own load and then stops for good, with nothing left in the document
+        //◆  that could drive a later paint. #greeting, #field and #empty are untouched, so every authored
+        //◆  row behaves exactly as on the stock page.
         private static void PrepareMotionPage(StockRunnerCase runnerCase)
         {
             File.AppendAllText(new Uri(runnerCase.Page).LocalPath,

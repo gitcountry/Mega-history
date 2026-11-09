@@ -1,11 +1,6 @@
 //◆ The two append streams, their authenticated prefixes and truthful write or close answers.
-using System;
-using System.Collections.Immutable;
-using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
-using Mega.SharedPrimitives.Binds_ContentBytes;
-using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecution.Keeps_ExecutionFacts
 {
@@ -232,31 +227,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         public PublicationScope Scope { get; }
         public string Destination { get; }
         public PublicationStanding Standing { get; }
-        public string Reason { get; }
-        public ObservationTime Observed { get; }
-    }
-
-    public sealed class TailRepairFact
-    {
-        public TailRepairFact(
-            string identity,
-            long incompleteFrom,
-            long previousLength,
-            RecordPrefix retained,
-            string reason,
-            ObservationTime observed)
-        {
-            Identity = identity;
-            IncompleteFrom = incompleteFrom;
-            PreviousLength = previousLength;
-            Retained = retained;
-            Reason = reason;
-            Observed = observed;
-        }
-        public string Identity { get; }
-        public long IncompleteFrom { get; }
-        public long PreviousLength { get; }
-        public RecordPrefix Retained { get; }
         public string Reason { get; }
         public ObservationTime Observed { get; }
     }

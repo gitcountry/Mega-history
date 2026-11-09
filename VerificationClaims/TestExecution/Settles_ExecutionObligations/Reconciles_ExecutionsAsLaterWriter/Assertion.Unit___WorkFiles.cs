@@ -400,8 +400,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
-        //◆ A data root is startup's own fact. Creating it here would turn a misconfigured deployment into a
-        //◆  working scratch under a folder nothing else uses, and hide the misconfiguration from its owner.
         [Fact]
         public void VideoScratch_RefusesAnOwnedRootThatIsNotThere_AndCreatesNothingBeneathIt()
         {
@@ -536,8 +534,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
-        //◆ Without a clock no cut could be judged, so the missing collaborator is refused at construction
-        //◆  rather than left to produce an untruthful answer per operation.
         [Fact]
         public void CandidateLocator_NamesTheExactFrameBeneathTheSameExecution_AndObservesNothing()
         {

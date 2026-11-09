@@ -1,11 +1,5 @@
 //◆ Bounded typed pages of one fixed source prefix; visibility is not a prior durable acknowledgement.
-using System;
 using System.Collections.Immutable;
-using Mega.SharedPrimitives.Calculates_MonotonicCuts;
-using Mega.SharedPrimitives.Derives_ObservationTiming;
-using Mega.SharedPrimitives.Identifies_ExecutionSources;
-using Mega.SharedPrimitives.Binds_ContentBytes;
-using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecution.Keeps_ExecutionFacts
 {
@@ -59,6 +53,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             Lifecycle,
             RecordingClosed,
             Handoff,
+            //◆ A reserved format slot: no fact carries it, and removing it would shift every later kind's code.
             TailRepair,
             Finalized,
             Publication,
@@ -75,7 +70,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             TerminalSnapshot terminal,
             RecordingClosure recordingClosed,
             HandoffFact handoff,
-            TailRepairFact tailRepair,
             FinalizedFact finalized,
             PublicationFact publication,
             InputAbsence inputAbsence)
@@ -88,7 +82,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             Terminal = terminal;
             RecordingClosed = recordingClosed;
             Handoff = handoff;
-            TailRepair = tailRepair;
             Finalized = finalized;
             Publication = publication;
             InputAbsence = inputAbsence;
@@ -101,7 +94,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         public TerminalSnapshot Terminal { get; }
         public RecordingClosure RecordingClosed { get; }
         public HandoffFact Handoff { get; }
-        public TailRepairFact TailRepair { get; }
         public FinalizedFact Finalized { get; }
         public PublicationFact Publication { get; }
         public InputAbsence InputAbsence { get; }
@@ -121,7 +113,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             JobProgress jobProgress,
             QualifiedArtifact artifact,
             InputAbsence inputAbsence,
-            TailRepairFact tailRepair,
             //◆ Trailing and optional so every existing positional caller, in and out of this owner, keeps
             //◆  compiling unchanged; no adapter or second constructor was added for it.
             UnassignedDiagnostics sessionDiagnostics = null)
@@ -137,7 +128,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             JobProgress = jobProgress;
             Artifact = artifact;
             InputAbsence = inputAbsence;
-            TailRepair = tailRepair;
             SessionDiagnostics = sessionDiagnostics;
         }
         public long Sequence { get; }
@@ -151,7 +141,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         public JobProgress JobProgress { get; }
         public QualifiedArtifact Artifact { get; }
         public InputAbsence InputAbsence { get; }
-        public TailRepairFact TailRepair { get; }
         public UnassignedDiagnostics SessionDiagnostics { get; }
     }
 

@@ -139,9 +139,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(RecordReadStatus.Read, sources.Status);
                 Assert.Equal(before + (long)Dense * rowBytes, sources.Evidence.End);
 
-                IEvidenceFactReader reader;
                 Assert.Equal(RecordReadStatus.Read, offer.Read.OpenEvidence(arrangement.Root, sources.Evidence,
-                    out reader, out _, out _, arrangement.Cut(), CancellationToken.None));
+                    out IEvidenceFactReader reader, out _, out _, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
 
                 //◆ Skip the warm sample in isolation, so the exact-fit/one-byte-under checks below measure the
@@ -254,9 +253,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(RecordReadStatus.Read, original.Status);
                 RecordPrefix frozen = original.Evidence;
 
-                IEvidenceFactReader reader;
-                Assert.Equal(RecordReadStatus.Read, offer.Read.OpenEvidence(arrangement.Root, frozen, out reader, out _, out _,
-                    arrangement.Cut(), CancellationToken.None));
+                Assert.Equal(RecordReadStatus.Read, offer.Read.OpenEvidence(arrangement.Root, frozen,
+                    out IEvidenceFactReader reader, out _, out _, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
 
                 //◆ A new tail arrives only after the prefix above was captured and this reader was already bound
@@ -306,9 +304,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
 
                 //◆ The later tail's own facts are themselves real and distinct, not merely assumed: a second,
                 //◆  independent reader over the GROWN source sees all Repeated + Tail ids, each exactly once.
-                IEvidenceFactReader grownReader;
                 Assert.Equal(RecordReadStatus.Read, offer.Read.OpenEvidence(arrangement.Root, grown.Evidence,
-                    out grownReader, out _, out _, arrangement.Cut(), CancellationToken.None));
+                    out IEvidenceFactReader grownReader, out _, out _, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(grownReader);
                 var everything = new HashSet<string>();
                 int grownPages = 0;
@@ -367,26 +364,23 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
 
                 var foreignSource = new RecordPrefix(validA.Binding, RecordStream.Commands, "not-this-source",
                     validA.End, validA.LastSequence, validA.ChainDigest);
-                ICommandFactReader foreignReader;
                 RecordReadStatus foreignBind = offerA.Read.OpenCommands(arrangement.Root, foreignSource,
-                    out foreignReader, arrangement.Cut(), CancellationToken.None);
+                    out ICommandFactReader foreignReader, arrangement.Cut(), CancellationToken.None);
                 arrangement.Retain(foreignReader);
                 Assert.Equal(RecordReadStatus.Changed, foreignBind);
                 Assert.Null(foreignReader);
 
                 var extendedSource = new RecordPrefix(validA.Binding, RecordStream.Commands, validA.SourceId,
                     validA.End + 64, validA.LastSequence, validA.ChainDigest);
-                ICommandFactReader extendedReader;
                 RecordReadStatus extendedBind = offerA.Read.OpenCommands(arrangement.Root, extendedSource,
-                    out extendedReader, arrangement.Cut(), CancellationToken.None);
+                    out ICommandFactReader extendedReader, arrangement.Cut(), CancellationToken.None);
                 arrangement.Retain(extendedReader);
                 Assert.Equal(RecordReadStatus.Changed, extendedBind);
                 Assert.Null(extendedReader);
 
                 //◆ The real bound prefix still opens and reads cleanly before any byte is damaged.
-                ICommandFactReader healthy;
-                RecordReadStatus healthyBind = offerA.Read.OpenCommands(arrangement.Root, validA, out healthy,
-                    arrangement.Cut(), CancellationToken.None);
+                RecordReadStatus healthyBind = offerA.Read.OpenCommands(arrangement.Root, validA,
+                    out ICommandFactReader healthy, arrangement.Cut(), CancellationToken.None);
                 arrangement.Retain(healthy);
                 Assert.Equal(RecordReadStatus.Read, healthyBind);
                 Assert.Equal(ReaderCloseStatus.Retired, healthy.Close(arrangement.Cut(), CancellationToken.None)
@@ -413,9 +407,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(RecordReadStatus.Changed, extendedEvidenceBind);
                 Assert.Null(extendedEvidenceReader);
 
-                IEvidenceFactReader healthyEvidence;
                 RecordReadStatus healthyEvidenceBind = offerA.Read.OpenEvidence(arrangement.Root, validEvidenceA,
-                    out healthyEvidence, out _, out _, arrangement.Cut(), CancellationToken.None);
+                    out IEvidenceFactReader healthyEvidence, out _, out _, arrangement.Cut(), CancellationToken.None);
                 arrangement.Retain(healthyEvidence);
                 Assert.Equal(RecordReadStatus.Read, healthyEvidenceBind);
                 Assert.Equal(ReaderCloseStatus.Retired,
@@ -428,9 +421,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 //◆  on both the Commands and the Evidence file.
                 string commandsPathA = SoleFileOfLength(arrangement.RootPath, validA);
                 FlipByte(commandsPathA, 2L);
-                ICommandFactReader earlyReader;
-                RecordReadStatus earlyBind = offerA.Read.OpenCommands(arrangement.Root, validA, out earlyReader,
-                    arrangement.Cut(), CancellationToken.None);
+                RecordReadStatus earlyBind = offerA.Read.OpenCommands(arrangement.Root, validA,
+                    out ICommandFactReader earlyReader, arrangement.Cut(), CancellationToken.None);
                 arrangement.Retain(earlyReader);
                 Assert.Equal(RecordReadStatus.Unavailable, earlyBind);
                 Assert.Null(earlyReader);
@@ -481,9 +473,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
 
                 string commandsPathB = SoleFileOfLength(arrangement.RootPath, validB);
                 FlipByte(commandsPathB, validB.End / 2);
-                ICommandFactReader middleReader;
-                RecordReadStatus middleBind = offerB.Read.OpenCommands(arrangement.Root, validB, out middleReader,
-                    arrangement.Cut(), CancellationToken.None);
+                RecordReadStatus middleBind = offerB.Read.OpenCommands(arrangement.Root, validB,
+                    out ICommandFactReader middleReader, arrangement.Cut(), CancellationToken.None);
                 arrangement.Retain(middleReader);
                 Assert.Equal(RecordReadStatus.Unavailable, middleBind);
                 Assert.Null(middleReader);
@@ -730,7 +721,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ A close request cannot report Retired until its own native reader has ended.
         //◆ Locate this course's own exact configured capacity by probing real writes under a FIXED-WIDTH admission
         //◆  id (never varying the id's own serialized length across probes, which would confound a one-dimensional
         //◆  diagnostic-length boundary), then prove ReadNext both refuses one byte short of that one row and
@@ -806,9 +796,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, sources.Status);
 
-                ICommandFactReader reader;
-                RecordReadStatus opened = offer.Read.OpenCommands(arrangement.Root, sources.Commands, out reader,
-                    arrangement.Cut(), CancellationToken.None);
+                RecordReadStatus opened = offer.Read.OpenCommands(arrangement.Root, sources.Commands,
+                    out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None);
                 arrangement.Retain(reader);
                 Assert.Equal(RecordReadStatus.Read, opened);
 
@@ -894,9 +883,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, sources.Status);
 
-                IEvidenceFactReader reader;
                 Assert.Equal(RecordReadStatus.Read, offer.Read.OpenEvidence(arrangement.Root, sources.Evidence,
-                    out reader, out _, out _, arrangement.Cut(), CancellationToken.None));
+                    out IEvidenceFactReader reader, out _, out _, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
 
                 //◆ Skip the warm sample in isolation, so the exact-fit/one-byte-under checks below measure the

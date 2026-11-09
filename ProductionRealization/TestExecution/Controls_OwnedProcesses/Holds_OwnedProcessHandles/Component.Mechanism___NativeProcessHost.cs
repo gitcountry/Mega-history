@@ -57,7 +57,6 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private const int ProcThreadAttributeJobList = 0x0002000D;
         //◆ The pause between two accounting readings while TerminateContainment awaits emptiness.
         private static readonly TimeSpan EmptinessPoll = TimeSpan.FromMilliseconds(10);
-        private const int KeptReserved = 0;
         private const int KeptFilled = 1;
         private const int KeptVacant = 2;
         private readonly object _keptGate = new object();
@@ -265,7 +264,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 
         private enum KeptClaim { Unclaimed, Released, Stopping }
 
-        //◆ A keeper record: registered empty (KeptReserved) before a creation effect, then either filled
+        //◆ A keeper record: registered empty (the default zero State) before a creation effect, then either filled
         //◆  (KeptFilled) with the created process this host could not issue (its only handle, the wrapper or, when none
         //◆  could be made, the raw handle; its Job when it is a contained root, else null) or vacated (KeptVacant).
         //◆  Fields, not properties, so the fault course fills it with plain stores; State is written last with
@@ -279,19 +278,13 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             internal KeptClaim Claim;
         }
 
-        //◆ A handle opened for this exact pid, bound to the start time read through that same handle
-        //◆  (Pinned); otherwise no capability and nothing open: Expired or Cancelled when the cut lapsed or the caller
-        //◆  withdrew before the open, Absent when the open was refused with ERROR_INVALID_PARAMETER (no process has
-        //◆  that pid), Unavailable with the error when it was refused for any other reason or the start time could not
-        //◆  be read.
         //◆ SYNCHRONIZE for the exit poll and wait, PROCESS_QUERY_LIMITED_INFORMATION for the start time and
         //◆  exit code, PROCESS_TERMINATE for Kill through the retained handle (IProcessHost.Pin's control rights);
         //◆  nothing else, never inheritable.
         //◆ A lapse or withdrawal found by the check before the start-time read also answers Expired or
-        //◆  Cancelled, after the opened handle is closed: Pin never issues an unidentified capability. The opened
-        //◆  handle has one temporary owner here until the answer carrying it is issued: a fault before that (an
-        //◆  allocation failure) closes it, the raw handle itself when no wrapper exists, and never terminates the
-        //◆  target.
+        //◆  Cancelled, after the opened handle is closed. The opened handle has one temporary owner here until the
+        //◆  answer carrying it is issued: a fault before that (an allocation failure) closes it, the raw handle
+        //◆  itself when no wrapper exists, and never terminates the target.
         public NativePin Pin(int pid, MonotonicCut cut, CancellationToken cancellation)
         {
             CutEnd end = Ended(cut, cancellation);

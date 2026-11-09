@@ -7,7 +7,6 @@ using System.Collections.Immutable;
 using System.IO;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
-using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Controls_LiveExecution;
@@ -69,8 +68,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         //◆ directory removal: the readers are still closed and the run is still retired and joined below, so
         //◆ no owner is left holding native custody because a case failed.
         internal bool RetainRecordsForDiagnosis { get; set; }
-        //◆ Where those retained records are, for a failure report to name.
-        internal string RecordsPath { get { return _base; } }
         internal string InvocationId { get; }
         internal ExecutionBinding Binding { get; }
         internal TimeProvider Clock { get; }

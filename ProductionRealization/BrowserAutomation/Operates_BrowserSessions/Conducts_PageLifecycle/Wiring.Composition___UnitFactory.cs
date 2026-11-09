@@ -9,8 +9,7 @@ using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    //◆ used only by Operates_BrowserSessions's box composition or this unit's own unit test
-    //◆  (boundary guard MEGA003); each call builds new instances and forwards no operation.
+    //◆ Each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
         //◆ the page lifecycle with its own Chrome provider Mechanism, offered as sessions and effects.

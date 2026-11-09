@@ -6,7 +6,6 @@ using System.Collections.Immutable;
 using System.IO;
 using System.Threading;
 using Mega.SharedPrimitives.Binds_ContentBytes;
-using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
@@ -27,17 +26,16 @@ namespace Mega.Tests.CooperationGuarantees
     //◆ record persists here are the ones that policy actually derives. These cases state only what any correct
     //◆ union must give for their own windows — overlapping windows of one domain form one job covering both —
     //◆ and assert nothing about how it merges, splits or separates domains beyond that.
-    //◆ The first three cases START no media work and configure no publication destination, so each pass folds
-    //◆ and rebuilds truthfully and then answers Pending naming the arm it could not finish. None of them is a
-    //◆ settled Reconcile, and none of them claims one.
-    //◇ Their encoder and qualifier are present but answer their own UNESTABLISHED standing, because the
-    //◇ composed recovery now requires every collaborator the shipping composition supplies. That is the same
-    //◇ disclosure these cases always made, reached through a real unestablished answer instead of an absent
-    //◇ surface; nothing is encoded, certified or published by them.
-    //◆ The last case does supply them, and is the one full-spine claim here: real record, real shared assessor,
-    //◆ real WorkFiles publication, real union — with the ENCODER controlled. It writes known bytes to the
-    //◆ scratch the real WorkFiles itself named, instead of encoding frames. So the no-replace publication, the
-    //◆ record writes and the assessment are real; the encode is not, and a real native encode is still due.
+    //◆ The cases composed through Worker(...) START no media work and configure no publication destination, so
+    //◆ each pass folds and rebuilds truthfully and then answers Pending naming the arm it could not finish.
+    //◆ None of them is a settled Reconcile, and none of them claims one.
+    //◇ Their encoder and qualifier are present but answer their own UNESTABLISHED standing: nothing is encoded,
+    //◇ certified or published by them.
+    //◆ The cases pairing a controlled encoder with a real WorkFiles publication make the one full-spine claim
+    //◆ here: real record, real shared assessor, real WorkFiles publication, real union. The first of them
+    //◆ writes known bytes to the scratch the real WorkFiles itself named, instead of encoding frames. So the
+    //◆ no-replace publication, the record writes and the assessment are real; the encode is not, and a real
+    //◆ native encode is still due.
     public sealed class RecoveryRebuildsRecordJobsCooperationTest
     {
         private const string WindowId = "window-recovered-1";
@@ -1003,9 +1001,8 @@ namespace Mega.Tests.CooperationGuarantees
             Assert.True(sources.Status == RecordReadStatus.Read,
                 "the record's own source read answered " + sources.Status + "/" + sources.Fault);
             if (sources.Evidence == null) return new VideoJob[0];
-            IEvidenceFactReader reader;
-            RecordReadStatus opened = facts.Read.OpenEvidence(course.Root, sources.Evidence, out reader, out _, out _,
-                course.Cut(), CancellationToken.None);
+            RecordReadStatus opened = facts.Read.OpenEvidence(course.Root, sources.Evidence,
+                out IEvidenceFactReader reader, out _, out _, course.Cut(), CancellationToken.None);
             Assert.True(opened == RecordReadStatus.Read, "the record's evidence reader answered " + opened);
             var found = new VideoJob[sources.Evidence.LastSequence + 1];
             int held = 0;
@@ -1070,9 +1067,8 @@ namespace Mega.Tests.CooperationGuarantees
                 CancellationToken.None);
             Assert.True(sources.Status == RecordReadStatus.Read,
                 "the record's own source read answered " + sources.Status + "/" + sources.Fault);
-            ICommandFactReader reader;
-            RecordReadStatus opened = facts.Read.OpenCommands(course.Root, sources.Commands, out reader,
-                course.Cut(), CancellationToken.None);
+            RecordReadStatus opened = facts.Read.OpenCommands(course.Root, sources.Commands,
+                out ICommandFactReader reader, course.Cut(), CancellationToken.None);
             Assert.True(opened == RecordReadStatus.Read, "the record's commands reader answered " + opened);
             try
             {
@@ -1106,9 +1102,8 @@ namespace Mega.Tests.CooperationGuarantees
             Assert.True(sources.Status == RecordReadStatus.Read,
                 "the record's own source read answered " + sources.Status + "/" + sources.Fault);
             if (sources.Evidence == null) return rows;
-            IEvidenceFactReader reader;
-            RecordReadStatus opened = facts.Read.OpenEvidence(course.Root, sources.Evidence, out reader, out _, out _,
-                course.Cut(), CancellationToken.None);
+            RecordReadStatus opened = facts.Read.OpenEvidence(course.Root, sources.Evidence,
+                out IEvidenceFactReader reader, out _, out _, course.Cut(), CancellationToken.None);
             Assert.True(opened == RecordReadStatus.Read, "the record's evidence reader answered " + opened);
             try
             {

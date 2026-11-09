@@ -1,7 +1,6 @@
 //◆ Observes whether the cached browser SDK settles a request still outstanding when its owner disposes it.
 //◆ Best-known arts: provider contract testing; differential route controls.
 //◇ Minimal sufficiency: the real public request and the real losses, with no Mega production on the path.
-using System;
 using Xunit;
 using Xunit.Abstractions;
 

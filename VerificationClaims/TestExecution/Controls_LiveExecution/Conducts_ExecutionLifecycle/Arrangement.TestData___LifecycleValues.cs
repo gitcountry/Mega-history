@@ -1,7 +1,6 @@
 //◆ Closed typed values of the real producer shapes this unit receives: identities, admissions, results and facts.
 using System;
 using System.Collections.Immutable;
-using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
@@ -125,15 +124,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         {
             return new SessionDiagnosticEvent(sequence, new SessionRef(ExecutionId, sessionId, occurrence),
                 kind, message, 0, At(receiptTick));
-        }
-
-        //◆ The same callback with no clock reading obtained for it, which must stay absent rather than acquire
-        //◆ an invented time on the way to the record.
-        internal static SessionDiagnosticEvent DiagnosticWithoutTime(long sequence, string sessionId,
-            int occurrence, string kind, string message)
-        {
-            return new SessionDiagnosticEvent(sequence, new SessionRef(ExecutionId, sessionId, occurrence),
-                kind, message, 0, null);
         }
 
         internal static CommandReference Command(string admissionId, long sequence)

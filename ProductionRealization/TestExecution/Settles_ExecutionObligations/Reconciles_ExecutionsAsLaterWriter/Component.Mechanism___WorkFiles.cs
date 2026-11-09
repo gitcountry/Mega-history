@@ -13,7 +13,6 @@ using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.TestExecution.Keeps_ExecutionFacts;
-using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 
@@ -53,7 +52,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         private const string StagePrefix = ".staging-";
         //◆ One payload is copied in steps of this size, so no artifact is ever held whole in memory.
         private const int CopyStepBytes = 64 * 1024;
-        private const string Digits = "0123456789abcdef";
 
         private readonly StorageRoot _root;
         private readonly TimeProvider _time;
@@ -266,10 +264,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
 
         //◆ Name the one candidate this frame reference points at, beneath the very execution folder the
         //◆  reclamation removes from, so a locator and a removal can never disagree about where it lives.
-        //◆ Null names no contained candidate: an incomplete reference, a relative path that is not one
-        //◆  ordinary contained file, a path that escapes the execution folder, or another storage root.
-        //◇ Nothing is observed, opened or read. Whether a file stands at that name, and whether its bytes are
-        //◇ the represented candidate, are the qualification's own facts against the producer's own binding.
+        //◆ Null meaning and read-nothing promise: Surface.Required___WorkFiles.cs's CandidateLocator.
         public string CandidateLocator(ActivationSnapshot activation, FrameReference frame)
         {
             if (activation == null || activation.Binding == null || activation.Binding.Root == null
@@ -425,17 +420,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return new OutputPublicationAnswer(OutputPublicationStanding.Published, name, null, null);
         }
 
-        //◆ Observe, WITHOUT WRITING, whether one already-published payload in this execution's namespace is
-        //◆  exactly the accepted bytes its own recorded artifact names. Its only purpose is to let a caller
-        //◆  whose rename acknowledgement was lost establish that the namespace standing there is its own
-        //◆  finished work, instead of either claiming an unverified success or looping forever.
-        //◆ Observed means that one file is exactly that length and digest. Absent means it definitely is not
-        //◆  those bytes, or is not there at all. Unavailable means this call could not establish which.
-        //◆ The destination is the configured PARENT, so the path is composed as this unit always composes a
-        //◆  published payload: destination, then this execution, then the artifact's own recorded path.
-        //◇ Read-only by construction: it creates nothing, opens nothing for write, truncates nothing, removes
-        //◇ nothing and enumerates no directory. It reads the ONE path that artifact names, which is why it can
-        //◇ never fill in a payload that is missing or repair one that differs.
+        //◆ Promise: Surface.Required___WorkFiles.cs's VerifyPublishedPayload.
+        //◆ The path is composed as this unit always composes a published payload: destination, then this
+        //◆  execution, then the artifact's own recorded path.
         public Disposition VerifyPublishedPayload(ActivationSnapshot activation, QualifiedArtifact artifact,
             string destination, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -582,7 +569,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 { return Unpublished(OutputPublicationStanding.Unknown, artifact.RelativePath, failure.Message); }
                 catch (ArgumentException failure)
                 { return Unpublished(OutputPublicationStanding.Refused, artifact.RelativePath, failure.Message); }
-                string mismatch = Transferred(reading, writing, artifact.Content);
+                string mismatch = Streamed(reading, writing, artifact.Content);
                 if (mismatch == null)
                     return new OutputPublicationAnswer(OutputPublicationStanding.Published,
                         artifact.RelativePath, artifact.Content, null);
@@ -592,44 +579,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     mismatch.Length == 0 ? "the staged copy could not be established" : mismatch);
             }
             finally { Release(reading); }
-        }
-
-        //◆ Returns null once the staged bytes are durable and equal the accepted binding; a mismatch reason
-        //◆  when the copy is definitely not those bytes; and the empty string when the copy itself failed, so
-        //◆  what stands in the stage is unestablished.
-        private static string Transferred(FileStream reading, FileStream writing, ContentBinding accepted)
-        {
-            long copied = 0;
-            string digest;
-            try
-            {
-                byte[] step = new byte[CopyStepBytes];
-                using (var sha = new SHA256Managed())
-                {
-                    while (true)
-                    {
-                        int got = reading.Read(step, 0, step.Length);
-                        if (got == 0) break;
-                        copied += got;
-                        if (copied > accepted.Length) break;
-                        sha.TransformBlock(step, 0, got, null, 0);
-                        writing.Write(step, 0, got);
-                    }
-                    sha.TransformFinalBlock(step, 0, 0);
-                    digest = Hex(sha.Hash);
-                }
-                if (copied != accepted.Length)
-                    return "the source holds " + copied.ToString(CultureInfo.InvariantCulture)
-                        + " bytes, not the accepted " + accepted.Length.ToString(CultureInfo.InvariantCulture);
-                if (!string.Equals(digest, accepted.Sha256, StringComparison.OrdinalIgnoreCase))
-                    return "the copied bytes digest to " + digest + ", not the accepted " + accepted.Sha256;
-                writing.Flush(true);
-                return null;
-            }
-            catch (IOException) { return string.Empty; }
-            catch (UnauthorizedAccessException) { return string.Empty; }
-            catch (System.Security.Cryptography.CryptographicException) { return string.Empty; }
-            finally { Release(writing); }
         }
 
         //◆ Whether the file at this one known path IS the accepted bytes, reading only. Null means it is
@@ -648,13 +597,17 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             catch (UnauthorizedAccessException) { return string.Empty; }
             catch (ArgumentException) { return string.Empty; }
             catch (NotSupportedException) { return string.Empty; }
-            try { return Matched(reading, accepted); }
+            try { return Streamed(reading, null, accepted); }
             finally { Release(reading); }
         }
 
-        //◆ The read-only half of the copy's own verification: the same bounded steps and the same digest, with
-        //◆  no destination stream, so an existing payload is judged by exactly the rule a fresh copy is.
-        private static string Matched(FileStream reading, ContentBinding accepted)
+        //◆ Returns null once the read bytes equal the accepted binding, with any supplied copyTo already
+        //◆  durable; a mismatch reason when they are definitely not those bytes; and the empty string when
+        //◆  this call itself failed, so what stands is unestablished.
+        //◆ copyTo is optional: supplied, every step is also written to it and it is flushed only after a
+        //◆  verified match and released on every exit; null, this is the same bounded read-and-digest rule
+        //◆  applied read-only, so an existing payload is judged by exactly the rule a fresh copy is.
+        private static string Streamed(FileStream reading, FileStream copyTo, ContentBinding accepted)
         {
             long read = 0;
             string digest;
@@ -670,20 +623,25 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                         read += got;
                         if (read > accepted.Length) break;
                         sha.TransformBlock(step, 0, got, null, 0);
+                        if (copyTo != null) copyTo.Write(step, 0, got);
                     }
                     sha.TransformFinalBlock(step, 0, 0);
-                    digest = Hex(sha.Hash);
+                    digest = sha.Hash == null ? string.Empty : HexText.Of(sha.Hash);
                 }
                 if (read != accepted.Length)
-                    return "holds " + read.ToString(CultureInfo.InvariantCulture)
+                    return (copyTo != null ? "the source holds " : "holds ")
+                        + read.ToString(CultureInfo.InvariantCulture)
                         + " bytes, not the accepted " + accepted.Length.ToString(CultureInfo.InvariantCulture);
                 if (!string.Equals(digest, accepted.Sha256, StringComparison.OrdinalIgnoreCase))
-                    return "digests to " + digest + ", not the accepted " + accepted.Sha256;
+                    return (copyTo != null ? "the copied bytes digest to " : "digests to ") + digest
+                        + ", not the accepted " + accepted.Sha256;
+                if (copyTo != null) copyTo.Flush(true);
                 return null;
             }
             catch (IOException) { return string.Empty; }
             catch (UnauthorizedAccessException) { return string.Empty; }
             catch (System.Security.Cryptography.CryptographicException) { return string.Empty; }
+            finally { if (copyTo != null) Release(copyTo); }
         }
 
         private static void Release(FileStream opened)
@@ -699,18 +657,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             try { File.Delete(target); }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
-        }
-
-        private static string Hex(byte[] hash)
-        {
-            if (hash == null) return string.Empty;
-            char[] text = new char[hash.Length * 2];
-            for (int i = 0; i < hash.Length; i++)
-            {
-                text[2 * i] = Digits[hash[i] >> 4];
-                text[2 * i + 1] = Digits[hash[i] & 0xF];
-            }
-            return new string(text);
         }
 
         //◆ The only admitted retained payloads are the exact rules their own producers declare, the still

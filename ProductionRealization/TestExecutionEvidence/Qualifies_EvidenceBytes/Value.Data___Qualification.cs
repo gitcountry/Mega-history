@@ -1,8 +1,5 @@
 //◆ Exact rooted JPEG candidate, producer binding, admitted layout bounds and the qualified answer.
-using System;
 using Mega.SharedPrimitives.Binds_ContentBytes;
-using System.Collections.Generic;
-using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes

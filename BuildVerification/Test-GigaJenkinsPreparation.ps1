@@ -59,8 +59,7 @@ function New-SyntheticRepo([string]$Base, [string[]]$PlaywrightVersions) {
 $savedUserProfile = $env:USERPROFILE
 $savedBrowsersPath = $env:PLAYWRIGHT_BROWSERS_PATH
 try {
-  # Group A: Resolve-PlaywrightPackageRoot derives its one version from the real Resolve-DeclaredPackages,
-  # never a second hardcoded string -- zero or more than one distinct declared version is refused.
+  # Group A: Resolve-PlaywrightPackageRoot -- zero or more than one distinct declared version is refused.
   $packageWork = Join-Path $Workspace 'package-cases'
   New-Item -ItemType Directory -Path $packageWork | Out-Null
 

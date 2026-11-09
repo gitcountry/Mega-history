@@ -54,8 +54,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
         //◆ `observation` defaults to one fixed healthy sample; `sampleCadence` to 30 seconds (one slice
         //◆  completes both frames); `maxVideoBytes` to the frozen constant - every default reproduces the
         //◆  original scenario exactly, so the first ordinary candidate case needs no change to keep using it.
+        //◆ `opaqueFirstFrame` writes frame-1 as bytes no image decoder can read, bound to exactly those
+        //◆  bytes: the production read's bound length, digest and framing checks all pass, so what refuses
+        //◆  them is the actual image decode and nothing earlier. Frame-2 stays a real JPEG either way.
         internal static NativeJob StartNativeJob(TimeProvider time, IHostObservation observation = null,
-            TimeSpan? sampleCadence = null, long maxVideoBytes = MaxVideoBytes)
+            TimeSpan? sampleCadence = null, long maxVideoBytes = MaxVideoBytes, bool opaqueFirstFrame = false)
         {
             string root = Path.Combine(Path.GetTempPath(), "mega-nativebox06-" + Guid.NewGuid().ToString("N"));
             string sourceRoot = Path.Combine(root, "source");
@@ -68,7 +71,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
 
             string firstPath = Path.Combine(frames, "frame-1.jpg");
             string secondPath = Path.Combine(frames, "frame-2.jpg");
-            ContentBinding first = WriteJpeg(firstPath, Color.DarkSlateBlue);
+            ContentBinding first = opaqueFirstFrame ? WriteOpaque(firstPath)
+                : WriteJpeg(firstPath, Color.DarkSlateBlue);
             ContentBinding second = WriteJpeg(secondPath, Color.Goldenrod);
 
             var binding = new ExecutionBinding(new StorageRoot(sourceRoot), Execution, Activation);
@@ -100,6 +104,25 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
                 job.Request.Specification,
                 job.Request.Capture, job.Request.Admission, attemptId, scratchLocator,
                 FreshCut(time, TimeSpan.FromSeconds(60)));
+        }
+
+        //◆ A DIFFERENT job of the SAME execution on the same offer: its own job id, attempt id and scratch
+        //◆  locator - the identities the job slot and the native owner actually compare - inside the
+        //◆  execution folder this scenario wrote, so its own frame file really exists and it is admitted as
+        //◆  its own work rather than refused as a foreign one or resumed as the first attempt.
+        //◆ Its window names ONLY the second frame, bound to that file's own bytes: a neighbour of an opaque
+        //◆  first frame must not carry the frame no decoder can read, or it would refuse for that reason.
+        internal static ProcessVideoRequest NeighbourRequest(NativeJob job, TimeProvider time, string jobId,
+            string attemptId)
+        {
+            var neighbourJob = new VideoJob(jobId, Profile, Domain, FrameTwoTick, WindowTo,
+                ImmutableArray.Create(WindowId));
+            ContentBinding second = Bound(File.ReadAllBytes(job.SecondFramePath));
+            string scratchLocator = Path.Combine(job.ScratchRoot, attemptId + ".mp4");
+            return new ProcessVideoRequest(job.Request.Binding, neighbourJob,
+                ImmutableArray.Create(SecondWindow(second)), ImmutableArray<MissingExtent>.Empty,
+                job.Request.Specification, job.Request.Capture, job.Request.Admission, attemptId, scratchLocator,
+                FreshCut(time, TimeSpan.FromSeconds(120)));
         }
 
         //◆ One existing-output verification of this job's own identity and timeline, naming whatever
@@ -139,7 +162,28 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
                     canvas.FillRectangle(brush, 0, 0, JpegWidth, JpegHeight);
                 surface.Save(path, ImageFormat.Jpeg);
             }
-            byte[] bytes = File.ReadAllBytes(path);
+            return Bound(File.ReadAllBytes(path));
+        }
+
+        //◆ 64 bytes of filler behind a JPEG SOI/APP0 prefix: a bounded payload whose opening marker a
+        //◆  framing rule inspects and that the actual image decoder can make nothing of.
+        //◇ The same bytes the native encoder's own opaque-decode case writes, so this box reaches that one
+        //◇  real provider refusal through its public offer instead of inventing a second stimulus.
+        private static ContentBinding WriteOpaque(string path)
+        {
+            var bytes = new byte[64];
+            bytes[0] = 0xFF;
+            bytes[1] = 0xD8;
+            bytes[2] = 0xFF;
+            bytes[3] = 0xE0;
+            for (int i = 4; i < bytes.Length; i++) bytes[i] = 0x7E;
+            File.WriteAllBytes(path, bytes);
+            return Bound(bytes);
+        }
+
+        //◆ The exact length and digest of these bytes, which is what the production read verifies.
+        private static ContentBinding Bound(byte[] bytes)
+        {
             var text = new StringBuilder(64);
             using (var hash = new SHA256Managed())
                 foreach (byte unit in hash.ComputeHash(bytes)) text.Append(unit.ToString("x2"));
@@ -156,6 +200,19 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
             return new WindowFact(WindowId, new CommandReference(Execution, "admission-nativebox06", 1),
                 TriggerClass.BlockingFailure, obligation, Profile, Point(0), Point(WindowTo), false,
                 Point(0), frames, ImmutableArray<MissingExtent>.Empty);
+        }
+
+        //◆ One window from the second frame's own tick to this scenario's own window end, holding exactly
+        //◆  that one frame: one represented interval over a file that really exists.
+        private static WindowFact SecondWindow(ContentBinding second)
+        {
+            var obligation = new EvidenceObligation(EvidenceSourceKind.FailureVideo,
+                EvidenceRequirement.Required, TriggerClass.BlockingFailure);
+            ImmutableArray<FrameReference> frames = ImmutableArray.Create(
+                Frame("occurrence-2", SecondRelative, second, FrameTwoTick, 2));
+            return new WindowFact(WindowId, new CommandReference(Execution, "admission-nativebox06", 1),
+                TriggerClass.BlockingFailure, obligation, Profile, Point(FrameTwoTick), Point(WindowTo), false,
+                Point(FrameTwoTick), frames, ImmutableArray<MissingExtent>.Empty);
         }
 
         private static FrameReference Frame(string identity, string relativePath, ContentBinding content,

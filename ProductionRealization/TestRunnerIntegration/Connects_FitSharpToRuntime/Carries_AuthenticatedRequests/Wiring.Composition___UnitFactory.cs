@@ -7,8 +7,7 @@ using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    //◆ used only by Connects_FitSharpToRuntime's box composition or this unit's own unit test
-    //◆  (boundary guard MEGA003); each call builds new instances and forwards no operation.
+    //◆ Each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
         public static IChannelClient CreateClient(int maxFrameBytes, TimeProvider time)

@@ -1,7 +1,6 @@
 //◆ Controls the browser frame stream's start, admitted mark and nonblocking retirement for one binding.
 //◆ Best-known arts: one-collaborator protocol substitute; recorded interaction; owed-stage fault injection.
 //◇ Minimal sufficiency: recorded requests, scripted answers and one thrown failure; no provider or delivery.
-using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;

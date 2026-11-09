@@ -61,10 +61,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //◆  member before it runs, never uncontained), so B1's Retire of the scope is the whole browser tree's end under
     //◆  the supported launch profile (limit at the Protocol's coverage specification), and the whole-browser promise
     //◆  is never weakened to the known root. The SDK driver is outside that Job and is answered for separately, by
-    //◆  Retire's registered-exit requirement. Open's members are only the B1-launched root. The browser's children are
-    //◆  pinned only by B1, through ObserveContainedMembers on a held task started after each Open and each completed
-    //◆  Navigate, as the scope's exact members for its samplers and retirement; they are never this provider's
-    //◆  session members, so a child's routine exit (a renderer swap, a page close) is not a boundary loss here.
+    //◆  Retire's registered-exit requirement. Open's members are only the B1-launched root. The browser's children
+    //◆  are pinned only by B1 (see ObserveContained); they are never this provider's session members, so a child's
+    //◆  routine exit (a renderer swap, a page close) is not a boundary loss here.
     //◆ Admission: every SDK or launch submission, the first of a call and each one after an internal
     //◆  wait, is preceded by Admitted on the call's own cut and token (elapsed first). Once either has ended nothing
     //◆  further is submitted: the call answers Expired or Unknown/CompletionUnknown. Owned cleanup (closing a context
@@ -119,10 +118,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private Task<IPlaywright> _startingDriver;
         private ProcessRef _driverProcess;
         private string _driverIdentity;
-        //◆ diagnostic only, and deliberately not first-only: the last answer this provider's own pin
-        //◆  release actually gave, and the last read-only standing of the exact registered identity. The adoption
-        //◆  category above stays first-only because it names how the identity was established; these two must not
-        //◆  be masked by it, because the cause of a refused retirement arrives after adoption succeeded.
+        //◆ deliberately not first-only, unlike the adoption category above: the last answer this provider's
+        //◆  own pin release actually gave, and the last read-only standing of the exact registered identity, so
+        //◆  the cause of a refused retirement — which arrives after adoption succeeded — is never masked by a
+        //◆  first-only read.
         private string _driverRelease;
         private string _driverStanding;
         private bool _driverExitObserved;
@@ -135,20 +134,19 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆ one retirement pass uses that custody at a time, so its pin is never queried by one pass while
         //◆  another releases it. A pass that finds it in use answers owed and names that; it never waits for it.
         private bool _custodyBusy;
-        //◆ diagnostic only: what a retirement's last look at that custody reached, or why it was postponed,
-        //◆  or null when no retirement has asked. It decides nothing.
+        //◆ what a retirement's last look at that custody reached, or why it was postponed; null when no
+        //◆  retirement has asked.
         private string _driverResume;
         private readonly CutAttempts _cut = new CutAttempts();
-        //◆ diagnostic only: the step of its own disconnection the admitted attempt entered last, or null when
-        //◆  none has run. A label is never a completion and decides nothing (see CutPhase).
+        //◆ the step of its own disconnection the admitted attempt entered last, or null when none has run
+        //◆  (see CutPhase).
         private string _cutPhase;
         private IBrowser _cutBrowser;
         private IBrowser _cutLate;
         private IPlaywright _cutDriver;
         private ProviderDisconnect _disconnect = new ProviderDisconnect(false, null);
         private int _callbacks;
-        //◆ one way: evidence-callback admission closes on the final eligible Done decision and never reopens.
-        //◆  It gates the five evidence callbacks only; the first-disconnect loss observation stays ungated.
+        //◆ one way: it closes on the final eligible Done decision (CloseEvidenceAdmission) and never reopens.
         private bool _evidenceCallbacksClosed;
         private int _losses;
         //◆ the console and page-error callbacks of every page of this provider, in one first-observed order
@@ -171,7 +169,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private long _consoleDroppedFolded;
         private long _consoleDroppedBytesFolded;
         private bool _consoleCountsExactFolded = true;
-        private ProcessRef _root;
         private OwnedScope _scope;
         private Task _observing;
 
@@ -256,7 +253,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  B1's.
         //◇ A browser-side close would end the connection in a way this file cannot tell from a crash.
         //◆ retiredScope and retired are the caller's relayed owned-process answer, or null — see this
-        //◆  interface's own Retire for the two evidence routes and their refused substitutes. They change
+        //◆  interface's own Retire for the three evidence routes and their refused substitutes. They change
         //◆  nothing below: every SDK stop, disconnect, quiet join and callback count is reached exactly as it
         //◆  is without them.
         public ProviderCloseOutcome Retire(OwnedScope retiredScope, RetireOwnedResult retired, MonotonicCut cut, CancellationToken cancellation)
@@ -317,9 +314,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             lock (_gate) return _disconnect;
         }
 
-        //◆ over this provider's browser launches only: None until one is submitted, then Contained,
-        //◆  because every launch it submits asks B1 for the scope's own OwnedJob. The SDK driver is a caused process
-        //◆  and not a launch, so it is deliberately absent from this answer; its exit is required by Retire instead.
         public BrowserLaunchContainment ReadBrowserLaunchContainment()
         {
             lock (_gate) return _launched ? BrowserLaunchContainment.Contained : BrowserLaunchContainment.None;
@@ -424,7 +418,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (result.Status == LaunchStatus.Failed || result.Status == LaunchStatus.Refused) return ProviderStatus.Failed;
                 return result.Status == LaunchStatus.Expired ? ProviderStatus.Expired : ProviderStatus.Unknown;
             }
-            lock (_gate) _root = result.Process;
             members = ImmutableArray.Create(result.Process);
             string endpoint;
             ProviderStatus found = ReadEndpoint(profile, result.Process, cut, cancellation, out endpoint, out providerCode);
@@ -432,16 +425,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return Connect(endpoint, asset, cut, cancellation, out browser, out providerCode);
         }
 
-        //◆ The retained console and page-error observations after afterSequence, in this provider's own
-        //◆  first-observed order over all of its pages, with the standing that qualifies them. Presenting a cursor
-        //◆  acknowledges everything at or below it and is the only thing that releases retention: a read alone
-        //◆  releases nothing, so an event read but not yet made durable is handed out again rather than lost.
-        //◆ The console budget is renewed only once acknowledgement has released every retained event, never
-        //◆  at an operation boundary. A partly drained retention keeps its budget charged, which can refuse a new
-        //◆  callback that a per-entry release would have admitted; refusing is counted as a disclosed drop, and
-        //◆  the conservative direction is the honest one because the existing window type offers one renewal and
-        //◆  no per-entry release, and inventing one would be a new mechanism for no evidence gained.
-        //◆ Retirement clears nothing here, so a reading after it is still a reading, marked Retired.
+        //◇ A partly drained retention keeps its budget charged, which can refuse a new callback a per-entry
+        //◇  release would have admitted; refusing is counted as a disclosed drop, and the conservative
+        //◇  direction is the honest one because the existing window type offers one renewal and no per-entry
+        //◇  release, and inventing one would be a new mechanism for no evidence gained.
         public SessionDiagnosticsReading ReadSessionDiagnostics(long afterSequence)
         {
             lock (_gate)
@@ -1264,9 +1251,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        //◆ one pair derived from one calculation: the subject's watch outlasts the budget this provider
-        //◆  will spend identifying it, so a slow but healthy driver start lapses as unidentified on this call's own
-        //◆  cut instead of being degraded by a watcher that closed first. There is no separate setting or clock.
+        //◆ a slow but healthy driver start lapses as unidentified on this call's own cut, never degraded by
+        //◆  a watcher that closed first.
         private int WatchBound(MonotonicCut cut)
         {
             int identification = Milliseconds(cut);
@@ -1446,9 +1432,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  and no scope touch, so a closed B1 admission is not in its way. It runs before the disposal that would
         //◆  end the subject, and the look itself only while the caller's own setup is quiescent and no other pass
         //◆  holds this custody, so it never races that start.
-        //◆ Two bounds, both required: this pass's own cut admits the look, and one lease — the first
-        //◆  admitted pass's cut, copied as it stands — is the whole window. An unadmitted pass never looked, so it
-        //◆  neither opens nor spends the lease; no number of later passes extends it.
+        //◆ Two bounds, both required: this pass's own cut admits the look, and the lease is the whole
+        //◆  window regardless. An unadmitted pass never looked, so it neither opens nor spends the lease; no
+        //◆  number of later passes extends it.
         //◆ The bound is opened by that first admitted cut whether or not the look can follow it, because
         //◆  everything that waits for this custody waits on the lease: a precondition that postponed the bound
         //◆  as well would leave the driver's deferred disposal with nothing to end it.
@@ -1498,8 +1484,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        //◆ diagnostic only: how far the last look reached, or what postponed it. It decides nothing and no
-        //◆  caller may read it as an identity or an exit.
+        //◆ how far the last look reached, or what postponed it.
         private void RecordDriverResume(string outcome)
         {
             lock (_gate) _driverResume = outcome;
@@ -1527,15 +1512,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         }
 
         //◆ Done only when this provider started no driver, or the exact registered driver's exit was
-        //◆  observed, by either of ScopeRetiredTheDriver's two routes, or — for a driver this provider
+        //◆  observed, by either of its two routes — this provider's own pin release below, or the relayed fact
+        //◆  ScopeRetiredTheDriver decides — or, for a driver this provider
         //◆  authenticated and B1 did not adopt — by its own retained pin below. The observation is latched, so a
         //◆  later retry does not turn an established exit back into an unknown one.
         //◆ The relayed fact is read before this provider's own pin release because the two are the same
         //◆  observation reported by two owners, and only one of them still holds a handle by then: once the scope's
         //◆  own retirement has released that pin, this provider's release can only answer NoPin, which establishes
         //◆  nothing. When no fact is relayed the pin route is unchanged and is the only route.
-        //◆ That relayed decision lives in one operation, which this retirement also asked before its quiet
-        //◆  wait; asking it here again is what accepts a driver identified only during those joins.
         private ProviderStatus DriverEnded(OwnedScope retiredScope, RetireOwnedResult retired, MonotonicCut cut, CancellationToken cancellation)
         {
             //◆ the same one relayed decision as before the quiet wait, asked again here because a driver this
@@ -1568,12 +1552,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆ the only evidence for a driver this provider started and no owner adopted: the pin that start
         //◆  opened for the announced identifier before issuing its challenge, so that identifier cannot have been
         //◆  recycled under it, and the verified answer is what makes the handle this driver's, not an announcer's.
-        //◆ Exit is that process object's own signal, read instantly and never waited on, because a process
-        //◆  object signals on termination and at no other time. One read per admitted pass: this call shares its
-        //◆  cut with the retirement's other steps and its owner re-asks, so a later signal is a later pass's
-        //◆  answer, and a spent cut reads nothing rather than answering from a stale look. Unsignalled is a live
-        //◆  driver, anything else a failed query; those, an unauthenticated or absent pin and a custody another
-        //◆  pass holds all stay owed and named. Nothing here terminates, re-opens, adopts or registers.
+        //◆ Exit is that process object's own signal, read instantly and never waited on. One read per
+        //◆  admitted pass: this call shares its cut with the retirement's other steps and its owner re-asks, so a
+        //◆  later signal is a later pass's answer, and a spent cut reads nothing rather than answering from a
+        //◆  stale look. Unsignalled is a live driver, anything else a failed query; those, an unauthenticated or
+        //◆  absent pin and a custody another pass holds all stay owed and named. Nothing here terminates,
+        //◆  re-opens, adopts or registers.
         //◆ An unauthenticated custody whose lease has ended is released first, whichever cut this pass
         //◆  carries, because owned cleanup outlives a cut: that is what lets the deferred disposal proceed, and
         //◆  the driver stays unknown. The SDK disposal's own return is still never read as the exit.
@@ -1664,21 +1648,20 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return scope == null ? "none" : scope.Kind.ToString() + "/" + scope.ScopeId;
         }
 
-        //◆ diagnostic only: the answer this provider's own pin release actually gave, or the relayed
-        //◆  owned-scope fact that established the exit instead, recorded on every pass. It decides nothing and no
-        //◆  caller may read it as an exit.
+        //◆ the answer this provider's own pin release actually gave, or the relayed owned-scope fact that
+        //◆  established the exit instead, recorded on every pass.
         private void RecordDriverRelease(string outcome)
         {
             lock (_gate) _driverRelease = outcome;
         }
 
-        //◆ diagnostic only: one read-only observation of the exact registered driver identity, taken when
-        //◆  its own pin no longer answers Released, so a receipt can say whether that identity then reads Exited,
-        //◆  NotPresent, Alive or Unknown instead of leaving the cause to be guessed.
-        //◆ It is never read as the exit itself and decides no status here. Its own contract forbids that
-        //◆  for NotPresent in terms: "it is never an exit, a death or a cause, and a caller that needs an observed
-        //◆  exit may not read it as one." The call is the read-only host observation this provider already
-        //◆  receives; it grants no process authority and stops nothing.
+        //◆ one read-only observation of the exact registered driver identity, taken when its own pin no
+        //◆  longer answers Released, so a receipt can say whether that identity then reads Exited, NotPresent,
+        //◆  Alive or Unknown instead of leaving the cause to be guessed.
+        //◆ Its own contract forbids reading it as the exit, for NotPresent in terms: "it is never an exit, a
+        //◆  death or a cause, and a caller that needs an observed exit may not read it as one." The call is the
+        //◆  read-only host observation this provider already receives; it grants no process authority and stops
+        //◆  nothing.
         //◇ It answers under this call's own original cut and token, elapsed first, so it extends no wait; any
         //◇  failure of the observation itself stays a recorded category and never changes the outcome.
         private void RecordDriverStanding(ProcessRef driver, MonotonicCut cut, CancellationToken cancellation)
@@ -1711,7 +1694,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  the fixed categories of its last pin release and last read-only standing, the phase its retained
         //◆  start custody is in, and — for a retirement that has not reached Done — the ledger, callback, setup
         //◆  and cut-attempt facts plus each page's own cast, reservation and context-closure standing, each
-        //◆  documented on the helper that composes it. Every part is a snapshot and none of them is a join.
+        //◆  documented on the helper that composes it. Every part is a snapshot: none of them is a join, an
+        //◆  identity or an exit, and no caller may read any field here as proof of one.
         //◆ The custody phase is what makes a refused retirement readable: none is a start that staged no
         //◆  channel at all, channel is one that never read an announce, pinned is an issued challenge still
         //◆  unanswered, authenticated is this provider's own proved identity awaiting its exit, and released is a
@@ -1763,11 +1747,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆ Called under the gate. The ledger's own count with its entries grouped by their ACTUAL reported
         //◆  TaskStatus, so a receipt can say whether this provider's submitted SDK work is waiting to run,
         //◆  running or already settled while the ledger still holds it.
-        //◆ Each entry is grouped by its submitting member's name and status.
-        //◆ The compiler supplies that name when the work is submitted to the ledger. It names which member asked,
-        //◆  never when the SDK admitted the request, never any ordering against another thread's state, and
-        //◆  never an outcome. Two members of this file may share a simple name; the name is read as written.
-        //◆  The admission fact above (cutAdmitted) remains separate and is not evidence about any entry.
+        //◆ Two members of this file may share a simple name; the name is read as written. The admission fact
+        //◆  above (cutAdmitted) remains separate and is not evidence about any entry.
         private string PendingLocked()
         {
             if (_pending.Count == 0) return "0";
@@ -2047,11 +2028,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        //◆ diagnostic only: which step of its own disconnection the admitted attempt entered last, so a
-        //◆  receipt can say where a disconnection that never returned is standing instead of leaving it to be
-        //◆  guessed. One label, written under the gate before each step, read only by this owner's own
-        //◆  disclosure. It decides nothing, waits for nothing and is never a completion: a label says a step was
-        //◆  ENTERED, never that it returned, and the attempt's own admission and faults remain separate facts.
+        //◆ which step of its own disconnection the admitted attempt entered last, so a receipt can say where
+        //◆  a disconnection that never returned is standing instead of leaving it to be guessed. One label,
+        //◆  written under the gate before each step: it says a step was ENTERED, never that it returned, and the
+        //◆  attempt's own admission and faults remain separate facts.
         private void CutPhase(string phase)
         {
             lock (_gate) _cutPhase = phase;
@@ -2426,7 +2406,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             private bool _crashed;
             private Task _close;
             private SessionRef _session;
-            private FrameBounds _bounds;
             private ICDPSession _cast;
             private bool _reserved;
             private bool _castClosed;
@@ -2533,11 +2512,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆  withdrawal between steps dispatches nothing further. The first step that does not complete ends
             //◆  the course as itself: nothing is retried, nothing is replayed, no later step is attempted, and no
             //◆  pause is inserted anywhere.
-            //◆ Delivery is this course's own observation, not an inference from having dispatched: it is observed
-            //◆  once ANY step of the course positively completed, which is exactly what a completed
-            //◆  ActivateTarget already reports for the same strict click. A course whose very first step lapsed
-            //◆  or was withdrawn observed nothing, and that is reported as not observed BESIDE its unsettled
-            //◆  status -- never as an affirmative no-effect, which this provider is in no position to state.
             //◇ Each step is dispatched through Target(...) afresh for the same reason the single acts are: the
             //◇ locator is the pinned grammar over the authored text, and resolving once more would be a second
             //◇ count this course does not make and must not be read as pinning the DOM.
@@ -2580,16 +2554,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
 
             //◆ A read observes exactly one target. Text is raw textContent; value is only the native
-            //◆  INPUT/SELECT/TEXTAREA value; an attribute read is the named DOM attribute of that one element,
-            //◆  distinguishing a set attribute from one that is not set there; a child-element-count read is the
-            //◆  number of that element's own immediate element children as invariant decimal text, counting no text
-            //◆  node and no deeper descendant. Neither null nor an unreadable getter
-            //◆  becomes an empty string. A table
-            //◆  is HTML TABLE or role=table, with exactly one all-header row, scoped rows/cells belonging to that
-            //◆  closest table/row, equal widths and span attributes absent or exactly literal 1. Header names and
-            //◆  keys are ordinal raw text. Data-row ordinals are zero-based in scoped DOM row order, header excluded.
-            //◆  Only key cells are scanned across data rows; only the unique selected row's requested cells are read.
-            //◆  No expected value reaches this mechanism, and an evaluation/getter failure is unknown, not absence.
+            //◆  INPUT/SELECT/TEXTAREA value. Neither null nor an unreadable getter becomes an empty string. A
+            //◆  table is HTML TABLE or role=table, with exactly one all-header row, scoped rows/cells belonging
+            //◆  to that closest table/row, equal widths and span attributes absent or exactly literal 1. Header
+            //◆  names and keys are ordinal raw text. Data-row ordinals are zero-based in scoped DOM row order,
+            //◆  header excluded. Only key cells are scanned across data rows; only the unique selected row's
+            //◆  requested cells are read. No expected value reaches this mechanism, and an evaluation/getter
+            //◆  failure is unknown, not absence.
             public ProviderObservation Observe(BrowserReadSelection selection, string authoredTarget, MonotonicCut cut, CancellationToken cancellation)
             {
                 ProviderOperationStatus lost = Lost();
@@ -2616,13 +2587,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 //◆  apostrophe is quoted data and never breaks the expression. The empty tail argument keeps
                 //◆  concat at its required two arguments for a side with no apostrophe at all. No authored text is
                 //◆  concatenated into the evaluated JavaScript source.
-                //◆ A probe therefore answers one boolean cell and only after a completed evaluation: an engine
-                //◆  that is absent, refuses the expression or answers a non-boolean is unreadable, never false.
-                //◆ A selector-count read is answered FIRST, from the same one evaluation's own matched set, so it
-                //◆  is the only read that reaches an answer without a single element: zero matches is an observed
-                //◆  "0" rather than a missing target, and several matches is that number rather than a refused
-                //◆  ambiguity. It counts whatever the authored target matched, hidden elements included, and asks
-                //◆  the page nothing else. A length that is not a nonnegative integer is unreadable, never zero.
                 //◇ booleanType is XPathResult.BOOLEAN_TYPE, asked for by its value so the predicate is evaluated
                 //◇ as a boolean rather than materialising any node set.
                 const string script = @"(targets, {kind, keyColumn, rowKey, columns, attributeName, probeValue, probeText}) => {
@@ -2790,10 +2754,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     refused = attached || _closing || retired;
                     if (!refused) _subscribing = true;
                 }
-                //◆ the two refusals that are not this session's capture failing: another ask already holds or is
-                //◆  taking the reservation, so nothing was lost; and a retired provider, whose stream is already
-                //◆  sealed, so its own retirement answer is the terminal evidence and a later report would be a
-                //◆  late enqueue. Every other unconfirmed ask attempts one report, reservation taken or not.
+                //◆ the two refusals that attempt no report (IProviderPage.Subscribe): another ask already holds
+                //◆  or is taking the reservation, and a retired provider.
                 if (refused)
                 {
                     var denied = new ScreencastOutcome(ProviderStatus.Failed, "subscribe:not-admitted");
@@ -2809,7 +2771,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     {
                         _reserved = true;
                         _session = session;
-                        _bounds = bounds;
                         closing = _closing || _castClosed || _owner._retired;
                         if (closing) _castClosed = true;
                     }
@@ -3266,13 +3227,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 return new FrameEvent(FrameEventKind.Frame, session.ExecutionId, session, image, source, null, null);
             }
 
-            //◆ an ask this call did not confirm, whether or not it reached the reservation: the cast never
-            //◆  started, so capture for this session is unestablished and this one attempted report is the only
-            //◆  trace of it. Count, extent and receipt stay unknown - a failed start proves no lost frame and no
-            //◆  missing interval - and the caller's answer is returned unchanged.
-            //◆ One attempt, best effort, never throwing: the ingress decides admission by its own order and
-            //◆  this answer is deliberately not read, so a sealed or never-bound queue leaves the inability
-            //◆  undisclosed rather than retried or written elsewhere. A Done answer attempts nothing.
+            //◆ The one attempted report of an unconfirmed ask (IProviderPage.Subscribe), never throwing: a
+            //◆  Done answer attempts nothing, and the caller's own answer is returned unchanged either way.
             private ScreencastOutcome Unconfirmed(SessionRef session, ScreencastOutcome outcome)
             {
                 if (outcome.Status == ProviderStatus.Done || session == null) return outcome;
@@ -3292,7 +3248,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
 
             //◆ best effort, never throwing: reports a frame message that could not be completed as a
-            //◆  provider Degradation (see OnCastMessage). With no session there is nothing to name, so nothing is
+            //◆  provider Degradation (see OnCastFrame). With no session there is nothing to name, so nothing is
             //◆  reported.
             private void ReportUnprocessedFrame(SessionRef session, bool handedToIngress)
             {

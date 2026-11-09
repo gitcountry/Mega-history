@@ -98,8 +98,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         //◇ Healthy progress: released, the root and its grandchild end by themselves (exit 29); a later
-        //◇  membership round, which kills nothing, then reads no active process and no lower cumulative count, and
-        //◇  every pin and the Job leave through the port.
+        //◇  membership round, which kills nothing, then reads no active process and no lower cumulative count.
         [Fact]
         public void CreateContained_HealthyTreeEndsByItself_IsReadEmptyWithoutAKill_AndEveryPinLeavesThroughThePort()
         {
@@ -362,8 +361,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
         //◇ Partial failure: a lapse at the fifth reading after the stamp (the check before the start-time
         //◇  read) leaves the root Created but unidentified; both capabilities are still issued, the root is still
-        //◇  listed by its own fresh Job at its first act, the Job is still killable to an observed Empty, and both
-        //◇  capabilities leave through the port.
+        //◇  listed by its own fresh Job at its first act, and the Job is still killable to an observed Empty.
         [Fact]
         public void CreateContained_LapseBeforeTheStartTimeRead_StillIssuesBothCapabilitiesOwed()
         {
@@ -424,7 +422,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         //◆ Ends a scripted lapse or withdrawal once its own call returned, so it can never reach a later
-        //◆  call (TEST-STANDARDS S5).
+        //◆  call (BUILD-PLAYBOOK.md, Test design standards S5).
         private static void Unscript(SteppingClock clock)
         {
             clock.LapseAt(long.MaxValue);

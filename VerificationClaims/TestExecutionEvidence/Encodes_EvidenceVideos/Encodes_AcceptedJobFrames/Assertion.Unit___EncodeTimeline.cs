@@ -377,8 +377,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         private static TimelineInterval GU(int window, string id, long start, long end) { return new TimelineInterval(window, id, TimelineSegment.Gap, -1, start, end, false, true); }
 
-        private static TimelineInterval BU(int window, string id, long start, long end) { return new TimelineInterval(window, id, TimelineSegment.Between, -1, start, end, false, true); }
-
         private static WindowFact WindowWithPrecision(string id, long from, long to, long precision, params FrameReference[] frames)
         {
             return new WindowFact(id, new CommandReference("exec-1", "admission", 1), TriggerClass.BlockingFailure, new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure), "profile-test", Point(Domain, from, precision), Point(Domain, to, precision), false, Point(Domain, from, precision), ImmutableArray.Create(frames), ImmutableArray<MissingExtent>.Empty);

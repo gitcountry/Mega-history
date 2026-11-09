@@ -31,7 +31,7 @@ namespace Mega.Tests.ProductGoals
             long bound = long.Parse(request[0], NumberStyles.None, CultureInfo.InvariantCulture);
             string image = ChildText.Decode(request[1]);
             var line = new StringBuilder();
-            for (int i = 2; i < request.Length; i++) line.Append(i == 2 ? "" : " ").Append(Quote(ChildText.Decode(request[i])));
+            for (int i = 2; i < request.Length; i++) line.Append(i == 2 ? "" : " ").Append(JobLaunch.Quote(ChildText.Decode(request[i])));
             int self;
             using (Process current = Process.GetCurrentProcess()) self = current.Id;
             var info = new ProcessStartInfo(image, line.ToString())
@@ -96,22 +96,6 @@ namespace Mega.Tests.ProductGoals
         {
             long left = bound - clock.ElapsedMilliseconds;
             return left <= 0 ? 0 : left > int.MaxValue ? int.MaxValue : (int)left;
-        }
-
-        //◆ The standard Windows argument quoting that CommandLineToArgvW and the CLR invert exactly.
-        internal static string Quote(string argument)
-        {
-            if (argument.Length > 0 && argument.IndexOfAny(new[] { ' ', '\t', '"' }) < 0) return argument;
-            var text = new StringBuilder("\"");
-            int slashes = 0;
-            foreach (char c in argument)
-            {
-                if (c == '\\') { slashes++; continue; }
-                text.Append('\\', c == '"' ? slashes * 2 + 1 : slashes);
-                slashes = 0;
-                text.Append(c);
-            }
-            return text.Append('\\', slashes * 2).Append('"').ToString();
         }
 
         //◆ JobObjectBasicProcessIdList of this process's own (innermost) Job: a null Job handle names it.
@@ -290,7 +274,7 @@ namespace Mega.Tests.ProductGoals
             File.WriteAllLines(requestPath, request);
             string stdout = Path.Combine(caseFolder, name + ".out");
             string stderr = Path.Combine(caseFolder, name + ".err");
-            string line = RecoveryWatch.Quote(ExecutablePath) + " recovery-watch " + RecoveryWatch.Quote(requestPath) + " " + RecoveryWatch.Quote(reportPath);
+            string line = JobLaunch.Quote(ExecutablePath) + " recovery-watch " + JobLaunch.Quote(requestPath) + " " + JobLaunch.Quote(reportPath);
             JobLaunchResult launch = JobLaunch.RunWithEnvironment(line, caseFolder, environment, stdout, stderr, boundMs + Margin);
             string[] report = File.Exists(reportPath) ? File.ReadAllLines(reportPath) : new string[0];
             return new WatchedRecovery(launch, report, File.Exists(stderr) ? File.ReadAllText(stderr) : "");

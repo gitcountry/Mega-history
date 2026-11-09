@@ -48,9 +48,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         internal void WillDecode(DecodeBackOutcome answer) { _decodes.Add(answer); }
 
         //◆ Which one operation of this owner holds a completed reply no admitted delivery has taken. Abandon
-        //◆  is absent because this unit's session refuses it outright, and Opening and Retire are absent
-        //◆  because the real owner retains no reply for them (MediaFoundationEncoder OwnerLoop).
-        private enum RetainedStep { None, Slice, Finalize, Decode }
+        //◆  is present because this unit now owes the ending of a session it may no longer resume, and the
+        //◆  real owner retains that reply like any other step (MediaFoundationEncoder Run/Retained at
+        //◆  NativeStep.Abandon, argument 0). Opening and Retire stay absent because the real owner retains no
+        //◆  reply for them (MediaFoundationEncoder OwnerLoop).
+        private enum RetainedStep { None, Slice, Finalize, Abandon, Decode }
 
         //◆ The real native owner's retained-operation rule, modelled for exactly ONE operation of this owner
         //◆  (MediaFoundationEncoder Run/Retained/Deliver/OwnerLoop): that operation's FIRST call answers
@@ -68,6 +70,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         internal void WillRetainCompletedSlice(EncodeSlice completed) { Reserve(RetainedStep.Slice, completed); }
 
         internal void WillRetainCompletedFinalize(EncodeOutcome completed) { Reserve(RetainedStep.Finalize, completed); }
+
+        internal void WillRetainCompletedAbandon(EncodeOutcome completed) { Reserve(RetainedStep.Abandon, completed); }
 
         internal void WillRetainCompletedDecode(DecodeBackOutcome completed) { Reserve(RetainedStep.Decode, completed); }
 
@@ -121,6 +125,14 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         {
             string path = BegunJob == null ? null : BegunJob.ScratchLocator;
             return (EncodeOutcome)Reserved(RetainedStep.Finalize,
+                new EncodeOutcome(EncodeStatus.Unfinished, path, null, null, null),
+                new EncodeOutcome(EncodeStatus.Busy, path, null, null, null));
+        }
+
+        internal EncodeOutcome ReservedAbandon()
+        {
+            string path = BegunJob == null ? null : BegunJob.ScratchLocator;
+            return (EncodeOutcome)Reserved(RetainedStep.Abandon,
                 new EncodeOutcome(EncodeStatus.Unfinished, path, null, null, null),
                 new EncodeOutcome(EncodeStatus.Busy, path, null, null, null));
         }
@@ -306,13 +318,19 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
     //◆ The session an EncoderPort issues. Unscripted it is an identity only and every operation refuses, so
     //◆  a holder that encodes through a session it was merely handed, or abandons an acting call, fails its case.
-    //◆ Abandon is never scriptable here: no case under this unit's contract may end an acting native call.
+    //◆ Abandon is scriptable only as this unit's own obligation on a session that already reported it cannot
+    //◆  resume, which is by construction not an acting call; an UNSCRIPTED Abandon still refuses outright.
+    //◇ The real owner's own closing state is not modelled: a body that left a cleanup uncertainty retires
+    //◇  that owner (MediaFoundationEncoder OwnerLoop) and every later submission is refused Busy there, so an
+    //◇  escaped ending scripted here is an escape that left no cleanup uncertainty behind it.
     internal sealed class EncoderSessionPort : IEncodeSession
     {
         private readonly List<EncodeSlice> _slices = new List<EncodeSlice>();
         private readonly List<EncodeOutcome> _endings = new List<EncodeOutcome>();
+        private readonly List<EncodeOutcome> _abandonings = new List<EncodeOutcome>();
         private Exception _sliceFault;
         private Exception _endingFault;
+        private Exception _abandonFault;
         private CancellationTokenSource _withdrawOnSlice;
         private EncoderPort _issuer;
         //◆ This session's own cumulative written count, as the real session reports it: a refused or
@@ -336,6 +354,18 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         //◆ The next Finalize call escapes with exactly this fault, once.
         internal void WillFailFinalize(Exception thrown) { _endingFault = thrown; }
+
+        //◆ One answer per later Abandon call, in the order the case adds them: the ending this unit owes a
+        //◆  session that reported it cannot resume. A case that scripts none still refuses every Abandon.
+        //◇ The answer set is not bounded here, and the real producer's is narrower: its own body answers
+        //◇ Abandoned, Failed or Finalized (MediaFoundationEncoder Close), and its refusal path answers Busy,
+        //◇ Expired, Unfinished or, where its owner thread cannot be started, StartupFailed (End). It can never
+        //◇ answer Unresumable, so a case scripting one would record a passing claim about a stimulus no real
+        //◇ owner produces.
+        internal void WillAbandon(EncodeOutcome answer) { _abandonings.Add(answer); }
+
+        //◆ The next Abandon call escapes with exactly this fault, once.
+        internal void WillFailAbandon(Exception thrown) { _abandonFault = thrown; }
 
         //◆ The next EncodeFor call withdraws this source before it answers: the caller is withdrawn while
         //◆  a native call acts, scoped to that one call and not to any later one.
@@ -416,7 +446,24 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         public EncodeOutcome Abandon(MonotonicCut cut, CancellationToken cancellation)
         {
             AbandonCalls++;
-            throw new InvalidOperationException("an acting native call must never be abandoned by this unit");
+            if (_abandonFault != null)
+            {
+                Exception thrown = _abandonFault;
+                _abandonFault = null;
+                throw thrown;
+            }
+            EncodeOutcome held = _issuer == null ? null : _issuer.ReservedAbandon();
+            if (held != null)
+            {
+                Report(held.Status);
+                return held;
+            }
+            if (_abandonings.Count == 0)
+                throw new InvalidOperationException("an acting native call must never be abandoned by this unit");
+            EncodeOutcome answer = _abandonings[0];
+            _abandonings.RemoveAt(0);
+            if (answer != null) Report(answer.Status);
+            return answer;
         }
     }
 }

@@ -87,13 +87,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ImmutableArray<string>.Empty), target, Cut(Budget), CancellationToken.None);
         }
 
-        //◆ A selector-count read answers how many elements the authored target itself matched, from the same one
-        //◆ evaluation and before any single-element rule. That is what makes it the only read for which zero and
-        //◆ several are both ordinary answers: zero matches observes "0" rather than target-missing, and several
-        //◆ matches observes that number where every other kind answers target-duplicate. Hidden matches count,
-        //◆ because the count is about the selector and not about visibility.
-        //◆ The strict rules it must NOT disturb are checked on the same page: a visibility read of that same
-        //◆ duplicate target is still refused, and an acting intent on it is still refused with nothing delivered.
         //◇ The counts are this markup's own, authored here: three .twin elements of which one is display:none,
         //◇ one #only, and a selector matching nothing. A read that filtered by visibility would answer 2, one
         //◇ that kept the duplicate rule would refuse, and one that treated zero as an absence would carry no
@@ -140,14 +133,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 probeValue, probeText), target, Cut(Budget), CancellationToken.None);
         }
 
-        //◆ The text probe asks the browser's own XPath engine one fixed predicate over the target's own
-        //◆ descendant-or-self and answers one boolean cell. This case fixes every part of that meaning against a
-        //◆ real DOM: the value side is asked of @value and the text side of the node's text, the two are an OR and
-        //◆ never a concatenation, XML whitespace is collapsed by normalize-space while a non-breaking space is
-        //◆ not, case folding is ASCII A-Z only, an apostrophe is quoted data rather than broken syntax, and
-        //◆ Partial asks containment where Full asks equality.
-        //◆ A completed false is the only false: a target that is not there carries no cell, an ambiguous target is
-        //◆ refused, and a page whose own text cannot be read is unknown.
         //◇ The expected values here are the predicate's own truth on this fixed markup, worked out from the
         //◇ legacy predicate rather than from Mega's implementation, so an implementation that folded non-ASCII
         //◇ letters, trimmed U+00A0, matched across the OR, scoped to self only or concatenated the two sides
@@ -281,14 +266,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             });
         }
 
-        //◆ The attribute read observes the named DOM attribute of exactly one element and keeps three answers
-        //◆ apart: a set attribute's exact text, a set attribute whose text is empty, and an attribute this element
-        //◆ does not set -- which is one settled observation of a real element, with its own cell and no text. An
-        //◆ element that is not there carries no cell at all, and an ambiguous target is refused.
-        //◆ The child-element-count read observes that element's own immediate element children as decimal text,
-        //◆ counting no text node and no deeper descendant, and observes "0" rather than an absence when it has
-        //◆ none. The name is never concatenated into the evaluated source: a name that looks like an expression
-        //◆ reads as the attribute of that exact name.
         //◇ The page mixes text nodes, two direct children and a deeper descendant precisely so a count taken from
         //◇ all nodes, or from descendants, would differ from the two this read must answer.
         [Fact]
@@ -414,15 +391,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             });
         }
 
-        //◆ EnterText inserts at the control's current caret/selection and reaches the page as
-        //◆  per-character keyboard and input events; it never replaces the control's existing content. The page
-        //◆  itself establishes and witnesses the caret before typing, exactly as a real authored page placing a
-        //◆  caret for an edit-in-place control would (focus plus setSelectionRange on load is ordinary DOM
-        //◆  behaviour, not a harness device): an HTML value attribute alone fixes the text but not the caret, so
-        //◆  asserting a specific insertion point without first establishing one is a precondition defect, not a
-        //◆  provider fact. This case was first authored assuming an unestablished caret defaults to the end of a
-        //◆  prefilled value; a real native run showed that wrong (the typed text landed at the unestablished
-        //◆  default position 0, producing "XYseed"), so the caret is now an explicit, witnessed precondition.
+        //◆ The page itself establishes and witnesses the caret before typing, exactly as a real authored page
+        //◆  placing a caret for an edit-in-place control would: focus plus setSelectionRange on load is ordinary
+        //◆  DOM behaviour, not a harness device. An HTML value attribute alone fixes the text but not the caret,
+        //◆  so asserting a specific insertion point without first establishing one is a precondition defect, not
+        //◆  a provider fact.
         //◆ The case is written to fail if the mapping is ever changed to a value-setting fill: a fill
         //◆  replaces the whole control text regardless of any caret, and raises one input event with no keydown or
         //◆  keyup at all.
@@ -475,7 +448,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             });
         }
 
-        //◆ A click that reaches the page counts as delivered even when the replacement cannot finish.
         //◇ The click moves the field out of the original selector before the next interaction.
         [Fact]
         public void ChromeProvider_ReportsADeliveredReplacement_WhenItsClickCompletedAndTheNextStepNeverCould()
@@ -498,12 +470,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             });
         }
 
-        //◆ ReplaceText makes the target's whole contents the authored text, and does it as real key events: the
-        //◆ page sees the selection and the deletion and then one keydown/input/keyup per typed character, with no
-        //◆ value assignment anywhere. EnterText's own meaning is untouched by it, which the same case checks by
-        //◆ typing into the replaced field afterwards and watching the insertion continue rather than replace.
-        //◆ The replacement does not depend on where the caret was: the case moves it into the middle first, so a
-        //◆ course that merely typed, or that deleted only from the caret backwards, would leave the old text.
         //◇ Written to fail three distinct wrong implementations: a Fill would raise one input and no key events;
         //◇ a plain typing course would leave the seed in place; and a Backspace-without-select-all course would
         //◇ delete one character. The emptying leg then fixes that an empty authored value is an emptied field and
@@ -578,11 +544,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.All(row.Cells, cell => Assert.Equal(1, cell.Row));
             });
         }
-        //◆ One pinned grammar for every top-level target: the same answer must come back for a CSS target
-        //◆  and for a non-CSS one, in reads and in actions alike, because both resolve through the SDK's own
-        //◆  Locator over the authored text. The read is one atomic evaluation of that locator, so a non-CSS
-        //◆  target is a real target here and not an unreadable query, and the authored text reaches the browser
-        //◆  unchanged in each case.
         [Fact]
         public void ChromeProvider_ReadsAndActsThroughOneLocatorGrammar_ForCssAndNonCssTargets()
         {
@@ -624,12 +585,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
         }
 
-        //◆ The resolution's own duties, in one session on one page: zero matches wait inside this call's
-        //◆  own cut and, if that cut lapses first, answer Expired with nothing dispatched; many matches refuse
-        //◆  before any effect, which is the one settled negative this resolution can establish; one allows
-        //◆  exactly one strict act; a withdrawal with nothing dispatched is unknown completion and never a
-        //◆  negative about the page; and the session stays healthy after every one of those. #clicks is the
-        //◆  effect witness throughout: every refusal and lapse leaves it unchanged.
         //◆ Limits this case does NOT claim: the interleaving between the count and the dispatch is not
         //◆  forced, because no seam for that exists here and none is added — the no-double-effect fact is taken
         //◆  at the real boundary of one ask and one record. A count establishes nothing about the DOM staying
@@ -1091,12 +1046,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         private static void Eventually(Func<bool> condition, string what)
         {
-            DateTime deadline = DateTime.UtcNow + ArmedTimerClock.Watchdog;
-            while (!condition())
-            {
-                if (DateTime.UtcNow >= deadline) throw new TimeoutException(what);
-                Thread.Sleep(20);
-            }
+            if (!Within(condition)) throw new TimeoutException(what);
         }
 
         //◇ B1 observes the contained members after the Open and after the completed navigation, each on its own held
@@ -1156,14 +1106,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(ProviderStatus.Done, closed.Status);
                 Assert.False(page.ReadPageClosed().Closed);
                 RetiredWithAccountedCleanup(provider, launcher);
-                //◆ this representative healthy course must retire cleanly, not merely eventually: its own
-                //◆  teardown raised no fault at all, so a retirement that only reached Done by retrying after a
-                //◆  self-induced one fails here. Read from the disclosure this owner already keeps; courses that
-                //◆  legitimately need a later pass are not held to it.
+                //◆ this course must retire with zero faults, not merely reach Done after retrying one: a
+                //◆  self-induced fault would still pass if only eventual Done were checked.
                 Assert.Equal("0/none", Field(provider.ReadRetirementDiagnosis(), "cutFaultsEver"));
-                //◆ and the Done this course reached is the answer that closed evidence admission: the same
-                //◆  disclosure says closed afterwards. It says nothing about a late entry being refused, which no
-                //◆  Fact here observes.
+                //◆ Done is also the act that closes evidence admission; this says nothing about a late entry
+                //◆  being refused, which no Fact here observes.
                 Assert.Equal("closed", Field(provider.ReadRetirementDiagnosis(), "evidenceAdmission"));
                 Assert.False(provider.ReadDisconnect().Disconnected);
                 Assert.Equal(0, ingress.LateEnqueues);
@@ -2183,9 +2130,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◆  the arrangement reports, under the same lock, that the handle was not signalled at that instant, so
         //◆  the driver was provably still running when its pin went away. The provider is then required to answer
         //◆  Unknown, and its own disclosure must name the NoPin release as the reason.
-        //◇ This is the control the private adapter never had, and its absence is why the first real stock-B1
-        //◇  course went red on a freeze whose Unit cases were green: the adapter held its own pin independently of
-        //◇  any scope retirement, so no case ever presented the provider with a pin another owner had taken away.
+        //◇ This is the control the private adapter never had: it held its own pin independently of any scope
+        //◇  retirement, so no case ever presented the provider with a pin another owner had taken away.
         //◇ It also guards the fix: any future change that lets NoPin alone, an empty member list, a returned
         //◇  Dispose or a disconnect stand in for an observed exit turns this case green and must not.
         //◇ The driver's own end after the provider disposes it is deliberately not asserted here: both
@@ -2422,7 +2368,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◆  that gate leaves behind.
         //◇ Before this, that state answered Unknown on every later pass forever: both routes that latch an
         //◇  observed exit need the adopted reference this course never obtains, so no waiting or retrying could
-        //◇  settle it, and a release budget could only run out. That is the shape the 187 receipt had.
+        //◇  settle it, and a release budget could only run out.
         //◆ The case holds its own handle on that exact identity from before the retirement, so its own
         //◆  readings are of this process and a later identifier reuse could not be read as its exit. It never
         //◆  terminates it: the SDK's own disposal ends that process and the provider only observes it.
@@ -2745,13 +2691,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     new RecordingIngress(), TimeProvider.System, () => null);
                 try
                 {
-                    IProviderPage page;
                     ImmutableArray<ProcessRef> members;
                     string code;
                     ProviderDiagnostics diagnostics;
                     Assert.Equal(ProviderStatus.Failed, provider.Open(Terms(), Scope,
                         new SessionRef("exec-provider", "session-1", 1), Cut(Budget), CancellationToken.None,
-                        out page, out members, out code, out diagnostics));
+                        out IProviderPage page, out members, out code, out diagnostics));
                     Assert.Equal("witness-asset-absent", code);
                     Assert.Null(page);
                     Assert.Empty(members);

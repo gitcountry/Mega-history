@@ -1,4 +1,4 @@
-# Rehearsal 87 acceptance command (scratch tooling, not a product framework). One scoped run over a fresh guarded build:
+# Acceptance command (scratch tooling, not a product framework). One scoped run over a fresh guarded build:
 #  - binds the build (its inventory, guard and every compiled source, output and reference by hash) and refuses stale outputs;
 #  - derives the expected Fact identities from the compiled test assemblies (minus the declared exclusions) and refuses an empty scope
 #    or any Theory (not supported here);

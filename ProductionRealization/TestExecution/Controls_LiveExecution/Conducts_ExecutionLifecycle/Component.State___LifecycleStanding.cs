@@ -3,12 +3,9 @@
 //◇ Minimal sufficiency: one host state replaces an orchestration framework and cross-owner storage locks.
 using System;
 using System.Collections.Generic;
-using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
-using Mega.SharedPrimitives.Identifies_ExecutionSources;
-using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 
 
@@ -377,7 +374,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 
         //◆ The last boundary loss sequence this owner actually accounted for. It only moves forward and only over
         //◆ an accepted observation, so an owed one is read again rather than skipped.
-        internal void AdvanceBoundaryCursor(long sequence)
+        private void AdvanceBoundaryCursor(long sequence)
         {
             long seen = Interlocked.CompareExchange(ref _boundaryCursor, 0, 0);
             while (seen < sequence)

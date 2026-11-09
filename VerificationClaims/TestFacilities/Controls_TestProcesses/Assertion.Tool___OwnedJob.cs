@@ -1,4 +1,4 @@
-//◆ Calibrates explicit child environment isolation against a real child process.
+//◆ Calibrates explicit child environment isolation against a real child, and the launcher's quote/split inverse.
 //◆ Best-known arts: positive and negative calibration; process isolation.
 //◇ Minimal sufficiency: Two environment modes separate explicit child values from inherited ones.
 using System;
@@ -74,6 +74,30 @@ namespace Mega.Tests.TestFacilities.Controls_TestProcesses
             string[] parts = JobLaunch.Arguments("\"C:\\Program Files\\App.exe\" --mode worker \"an arg with spaces\"");
             Assert.Equal(new[] { "C:\\Program Files\\App.exe", "--mode", "worker", "an arg with spaces" }, parts);
             Assert.Null(JobLaunch.Arguments(null));
+        }
+
+        [Fact]
+        public void Quote_RoundTripsOneArgumentThroughTheNativeParser()
+        {
+            const string Argv0 = "mega-dummy-argv0.exe";
+            string[] originals =
+            {
+                "",
+                "plain",
+                " ",
+                "say \"hi\"",
+                "C:\\Program Files\\",
+                "a\\\"b",
+                "a\tb",
+            };
+            //◇ CommandLineToArgvW parses argv[0] by its own rules, so the inverse is claimed only for the
+            //◇  positions after a fixed dummy image name.
+            string line = JobLaunch.Quote(Argv0);
+            foreach (string original in originals) line = line + " " + JobLaunch.Quote(original);
+            string[] parts = JobLaunch.Arguments(line);
+            Assert.Equal(originals.Length + 1, parts.Length);
+            Assert.Equal(Argv0, parts[0]);
+            for (int at = 0; at < originals.Length; at++) Assert.Equal(originals[at], parts[at + 1]);
         }
 
         private static string SetCommand()

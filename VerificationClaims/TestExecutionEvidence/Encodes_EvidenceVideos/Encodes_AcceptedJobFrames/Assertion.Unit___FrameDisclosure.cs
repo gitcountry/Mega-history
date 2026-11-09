@@ -7,7 +7,6 @@ using System.Linq;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames;
 using Mega.TestExecution.Keeps_ExecutionFacts;
-using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Xunit;
 
@@ -163,7 +162,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         private static MissingExtent Gap(long from, long to, bool known)
         {
-            var obligation = new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure);
             return new MissingExtent(Point(from, known), Point(to, known), "test extent");
         }
 

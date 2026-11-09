@@ -2,14 +2,10 @@
 //◆ Best-known arts: explicit resource ownership; immutable verification hold; callback and thread join.
 //◇ Minimal sufficiency: one native attempt and scoped files replace catalog reads or a managed-memory estimate system.
 using System;
-using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
-using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.SharedPrimitives.Binds_ContentBytes;
-using Mega.TestExecution.Keeps_ExecutionFacts;
-using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
@@ -75,7 +71,14 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         EncodeOutcome Finalize(MonotonicCut cut, CancellationToken cancellation);
         EncodeOutcome Abandon(MonotonicCut cut, CancellationToken cancellation);
     }
-    internal enum EncodeStatus { Started, Finalized, Abandoned, Failed, StartupFailed, Expired, Unfinished, Busy, Unavailable }
+    //◆ Unresumable is this SESSION's own observation about itself and nothing else: a fault it already
+    //◆  established refuses every later slice and every finalize of it, so this exact session can produce no
+    //◆  more output, whatever the cause was. It is NOT in the ENDED list above: the session is still live, still
+    //◆  holds this owner's live-session slot, and its ending is still owed through Abandon.
+    //◆ It states nothing about the accepted media, claims no irrecoverable transformation, and promises nothing
+    //◆  about a later attempt of the same job on a fresh session. Unavailable keeps its own meaning: a refusal
+    //◆  this session did not latch, which the SAME session may still get past.
+    internal enum EncodeStatus { Started, Finalized, Abandoned, Failed, StartupFailed, Expired, Unfinished, Busy, Unavailable, Unresumable }
 
     internal sealed class EncodeSlice
     {
@@ -94,6 +97,15 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         internal string NativeCall { get; }
         internal int? NativeHResult { get; }
     }
+    //◆ Decoded: a completed read, at most the expected frames, with its samples and timescale
+    //◆  established. Undecodable: a positive container contradiction, or an actually read container that
+    //◆  counted zero samples - never a synthetic zero-frame answer. Unavailable: no content verdict; a
+    //◆  read, materialization or provider/resource failure, including a failed owner thread that leaves the
+    //◆  file unread. Expired: the cut or token had already ended before any read. ExcessSamples: the file
+    //◆  holds more samples than expected. Unfinished: the cut lapsed while the read acted, or its reply
+    //◆  arrived after the cut ended; only the independently established binding is kept, nothing else. Busy:
+    //◆  no admitted answer from this attempt, because another key's work or session is held, or this owner is closing.
+    //◆  It promises no time at which this instance becomes free.
     internal enum DecodeBackStatus { Decoded, Undecodable, Unavailable, Expired, ExcessSamples, Unfinished, Busy }
     internal sealed class DecodedSample
     {

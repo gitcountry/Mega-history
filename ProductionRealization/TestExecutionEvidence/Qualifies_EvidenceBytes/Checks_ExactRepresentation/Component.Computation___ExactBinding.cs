@@ -1,9 +1,8 @@
 //◆ Checks read outcome, length, byte bound and digest against the producer binding.
 //◆ Best-known arts: content-addressed identity; fail-closed validation.
 //◇ Minimal sufficiency: one exact-byte check; a hash never stands in for format validation.
-using System.Security.Cryptography;
-using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.SharedPrimitives.Computes_ValueDigests;
 
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
 {
@@ -32,25 +31,8 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             if (bounds == null || read.Length > bounds.MaxBytes) return QualificationAnswer.Refused(QualificationRefusal.OverBound);
             ContentBinding binding = request.Binding;
             if (binding == null || binding.Length != read.Length) return QualificationAnswer.Refused(QualificationRefusal.BindingMismatch);
-            if (!string.Equals(Sha256Hex(bytes), binding.Sha256)) return QualificationAnswer.Refused(QualificationRefusal.BindingMismatch);
+            if (!string.Equals(HexText.Sha256Of(bytes), binding.Sha256)) return QualificationAnswer.Refused(QualificationRefusal.BindingMismatch);
             return null;
-        }
-
-        private static string Sha256Hex(byte[] bytes)
-        {
-            byte[] hash;
-            using (var sha = new SHA256Managed())
-            {
-                hash = sha.ComputeHash(bytes);
-            }
-            const string Digits = "0123456789abcdef";
-            char[] hex = new char[hash.Length * 2];
-            for (int i = 0; i < hash.Length; i++)
-            {
-                hex[2 * i] = Digits[hash[i] >> 4];
-                hex[2 * i + 1] = Digits[hash[i] & 0xF];
-            }
-            return new string(hex);
         }
     }
 }

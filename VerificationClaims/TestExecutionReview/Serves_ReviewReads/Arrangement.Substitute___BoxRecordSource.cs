@@ -8,7 +8,6 @@ using System.Threading;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
-using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
@@ -237,7 +236,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                     prefix.Binding, "invocation-1", null,
                     new LifecycleSettings(TimeSpan.FromMinutes(5), false, 3, false), null, null, null, null, null, 0L, "meaning");
                 RecordedCommand row = new RecordedCommand(0, CommandFactKind.Activation, activation, null, null,
-                    null, null, null, null, null, null, null);
+                    null, null, null, null, null, null);
                 return new CommandPage(RecordReadStatus.Read, RecordFault.None, prefix, 1, ImmutableArray.Create(row));
             }
             public ReaderCloseAnswer Close(MonotonicCut cut, CancellationToken cancellation)

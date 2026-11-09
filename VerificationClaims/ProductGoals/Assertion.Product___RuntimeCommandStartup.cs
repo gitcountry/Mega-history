@@ -1,4 +1,4 @@
-//◆ Declares owed current native startup admission, refusal and final-report meaning.
+//◆ Checks current native startup admission, refusal and final-report meaning.
 //◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
 //◇ Minimal sufficiency: Native path admission avoids deleted private per-store path quotas.
 using System;
@@ -459,7 +459,6 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ FinalWait ignores the Review-only read budget even when conversion would overflow.
         [Fact]
         public void FinalWait_RunsToItsReport_WhenTheReviewOnlyBudgetIsMissingMalformedOrOverflowing()
         {
@@ -481,7 +480,6 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ Review does not consume a worker dispatch limit, even when the inherited value exceeds Int32.
         [Fact]
         public void Review_ReadsWithAnOverflowingWorkerOnlyDispatchLimit()
         {

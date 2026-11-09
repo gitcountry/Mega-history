@@ -1,7 +1,6 @@
 //◆ Controls the resource series' start, stop request and retirement, and keeps the admission it was handed.
 //◆ Best-known arts: one-collaborator protocol substitute; producer-supplied sink; recorded interaction.
 //◇ Minimal sufficiency: the captured admission port replaces a cadence activity, thread or sampler of its own.
-using System;
 using System.Collections.Generic;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

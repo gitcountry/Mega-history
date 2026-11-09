@@ -2,7 +2,6 @@
 //◆ Best-known arts: canonical encoding; collision-resistant content identity.
 //◇ Minimal sufficiency: length-framed raw UTF-16; no general object serializer.
 using System;
-using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Security.Cryptography;
 
@@ -59,14 +58,7 @@ namespace Mega.SharedPrimitives.Computes_ValueDigests
             {
                 hash = sha.ComputeHash(canonical);
             }
-            const string Digits = "0123456789abcdef";
-            char[] hex = new char[hash.Length * 2];
-            for (int i = 0; i < hash.Length; i++)
-            {
-                hex[2 * i] = Digits[hash[i] >> 4];
-                hex[2 * i + 1] = Digits[hash[i] & 0xF];
-            }
-            return new string(hex);
+            return HexText.Of(hash);
         }
     }
 }

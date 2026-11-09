@@ -1,7 +1,6 @@
 //◆ Checks registration under the original cut: only StillRunning admits; other answers release the pin.
 //◆ Best-known arts: boundary-value tests; explicit ownership accounting.
 //◇ Minimal sufficiency: one controlled exit observation; no native-process inference.
-using System;
 using System.Linq;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

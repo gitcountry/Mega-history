@@ -162,9 +162,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             SourceRead sources = offer.Read.ReadSources(arrangement.Root, binding, arrangement.Cut(),
                 CancellationToken.None);
             Assert.Equal(RecordReadStatus.Read, sources.Status);
-            ICommandFactReader reader;
             Assert.Equal(RecordReadStatus.Read, offer.Read.OpenCommands(arrangement.Root, sources.Commands,
-                out reader, arrangement.Cut(), CancellationToken.None));
+                out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
             arrangement.Retain(reader);
             CommandPage page = reader.ReadNext(20, arrangement.MaximumRowBytes * 4, arrangement.Cut(),
                 CancellationToken.None);
@@ -259,9 +258,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, after.Status);
                 Assert.Equal(heldSample.Prefix.End, after.Evidence.End);
-                IEvidenceFactReader evidenceReader;
                 Assert.Equal(RecordReadStatus.Read, held.Read.OpenEvidence(arrangement.Root, after.Evidence,
-                    out evidenceReader, out _, out _, arrangement.Cut(), CancellationToken.None));
+                    out IEvidenceFactReader evidenceReader, out _, out _, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(evidenceReader);
                 EvidencePage samples = evidenceReader.ReadNext(20, arrangement.MaximumRowBytes * 4,
                     arrangement.Cut(), CancellationToken.None);
@@ -284,7 +282,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ A stop request is not Join; revalidate exact process/handle identity before cleanup.
         //◆ Two real kernel-held opens of this execution's own sources: a Close meeting an unreturned Commands open
         //◆  reports neither stream closed, and a Close meeting an unreturned Evidence operation leaves the Commands
         //◆  exclusion a competing writer can still witness. The negative control is the same call on a quiescent
@@ -523,7 +520,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ Crash across flush/ack boundaries in both streams; each repaired tail has an explicit repair disclosure.
+        //◆ Crash across a flush/ack boundary in the Commands stream; the repaired tail has an explicit repair
+        //◆  disclosure.
         [Fact]
         public void Open_HandlesATornUnacknowledgedTailWithoutLosingAcceptedFacts()
         {
@@ -609,7 +607,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         }
 
         //◆ Hold real I/O and check the original cut after return.
-        //◆ A same-tenure uncertain retry must reflush before Existing.
         //◆ The held I/O is this course's own Evidence acquisition, stopped inside the kernel by a real oplock break;
         //◆  the elapsed quantity is spent on an injected reading while it is held, because Windows completes an
         //◆  unacknowledged break on its own and cannot be asked to block for a whole budget. The block is real and
@@ -714,7 +711,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ Conflicting birth/session identity is never merged by PID, image name or ordinal coincidence.
+        //◆ Conflicting birth/session identity is never merged by PID or ordinal coincidence.
         [Fact]
         public void Record_KeepsExactExecutionAndBoundaryProcessBirthIdentity()
         {

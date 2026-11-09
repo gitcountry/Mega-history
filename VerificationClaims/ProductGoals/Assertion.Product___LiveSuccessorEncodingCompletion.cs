@@ -11,7 +11,6 @@ using System.Text.Json;
 using System.Threading;
 using Mega.TestExecution.Settles_ExecutionObligations;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
-using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 using Mega.TestExecutionReview.Serves_ReviewReads;
 using Xunit;
 
@@ -208,8 +207,6 @@ namespace Mega.Tests.ProductGoals
                     }
                 }
 
-                //◆ An unattributed conflicting open of the exact frame this case holds arrived and is held
-                //◆  inside CreateFile: the OS fact an RWH oplock break proves, naming no opener.
                 Assert.True(course.AwaitConflictingFrameOpen(ConflictingOpenWait),
                     "no conflicting open of the held frame " + course.HeldFrame + " arrived");
 

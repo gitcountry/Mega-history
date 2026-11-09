@@ -7,6 +7,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Mega.Tests.ProductGoals
 {
@@ -27,6 +28,13 @@ namespace Mega.Tests.ProductGoals
     //◆  these cases establish is the stock runner's binder, the authored cells and the fixture's own answers.
     public sealed class FixtureTableProductTest
     {
+        private readonly ITestOutputHelper _output;
+
+        public FixtureTableProductTest(ITestOutputHelper output)
+        {
+            _output = output;
+        }
+
         private const string SlimException = "__EXCEPTION__:";
         private const string TableRefusal = "Mega table refused: ";
         private const string NothingSent = "nothing was sent";
@@ -376,7 +384,23 @@ namespace Mega.Tests.ProductGoals
         //◆  shifted, invented, padded or repacked row identity or field list fails here. A native table
         //◆  supplies no page or section label, so both cross as absent rather than as an invented name; the
         //◆  packed route's own sourcePage/sourceGroup cells have no table equivalent.
-        private static void AssertRecordedExactly(StockRunnerCase runner, string execution, string[][] rows,
+        //◆ The whole record is read rather than one page of it: the public rows route is followed through
+        //◆  every continuation it hands back, on the product's own default page allowance, until it answers a
+        //◆  null one. Asking for a wider page instead would only move the same edge further out, so this reads
+        //◆  the route an operator actually has. The authored-row oracle below therefore stands over the
+        //◆  concatenated pages: a missing row, a repeated page or a foreign row still fails it.
+        //◆ Progress is bounded, because a route that never terminates must fail here rather than read for
+        //◆  ever: an empty or repeated continuation is refused outright, and the read fails once it has
+        //◆  followed as many pages as the authored row array holds without reaching the null continuation -
+        //◆  eight pages of the default twenty rows hold 160 against the twenty-odd this table records.
+        //◆ Scope is this one execution and activation on every request, and the route itself refuses a
+        //◆  continuation that does not name the exact bound source and filter, so a page answering for
+        //◆  anything else arrives as a status this read never accepts.
+        //◇ Only Admitted command entries are judged, exactly as the single-page read judged them: a trigger
+        //◇ is its own row in its own array and the other command stages are these same rows later on, so
+        //◇ neither was ever an authored line. The degradation rows a loaded host adds are consequently judged
+        //◇ by no oracle here; they are AcceptedVideoWorkerLoss's own subject, not this table's.
+        private void AssertRecordedExactly(StockRunnerCase runner, string execution, string[][] rows,
             int through, int last)
         {
             Dictionary<string, string> read = runner.CompleteEnvironment();
@@ -387,35 +411,57 @@ namespace Mega.Tests.ProductGoals
                 activation = Assert.Single(document.RootElement.GetProperty("answer").GetProperty("items").EnumerateArray())
                     .GetProperty("binding").GetProperty("activationId").GetString();
 
-            CommandRun reviewed = runner.Command(read, "--mega-review", "rows", "--execution", execution,
-                "--activation", activation, "--format", "json");
-            Assert.True(reviewed.Launch.NormalCompletion && reviewed.Launch.ExitCode == 0, reviewed.Describe());
-            using (JsonDocument document = JsonDocument.Parse(reviewed.Output))
+            var admitted = new List<JsonElement>();
+            var continuations = new HashSet<string>(StringComparer.Ordinal);
+            string after = null;
+            int pages = 0;
+            while (true)
             {
-                JsonElement answer = document.RootElement.GetProperty("answer");
-                Assert.Equal("Found", answer.GetProperty("status").GetString());
-                Assert.Equal("None", answer.GetProperty("fault").GetString());
-                Assert.Equal(JsonValueKind.Null, answer.GetProperty("after").ValueKind);
-                Assert.Equal("0", answer.GetProperty("unknownExcluded").GetString());
-                JsonElement[] meanings = answer.GetProperty("timeline").EnumerateArray()
-                    .Select(entry => entry.GetProperty("command"))
-                    .Where(command => command.ValueKind == JsonValueKind.Object && command.GetProperty("stage").GetString() == "Admitted")
-                    .Select(command => command.GetProperty("admission").GetProperty("meaning"))
-                    .OrderBy(meaning => meaning.GetProperty("row").GetInt32()).ToArray();
-                Assert.InRange(meanings.Length, through, last);
-                for (int at = 0; at < meanings.Length; at++)
+                var arguments = new List<string> { "--mega-review", "rows", "--execution", execution,
+                    "--activation", activation, "--format", "json" };
+                if (after != null) { arguments.Add("--after"); arguments.Add(after); }
+                CommandRun reviewed = runner.Command(read, arguments.ToArray());
+                Assert.True(reviewed.Launch.NormalCompletion && reviewed.Launch.ExitCode == 0, reviewed.Describe());
+                pages++;
+                using (JsonDocument document = JsonDocument.Parse(reviewed.Output))
                 {
-                    JsonElement meaning = meanings[at];
-                    int row = meaning.GetProperty("row").GetInt32();
-                    Assert.Equal(at + 1, row);
-                    Assert.Equal(row.ToString(CultureInfo.InvariantCulture), meaning.GetProperty("authoredId").GetString());
-                    Assert.Equal(rows[row][0], meaning.GetProperty("originalCommand").GetString());
-                    Assert.Equal(rows[row][1], meaning.GetProperty("originalTarget").GetString());
-                    Assert.Equal(rows[row], meaning.GetProperty("originalFields").EnumerateArray()
-                        .Select(field => field.GetString()).ToArray());
-                    Assert.Equal(JsonValueKind.Null, meaning.GetProperty("page").ValueKind);
-                    Assert.Equal(JsonValueKind.Null, meaning.GetProperty("group").ValueKind);
+                    JsonElement answer = document.RootElement.GetProperty("answer");
+                    Assert.Equal("Found", answer.GetProperty("status").GetString());
+                    Assert.Equal("None", answer.GetProperty("fault").GetString());
+                    Assert.Equal("0", answer.GetProperty("unknownExcluded").GetString());
+                    //◆ The page's own rows outlive its document, so each kept meaning is cloned.
+                    foreach (JsonElement entry in answer.GetProperty("timeline").EnumerateArray())
+                    {
+                        JsonElement command = entry.GetProperty("command");
+                        if (command.ValueKind != JsonValueKind.Object) continue;
+                        if (command.GetProperty("stage").GetString() != "Admitted") continue;
+                        admitted.Add(command.GetProperty("admission").GetProperty("meaning").Clone());
+                    }
+                    after = answer.GetProperty("after").GetString();
                 }
+                if (after == null) break;
+                Assert.True(after.Length > 0 && continuations.Add(after),
+                    "the rows route repeated its continuation on page " + pages.ToString(CultureInfo.InvariantCulture)
+                    + ": " + after);
+                Assert.True(pages < rows.Length, "the rows route did not reach its null continuation within "
+                    + rows.Length.ToString(CultureInfo.InvariantCulture) + " pages");
+            }
+            _output.WriteLine("FixtureTable rows pages: " + pages.ToString(CultureInfo.InvariantCulture));
+            JsonElement[] meanings = admitted
+                .OrderBy(meaning => meaning.GetProperty("row").GetInt32()).ToArray();
+            Assert.InRange(meanings.Length, through, last);
+            for (int at = 0; at < meanings.Length; at++)
+            {
+                JsonElement meaning = meanings[at];
+                int row = meaning.GetProperty("row").GetInt32();
+                Assert.Equal(at + 1, row);
+                Assert.Equal(row.ToString(CultureInfo.InvariantCulture), meaning.GetProperty("authoredId").GetString());
+                Assert.Equal(rows[row][0], meaning.GetProperty("originalCommand").GetString());
+                Assert.Equal(rows[row][1], meaning.GetProperty("originalTarget").GetString());
+                Assert.Equal(rows[row], meaning.GetProperty("originalFields").EnumerateArray()
+                    .Select(field => field.GetString()).ToArray());
+                Assert.Equal(JsonValueKind.Null, meaning.GetProperty("page").ValueKind);
+                Assert.Equal(JsonValueKind.Null, meaning.GetProperty("group").ValueKind);
             }
         }
 

@@ -58,12 +58,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         internal void ScriptProgressAnswers(params FactWriteAnswer[] answers) { _progressAnswers = answers; }
 
-        //◆ The host identity this execution's accepted activation recorded, scripted here because the course
-        //◆  that replays the activation is the one the subject itself constructs.
+        //◆ Scripted here because the course that replays the activation is the one the subject itself
+        //◆  constructs.
         internal void ScriptActivationHost(ParticipantIdentity host) { _activationHost = host; }
 
-        //◆ Whether the NEXT course handed out replays an activation that froze no capture terms. A case states
-        //◆  it before the subject constructs that course and clears it before constructing an independent
+        //◆ Scripted before the subject constructs that course and cleared before constructing an independent
         //◆  healthy one, so one arrangement holds both.
         internal void ScriptUnresolvedPolicy(bool unresolved) { _policyUnresolved = unresolved; }
 
@@ -435,9 +434,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             return _decisions[_proposed.Count <= _decisions.Count
                 ? _proposed.Count - 1 : _decisions.Count - 1];
         }
-
-        public bool HasSupportedFailure(OutcomeFacts facts)
-        { throw new InvalidOperationException("this increment's recovery classifies no supported failure itself"); }
     }
 
     //◆ Scripts the received window union: the jobs one merge derives, or an unestablished default.
@@ -494,8 +490,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         private readonly List<PublicationFact> _publications = new List<PublicationFact>();
         private readonly List<RecordPrefix> _copies = new List<RecordPrefix>();
         private readonly List<string> _stages = new List<string>();
-        private FactWriteAnswer _finalizeAnswer;
-        private SourceRead _copyAnswer;
         private RecordOpenAnswer _open;
         private RecordCloseAnswer _close;
         private FactWriteAnswer _write = new FactWriteAnswer(FactWriteStatus.Committed, RecordFault.None, null);
@@ -579,10 +573,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         {
             return new FactWriteAnswer(FactWriteStatus.Refused, RecordFault.Busy, null);
         }
-
-        internal void ScriptFinalize(FactWriteAnswer answer) { _finalizeAnswer = answer; }
-
-        internal void ScriptCopy(SourceRead answer) { _copyAnswer = answer; }
 
         internal void ScriptClose(RecordCloseAnswer close) { _close = close; }
 
@@ -848,7 +838,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 || finalized.Terminal.Kind != _acceptedTerminal.Kind
                 || !string.Equals(finalized.Terminal.FactId, _acceptedTerminal.FactId))
                 return new FactWriteAnswer(FactWriteStatus.Refused, RecordFault.ForeignBinding, null);
-            if (_finalizeAnswer != null) return _finalizeAnswer;
             //◆ The record's own post-append Commands boundary, which is what the publication must then use.
             return new FactWriteAnswer(_write.Status, _write.Fault,
                 OpenedBinding == null ? null : PrefixFor(OpenedBinding, RecordStream.Commands));
@@ -871,7 +860,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         {
             _copies.Add(commands);
             _stages.Add(stage == null ? null : stage.Identity);
-            if (_copyAnswer != null) return _copyAnswer;
             return new SourceRead(RecordReadStatus.Read, RecordFault.None, commands, evidence, null, null);
         }
 
@@ -1045,6 +1033,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         private readonly List<VideoVerificationRequest> _verifications =
             new List<VideoVerificationRequest>();
         private readonly List<ProcessVideoRequest> _encodes = new List<ProcessVideoRequest>();
+        //◆ The per-job encode answers, by JobId: an execution with two jobs needs one answer for one of them
+        //◆  and a different answer for its sibling, which a single scripted answer cannot state.
+        private readonly Dictionary<string, VideoProcessingAnswer> _jobEncodes =
+            new Dictionary<string, VideoProcessingAnswer>(StringComparer.Ordinal);
         private VideoProcessingAnswer _verifyAnswer =
             new VideoProcessingAnswer(VideoProcessingStatus.Pending, null, VideoPendingReason.EncoderBusy, null,
                 null);
@@ -1058,6 +1050,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         internal void ScriptAnswer(VideoProcessingAnswer answer) { _verifyAnswer = answer; }
 
         internal void ScriptEncode(VideoProcessingAnswer answer) { _encodeAnswer = answer; }
+
+        //◆ One answer for exactly that JobId, on every encode of it, ahead of the answer every other job gets.
+        //◆  A case naming no job keeps the single scripted answer for all of them.
+        internal void ScriptEncodeFor(string jobId, VideoProcessingAnswer answer) { _jobEncodes[jobId] = answer; }
 
         //◆ The producer's own shape: the bytes it actually read, bound by their length and digest.
         internal static VideoProcessingAnswer Verified(string locator, ContentBinding content)
@@ -1080,6 +1076,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         public VideoProcessingAnswer ProcessVideo(ProcessVideoRequest request, CancellationToken cancellation)
         {
             _encodes.Add(request);
+            VideoProcessingAnswer scripted;
+            if (request != null && request.Job != null
+                && _jobEncodes.TryGetValue(request.Job.JobId, out scripted))
+                return scripted;
             return _encodeAnswer;
         }
 
@@ -1127,12 +1127,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
     //◆  script an unestablished Self, which is the honest absence recovery must not replace with a guess.
     internal sealed class ScriptedProcessRead : IOwnedProcessRead
     {
-        private readonly List<string> _scopes = new List<string>();
         private ProcessRef _self = new ProcessRef(4242,
             new DateTimeOffset(2026, 11, 1, 12, 0, 0, TimeSpan.Zero),
             new OwnedScope("exec-01", OwnedScopeKind.Execution));
-
-        internal IList<string> Scopes { get { return _scopes; } }
 
         internal void ScriptNoSelf() { _self = null; }
 
@@ -1144,7 +1141,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         public OwnedMembers ReadMembers(OwnedScope scope)
         {
-            _scopes.Add(scope == null ? null : scope.ScopeId);
             return new OwnedMembers(_self, ImmutableArray<ProcessRef>.Empty);
         }
     }
@@ -1321,13 +1317,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         private readonly List<string> _removedStages = new List<string>();
         private readonly List<OutputPublicationStanding> _namespaceStandings =
             new List<OutputPublicationStanding>();
-        private Disposition _stageRemoval = Disposition.Absent;
-        private StorageRoot _stage = new StorageRoot("C:\\published\\.staging-exec-01");
+        private readonly StorageRoot _stage = new StorageRoot("C:\\published\\.staging-exec-01");
         private OutputPublicationStanding _namespaceStanding = OutputPublicationStanding.Published;
-        private string _scratch = "C:\\data\\exec-01\\.video-scratch\\";
-        private string _candidate = "C:\\data\\exec-01\\";
-        private OutputPublicationAnswer _noReplace;
-        private bool _removeNothing;
+        private readonly string _scratch = "C:\\data\\exec-01\\.video-scratch\\";
+        private readonly string _candidate = "C:\\data\\exec-01\\";
 
         //◆ The frame identities this reclamation was asked to remove, in order, and the destinations it was
         //◆  asked to publish a filled stage into.
@@ -1357,8 +1350,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             _publishedPayloads.AddRange(dispositions);
         }
 
-        internal void ScriptStageRemoval(Disposition removal) { _stageRemoval = removal; }
-
         internal void ScriptNamespaces(params OutputPublicationStanding[] standings)
         {
             _namespaceStandings.Clear();
@@ -1373,18 +1364,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             _stagedPayloads.AddRange(standings);
         }
 
-        internal void ScriptNoScratch() { _scratch = null; }
-
-        internal void ScriptNoCandidate() { _candidate = null; }
-
-        internal void ScriptNoReplace(OutputPublicationAnswer answer) { _noReplace = answer; }
-
-        internal void ScriptStage(StorageRoot stage) { _stage = stage; }
-
         internal void ScriptNamespace(OutputPublicationStanding standing) { _namespaceStanding = standing; }
-
-        //◆ The arrangement where a removal establishes nothing, so no absence is recorded for that frame.
-        internal void ScriptNoRemoval() { _removeNothing = true; }
 
         public StorageRoot PublicationStage(ActivationSnapshot activation, string destination)
         {
@@ -1399,14 +1379,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             MonotonicCut cut, CancellationToken cancellation)
         {
             _scratches.Add(attemptId);
-            return _scratch == null ? null : _scratch + job.JobId + "-" + attemptId + ".mp4";
+            return _scratch + job.JobId + "-" + attemptId + ".mp4";
         }
 
         //◆ The frame candidate this qualification was asked to name, recorded in order.
         public string CandidateLocator(ActivationSnapshot activation, FrameReference frame)
         {
             _candidates.Add(frame == null ? null : frame.Identity);
-            return _candidate == null || frame == null ? null : _candidate + frame.RelativePath;
+            return frame == null ? null : _candidate + frame.RelativePath;
         }
 
         //◆ The no-replace publications this recovery asked for, with the exact candidate each carried, so a case
@@ -1416,7 +1396,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             CancellationToken cancellation)
         {
             _publishedOutputs.Add(job == null ? null : job.JobId + "/" + attemptId);
-            if (_noReplace != null) return _noReplace;
             return new OutputPublicationAnswer(OutputPublicationStanding.Published,
                 "videos/" + job.JobId + "-" + attemptId + ".mp4",
                 verifiedScratch == null ? null : verifiedScratch.Content,
@@ -1427,7 +1406,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             JobProgress acceptedCompletion, MonotonicCut cut, CancellationToken cancellation)
         {
             _removed.Add(frame == null ? null : frame.Identity);
-            if (_removeNothing) return null;
             return new InputAbsence(frame.Identity, frame.RelativePath, acceptedCompletion.JobId,
                 Disposition.Absent, "removed after its own accepted completion", null);
         }
@@ -1474,12 +1452,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 "the scripted standing of this execution's own staged namespace");
         }
 
-        //◆ The emptied stage shells this caller gave back, in order, with the disposition a case scripts.
+        //◆ The emptied stage shells this caller gave back, in order. The disposition itself is fixed to
+        //◆  Absent; no case scripts anything else here.
         public Disposition RemovePublicationStage(ActivationSnapshot activation, StorageRoot stage,
             string destination, MonotonicCut cut, CancellationToken cancellation)
         {
             _removedStages.Add(stage == null ? null : stage.Identity);
-            return _stageRemoval;
+            return Disposition.Absent;
         }
     }
 }

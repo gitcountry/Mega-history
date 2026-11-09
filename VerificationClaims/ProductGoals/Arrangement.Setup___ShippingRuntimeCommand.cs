@@ -163,20 +163,6 @@ namespace Mega.Tests.ProductGoals
             return true;
         }
 
-        //◆ An absent absolute path under owned platform TEMP; actual native admission determines supported use.
-        internal string AbsentShortPath()
-        {
-            string parent = Path.GetTempPath().TrimEnd('\\');
-            for (int attempt = 0; attempt < 32; attempt++)
-            {
-                string path = Path.Combine(parent, Guid.NewGuid().ToString("N").Substring(0, 8));
-                try { File.GetAttributes(path); }
-                catch (FileNotFoundException) { return path; }
-                catch (DirectoryNotFoundException) { return path; }
-            }
-            throw new IOException("could not select an absent publication path");
-        }
-
         //◆ CreateDirectory's native create-new answer owns the directory; an existing file or directory
         //◆  is never adopted or later deleted. Retry only name collisions, before any product operation begins.
         internal static string NewDirectory(string parent, int leafLength, string prefix)
@@ -260,26 +246,10 @@ namespace Mega.Tests.ProductGoals
             int run = ++_runs;
             string stdout = Path.Combine(_root, "run-" + run + ".out");
             string stderr = Path.Combine(_root, "run-" + run + ".err");
-            var line = new StringBuilder(Quote(RunImage));
-            foreach (string argument in arguments) line.Append(' ').Append(Quote(argument));
+            var line = new StringBuilder(JobLaunch.Quote(RunImage));
+            foreach (string argument in arguments) line.Append(' ').Append(JobLaunch.Quote(argument));
             JobLaunchResult result = JobLaunch.RunWithEnvironment(line.ToString(), _root, environment, stdout, stderr, timeoutMs);
             return new CommandRun(result, File.ReadAllText(stdout), File.ReadAllText(stderr));
-        }
-
-        //◆ The standard Windows argument quoting that CommandLineToArgvW and the CLR invert exactly.
-        private static string Quote(string argument)
-        {
-            if (argument.Length > 0 && argument.IndexOfAny(new[] { ' ', '\t', '"' }) < 0) return argument;
-            var text = new StringBuilder("\"");
-            int slashes = 0;
-            foreach (char c in argument)
-            {
-                if (c == '\\') { slashes++; continue; }
-                text.Append('\\', c == '"' ? slashes * 2 + 1 : slashes);
-                slashes = 0;
-                text.Append(c);
-            }
-            return text.Append('\\', slashes * 2).Append('"').ToString();
         }
 
         private void PreserveFailureEvidence()

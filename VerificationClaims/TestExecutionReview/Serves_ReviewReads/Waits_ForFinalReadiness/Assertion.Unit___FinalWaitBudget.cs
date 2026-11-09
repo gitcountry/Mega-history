@@ -1,4 +1,4 @@
-//◆ Declares owed original-cut waiting under delayed or undelivered timer callbacks.
+//◆ Checks original-cut waiting under delayed or undelivered timer callbacks.
 //◆ Best-known arts: controlled logical time; deterministic callback delivery.
 //◇ Minimal sufficiency: One owned poll pause needs no scheduler or whole-machine quiet test.
 using System;
@@ -126,9 +126,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
                 .Wait(request, CancellationToken.None).Exit;
         }
 
-        //◆ A read admitted under a live budget that only answers after that one budget ended is this wait's own
-        //◆ deadline, never a structurally invalid execution. The same unestablished reading inside a still-live
-        //◆ budget stays invalid, and an already-settled invalid selection still wins the mixed precedence.
         [Fact]
         public void Wait_TreatsLateUnestablishedReadAsDeadlineNotStructuralInvalid()
         {

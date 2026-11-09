@@ -7,7 +7,6 @@ using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
-using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 
 using Mega.BrowserAutomation.Operates_BrowserSessions;
@@ -654,8 +653,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 FactWriteAnswer written = CommitFact(PendingCommandKind.Lifecycle, null, observed, null, null,
                     observed, loss.Sequence, cut, cancellation);
                 if (written == null || !Accepted(written.Status)) return false;
-                //◆ Only an accepted boundary fact moves the cursor, and only forward over that exact sequence.
-                _state.AdvanceBoundaryCursor(loss.Sequence);
             }
             return true;
         }
@@ -1792,8 +1789,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         { return new MonotonicCut(_time.GetTimestamp(), EndingPassBudget); }
 
         //◆ A fresh own budget for one optional diagnostics pull, stamped per pass like the ending cut above. It
-        //◆ is never the live execution cut: that one has the whole 20 minutes still to run, so handing it to a
-        //◆ record append would hand over a budget this optional write has no business holding.
+        //◆ is never the live execution cut: that one still has this execution's own REQ-021 duration to run,
+        //◆ so handing it to a record append would hand over a budget this optional write has no business holding.
         private MonotonicCut OwnDiagnosticsCut()
         { return new MonotonicCut(_time.GetTimestamp(), DiagnosticsPassBudget); }
 

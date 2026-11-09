@@ -16,8 +16,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         private RecordPrefix _commandsPrefix;
         private RecordPrefix _evidencePrefix;
         private TerminalSnapshot _terminal;
-        //◆ Set last by an acquiring open and cleared by retirement, through compare-and-set so the prefixes, rows and
-        //◆  handles that open established are published before any other stream's operation can read this as open.
+        //◆ Set last by an acquiring open and cleared by retirement, through an atomic exchange so the prefixes,
+        //◆  rows and handles that open established are published before any other stream's operation can read
+        //◆  this as open.
         private int _open;
         //◆ A submission that failed with that stream's own end unknown leaves that one stream unestablished: further
         //◆  appends to it would land after bytes nobody authenticated, so they are refused until a fresh open re-reads
@@ -36,6 +37,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         private bool _recordingClosed;
         private RecordRow _captureClosure;
         private RecordPrefix _finalizedCommands;
+        private RecordPrefix _finalizedEvidence;
         private readonly Dictionary<string, CommandRows> _commands = new Dictionary<string, CommandRows>();
         //◆ The rows of the Commands families keyed by their own identity rather than by a command: lifecycle,
         //◆  unassigned diagnostics, the handoff and the recording closure. One key space, formed by the caller from
@@ -132,11 +134,24 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         internal RecordPrefix FinalizedCommands { get { return _finalizedCommands; } }
 
+        //◆ The Evidence extent that same accepted row bound, kept beside the Commands one because a course that
+        //◆  reopened a finalized record holds no Evidence prefix of its own, and this is the only extent its
+        //◆  publication may name. Two callers supply it: a replay takes it from that row's own decoded body, and an
+        //◆  append supplies this course's accepted prefix, which Finalizable has just proved equal to that row's
+        //◆  extent or SealExistingEvidence has just accepted from it -- so that equality is this latch's own
+        //◆  precondition. Null means, and means only, that the accepted row bound no Evidence, and a finalized row
+        //◆  whose body did not decode is damage that latches neither extent, so an absence here is never a reading
+        //◆  somebody failed to take.
+        internal RecordPrefix FinalizedEvidence { get { return _finalizedEvidence; } }
+
         //◆ First finalized boundary wins, like the terminal latch: an exact retry converges on the accepted row and
-        //◆  never re-latches, so the boundary a reader was given stays the one it was given.
-        internal void MarkFinalized(RecordPrefix finalizedCommands)
+        //◆  never re-latches, so the boundary a reader was given stays the one it was given. Both extents are latched
+        //◆  in the one step, so they can never name two different rows.
+        internal void MarkFinalized(RecordPrefix finalizedCommands, RecordPrefix finalizedEvidence)
         {
-            if (_finalizedCommands == null) _finalizedCommands = finalizedCommands;
+            if (_finalizedCommands != null) return;
+            _finalizedCommands = finalizedCommands;
+            _finalizedEvidence = finalizedEvidence;
         }
 
         internal RecordRow ActivationRow { get { return _activationRow; } }

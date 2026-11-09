@@ -37,14 +37,14 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             //◆  directory, opening the handle and reading its length. Nothing further is submitted once the cut has
             //◆  ended, and a handle this operation already acquired is released as its own cleanup before the one
             //◆  elapsed-first answer.
-            CutEnd beforeDirectory = End(cut, cancellation);
+            CutEnd beforeDirectory = End(cut, cancellation, _time);
             if (beforeDirectory != CutEnd.None) return new FileOpenAnswer(Standing(beforeDirectory), RecordFault.None, 0);
             try { Directory.CreateDirectory(folder); }
             catch (IOException failure) { return Denied(failure); }
             catch (UnauthorizedAccessException) { return Unopened(RecordFault.IoFailure); }
             catch (NotSupportedException) { return Unopened(RecordFault.Invalid); }
             catch (ArgumentException) { return Unopened(RecordFault.Invalid); }
-            CutEnd beforeOpen = End(cut, cancellation);
+            CutEnd beforeOpen = End(cut, cancellation, _time);
             if (beforeOpen != CutEnd.None) return new FileOpenAnswer(Standing(beforeOpen), RecordFault.None, 0);
             FileStream opened;
             try { opened = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read); }
@@ -55,8 +55,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return Established(opened, true, purpose == RecordOpenPurpose.Recovery, cut, cancellation, out file);
         }
 
-        //◆ Physical copies may be read; writer exclusion is refused unless readRoot is the validated original location
-        //◆  named by the binding, because only there can a denied writer witness the original course's release.
+        //◆ Writer exclusion is refused unless readRoot is the binding's own validated original location, because
+        //◆  only there can a denied writer witness the original course's release.
         public FileOpenAnswer OpenRead(StorageRoot readRoot,
             ExecutionBinding binding,
             RecordStream stream,
@@ -70,7 +70,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             if (excludeWriters && (binding.Root == null
                 || !string.Equals(readRoot.Identity, binding.Root.Identity, StringComparison.OrdinalIgnoreCase)))
                 return new FileOpenAnswer(FileIoStanding.Failed, RecordFault.ForeignBinding, 0);
-            CutEnd beforeOpen = End(cut, cancellation);
+            CutEnd beforeOpen = End(cut, cancellation, _time);
             if (beforeOpen != CutEnd.None) return new FileOpenAnswer(Standing(beforeOpen), RecordFault.None, 0);
             string folder = Path.Combine(readRoot.Identity, RecordNames.FolderName(binding.ExecutionId));
             string path = Path.Combine(folder, RecordNames.FileName(stream));
@@ -95,7 +95,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             CancellationToken cancellation, out IRecordFile file)
         {
             file = null;
-            CutEnd beforeLength = End(cut, cancellation);
+            CutEnd beforeLength = End(cut, cancellation, _time);
             if (beforeLength != CutEnd.None)
             {
                 Abandon(opened);
@@ -146,9 +146,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return end == CutEnd.Expired ? FileIoStanding.Expired : FileIoStanding.Cancelled;
         }
 
-        private CutEnd End(MonotonicCut cut, CancellationToken cancellation)
+        private static CutEnd End(MonotonicCut cut, CancellationToken cancellation, TimeProvider time)
         {
-            return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+            return cut.End(time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
         }
 
         private sealed class AppendFile : IRecordFile
@@ -174,7 +174,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             public FileReadAnswer ReadAt(long offset, int maximumBytes, MonotonicCut cut,
                 CancellationToken cancellation)
             {
-                CutEnd end = End(cut, cancellation);
+                CutEnd end = End(cut, cancellation, _time);
                 if (end != CutEnd.None)
                     return new FileReadAnswer(Standing(end), RecordFault.None, -1, default(ImmutableArray<byte>));
                 if (_retired)
@@ -219,7 +219,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 if (!_writable)
                     return new FileWriteAnswer(FileIoStanding.Failed, RecordFault.Invalid, -1, false);
                 if (_retired) return new FileWriteAnswer(FileIoStanding.Failed, RecordFault.Closed, -1, false);
-                CutEnd end = End(cut, cancellation);
+                CutEnd end = End(cut, cancellation, _time);
                 if (end != CutEnd.None) return new FileWriteAnswer(Standing(end), RecordFault.None, -1, false);
                 byte[] bytes = new byte[completeFrame.Length];
                 for (int i = 0; i < completeFrame.Length; i++) bytes[i] = completeFrame[i];
@@ -236,10 +236,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 finally { Interlocked.Exchange(ref _acting, 0); }
             }
 
-            //◆ Two distinct duties, told apart by whether this file actually has admitted bytes awaiting durability.
-            //◆  With bytes admitted, the flush is the owned completion of that submission: it runs after a lapsed cut
-            //◆  and never answers Expired, so the submission does not need a later caller to finish it. With nothing
-            //◆  admitted, the flush is an ordinary submission and is refused once the cut has ended.
+            //◆ The owned-completion flush does not need a later caller to finish it.
             public FileWriteAnswer FlushThrough(long observedEnd, MonotonicCut cut, CancellationToken cancellation)
             {
                 if (!_writable)
@@ -248,7 +245,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     return new FileWriteAnswer(FileIoStanding.Failed, RecordFault.Closed, observedEnd, false);
                 if (_submittedUnflushedEnd <= 0)
                 {
-                    CutEnd end = End(cut, cancellation);
+                    CutEnd end = End(cut, cancellation, _time);
                     if (end != CutEnd.None)
                         return new FileWriteAnswer(Standing(end), RecordFault.None, observedEnd, false);
                 }
@@ -287,7 +284,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 //◆  and no truncate may be judged against it.
                 if (_submittedUnflushedEnd > 0)
                     return new FileWriteAnswer(FileIoStanding.Failed, RecordFault.Unestablished, -1, false);
-                CutEnd end = End(cut, cancellation);
+                CutEnd end = End(cut, cancellation, _time);
                 if (end != CutEnd.None) return new FileWriteAnswer(Standing(end), RecordFault.None, -1, false);
                 Interlocked.Exchange(ref _acting, 1);
                 try
@@ -318,11 +315,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 catch (IOException) { return new ReaderCloseAnswer(ReaderCloseStatus.Owed, RecordFault.IoFailure); }
                 _retired = true;
                 return new ReaderCloseAnswer(ReaderCloseStatus.Retired, RecordFault.None);
-            }
-
-            private CutEnd End(MonotonicCut cut, CancellationToken cancellation)
-            {
-                return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
             }
         }
     }

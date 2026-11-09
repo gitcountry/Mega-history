@@ -1,9 +1,8 @@
-//◆ Declares owed exact execution occurrence lookup and honest traversal coverage.
+//◆ Checks exact execution occurrence lookup and honest traversal coverage.
 //◆ Best-known arts: keyset pagination testing; failure partition testing.
 //◇ Minimal sufficiency: Ordinary folders and activation facts need no test-name registry.
 using System;
 using System.Threading;
-using System.Collections.Immutable;
 using Xunit;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;

@@ -279,11 +279,11 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
         }
 
         //◆ the subject: this owner disposes its own driver while BOTH its peers are still alive and one of its
-        //◆  requests is still outstanding, which is the lifetime the caller contract is about. All three facts are
-        //◆  recorded positively immediately before the call, and any one of them missing refuses the premise
-        //◆  rather than producing an observation of something else.
-        //◆ The browser root is killed only AFTER those observations, through the handle this child retained,
-        //◆  and purely as cleanup: this arm never uses a root loss as its stimulus.
+        //◆  requests is still outstanding. All three facts are recorded positively immediately before the call,
+        //◆  and any one of them missing refuses the premise rather than producing an observation of something
+        //◆  else.
+        //◆ The browser root is killed only AFTER those observations, through the handle this child retained;
+        //◆  this arm never uses a root loss as its stimulus.
         private static int DisposeAlive(StringBuilder record, Task<string> request, OwnedDriver owned, Process chrome, Process driver)
         {
             bool rootAlive = !chrome.HasExited;
@@ -303,10 +303,8 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             return 0;
         }
 
-        //◆ the positive control for the settlement this arrangement actually observed: the same outstanding
-        //◆  request, then the browser ROOT is lost and the request is expected to settle BEFORE this owner has
-        //◆  disposed anything. That ordering is recorded as its own fact, not inferred from the record's order.
-        //◆ It distinguishes the route and is no evidence about the identity of any other pending-task failure.
+        //◆ the positive control for the settlement this arrangement actually observed. That ordering is
+        //◆  recorded as its own fact, not inferred from the record's order.
         private static int RootLoss(StringBuilder record, Task<string> request, OwnedDriver owned, Process chrome, Process driver)
         {
             bool pending = !request.IsCompleted;
@@ -322,8 +320,6 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             return 0;
         }
 
-        //◆ the route control: the driver's transport closes while this owner has disposed nothing, which is a
-        //◆  different path through the SDK and must never be read as the arm above.
         private static int DriverLoss(StringBuilder record, Task<string> request, OwnedDriver owned, Process chrome, Process driver)
         {
             Kill(driver, record, "driver");
@@ -335,8 +331,6 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             return 0;
         }
 
-        //◆ the healthy control: the same admitted request resolves by itself, so a request that never settles
-        //◆  in another arm cannot be an artefact of this arrangement.
         private static int Healthy(StringBuilder record, Task<string> request, OwnedDriver owned, Process chrome, Process driver)
         {
             Settled(record, request);
