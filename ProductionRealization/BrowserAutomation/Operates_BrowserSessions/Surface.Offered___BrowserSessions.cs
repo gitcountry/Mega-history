@@ -60,8 +60,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 
         //◆ Duty:
         //◆   Actor:      Caller
-        //◆   Do:         Acknowledge with the highest diagnostic sequence already durable. Reading alone acknowledges
-        //◆               nothing.
+        //◆   Do:         Acknowledge the highest sequence through which every retained event is durable. Reading
+        //◆               alone acknowledges nothing.
         //◆ Duty:
         //◆   Actor:      Browser
         //◆   Do:         Return retained console and page-error callbacks after that cursor in the provider’s recorded
