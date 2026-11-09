@@ -230,6 +230,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         private readonly object _gate = new object();
 
         private readonly Action<BoundaryObservationRequest, ObservationAnswer> _observeBoundary;
+        private EndAnswer _firstEndAnswer;
+        private EndAnswer _lastEndAnswer;
+        private ReleaseAnswer _firstReleaseAnswer;
+        private ReleaseAnswer _lastReleaseAnswer;
 
         internal ObservedRunControl(IRunControl real,
             Action<BoundaryObservationRequest, ObservationAnswer> observeBoundary = null)
@@ -272,13 +276,35 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         public EndAnswer End(EndRequest request, CancellationToken cancellation)
         {
             lock (_gate) Ends.Add(request);
-            return _real.End(request, cancellation);
+            EndAnswer answer = _real.End(request, cancellation);
+            lock (_gate)
+            {
+                _firstEndAnswer = _firstEndAnswer ?? answer;
+                _lastEndAnswer = answer;
+            }
+            return answer;
         }
 
         public ReleaseAnswer AwaitRelease(AwaitReleaseRequest request, CancellationToken cancellation)
         {
             lock (_gate) Releases.Add(request);
-            return _real.AwaitRelease(request, cancellation);
+            ReleaseAnswer answer = _real.AwaitRelease(request, cancellation);
+            lock (_gate)
+            {
+                _firstReleaseAnswer = _firstReleaseAnswer ?? answer;
+                _lastReleaseAnswer = answer;
+            }
+            return answer;
+        }
+
+        internal string ReleaseCourse()
+        {
+            lock (_gate)
+                return "endCalls=" + Ends.Count + " firstEnd=" + (_firstEndAnswer?.Status.ToString() ?? "none")
+                    + " lastEnd=" + (_lastEndAnswer?.Status.ToString() ?? "none")
+                    + " awaitReleaseCalls=" + Releases.Count
+                    + " firstAwaitRelease=" + (_firstReleaseAnswer?.Status.ToString() ?? "none")
+                    + " lastAwaitRelease=" + (_lastReleaseAnswer?.Status.ToString() ?? "none");
         }
 
         public RunRetireAnswer Retire(RunRetireRequest request, CancellationToken cancellation)

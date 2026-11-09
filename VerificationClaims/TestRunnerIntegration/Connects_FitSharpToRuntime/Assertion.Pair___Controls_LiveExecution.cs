@@ -554,10 +554,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                         + unestablished.Message);
                     Assert.Equal(1, outage.Served.Executes.Count);
 
+                    long endStarted = TimeProvider.System.GetTimestamp();
                     ScriptEndAnswer failed =
                         outagePairing.Fixture.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
                     Assert.True(failed.Status == ScriptEndStatus.Released, ClockOutage + " was not released: end="
-                        + failed.Status + " message=" + failed.Message + " " + Course(outage));
+                        + failed.Status + " message=" + failed.Message + " " + Course(outage)
+                        + (failed.Status == ScriptEndStatus.Released ? "" : " elapsedMs="
+                            + (long)TimeProvider.System.GetElapsedTime(endStarted).TotalMilliseconds
+                            + " " + outage.Served.ReleaseCourse()));
                     Assert.True(outage.Served.Ends.Single().SupportedCompletionFailed,
                         ClockOutage + " ended without reporting the completion the runtime could not establish: "
                             + Course(outage));
